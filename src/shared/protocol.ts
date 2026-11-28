@@ -1,0 +1,76 @@
+// Wire protocol shared by the room server, the phone client and the stage.
+// All times are server epoch milliseconds.
+
+export type Role = 'player' | 'stage';
+
+export interface PlayerInfo {
+  id: string;         // stable for the room's lifetime
+  name: string;
+  colour: string;     // hex colour assigned by the server from PLAYER_COLOURS
+  isHost: boolean;    // host = first connected player in join order
+  connected: boolean;
+  score: number;      // total placement points so far
+}
+
+export interface RoundResult {
+  playerId: string;
+  score: number | null; // null = no result submitted
+  place: number;        // 1-based; ties share a place; no-result players share last place
+  points: number;       // placement points awarded this round
+}
+
+export interface Standing {
+  playerId: string;
+  score: number;                // total points
+  rank: number;                 // 1-based; ties share a rank
+  previousRank: number | null;  // rank before this round; null after the first round
+}
+
+export interface Award {
+  id: string;       // e.g. 'biggest-climber'
+  title: string;    // e.g. 'Biggest climber'
+  playerId: string;
+  detail: string;   // e.g. 'Up 3 places'
+}
+
+export type Beat =
+  | { kind: 'lobby' }
+  | { kind: 'intro'; round: number; totalRounds: number; game: string; startedAt: number; endsAt: number }
+  | { kind: 'countdown'; round: number; totalRounds: number; game: string; seed: number; startedAt: number; goAt: number; durationMs: number }
+  | { kind: 'live'; round: number; totalRounds: number; game: string; seed: number; goAt: number; durationMs: number; endsAt: number }
+  | { kind: 'reveal'; round: number; totalRounds: number; game: string; results: RoundResult[]; startedAt: number; endsAt: number }
+  | { kind: 'standings'; round: number; totalRounds: number; standings: Standing[]; awards: Award[]; isFinal: boolean; startedAt: number; endsAt: number }
+  | { kind: 'finale'; standings: Standing[]; awards: Award[]; startedAt: number };
+
+export interface RoomState {
+  code: string;
+  players: PlayerInfo[];  // in join order
+  playlist: string[];     // minigame ids, in play order
+  beat: Beat;
+  // During countdown/live: ids of the players taking part in this round
+  // (those connected when the countdown began). Empty otherwise.
+  roundPlayers: string[];
+  // During live: ids of players whose result has arrived. Empty otherwise.
+  submitted: string[];
+}
+
+export type ErrorCode = 'room-not-found' | 'room-full' | 'bad-message';
+
+export type ClientMessage =
+  | { type: 'hello'; role: 'stage' }
+  // token: random id the phone keeps in localStorage, used to rejoin the same player slot
+  | { type: 'hello'; role: 'player'; name: string; token: string }
+  | { type: 'sync'; t0: number }
+  | { type: 'start' }                                   // host only, lobby only
+  | { type: 'emote' }                                   // player; rate-limited by the server
+  | { type: 'progress'; round: number; value: number }  // 0..1 during live
+  | { type: 'result'; round: number; score: number }
+  | { type: 'again' };                                  // host only, finale only: back to lobby, scores reset
+
+export type ServerMessage =
+  | { type: 'welcome'; role: Role; playerId: string | null; state: RoomState; serverNow: number }
+  | { type: 'state'; state: RoomState }                 // full snapshot, sent to everyone on every change
+  | { type: 'sync'; t0: number; t1: number }
+  | { type: 'progress'; round: number; values: Record<string, number> } // stage only, at most 5 per second
+  | { type: 'emote'; playerId: string }                 // stage only
+  | { type: 'error'; code: ErrorCode; message: string };

@@ -1,0 +1,27 @@
+export const ROOM_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
+export const ROOM_CODE_LENGTH = 4;
+export const MAX_PLAYERS = 12;
+export const MAX_NAME_LENGTH = 12;
+
+export const INTRO_MS = 6000;
+export const COUNTDOWN_MS = 4000;       // 3, 2, 1, go
+export const RESULT_GRACE_MS = 1500;    // wait after time-up for late results
+export const REVEAL_BASE_MS = 3000;
+export const REVEAL_PER_PLAYER_MS = 1500;
+export const REVEAL_MAX_MS = 14000;
+export const STANDINGS_MS = 8000;
+export const PROGRESS_BROADCAST_MS = 200;
+export const EMOTE_MIN_INTERVAL_MS = 300;
+
+// Index 0 = first place. Anyone further down who submitted a result gets 1.
+export const PLACEMENT_POINTS = [10, 7, 5, 3, 2];
+export const PARTICIPATION_POINTS = 1;
+
+export const PLAYER_COLOURS = [
+  '#ff5a5f', '#ffb400', '#00c2a8', '#4d8dff', '#b46bff', '#ff7ac3',
+  '#7ed957', '#ff914d', '#38d6ff', '#c9b458', '#9aa5ff', '#f25f9c',
+];
+
+export function revealDurationMs(playerCount: number): number {
+  return Math.min(REVEAL_MAX_MS, REVEAL_BASE_MS + REVEAL_PER_PLAYER_MS * playerCount);
+}

@@ -1,0 +1,45 @@
+/* Shared look for the phone client, the stage and the minigames. */
+
+:root {
+  --bg: #15132e;
+  --surface: #221f47;
+  --surface-raised: #2f2b63;
+  --text: #ffffff;
+  --text-dim: #b9b5e0;
+  --yellow: #ffd23f;
+  --pink: #ff5a8a;
+  --teal: #00c2a8;
+  --blue: #4d8dff;
+  --good: #7ed957;
+  --bad: #ff5a5f;
+
+  --radius: 20px;
+  --radius-small: 12px;
+  --edge: 0 6px 0 rgba(0, 0, 0, 0.35); /* chunky bottom edge for buttons and cards */
+
+  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Segoe UI', system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-weight: 700;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}

@@ -1,0 +1,7 @@
+node_modules
+dist
+.wrangler
+test-results
+screenshots
+test/output
+test/screenshots
