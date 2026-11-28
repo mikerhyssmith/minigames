@@ -532,8 +532,13 @@ async function main() {
       check(probe.progressMessages > 0, 'stage socket never received live progress');
 
       // -- reveal: phones, then stage
-      await sleep(400);
-      for (const ph of phones) {
+      // The phone that submitted last ends the round at once (when everyone
+      // is in before the clock runs out): its reveal screen must show its score
+      // straight away, so no pause before looking.
+      const lastIn = await Promise.all(phones.map(async (ph) => ({ ph, t: await ph.page.evaluate((r) => window.__e2e.sent.find((m) => m.round === r)?.t ?? 0, round) })));
+      lastIn.sort((a, b) => b.t - a.t);
+      log(`  last to submit: ${lastIn[0].ph.name}; round ended ${Math.round(goAt + countdown.beat.durationMs - reveal.startedAt)} ms before its deadline`);
+      for (const ph of [lastIn[0].ph, ...phones.filter((p) => p !== lastIn[0].ph)]) {
         const row = serverRows[ph.name];
         await ph.page.waitForFunction(() => window.__play.beat === 'reveal', null, { timeout: 5000 });
         const text = await ph.page.innerText('main');
