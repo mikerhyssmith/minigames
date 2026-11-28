@@ -1,0 +1,421 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Harness } from './harness';
+import { LOBBY_REMOVE_AFTER_MS } from '../../src/server/director';
+import {
+  COUNTDOWN_MS,
+  EMOTE_MIN_INTERVAL_MS,
+  INTRO_MS,
+  MAX_NAME_LENGTH,
+  MAX_PLAYERS,
+  PLAYER_COLOURS,
+  PROGRESS_BROADCAST_MS,
+  RESULT_GRACE_MS,
+  STANDINGS_MS,
+  revealDurationMs,
+} from '../../src/shared/constants';
+import { MINIGAMES } from '../../src/minigames/meta';
+
+let h: Harness;
+beforeEach(() => {
+  h = new Harness();
+});
+
+const beat = (id = 'stage') => h.state(id).beat;
+
+function setupThree(): void {
+  h.stage();
+  h.join('a', 'Ann');
+  h.join('b', 'Ben');
+  h.join('c', 'Cy');
+}
+
+function toLive(): void {
+  h.send('a', { type: 'start' });
+  h.advance(INTRO_MS);
+  h.advance(COUNTDOWN_MS);
+}
+
+// Plays a round where each player submits the given score; undefined = no result.
+function playRound(scores: Record<string, number | undefined>): void {
+  const round = (beat() as { round: number }).round;
+  for (const [id, score] of Object.entries(scores)) {
+    if (score !== undefined) h.send(id, { type: 'result', round, score });
+  }
+}
+
+describe('connections', () => {
+  it('answers sync before hello and rejects other messages before hello', () => {
+    h.connect('x');
+    h.send('x', { type: 'sync', t0: 5 });
+    expect(h.last('x', 'sync')).toEqual({ type: 'sync', t0: 5, t1: h.time });
+    h.send('x', { type: 'start' });
+    expect(h.errors('x')).toEqual(['bad-message']);
+    expect(h.closed).toEqual([]);
+  });
+
+  it('rejects malformed JSON, unknown types and wrong field types', () => {
+    h.connect('x');
+    h.director.onMessage('x', '{nope');
+    h.director.onMessage('x', '[]');
+    h.send('x', { type: 'dance' });
+    h.send('x', { type: 'sync', t0: 'now' });
+    h.send('x', { type: 'hello', role: 'player', name: 5, token: 'abcdefgh' });
+    h.send('x', { type: 'hello', role: 'boss' });
+    expect(h.errors('x')).toHaveLength(6);
+    h.send('x', { type: 'hello', role: 'player', name: 'Ann', token: 'abcdefgh' });
+    h.send('x', { type: 'progress', round: 'one', value: 0.5 });
+    h.send('x', { type: 'result', round: 0, score: null });
+    expect(h.errors('x')).toHaveLength(8);
+  });
+
+  it('validates names and tokens', () => {
+    h.connect('x');
+    h.send('x', { type: 'hello', role: 'player', name: '   ', token: 'abcdefgh' });
+    h.send('x', { type: 'hello', role: 'player', name: 'Ann', token: 'short' });
+    h.send('x', { type: 'hello', role: 'player', name: 'Ann', token: 'x'.repeat(65) });
+    expect(h.errors('x')).toEqual(['bad-message', 'bad-message', 'bad-message']);
+  });
+
+  it('welcomes the stage and a player, then broadcasts state', () => {
+    h.stage();
+    expect(h.last('stage', 'welcome')).toMatchObject({ role: 'stage', playerId: null, serverNow: h.time });
+    h.join('a', 'Ann');
+    const w = h.last('a', 'welcome')!;
+    expect(w.role).toBe('player');
+    expect(w.playerId).toBe(h.state('a').players[0]!.id);
+    expect(h.msgs('a').map((m) => m.type)).toEqual(['welcome', 'state']);
+    expect(h.last('stage', 'state')!.state.players).toHaveLength(1);
+    expect(h.state('a').code).toBe('ABCD');
+  });
+
+  it('cleans names, assigns colours and de-duplicates names', () => {
+    h.join('a', '  Ann   Marie  Longname  ');
+    h.join('b', 'Bob');
+    h.join('c', 'bob'.replace('b', 'B'));
+    h.join('d', 'Bob');
+    const players = h.state('a').players;
+    expect(players[0]!.name).toBe('Ann Marie Lon'.slice(0, MAX_NAME_LENGTH).trim());
+    expect(players.map((p) => p.name).slice(1)).toEqual(['Bob', 'Bob 2', 'Bob 3']);
+    expect(players.map((p) => p.colour)).toEqual(PLAYER_COLOURS.slice(0, 4));
+  });
+
+  it('refuses the 13th player', () => {
+    for (let i = 0; i < MAX_PLAYERS; i++) h.join(`c${i}`, `P${i}`);
+    h.join('extra', 'Late');
+    expect(h.errors('extra')).toEqual(['room-full']);
+    expect(h.state('c0').players).toHaveLength(MAX_PLAYERS);
+    // an existing player can still re-attach
+    h.join('c0b', 'P0', 'token-c0-xxxx');
+    expect(h.errors('c0b')).toEqual([]);
+  });
+
+  it('re-attaches by token, keeps id and score, replaces the old connection', () => {
+    h.join('a', 'Ann', 'token-ann-1');
+    const id = h.state('a').players[0]!.id;
+    h.join('a2', 'Annie', 'token-ann-1');
+    expect(h.closed).toEqual(['a']);
+    const players = h.state('a2').players;
+    expect(players).toHaveLength(1);
+    expect(players[0]).toMatchObject({ id, name: 'Annie', connected: true });
+    // closing the old socket afterwards must not mark the player away
+    h.director.onDisconnect('a');
+    expect(h.state('a2').players[0]!.connected).toBe(true);
+    h.advance(LOBBY_REMOVE_AFTER_MS + 1);
+    expect(h.state('a2').players).toHaveLength(1);
+  });
+
+  it('reassigns host to the first connected player', () => {
+    h.join('a', 'Ann');
+    h.join('b', 'Ben');
+    h.join('c', 'Cy');
+    const hosts = () => h.state('c').players.filter((p) => p.isHost).map((p) => p.name);
+    expect(hosts()).toEqual(['Ann']);
+    h.director.onDisconnect('a');
+    expect(hosts()).toEqual(['Ben']);
+    h.join('a2', 'Ann', 'token-a-xxxx');
+    expect(hosts()).toEqual(['Ann']);
+  });
+
+  it('removes lobby players after 15 s away, but not if they return', () => {
+    h.join('a', 'Ann');
+    h.join('b', 'Ben');
+    h.join('c', 'Cy');
+    h.director.onDisconnect('b');
+    h.director.onDisconnect('c');
+    h.advance(LOBBY_REMOVE_AFTER_MS - 1);
+    expect(h.state('a').players).toHaveLength(3);
+    h.join('c2', 'Cy', 'token-c-xxxx');
+    h.advance(2);
+    expect(h.state('a').players.map((p) => p.name)).toEqual(['Ann', 'Cy']);
+  });
+
+  it('never removes players outside the lobby', () => {
+    setupThree();
+    toLive();
+    h.director.onDisconnect('c');
+    h.advance(60_000);
+    expect(h.state('a').players).toHaveLength(3);
+  });
+
+  it('does not remove a player who disconnected just before the host started', () => {
+    setupThree();
+    h.director.onDisconnect('c');
+    h.send('a', { type: 'start' });
+    h.advance(LOBBY_REMOVE_AFTER_MS + 1000);
+    expect(h.state('a').players).toHaveLength(3);
+  });
+});
+
+describe('emotes and progress', () => {
+  it('forwards emotes to stages only, rate limited', () => {
+    setupThree();
+    const pid = h.state('a').players[0]!.id;
+    h.clear();
+    h.send('a', { type: 'emote' });
+    h.send('a', { type: 'emote' });
+    h.send('b', { type: 'emote' });
+    h.advance(EMOTE_MIN_INTERVAL_MS);
+    h.send('a', { type: 'emote' });
+    expect(h.msgs('stage').filter((m) => m.type === 'emote')).toHaveLength(3);
+    expect(h.msgs('stage')[0]).toEqual({ type: 'emote', playerId: pid });
+    expect(h.msgs('b').filter((m) => m.type === 'emote')).toHaveLength(0);
+  });
+
+  it('throttles progress to stage connections, clamps values and only sends changes', () => {
+    setupThree();
+    toLive();
+    const pids = h.state('a').players.map((p) => p.id);
+    h.clear();
+    h.send('a', { type: 'progress', round: 0, value: 0.1 });
+    h.send('a', { type: 'progress', round: 0, value: 0.2 });
+    h.send('b', { type: 'progress', round: 0, value: 7 });
+    const progress = () => h.msgs('stage').filter((m) => m.type === 'progress');
+    expect(progress()).toHaveLength(1); // first goes out at once
+    expect(h.msgs('a').some((m) => m.type === 'progress')).toBe(false);
+    h.advance(PROGRESS_BROADCAST_MS);
+    expect(progress()).toHaveLength(2);
+    expect(progress()[1]).toEqual({ type: 'progress', round: 0, values: { [pids[0]!]: 0.2, [pids[1]!]: 1 } });
+    h.advance(PROGRESS_BROADCAST_MS * 3);
+    expect(progress()).toHaveLength(2); // nothing changed
+    h.send('c', { type: 'progress', round: 0, value: -3 });
+    expect(progress()).toHaveLength(3);
+    expect((progress()[2] as { values: Record<string, number> }).values[pids[2]!]).toBe(0);
+  });
+
+  it('ignores progress and results that are late, for another round or from non-participants', () => {
+    setupThree();
+    h.send('a', { type: 'start' });
+    h.send('a', { type: 'progress', round: 0, value: 0.5 }); // intro
+    h.advance(INTRO_MS);
+    h.send('a', { type: 'result', round: 0, score: 5 }); // countdown
+    h.advance(COUNTDOWN_MS);
+    h.join('d', 'Dan'); // joined mid-round
+    h.clear();
+    h.send('d', { type: 'result', round: 0, score: 5 });
+    h.send('a', { type: 'result', round: 3, score: 5 });
+    h.send('stage', { type: 'result', round: 0, score: 5 });
+    expect(h.msgs('a').filter((m) => m.type === 'state')).toEqual([]); // nothing changed
+    expect(h.msgs('stage').filter((m) => m.type === 'progress')).toHaveLength(0);
+    for (const id of ['a', 'd', 'stage']) expect(h.errors(id)).toEqual([]);
+  });
+});
+
+describe('show flow', () => {
+  it('only the host can start, only from the lobby', () => {
+    setupThree();
+    h.send('b', { type: 'start' });
+    h.send('stage', { type: 'start' });
+    expect(beat().kind).toBe('lobby');
+    h.send('a', { type: 'start' });
+    expect(beat()).toMatchObject({ kind: 'intro', round: 0, totalRounds: 3, game: 'masher', endsAt: h.time + INTRO_MS });
+    h.send('a', { type: 'start' });
+    expect(beat().kind).toBe('intro');
+  });
+
+  it('runs intro -> countdown -> live with seed, goAt and endsAt', () => {
+    setupThree();
+    h.randomValue = 0.999999;
+    const t0 = h.time;
+    h.send('a', { type: 'start' });
+    h.advance(INTRO_MS);
+    const c = beat();
+    expect(c).toMatchObject({ kind: 'countdown', round: 0, game: 'masher', goAt: t0 + INTRO_MS + COUNTDOWN_MS, durationMs: 10000 });
+    expect((c as { seed: number }).seed).toBe(Math.floor(0.999999 * 2 ** 32));
+    expect(h.state('a').roundPlayers).toHaveLength(3);
+    h.advance(COUNTDOWN_MS);
+    expect(beat()).toMatchObject({ kind: 'live', endsAt: t0 + INTRO_MS + COUNTDOWN_MS + 10000 + RESULT_GRACE_MS });
+  });
+
+  it('plays a full party to the finale with correct points and standings', () => {
+    setupThree();
+    const [A, B, C] = h.state('a').players.map((p) => p.id) as [string, string, string];
+    h.send('a', { type: 'start' });
+
+    // Round 0 masher (higher wins): c 90, b 60, a 40
+    h.advance(INTRO_MS + COUNTDOWN_MS);
+    playRound({ a: 40, b: 60, c: 90 });
+    let reveal = beat() as Extract<ReturnType<typeof beat>, { kind: 'reveal' }>;
+    expect(reveal.kind).toBe('reveal');
+    expect(reveal.results.map((r) => [r.playerId, r.place, r.points])).toEqual([[C, 1, 10], [B, 2, 7], [A, 3, 5]]);
+    expect(reveal.endsAt - reveal.startedAt).toBe(revealDurationMs(3));
+    expect(h.state('a').players.every((p) => p.score === 0)).toBe(true); // not spoiled
+    expect(h.state('a').roundPlayers).toEqual([]);
+    h.advance(revealDurationMs(3));
+    let st = beat() as Extract<ReturnType<typeof beat>, { kind: 'standings' }>;
+    expect(st).toMatchObject({ kind: 'standings', round: 0, isFinal: false });
+    expect(st.standings.map((s) => [s.playerId, s.score, s.rank, s.previousRank])).toEqual([
+      [C, 10, 1, null], [B, 7, 2, null], [A, 5, 3, null],
+    ]);
+    expect(st.awards).toEqual([]);
+
+    // Round 1 timing (lower wins): a 10, b 50, c 300 -> a wins
+    h.advance(STANDINGS_MS);
+    expect(beat()).toMatchObject({ kind: 'intro', round: 1, game: 'timing' });
+    h.advance(INTRO_MS + COUNTDOWN_MS);
+    playRound({ a: 10, b: 50, c: 300 });
+    reveal = beat() as typeof reveal;
+    expect(reveal.results.map((r) => r.playerId)).toEqual([A, B, C]);
+    h.advance(revealDurationMs(3));
+    st = beat() as typeof st;
+    expect(st.standings.map((s) => [s.playerId, s.score, s.rank, s.previousRank])).toEqual([
+      [A, 15, 1, 3], [C, 15, 1, 1], [B, 14, 3, 2],
+    ].sort((x, y) => (x[2] as number) - (y[2] as number)));
+    expect(st.awards.map((a) => a.id)).toEqual(['biggest-climber']);
+    expect(st.awards[0]).toMatchObject({ playerId: A, detail: 'Up 2 places' });
+
+    // Round 2 memory (higher wins): a 500, b 700, c 100 -> b wins, a no result
+    h.advance(STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    expect(beat()).toMatchObject({ kind: 'live', round: 2, game: 'memory' });
+    h.send('b', { type: 'result', round: 2, score: 700 });
+    h.send('c', { type: 'result', round: 2, score: 100 });
+    h.advance(MINIGAMES.memory!.durationMs + RESULT_GRACE_MS); // a never answers
+    reveal = beat() as typeof reveal;
+    expect(reveal.results.map((r) => [r.playerId, r.score, r.place, r.points])).toEqual([
+      [B, 700, 1, 10], [C, 100, 2, 7], [A, null, 3, 0],
+    ]);
+    h.advance(revealDurationMs(3));
+    st = beat() as typeof st;
+    expect(st.isFinal).toBe(true);
+    expect(st.standings.map((s) => [s.playerId, s.score, s.rank])).toEqual([[B, 24, 1], [C, 22, 2], [A, 15, 3]]);
+
+    h.advance(STANDINGS_MS);
+    const fin = beat() as Extract<ReturnType<typeof beat>, { kind: 'finale' }>;
+    expect(fin.kind).toBe('finale');
+    expect(fin.standings.map((s) => s.playerId)).toEqual([B, C, A]);
+    expect(fin.awards.map((a) => [a.id, a.playerId])).toEqual([['champion', B]]);
+    expect(h.timers).toEqual([]); // finale has no timer
+    expect(h.state('a').players.map((p) => p.score)).toEqual([15, 24, 22]);
+  });
+
+  it('awards on-a-roll and most-wins', () => {
+    setupThree();
+    const [, , C] = h.state('a').players.map((p) => p.id) as [string, string, string];
+    h.send('a', { type: 'start' });
+    h.advance(INTRO_MS + COUNTDOWN_MS);
+    playRound({ a: 10, b: 20, c: 90 });
+    h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    playRound({ a: 300, b: 200, c: 5 }); // c wins again (lower)
+    h.advance(revealDurationMs(3));
+    const st = beat() as Extract<ReturnType<typeof beat>, { kind: 'standings' }>;
+    expect(st.awards.map((a) => [a.id, a.playerId])).toEqual([['on-a-roll', C]]);
+    h.advance(STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    playRound({ a: 900, b: 100, c: 200 }); // a wins memory
+    h.advance(revealDurationMs(3) + STANDINGS_MS);
+    const fin = beat() as Extract<ReturnType<typeof beat>, { kind: 'finale' }>;
+    expect(fin.awards.map((a) => [a.id, a.playerId])).toEqual([['champion', C]]);
+  });
+
+  it('ends early once every connected participant has submitted; first result wins; clamps', () => {
+    setupThree();
+    toLive();
+    const pid = h.state('a').players[0]!.id;
+    h.send('a', { type: 'result', round: 0, score: 50 });
+    h.send('a', { type: 'result', round: 0, score: 99 });
+    expect(h.state('a').submitted).toEqual([pid]);
+    h.send('b', { type: 'result', round: 0, score: 1e9 });
+    expect(beat().kind).toBe('live');
+    h.send('c', { type: 'result', round: 0, score: -1e9 });
+    const reveal = beat() as Extract<ReturnType<typeof beat>, { kind: 'reveal' }>;
+    expect(reveal.kind).toBe('reveal');
+    expect(reveal.results.map((r) => r.score)).toEqual([1e6, 50, -1e6]);
+    // late result after the round ended is ignored
+    h.send('a', { type: 'result', round: 0, score: 1 });
+    expect(beat().kind).toBe('reveal');
+  });
+
+  it('ends at endsAt when someone has not submitted', () => {
+    setupThree();
+    toLive();
+    h.send('a', { type: 'result', round: 0, score: 50 });
+    h.send('b', { type: 'result', round: 0, score: 40 });
+    h.advance(10000 + RESULT_GRACE_MS - 1);
+    expect(beat().kind).toBe('live');
+    h.advance(1);
+    expect(beat().kind).toBe('reveal');
+  });
+
+  it('a participant who disconnects mid-round does not block the early end', () => {
+    setupThree();
+    toLive();
+    h.send('a', { type: 'result', round: 0, score: 50 });
+    h.send('b', { type: 'result', round: 0, score: 40 });
+    h.director.onDisconnect('c');
+    const reveal = beat() as Extract<ReturnType<typeof beat>, { kind: 'reveal' }>;
+    expect(reveal.kind).toBe('reveal');
+    expect(reveal.results.find((r) => r.score === null)).toMatchObject({ points: 0 });
+  });
+
+  it('a late joiner sits out the current round and plays the next', () => {
+    setupThree();
+    toLive();
+    h.join('d', 'Dan');
+    const did = h.state('d').players[3]!.id;
+    expect(h.state('d').roundPlayers).not.toContain(did);
+    playRound({ a: 1, b: 2, c: 3, d: 4 });
+    const reveal = beat() as Extract<ReturnType<typeof beat>, { kind: 'reveal' }>;
+    expect(reveal.results.map((r) => r.playerId)).not.toContain(did);
+    h.advance(revealDurationMs(3));
+    const st = beat() as Extract<ReturnType<typeof beat>, { kind: 'standings' }>;
+    expect(st.standings).toHaveLength(4);
+    expect(st.standings.find((s) => s.playerId === did)).toMatchObject({ score: 0, rank: 4 });
+    h.advance(STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    expect(h.state('a').roundPlayers).toContain(did);
+  });
+
+  it('a disconnected player is not in the next round but keeps score', () => {
+    setupThree();
+    toLive();
+    playRound({ a: 1, b: 2, c: 3 });
+    h.director.onDisconnect('c');
+    h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    const s = h.state('a');
+    expect(s.roundPlayers).toHaveLength(2);
+    expect(s.players[2]).toMatchObject({ connected: false, score: 10 });
+  });
+
+  it('again returns to the lobby, resets scores and drops disconnected players', () => {
+    setupThree();
+    h.send('a', { type: 'start' });
+    for (let r = 0; r < 3; r++) {
+      h.advance(INTRO_MS + COUNTDOWN_MS);
+      playRound({ a: 1, b: 2, c: 3 });
+      h.advance(revealDurationMs(3) + STANDINGS_MS);
+    }
+    expect(beat().kind).toBe('finale');
+    h.director.onDisconnect('c');
+    h.send('b', { type: 'again' }); // not host
+    expect(beat().kind).toBe('finale');
+    h.send('a', { type: 'again' });
+    const s = h.state('a');
+    expect(s.beat.kind).toBe('lobby');
+    expect(s.players.map((p) => [p.name, p.score])).toEqual([['Ann', 0], ['Ben', 0]]);
+    h.send('a', { type: 'start' });
+    expect(beat().kind).toBe('intro');
+  });
+
+  it('again is ignored outside the finale', () => {
+    setupThree();
+    h.send('a', { type: 'again' });
+    expect(beat().kind).toBe('lobby');
+  });
+});

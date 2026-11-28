@@ -1,0 +1,527 @@
+import type { Beat, ClientMessage, PlayerInfo, RoomState, RoundResult, ServerMessage } from '../shared/protocol';
+import {
+  COUNTDOWN_MS,
+  EMOTE_MIN_INTERVAL_MS,
+  INTRO_MS,
+  MAX_NAME_LENGTH,
+  MAX_PLAYERS,
+  PLAYER_COLOURS,
+  PROGRESS_BROADCAST_MS,
+  RESULT_GRACE_MS,
+  STANDINGS_MS,
+  revealDurationMs,
+} from '../shared/constants';
+import { DEFAULT_PLAYLIST, MINIGAMES } from '../minigames/meta';
+import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
+
+export interface DirectorDeps {
+  code: string;
+  now(): number;
+  setTimer(fn: () => void, ms: number): unknown;
+  clearTimer(handle: unknown): void;
+  send(connId: string, msg: ServerMessage): void;
+  close(connId: string): void;
+  random(): number;
+}
+
+export const LOBBY_REMOVE_AFTER_MS = 15_000;
+const MAX_SCORE_MAGNITUDE = 1e6;
+
+interface Player {
+  id: string;
+  name: string;
+  token: string;
+  colour: string;
+  score: number;
+  connId: string | null;
+  removeTimer: unknown;
+  lastEmoteAt: number;
+}
+
+interface Conn {
+  role: 'stage' | 'player' | null;
+  playerId: string | null;
+}
+
+class BadMessage extends Error {}
+
+export class Director {
+  private players: Player[] = []; // join order
+  private conns = new Map<string, Conn>();
+  private beat: Beat = { kind: 'lobby' };
+  private playlist = DEFAULT_PLAYLIST;
+  private roundPlayers: string[] = [];
+  private submitted = new Map<string, number>();
+  private progress = new Map<string, number>();
+  private progressDirty = false;
+  private lastProgressSentAt = -Infinity;
+  private progressTimer: unknown = null;
+  private beatTimer: unknown = null;
+  private nextPlayerNumber = 1;
+
+  // History of the current party, for awards and the finale.
+  private winnersByRound: string[][] = [];
+  private lastStandings: ReturnType<typeof computeStandings> = [];
+
+  constructor(private deps: DirectorDeps) {}
+
+  get code(): string {
+    return this.deps.code;
+  }
+
+  get connectionCount(): number {
+    return this.conns.size;
+  }
+
+  // ---- inbound ----------------------------------------------------------
+
+  onConnect(connId: string): void {
+    this.conns.set(connId, { role: null, playerId: null });
+  }
+
+  onDisconnect(connId: string): void {
+    const conn = this.conns.get(connId);
+    if (!conn) return; // already replaced or closed by us
+    this.conns.delete(connId);
+    if (conn.role !== 'player') return;
+
+    const player = this.playerById(conn.playerId);
+    if (!player || player.connId !== connId) return;
+    player.connId = null;
+
+    if (this.beat.kind === 'lobby') {
+      player.removeTimer = this.deps.setTimer(() => this.removeIfStillAway(player.id), LOBBY_REMOVE_AFTER_MS);
+    }
+    this.broadcastState();
+    if (this.beat.kind === 'live') this.endRoundIfComplete();
+  }
+
+  onMessage(connId: string, raw: string): void {
+    const conn = this.conns.get(connId);
+    if (!conn) return;
+    try {
+      const msg = parseMessage(raw);
+      this.handle(connId, conn, msg);
+    } catch (e) {
+      if (!(e instanceof BadMessage)) throw e;
+      this.deps.send(connId, { type: 'error', code: 'bad-message', message: e.message });
+    }
+  }
+
+  // Cancels every timer. The Director must not be used afterwards.
+  dispose(): void {
+    this.clearBeatTimer();
+    this.clearProgressTimer();
+    for (const p of this.players) this.clearRemoveTimer(p);
+  }
+
+  // ---- message handling --------------------------------------------------
+
+  private handle(connId: string, conn: Conn, msg: ClientMessage): void {
+    if (msg.type === 'sync') {
+      this.deps.send(connId, { type: 'sync', t0: msg.t0, t1: this.deps.now() });
+      return;
+    }
+    if (msg.type === 'hello') {
+      if (conn.role) throw new BadMessage('Already joined.');
+      this.handleHello(connId, conn, msg);
+      return;
+    }
+    if (!conn.role) throw new BadMessage('Send hello first.');
+    if (conn.role === 'stage') return; // the stage only watches
+
+    const player = this.playerById(conn.playerId)!;
+    switch (msg.type) {
+      case 'start':
+        if (this.beat.kind === 'lobby' && this.isHost(player) && player.connId === connId) this.startParty();
+        break;
+      case 'again':
+        if (this.beat.kind === 'finale' && this.isHost(player)) this.backToLobby();
+        break;
+      case 'emote':
+        this.handleEmote(player);
+        break;
+      case 'progress':
+        this.handleProgress(player, msg.round, msg.value);
+        break;
+      case 'result':
+        this.handleResult(player, msg.round, msg.score);
+        break;
+    }
+  }
+
+  private handleHello(connId: string, conn: Conn, msg: Extract<ClientMessage, { type: 'hello' }>): void {
+    if (msg.role === 'stage') {
+      conn.role = 'stage';
+      this.deps.send(connId, { type: 'welcome', role: 'stage', playerId: null, state: this.state(), serverNow: this.deps.now() });
+      this.broadcastState();
+      return;
+    }
+
+    const name = cleanName(msg.name);
+    if (!name) throw new BadMessage('Name is empty.');
+    if (msg.token.length < 8 || msg.token.length > 64) throw new BadMessage('Token must be 8 to 64 characters.');
+
+    let player = this.players.find((p) => p.token === msg.token);
+    if (player) {
+      if (player.connId) {
+        this.conns.delete(player.connId);
+        this.deps.close(player.connId);
+      }
+      this.clearRemoveTimer(player);
+      if (this.beat.kind === 'lobby') player.name = this.uniqueName(name, player);
+    } else {
+      if (this.players.length >= MAX_PLAYERS) {
+        this.deps.send(connId, { type: 'error', code: 'room-full', message: 'This room is full.' });
+        return;
+      }
+      player = {
+        id: `p${this.nextPlayerNumber++}`,
+        name: this.uniqueName(name, null),
+        token: msg.token,
+        colour: this.freeColour(),
+        score: 0,
+        connId: null,
+        removeTimer: null,
+        lastEmoteAt: -Infinity,
+      };
+      this.players.push(player);
+    }
+    player.connId = connId;
+    conn.role = 'player';
+    conn.playerId = player.id;
+    this.deps.send(connId, { type: 'welcome', role: 'player', playerId: player.id, state: this.state(), serverNow: this.deps.now() });
+    this.broadcastState();
+  }
+
+  private handleEmote(player: Player): void {
+    const now = this.deps.now();
+    if (now - player.lastEmoteAt < EMOTE_MIN_INTERVAL_MS) return;
+    player.lastEmoteAt = now;
+    this.sendToStages({ type: 'emote', playerId: player.id });
+  }
+
+  private handleProgress(player: Player, round: number, value: number): void {
+    const beat = this.beat;
+    if (beat.kind !== 'live' || beat.round !== round || !this.roundPlayers.includes(player.id)) return;
+    this.progress.set(player.id, Math.min(1, Math.max(0, value)));
+    this.progressDirty = true;
+    this.scheduleProgressBroadcast();
+  }
+
+  private handleResult(player: Player, round: number, score: number): void {
+    const beat = this.beat;
+    if (beat.kind !== 'live' || beat.round !== round || !this.roundPlayers.includes(player.id)) return;
+    if (this.submitted.has(player.id)) return;
+    this.submitted.set(player.id, Math.max(-MAX_SCORE_MAGNITUDE, Math.min(MAX_SCORE_MAGNITUDE, score)));
+    this.broadcastState();
+    this.endRoundIfComplete();
+  }
+
+  // ---- show flow ---------------------------------------------------------
+
+  private startParty(): void {
+    if (!this.players.some((p) => p.connId)) return;
+    for (const p of this.players) {
+      p.score = 0;
+      this.clearRemoveTimer(p); // nobody is removed once the show has started
+    }
+    this.playlist = DEFAULT_PLAYLIST;
+    this.winnersByRound = [];
+    this.lastStandings = [];
+    this.startIntro(0);
+  }
+
+  private startIntro(round: number): void {
+    const now = this.deps.now();
+    this.beat = {
+      kind: 'intro',
+      round,
+      totalRounds: this.playlist.length,
+      game: this.playlist[round]!,
+      startedAt: now,
+      endsAt: now + INTRO_MS,
+    };
+    this.afterBeatChange(INTRO_MS, () => this.startCountdown());
+  }
+
+  private startCountdown(): void {
+    const intro = this.beat as Extract<Beat, { kind: 'intro' }>;
+    const now = this.deps.now();
+    this.roundPlayers = this.players.filter((p) => p.connId).map((p) => p.id);
+    this.submitted.clear();
+    this.progress.clear();
+    this.progressDirty = false;
+    const durationMs = MINIGAMES[intro.game]!.durationMs;
+    this.beat = {
+      kind: 'countdown',
+      round: intro.round,
+      totalRounds: intro.totalRounds,
+      game: intro.game,
+      seed: Math.floor(this.deps.random() * 2 ** 32) >>> 0,
+      startedAt: now,
+      goAt: now + COUNTDOWN_MS,
+      durationMs,
+    };
+    this.afterBeatChange(COUNTDOWN_MS, () => this.startLive());
+  }
+
+  private startLive(): void {
+    const c = this.beat as Extract<Beat, { kind: 'countdown' }>;
+    const endsAt = c.goAt + c.durationMs + RESULT_GRACE_MS;
+    this.beat = {
+      kind: 'live',
+      round: c.round,
+      totalRounds: c.totalRounds,
+      game: c.game,
+      seed: c.seed,
+      goAt: c.goAt,
+      durationMs: c.durationMs,
+      endsAt,
+    };
+    this.lastProgressSentAt = -Infinity;
+    this.afterBeatChange(Math.max(0, endsAt - this.deps.now()), () => this.endRound());
+  }
+
+  private endRoundIfComplete(): void {
+    if (this.beat.kind !== 'live') return;
+    const connected = this.roundPlayers.filter((id) => this.playerById(id)?.connId);
+    // With nobody connected there is nobody to wait for, but also nobody to
+    // cut short: let the clock run so a dropped phone can come back.
+    if (connected.length > 0 && connected.every((id) => this.submitted.has(id))) this.endRound();
+  }
+
+  private endRound(): void {
+    const live = this.beat as Extract<Beat, { kind: 'live' }>;
+    this.clearProgressTimer();
+    const direction = MINIGAMES[live.game]!.scoring;
+    const entries = this.players
+      .filter((p) => this.roundPlayers.includes(p.id))
+      .map((p) => ({ playerId: p.id, score: this.submitted.get(p.id) ?? null }));
+    const results = rankRound(entries, direction);
+    this.winnersByRound.push(results.filter((r) => r.score !== null && r.place === 1).map((r) => r.playerId));
+
+    const now = this.deps.now();
+    const duration = revealDurationMs(this.roundPlayers.length);
+    this.beat = {
+      kind: 'reveal',
+      round: live.round,
+      totalRounds: live.totalRounds,
+      game: live.game,
+      results,
+      startedAt: now,
+      endsAt: now + duration,
+    };
+    this.roundPlayers = [];
+    this.submitted.clear();
+    this.progress.clear();
+    this.afterBeatChange(duration, () => this.startStandings(results));
+  }
+
+  private startStandings(results: RoundResult[]): void {
+    const reveal = this.beat as Extract<Beat, { kind: 'reveal' }>;
+    const previousRanks = reveal.round === 0 ? null : rankTotals(this.totals());
+    for (const r of results) {
+      const p = this.playerById(r.playerId);
+      if (p) p.score += r.points;
+    }
+    const standings = computeStandings(this.totals(), previousRanks);
+    this.lastStandings = standings;
+    const isFinal = reveal.round === this.playlist.length - 1;
+    const now = this.deps.now();
+    this.beat = {
+      kind: 'standings',
+      round: reveal.round,
+      totalRounds: reveal.totalRounds,
+      standings,
+      awards: roundAwards({ standings, joinOrder: this.players.map((p) => p.id), winnersByRound: this.winnersByRound }),
+      isFinal,
+      startedAt: now,
+      endsAt: now + STANDINGS_MS,
+    };
+    this.afterBeatChange(STANDINGS_MS, () => (isFinal ? this.startFinale() : this.startIntro(reveal.round + 1)));
+  }
+
+  private startFinale(): void {
+    this.beat = {
+      kind: 'finale',
+      standings: this.lastStandings,
+      awards: finaleAwards({
+        standings: this.lastStandings,
+        joinOrder: this.players.map((p) => p.id),
+        winnersByRound: this.winnersByRound,
+      }),
+      startedAt: this.deps.now(),
+    };
+    this.afterBeatChange(null);
+  }
+
+  private backToLobby(): void {
+    for (const p of this.players) p.score = 0;
+    this.players = this.players.filter((p) => p.connId);
+    this.winnersByRound = [];
+    this.lastStandings = [];
+    this.beat = { kind: 'lobby' };
+    this.afterBeatChange(null);
+  }
+
+  private afterBeatChange(nextInMs: number | null, next?: () => void): void {
+    this.clearBeatTimer();
+    if (nextInMs !== null && next) {
+      this.beatTimer = this.deps.setTimer(() => {
+        this.beatTimer = null;
+        next();
+      }, nextInMs);
+    }
+    this.broadcastState();
+  }
+
+  // ---- progress throttle -------------------------------------------------
+
+  private scheduleProgressBroadcast(): void {
+    if (this.progressTimer) return;
+    const wait = this.lastProgressSentAt + PROGRESS_BROADCAST_MS - this.deps.now();
+    if (wait <= 0) {
+      this.flushProgress();
+      return;
+    }
+    this.progressTimer = this.deps.setTimer(() => {
+      this.progressTimer = null;
+      this.flushProgress();
+    }, wait);
+  }
+
+  private flushProgress(): void {
+    if (!this.progressDirty || this.beat.kind !== 'live') return;
+    this.progressDirty = false;
+    this.lastProgressSentAt = this.deps.now();
+    this.sendToStages({ type: 'progress', round: this.beat.round, values: Object.fromEntries(this.progress) });
+  }
+
+  // ---- helpers -----------------------------------------------------------
+
+  private removeIfStillAway(playerId: string): void {
+    const p = this.playerById(playerId);
+    if (!p || p.connId || this.beat.kind !== 'lobby') return;
+    this.players = this.players.filter((x) => x !== p);
+    this.broadcastState();
+  }
+
+  private clearBeatTimer(): void {
+    if (this.beatTimer) this.deps.clearTimer(this.beatTimer);
+    this.beatTimer = null;
+  }
+
+  private clearProgressTimer(): void {
+    if (this.progressTimer) this.deps.clearTimer(this.progressTimer);
+    this.progressTimer = null;
+  }
+
+  private clearRemoveTimer(p: Player): void {
+    if (p.removeTimer) this.deps.clearTimer(p.removeTimer);
+    p.removeTimer = null;
+  }
+
+  private playerById(id: string | null): Player | undefined {
+    return id ? this.players.find((p) => p.id === id) : undefined;
+  }
+
+  private hostId(): string | null {
+    return this.players.find((p) => p.connId)?.id ?? null;
+  }
+
+  private isHost(p: Player): boolean {
+    return this.hostId() === p.id;
+  }
+
+  private totals(): { playerId: string; score: number }[] {
+    return this.players.map((p) => ({ playerId: p.id, score: p.score }));
+  }
+
+  private uniqueName(name: string, self: Player | null): string {
+    const taken = new Set(this.players.filter((p) => p !== self).map((p) => p.name));
+    if (!taken.has(name)) return name;
+    for (let n = 2; ; n++) {
+      // Keep the suffix inside the length limit by trimming the base name.
+      const suffix = ` ${n}`;
+      const candidate = name.slice(0, MAX_NAME_LENGTH - suffix.length).trimEnd() + suffix;
+      if (!taken.has(candidate)) return candidate;
+    }
+  }
+
+  private freeColour(): string {
+    const used = new Set(this.players.map((p) => p.colour));
+    return PLAYER_COLOURS.find((c) => !used.has(c)) ?? PLAYER_COLOURS[0]!;
+  }
+
+  private state(): RoomState {
+    const host = this.hostId();
+    const players: PlayerInfo[] = this.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      colour: p.colour,
+      isHost: p.id === host,
+      connected: p.connId !== null,
+      score: p.score,
+    }));
+    return {
+      code: this.deps.code,
+      players,
+      playlist: this.playlist,
+      beat: this.beat,
+      roundPlayers: this.roundPlayers,
+      submitted: [...this.submitted.keys()],
+    };
+  }
+
+  private broadcastState(): void {
+    const msg: ServerMessage = { type: 'state', state: this.state() };
+    for (const [id, conn] of this.conns) if (conn.role) this.deps.send(id, msg);
+  }
+
+  private sendToStages(msg: ServerMessage): void {
+    for (const [id, conn] of this.conns) if (conn.role === 'stage') this.deps.send(id, msg);
+  }
+}
+
+function cleanName(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH).trim();
+}
+
+function isNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+function parseMessage(raw: string): ClientMessage {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new BadMessage('Invalid JSON.');
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new BadMessage('Expected an object.');
+  const m = data as Record<string, unknown>;
+  switch (m.type) {
+    case 'hello':
+      if (m.role === 'stage') return { type: 'hello', role: 'stage' };
+      if (m.role === 'player' && typeof m.name === 'string' && typeof m.token === 'string') {
+        return { type: 'hello', role: 'player', name: m.name, token: m.token };
+      }
+      throw new BadMessage('Bad hello.');
+    case 'sync':
+      if (isNum(m.t0)) return { type: 'sync', t0: m.t0 };
+      throw new BadMessage('Bad sync.');
+    case 'start':
+    case 'emote':
+    case 'again':
+      return { type: m.type };
+    case 'progress':
+      if (isNum(m.round) && isNum(m.value)) return { type: 'progress', round: m.round, value: m.value };
+      throw new BadMessage('Bad progress.');
+    case 'result':
+      if (isNum(m.round) && isNum(m.score)) return { type: 'result', round: m.round, score: m.score };
+      throw new BadMessage('Bad result.');
+    default:
+      throw new BadMessage('Unknown message type.');
+  }
+}

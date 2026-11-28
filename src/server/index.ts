@@ -1,4 +1,5 @@
-import type { ClientMessage, ServerMessage } from '../shared/protocol';
+import type { ServerMessage } from '../shared/protocol';
+import { Director } from './director';
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '../shared/constants';
 
 export interface Env {
@@ -37,16 +38,75 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-// Minimal placeholder room; the internals are replaced later.
+const IDLE_RESET_MS = 10 * 60 * 1000;
+
+// Thin adapter: sockets and timers in, Director calls out. State lives in memory,
+// so a restarted object loses its party but keeps the room code reserved.
 export class Room implements DurableObject {
-  constructor(private ctx: DurableObjectState, private env: Env) {}
+  private director: Director | null = null;
+  private sockets = new Map<string, WebSocket>();
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private ctx: DurableObjectState, private env: Env) {
+    void this.ctx.blockConcurrencyWhile(async () => {
+      const code = await this.ctx.storage.get<string>('code');
+      if (code) this.openRoom(code);
+    });
+  }
+
+  private openRoom(code: string): void {
+    this.director = new Director({
+      code,
+      now: () => Date.now(),
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      random: () => Math.random(),
+      send: (id, msg) => {
+        try {
+          this.sockets.get(id)?.send(JSON.stringify(msg));
+        } catch {
+          // socket already gone; its close event will clean up
+        }
+      },
+      close: (id) => {
+        const ws = this.sockets.get(id);
+        this.sockets.delete(id);
+        try {
+          ws?.close(1000, 'replaced');
+        } catch {
+          // already closed
+        }
+      },
+    });
+    this.armIdleTimer();
+  }
+
+  private armIdleTimer(): void {
+    this.cancelIdleTimer();
+    this.idleTimer = setTimeout(() => void this.resetRoom(), IDLE_RESET_MS);
+  }
+
+  private cancelIdleTimer(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  // Frees the room code: the next POST /api/rooms may hand it out again.
+  private async resetRoom(): Promise<void> {
+    this.idleTimer = null;
+    this.director?.dispose();
+    this.director = null;
+    this.sockets.clear();
+    await this.ctx.storage.deleteAll();
+  }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === 'POST' && url.pathname === '/create') {
-      if (await this.ctx.storage.get('created')) return new Response('exists', { status: 409 });
-      await this.ctx.storage.put('created', true);
-      await this.ctx.storage.put('code', request.headers.get('x-room-code'));
+      if (this.director) return new Response('exists', { status: 409 });
+      const code = request.headers.get('x-room-code') ?? '';
+      await this.ctx.storage.put('code', code);
+      this.openRoom(code);
       return new Response('created', { status: 201 });
     }
 
@@ -56,24 +116,34 @@ export class Room implements DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     server.accept();
-    const send = (msg: ServerMessage) => server.send(JSON.stringify(msg));
 
-    if (!(await this.ctx.storage.get('created'))) {
-      send({ type: 'error', code: 'room-not-found', message: 'No such room.' });
+    const director = this.director;
+    if (!director) {
+      const err: ServerMessage = { type: 'error', code: 'room-not-found', message: 'No such room.' };
+      server.send(JSON.stringify(err));
       server.close(1008, 'room-not-found');
       return new Response(null, { status: 101, webSocket: client });
     }
 
+    const connId = crypto.randomUUID();
+    this.sockets.set(connId, server);
+    this.cancelIdleTimer();
+    director.onConnect(connId);
+
     server.addEventListener('message', (ev) => {
-      let msg: ClientMessage;
       try {
-        msg = JSON.parse(String(ev.data)) as ClientMessage;
-      } catch {
-        send({ type: 'error', code: 'bad-message', message: 'Invalid JSON.' });
-        return;
+        director.onMessage(connId, typeof ev.data === 'string' ? ev.data : '');
+      } catch (e) {
+        console.error('director error', e);
       }
-      if (msg.type === 'sync') send({ type: 'sync', t0: msg.t0, t1: Date.now() });
     });
+    const gone = () => {
+      this.sockets.delete(connId);
+      director.onDisconnect(connId);
+      if (this.director === director && director.connectionCount === 0) this.armIdleTimer();
+    };
+    server.addEventListener('close', gone);
+    server.addEventListener('error', gone);
     return new Response(null, { status: 101, webSocket: client });
   }
 }
