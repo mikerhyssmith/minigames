@@ -1,0 +1,118 @@
+# Party minigames (validation prototype)
+
+Everyone at a party plays short minigames on their own phone at the same moment, while a big-screen "stage" runs the show around them (countdowns, live race bars, results, standings, finale). A room server, the "director", sequences the timed beats and owns the scores. The idea and the intended architecture are in [docs/design.md](docs/design.md).
+
+This is a validation prototype and deliberately differs from the design doc's stack: it is a single npm package (no monorepo, no Phaser), the stage is a web page opened in a browser rather than a TV app, and the server is one Cloudflare Worker with a Durable Object per room.
+
+## Requirements
+
+- Node 22 or newer (developed on 22.23) and npm.
+- `npm install`. Everything else (Vite, Wrangler, Vitest, TypeScript) is a dev dependency.
+- The e2e test additionally needs Playwright with Chromium installed globally (it is not a dependency of this project, see below).
+
+## Running locally for development
+
+Two servers, in two terminals:
+
+```
+npm run dev:api     # wrangler dev: Worker + Durable Object on :8787
+npm run dev:web     # Vite on :5173, proxies /api (including WebSockets) to the API
+```
+
+- Phone: http://localhost:5173/
+- Stage: http://localhost:5173/stage.html (in Vite dev it is `stage.html`; the built Worker serves it at `/stage`)
+
+Vite allows only one dev server per project at a time in practice: a second `npm run dev:web` takes the next free port and then proxies to the same API. To run two copies side by side, give each its own `PORT` (Vite), `API_PORT` and `INSPECTOR_PORT` (wrangler), for example `API_PORT=8801 INSPECTOR_PORT=9301 npm run dev:api` and `API_PORT=8801 PORT=5174 npm run dev:web`.
+
+## Running a party on a home network (no deploy)
+
+The Worker serves the built pages itself, so one process is enough.
+
+```
+npm run party
+```
+
+This builds, starts `wrangler dev` bound to all interfaces on port 8787 (`PORT=9000 npm run party` to change it) and prints the address to open. By hand that is `npm run build` then `npx wrangler dev --ip 0.0.0.0 --port 8787`.
+
+1. On the laptop connected to the TV, open `http://<laptop-ip>:8787/stage`, using the address `npm run party` printed. Do not use `localhost`: the QR code on the stage is built from the address of the page, so it would point phones at `localhost`.
+2. Press the start button on the stage. It shows a QR code and a four-letter room code.
+3. Phones on the same wifi scan the QR code (or open the address and type the code), enter a name and join. The first person to join is the host and starts the game from their phone.
+
+Insecure-context limits (the page is plain `http://` on a LAN address, which browsers do not treat as a secure context). Checked in headless Chromium by the e2e test run with `--lan`: joining, all three games, reveal, standings, finale and "Play again" work with no console or page errors. What is missing in that mode:
+
+- `navigator.wakeLock` does not exist, so a phone may dim or lock its screen mid-game. The code tolerates this; keep the screen on by touching it, or raise the phone's auto-lock time.
+- `crypto.randomUUID` and `navigator.clipboard` do not exist. Nothing in the client uses them (the server, which runs in Workers, uses `randomUUID`).
+- Not verified: how real phone browsers treat plain-http pages beyond that, such as iOS "not secure" warnings or Android data-saver and "private DNS" setups. Speech and Web Audio are available in Chromium in that mode; whether a TV browser unlocks audio without a click is unverified (the stage has a sound button).
+- Phones and laptop must be on the same network, and "client isolation" on some guest wifi or routers blocks phone-to-laptop traffic.
+
+## Deploying to Cloudflare
+
+```
+npx wrangler login
+npm run deploy      # vite build && wrangler deploy
+```
+
+The free plan should work because the Durable Object uses the SQLite migration (`new_sqlite_classes`) already in `wrangler.jsonc`. This deploy path has NOT been run. A deployed Worker is https, so phones get a secure context and the wake lock works.
+
+## Tests
+
+```
+npm run typecheck   # app and server tsconfigs
+npm test            # Vitest: director, scoring, game logic, helpers (77 tests)
+npm run e2e         # whole party in a real browser, see below
+```
+
+### End-to-end test
+
+`npm run e2e` builds the clients, starts `wrangler dev` on a free port serving the built assets, and drives headless Chromium: one stage page (1280x720) and three phone pages in separate contexts (390x844, touch). The phones join through the room code and URL the stage shows, the first phone starts the game, and all three rounds are played with scripted input at three skill levels. It asserts, through reveal, standings, finale and "Play again", that every phone starts each game within a small tolerance of the same server time (measured spread is about 1 ms, limit 100 ms), each phone sends exactly one result per round, the stage and phones show the same scores, places and totals as the server's state (read over a spare stage socket), the QR code encodes the join URL, and no page logs errors. Then it stops the server. Exit code 0 means pass; otherwise it prints what failed and exits 1.
+
+Options: `--lan` (use the machine's non-loopback IP, wrangler bound to all interfaces, so the pages run in an insecure context), `--shots DIR` (save a screenshot of the stage and each phone, plus a side-by-side picture, at every beat), `--port N`.
+
+Playwright is taken from the global install (`createRequire(import.meta.url)('playwright')`) and is deliberately not in package.json; you need a global Playwright with Chromium available. The spread across phones is measured on one machine with one clock, so it shows the shared start logic works, not how phones with different clocks and network delay would behave.
+
+### Bots
+
+Fake players for trying the server and stage without phones:
+
+```
+node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host --stage
+```
+
+`--create` makes a room (or `--room CODE` joins one), `--count` is the number of bots, `--host` makes the first bot start the game, `--stage` also attaches a stage socket and counts what it receives, `--emote`, `--stay`, `--timeout SECONDS`. Bots reconnect with their token if a socket drops. Open the stage in a browser and give the bots the room code to watch a bot party.
+
+### Minigame dev harness
+
+Under Vite dev, http://localhost:5173/dev-games.html?game=masher&seed=123 runs one game on its own (`game` is `masher`, `timing` or `memory`; `countdown=3` and `bare=1` are optional) with controls and a score readout.
+
+## Project layout
+
+```
+src/shared/      wire protocol, constants, seeded RNG, theme.css
+src/minigames/   meta.ts (titles, durations, formatScore), types.ts, index.ts (loaders),
+                 one folder per game (index.ts, logic.ts, style.css), dev harness
+src/server/      Worker + Room Durable Object (index.ts), pure Director (director.ts), scoring.ts
+src/client/      connection.ts: WebSocket with reconnect and server clock sync
+src/play/        phone client, served at /
+src/stage/       big-screen stage, served at /stage (stage.html in Vite dev)
+scripts/         e2e.mjs, bots.mjs, party.mjs, dev-api.mjs
+test/            Vitest tests
+docs/design.md   the design doc
+```
+
+The Director has no I/O of its own: the Durable Object adapter feeds it sockets and timers, which is why most of the server is unit-tested without a browser.
+
+## Adding a minigame
+
+1. Create `src/minigames/<id>/` with `index.ts` (exports `mount(el, ctx)` returning `{ start, end, destroy }`, see `src/minigames/types.ts`), `logic.ts` (pure, testable rules; put a test in `test/minigames/`) and `style.css`.
+2. Add an entry to `MINIGAMES` in `src/minigames/meta.ts`: title, one-line instruction, emoji icon, `durationMs`, `scoring` (`higher-wins` or `lower-wins`), and extend `formatScore` so the stage and phones can print the score.
+3. Add a loader to `src/minigames/index.ts`.
+4. Add the id to `DEFAULT_PLAYLIST` in `meta.ts`. The e2e test hard-codes the three current games and their score text (`expectedScoreText`), so update it too.
+
+## Known limits
+
+- Phones need iOS 16+ or a 2022+ browser (the games use CSS container queries); older ones get a "browser too old" message.
+- Scores are self-reported: each phone computes its own score and sends it, so a determined player can cheat. The server only clamps the number to a sane range.
+- Rooms live in memory. If the server (or the Durable Object) restarts, the party is lost; the room code stays reserved but is empty. Rooms with nobody connected are freed after 10 minutes.
+- Music and the announcer (Web Audio and speech synthesis) have never been heard by anyone; they are only checked for not throwing.
+- Never tested on real phones or a real TV, only headless Chromium (desktop, emulated touch and phone viewport). Real-device timing, multi-touch, dimming and wifi behaviour are unknown.
+- The deploy to Cloudflare has not been run.
