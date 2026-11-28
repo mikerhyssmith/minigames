@@ -89,6 +89,7 @@ export function App() {
           id = msg.playerId;
           setPlayerId(id);
           store.saveRoom(code);
+          setUrlRoom(code); // a reload then comes straight back here
           awake.current ??= keepScreenAwake();
           apply(msg.state);
           setView('room');

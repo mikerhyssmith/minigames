@@ -263,7 +263,7 @@ h1, p { margin: 0; }
   20% { transform: scale(1); opacity: 1; }
   100% { transform: scale(0.9); opacity: 0.9; }
 }
-.done { background: rgba(21, 19, 46, 0.88); pointer-events: auto; }
+.done { background: rgba(21, 19, 46, 0.97); pointer-events: auto; }
 .done-card {
   display: flex;
   flex-direction: column;
