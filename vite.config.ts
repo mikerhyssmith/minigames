@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const apiPort = process.env.API_PORT ?? '8787';
 
@@ -16,8 +16,8 @@ export default defineConfig({
     outDir: 'dist',
     rollupOptions: {
       input: {
-        index: resolve(__dirname, 'index.html'),
-        stage: resolve(__dirname, 'stage.html'),
+        index: fileURLToPath(new URL('./index.html', import.meta.url)),
+        stage: fileURLToPath(new URL('./stage.html', import.meta.url)),
       },
     },
   },

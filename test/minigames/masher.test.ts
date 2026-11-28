@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTap, initialMasherState, nextSides, progressFor, recentRate } from '../../src/minigames/masher/logic';
+import { applyTap, initialMasherState, nextSides, progressFor, recentRate, TARGET_TAPS } from '../../src/minigames/masher/logic';
 import type { MasherState, Side } from '../../src/minigames/masher/logic';
 
 function play(sides: Side[]): { state: MasherState; valid: boolean[] } {
@@ -31,10 +31,11 @@ describe('masher logic', () => {
     expect(nextSides(play(['left']).state)).toEqual(['right']);
   });
 
-  it('caps progress at 120 taps', () => {
+  it('caps progress at the target', () => {
     expect(progressFor(0)).toBe(0);
-    expect(progressFor(60)).toBe(0.5);
-    expect(progressFor(500)).toBe(1);
+    expect(progressFor(TARGET_TAPS / 2)).toBe(0.5);
+    expect(progressFor(120)).toBeLessThan(1); // a very fast 10 s run still has room to go
+    expect(progressFor(TARGET_TAPS * 3)).toBe(1);
   });
 
   it('computes the recent tap rate', () => {

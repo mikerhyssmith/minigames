@@ -49,7 +49,7 @@ export function Lobby({ state, emotes, joinText }: { state: RoomState; emotes: R
   const count = state.players.length;
   return (
     <div class="screen lobby">
-      <div class="qr-card">
+      <div class="qr-card" data-join-url={url}>
         <svg viewBox={`0 0 ${qr.size} ${qr.size}`} shape-rendering="crispEdges" role="img" aria-label={`QR code to join room ${state.code}`}>
           <rect width={qr.size} height={qr.size} fill="#fff" />
           <path d={qr.path} fill="#15132e" />

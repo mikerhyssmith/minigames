@@ -1,6 +1,8 @@
 export type Side = 'left' | 'right';
 
-export const TARGET_TAPS = 120;
+// Fast thumbs reach 12 taps a second (120 in 10 s), so the finish line sits
+// beyond that and the stage's race bar never fills before time is up.
+export const TARGET_TAPS = 160;
 
 export interface MasherState {
   taps: number;

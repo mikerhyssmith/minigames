@@ -91,26 +91,38 @@ class Conn {
     this.playerId = null;
   }
 
+  // Connects, and reconnects with the same token if the socket drops (the server keeps
+  // the player's slot, exactly as for a phone). Resolves once the first welcome arrives.
   open() {
     return new Promise((resolve) => {
-      this.ws = new WebSocket(`${wsBase}/api/rooms/${code}/ws`);
-      this.ws.onopen = () => {
-        this.send(this.hello);
-        for (let i = 0; i < 5; i++) setTimeout(() => this.send({ type: 'sync', t0: Date.now() }), i * 150);
+      let attempts = 0;
+      const connect = () => {
+        const ws = new WebSocket(`${wsBase}/api/rooms/${code}/ws`);
+        this.ws = ws;
+        ws.onopen = () => {
+          this.send(this.hello);
+          for (let i = 0; i < 5; i++) setTimeout(() => this.send({ type: 'sync', t0: Date.now() }), i * 150);
+        };
+        ws.onmessage = (ev) => {
+          const msg = JSON.parse(String(ev.data));
+          if (msg.type === 'welcome') {
+            attempts = 0;
+            this.playerId = msg.playerId;
+            this.state = msg.state;
+            resolve();
+          }
+          this.handle(msg);
+        };
+        ws.onerror = () => {}; // onclose follows
+        ws.onclose = () => {
+          if (this.closing || finished || this.ws !== ws) return;
+          if (++attempts > 20) fail(`${this.label}: could not reconnect`);
+          console.log(`RECONNECT ${this.label} (socket dropped, attempt ${attempts})`);
+          this.bestRtt = Infinity;
+          setTimeout(connect, Math.min(3000, 250 * attempts));
+        };
       };
-      this.ws.onmessage = (ev) => {
-        const msg = JSON.parse(String(ev.data));
-        if (msg.type === 'welcome') {
-          this.playerId = msg.playerId;
-          this.state = msg.state;
-          resolve();
-        }
-        this.handle(msg);
-      };
-      this.ws.onerror = () => fail(`${this.label}: socket error`);
-      this.ws.onclose = () => {
-        if (!finished) fail(`${this.label}: socket closed early`);
-      };
+      connect();
     });
   }
 
@@ -119,7 +131,7 @@ class Conn {
   }
 
   close() {
-    this.ws.onclose = null;
+    this.closing = true;
     this.ws.close();
   }
 
