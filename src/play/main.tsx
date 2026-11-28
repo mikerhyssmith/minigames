@@ -1,3 +1,6 @@
 import { render } from 'preact';
+import '../shared/theme.css';
+import './play.css';
+import { App } from './App';
 
-render(<div>phone client placeholder</div>, document.getElementById('app')!);
+render(<App />, document.getElementById('app')!);

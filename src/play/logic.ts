@@ -1,0 +1,112 @@
+// Pure helpers for the phone client. No DOM access, so they run under vitest in Node.
+import { MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/constants';
+import type { Standing } from '../shared/protocol';
+
+export function normaliseCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z]/g, '').slice(0, ROOM_CODE_LENGTH);
+}
+
+export function cleanName(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH);
+}
+
+export function ordinal(n: number): string {
+  const lastTwo = n % 100;
+  if (lastTwo >= 11 && lastTwo <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1: return `${n}st`;
+    case 2: return `${n}nd`;
+    case 3: return `${n}rd`;
+    default: return `${n}th`;
+  }
+}
+
+export function makeToken(random: () => number = Math.random, bytes = 16): string {
+  let out = '';
+  for (let i = 0; i < bytes; i++) out += Math.floor(random() * 256).toString(16).padStart(2, '0');
+  return out;
+}
+
+// What the big overlay shows before GO: null = nothing, 'Get ready' while more
+// than three seconds remain, then 3, 2, 1, and 'GO!' for a moment after goAt.
+export const GO_SHOWN_MS = 700;
+export function countdownLabel(goAt: number, now: number): string | null {
+  const remaining = goAt - now;
+  if (remaining <= 0) return remaining > -GO_SHOWN_MS ? 'GO!' : null;
+  if (remaining > 3000) return 'Get ready';
+  return String(Math.ceil(remaining / 1000));
+}
+
+// 1 until goAt, then draining to 0 at goAt + durationMs.
+export function timeLeftFraction(now: number, goAt: number, durationMs: number): number {
+  return Math.max(0, Math.min(1, 1 - (now - goAt) / durationMs));
+}
+
+export type Movement = { direction: 'up' | 'down' | 'same' | 'new'; places: number };
+
+export function movement(s: Pick<Standing, 'rank' | 'previousRank'>): Movement {
+  if (s.previousRank === null) return { direction: 'new', places: 0 };
+  const moved = s.previousRank - s.rank;
+  if (moved > 0) return { direction: 'up', places: moved };
+  if (moved < 0) return { direction: 'down', places: -moved };
+  return { direction: 'same', places: 0 };
+}
+
+export function movementText(m: Movement): string {
+  const places = (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`;
+  switch (m.direction) {
+    case 'up': return `Up ${places(m.places)}!`;
+    case 'down': return `Down ${places(m.places)}`;
+    case 'same': return 'Holding your place';
+    case 'new': return '';
+  }
+}
+
+export function pointsText(n: number): string {
+  return `${n} ${n === 1 ? 'point' : 'points'}`;
+}
+
+// Sends progress at most `minGapMs` apart and only when the value changed.
+// A value held back by the limit is sent as soon as the gap has passed.
+export interface ProgressSender {
+  report(value: number): void;
+  stop(): void;
+}
+
+export function createProgressSender(
+  send: (value: number) => void,
+  now: () => number,
+  minGapMs = 250,
+  timers: {
+    set: (fn: () => void, ms: number) => unknown;
+    clear: (handle: unknown) => void;
+  } = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) },
+): ProgressSender {
+  let lastSent: number | null = null;
+  let lastSentAt = -Infinity;
+  let latest: number | null = null;
+  let handle: unknown = null;
+
+  function flush(): void {
+    handle = null;
+    if (latest === null || latest === lastSent) return;
+    lastSent = latest;
+    lastSentAt = now();
+    send(latest);
+  }
+
+  return {
+    report(value) {
+      latest = Math.max(0, Math.min(1, value));
+      if (latest === lastSent || handle !== null) return;
+      const wait = lastSentAt + minGapMs - now();
+      if (wait <= 0) flush();
+      else handle = timers.set(flush, wait);
+    },
+    stop() {
+      if (handle !== null) timers.clear(handle);
+      handle = null;
+      latest = null;
+    },
+  };
+}
