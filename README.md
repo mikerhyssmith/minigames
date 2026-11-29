@@ -72,13 +72,13 @@ The free plan should work because the Durable Object uses the SQLite migration (
 
 ```
 npm run typecheck   # app and server tsconfigs
-npm test            # Vitest: director, scoring, game logic, helpers (77 tests)
+npm test            # Vitest: director, scoring, game logic, helpers 
 npm run e2e         # whole party in a real browser, see below
 ```
 
 ### End-to-end test
 
-`npm run e2e` builds the clients, starts `wrangler dev` on a free port serving the built assets, and drives headless Chromium: one stage page (1280x720) and three phone pages in separate contexts (390x844, touch). The phones join through the room code and URL the stage shows, the first phone starts the game, and all three rounds are played with scripted input at three skill levels. It asserts, through reveal, standings, finale and "Play again", that every phone starts each game within a small tolerance of the same server time (measured spread is about 1 ms, limit 100 ms), each phone sends exactly one result per round, the stage and phones show the same scores, places and totals as the server's state (read over a spare stage socket), the QR code encodes the join URL, and no page logs errors. Then it stops the server. Exit code 0 means pass; otherwise it prints what failed and exits 1.
+`npm run e2e` builds the clients, starts `wrangler dev` on a free port serving the built assets, and drives headless Chromium: one stage page (1280x720) and three phone pages in separate contexts (390x844, touch). The phones join through the room code and URL the stage shows, the first phone starts the game, and all three rounds are played with scripted input at three skill levels. (It still assumes the original three games, `masher`, `timing` and `memory`, and needs updating to start them with an explicit playlist.) It asserts, through reveal, standings, finale and "Play again", that every phone starts each game within a small tolerance of the same server time (measured spread is about 1 ms, limit 100 ms), each phone sends exactly one result per round, the stage and phones show the same scores, places and totals as the server's state (read over a spare stage socket), the QR code encodes the join URL, and no page logs errors. Then it stops the server. Exit code 0 means pass; otherwise it prints what failed and exits 1.
 
 Options: `--lan` (use the machine's non-loopback IP, wrangler bound to all interfaces, so the pages run in an insecure context), `--shots DIR` (save a screenshot of the stage and each phone, plus a side-by-side picture, at every beat), `--port N`.
 
@@ -92,11 +92,22 @@ Fake players for trying the server and stage without phones:
 node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host --stage
 ```
 
-`--create` makes a room (or `--room CODE` joins one), `--count` is the number of bots, `--host` makes the first bot start the game, `--stage` also attaches a stage socket and counts what it receives, `--emote`, `--stay`, `--timeout SECONDS`. Bots reconnect with their token if a socket drops. Open the stage in a browser and give the bots the room code to watch a bot party.
+`--create` makes a room (or `--room CODE` joins one), `--count` is the number of bots, `--host` makes the first bot start the game, `--playlist a,b,c` makes it start those games (see below), `--stage` also attaches a stage socket and counts what it receives, `--emote`, `--stay`, `--timeout SECONDS`. Bots give plausible scores for every game, and in survival games they submit when they go out, so the stage's OUT view can be watched. Bots reconnect with their token if a socket drops. Open the stage in a browser and give the bots the room code to watch a bot party.
 
 ### Minigame dev harness
 
-Under Vite dev, http://localhost:5173/dev-games.html?game=masher&seed=123 runs one game on its own (`game` is `masher`, `timing` or `memory`; `countdown=3` and `bare=1` are optional) with controls and a score readout.
+Under Vite dev, http://localhost:5173/dev-games.html?game=masher&seed=123 runs one game on its own with controls and a score readout. The game picker lists every game in `MINIGAMES`; `countdown=3`, `bare=1` and `players=N` are optional.
+
+## How a party is chosen
+
+A party is `PARTY_LENGTH` (5, in `src/shared/constants.ts`) games picked at random from the pool in `MINIGAMES`. The Director only considers games whose `minPlayers` is at most the number of connected players, and prefers games that were not in the room's previous party, repeating one only when the pool is too small. The lobby's `playlist` is empty until the host starts.
+
+Two testing aids pick the games by hand. Neither has any UI:
+
+- Phone: open the address with `?playlist=a,b,c` (for example `/?room=ABCD&playlist=timing,masher`) and the host's Start button sends that playlist.
+- Bots: `node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host --playlist tiles,rail,beam`.
+
+The server accepts 1 to 12 known game ids (repeats allowed) and answers anything else with `bad-message`.
 
 ## Project layout
 
@@ -117,10 +128,14 @@ The Director has no I/O of its own: the Durable Object adapter feeds it sockets 
 
 ## Adding a minigame
 
+What each game is and the shared rules are in [docs/minigames.md](docs/minigames.md). Canvas games are built on the kit in `src/minigames/kit/` (fixed timestep, the 360 x 640 arena, input, drawing helpers); look at `src/minigames/tiles/` for an example.
+
 1. Create `src/minigames/<id>/` with `index.ts` (exports `mount(el, ctx)` returning `{ start, end, destroy }`, see `src/minigames/types.ts`), `logic.ts` (pure, testable rules; put a test in `test/minigames/`) and `style.css`.
-2. Add an entry to `MINIGAMES` in `src/minigames/meta.ts`: title, one-line instruction, emoji icon, `durationMs`, `scoring` (`higher-wins` or `lower-wins`), and extend `formatScore` so the stage and phones can print the score.
+2. Add an entry to `MINIGAMES` in `src/minigames/meta.ts`: title, one-line instruction, emoji icon, `durationMs`, `scoring` (`higher-wins` or `lower-wins`), `live` (how the stage shows the round: `race`, `survival`, or `custom`, which falls back to the race view for now) and `minPlayers`. Extend `formatScore` so the stage and phones can print the score.
 3. Add a loader to `src/minigames/index.ts`.
-4. Add the id to `DEFAULT_PLAYLIST` in `meta.ts`. The e2e test hard-codes the three current games and their score text (`expectedScoreText`), so update it too.
+4. Teach `scripts/bots.mjs` a plausible score for it (`planRound`).
+
+Nothing else lists games: the pool is `MINIGAMES`, so the new game is picked at random once its meta entry exists. The e2e test hard-codes the three original games and their score text (`expectedScoreText`).
 
 ## Known limits
 

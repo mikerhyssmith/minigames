@@ -158,8 +158,8 @@ h1, h2, p { margin: 0; }
 }
 .lane-tag.out { color: #fff; background: var(--bad); border-color: var(--bad); opacity: 1; animation: pop 0.35s cubic-bezier(.2, 1.8, .4, 1) both; }
 .lane-tag.in { color: #15132e; background: var(--good); border-color: var(--good); opacity: 1; }
-.lane.out .lane-name, .lane.out .lane-track { opacity: 0.4; }
-.lane.out .lane-fill { filter: grayscale(0.8); transition: none; }
+.lane.out .lane-name, .lane.out .lane-track { opacity: 0.5; }
+.lane.out .lane-fill { filter: grayscale(0.6); transition: none; }
 .lane.in .lane-track { box-shadow: 0 0 0 calc(var(--u) * 0.2) var(--good); }
 @keyframes pop { from { transform: scale(0.4); } }
 .go-flash { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--u) * 36); color: var(--good); text-shadow: 0 calc(var(--u) * 1) 0 rgba(0, 0, 0, 0.5); animation: goflash 0.9s ease-out both; pointer-events: none; }

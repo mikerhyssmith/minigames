@@ -1,7 +1,7 @@
 // Fake players for testing the room server. Plain Node 22 ESM, no dependencies.
 //
 //   node scripts/bots.mjs --url http://localhost:8801 [--create | --room CODE] --count 4
-//        [--host] [--start-after 2000] [--stage] [--stay] [--emote] [--timeout 300]
+//        [--host] [--playlist tiles,beam,rail] [--start-after 2000] [--stage] [--stay] [--emote] [--timeout 300]
 import { randomBytes } from 'node:crypto';
 
 const NAMES = ['Mum', 'Dad', 'Gran', 'Grandad', 'Auntie Jo', 'Uncle Bob', 'Sis', 'Bro', 'Nana', 'Pops', 'Cousin Ed', 'Lily'];
@@ -15,6 +15,7 @@ function parseArgs(argv) {
     else if (a === '--count') opts.count = Number(argv[++i]);
     else if (a === '--start-after') opts.startAfter = Number(argv[++i]);
     else if (a === '--timeout') opts.timeout = Number(argv[++i]);
+    else if (a === '--playlist') opts.playlist = argv[++i].split(',').map((id) => id.trim()).filter(Boolean);
     else if (['--create', '--host', '--stage', '--stay', '--emote'].includes(a)) opts.flags.add(a.slice(2));
     else fail(`unknown argument ${a}`);
   }
@@ -32,11 +33,65 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const randInt = (a, b) => Math.floor(rand(a, b + 1));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function plausibleScore(game) {
-  if (game === 'masher') return randInt(30, 110);
-  if (game === 'timing') return randInt(20, 400);
-  if (game === 'memory') return randInt(1, 8) * 100 + randInt(0, 99);
-  return randInt(0, 100);
+// What one bot does in one round: submit `score` at `at` ms after go, having
+// reached `progress` (0..1) by then. Scales and directions follow
+// docs/minigames.md and meta.ts. Survival games submit when the bot goes out,
+// not at the end, so the stage's OUT view can be watched.
+function planRound(game, durationMs) {
+  const atEnd = durationMs + randInt(0, 80); // a game that runs to time-up reports just after it
+  const plan = (at, score, progress) => ({ at, score, progress });
+  switch (game) {
+    case 'masher':
+      return plan(durationMs * rand(0.4, 0.95), randInt(30, 110), 1);
+    case 'timing':
+      return plan(durationMs * rand(0.4, 0.95), randInt(20, 400), 1);
+    case 'memory':
+      return plan(durationMs * rand(0.4, 0.95), randInt(1, 8) * 100 + randInt(0, 99), 1);
+    case 'tiles':
+    case 'beam': {
+      if (Math.random() < 0.2) return plan(atEnd, 30000, 1); // still alive at the end
+      const survived = randInt(3000, 29000);
+      return plan(survived, survived, survived / durationMs);
+    }
+    case 'rail': {
+      if (Math.random() < 0.15) {
+        const rowsLeft = randInt(5, 40);
+        return plan(atEnd, durationMs + rowsLeft * 200, 1 - rowsLeft / 60);
+      }
+      const time = randInt(24000, 33000);
+      return plan(time, time, 1);
+    }
+    case 'slide': {
+      const shot = () => (Math.random() < 0.15 ? 0 : randInt(20, 100));
+      return plan(rand(14000, 30000), shot() + shot() + shot(), 1);
+    }
+    case 'stack': {
+      const blocks = randInt(3, 20);
+      return plan(Math.min(28000, blocks * 1300 + randInt(0, 3000)), blocks * 100 + randInt(0, 99), Math.min(1, blocks / 25));
+    }
+    case 'maze': {
+      if (Math.random() < 0.2) {
+        const cellsLeft = randInt(2, 14);
+        return plan(atEnd, durationMs + cellsLeft * 500, 0.6);
+      }
+      const time = randInt(8000, 25000); // measured from the walls hiding, 5 s in
+      return plan(5000 + time, time, 1);
+    }
+    case 'vault': {
+      if (Math.random() < 0.2) {
+        const tumblersLeft = randInt(1, 3);
+        return plan(atEnd, durationMs + tumblersLeft * 5000, 1 - tumblersLeft / 4);
+      }
+      const time = randInt(9000, 24000);
+      return plan(time, time, 1);
+    }
+    case 'charge': {
+      const attempt = () => (Math.random() < 0.25 ? 0 : randInt(30, 97)); // 0 = it blew
+      return plan(rand(21000, 25000), attempt() + attempt() + attempt(), 1);
+    }
+    default:
+      return plan(durationMs * rand(0.4, 0.95), randInt(0, 100), 1);
+  }
 }
 
 const opts = parseArgs(process.argv.slice(2));
@@ -176,7 +231,7 @@ class Bot extends Conn {
       this.startScheduled = true;
       setTimeout(() => {
         const cur = this.state.players.find((p) => p.id === this.playerId);
-        if (this.state.beat.kind === 'lobby' && cur?.isHost) this.send({ type: 'start' });
+        if (this.state.beat.kind === 'lobby' && cur?.isHost) this.send({ type: 'start', ...(opts.playlist ? { playlist: opts.playlist } : {}) });
         this.startScheduled = false;
       }, opts.startAfter);
     }
@@ -196,16 +251,16 @@ class Bot extends Conn {
   playRound(beat) {
     this.clearTimers();
     const goLocal = beat.goAt - this.offset;
-    const resultAfter = beat.durationMs * rand(0.4, 0.95);
+    const { at, score, progress } = planRound(beat.game, beat.durationMs);
     const round = beat.round;
     const tick = () => {
       const elapsed = Date.now() - goLocal;
-      if (elapsed >= resultAfter) {
-        this.send({ type: 'progress', round, value: 1 });
-        this.send({ type: 'result', round, score: plausibleScore(beat.game) });
+      if (elapsed >= at) {
+        this.send({ type: 'progress', round, value: progress });
+        this.send({ type: 'result', round, score });
         return;
       }
-      if (elapsed > 0) this.send({ type: 'progress', round, value: Math.min(1, elapsed / resultAfter) });
+      if (elapsed > 0) this.send({ type: 'progress', round, value: Math.min(progress, (elapsed / at) * progress) });
       this.timers.push(setTimeout(tick, 250));
     };
     this.timers.push(setTimeout(tick, Math.max(0, goLocal - Date.now())));

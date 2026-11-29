@@ -59,7 +59,16 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   same challenge. Adding one is described in the README.
 - The stage and phones render from the latest room state and the synced server
   clock (`serverNow()`), never from timers started when a message arrived.
-- The e2e test hard-codes the three games and their score text.
+- A party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
+  Director (README: "How a party is chosen"). `start` can carry a `playlist`
+  for tests; the phone sends one from `?playlist=a,b,c`, the bots from
+  `--playlist`. There is no default playlist.
+- Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.
+  The stage shows `survival` rounds with OUT labels; `custom` falls back to the
+  race view until custom stage views exist.
+- The e2e test (`scripts/e2e.mjs`) still hard-codes the three original games
+  and their score text, and starts without a playlist, so it needs updating to
+  start them explicitly.
 
 ## Not yet verified
 
