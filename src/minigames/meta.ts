@@ -124,7 +124,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
 };
 
-export const DEFAULT_PLAYLIST = ['masher', 'timing', 'memory'];
+export const GAME_IDS = Object.keys(MINIGAMES);
 
 // Human-readable score for the stage and the phone.
 export function formatScore(gameId: string, score: number): string {

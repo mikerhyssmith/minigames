@@ -7,19 +7,21 @@ import {
   INTRO_MS,
   MAX_NAME_LENGTH,
   MAX_PLAYERS,
+  PARTY_LENGTH,
   PLAYER_COLOURS,
   PROGRESS_BROADCAST_MS,
   RESULT_GRACE_MS,
   STANDINGS_MS,
   revealDurationMs,
 } from '../../src/shared/constants';
-import { MINIGAMES } from '../../src/minigames/meta';
+import { GAME_IDS, MINIGAMES } from '../../src/minigames/meta';
 
 let h: Harness;
 beforeEach(() => {
   h = new Harness();
 });
 
+const CLASSIC = ['masher', 'timing', 'memory'];
 const beat = (id = 'stage') => h.state(id).beat;
 
 function setupThree(): void {
@@ -30,7 +32,7 @@ function setupThree(): void {
 }
 
 function toLive(): void {
-  h.send('a', { type: 'start' });
+  h.send('a', { type: 'start', playlist: CLASSIC });
   h.advance(INTRO_MS);
   h.advance(COUNTDOWN_MS);
 }
@@ -160,7 +162,7 @@ describe('connections', () => {
   it('does not remove a player who disconnected just before the host started', () => {
     setupThree();
     h.director.onDisconnect('c');
-    h.send('a', { type: 'start' });
+    h.send('a', { type: 'start', playlist: CLASSIC });
     h.advance(LOBBY_REMOVE_AFTER_MS + 1000);
     expect(h.state('a').players).toHaveLength(3);
   });
@@ -204,7 +206,7 @@ describe('emotes and progress', () => {
 
   it('ignores progress and results that are late, for another round or from non-participants', () => {
     setupThree();
-    h.send('a', { type: 'start' });
+    h.send('a', { type: 'start', playlist: CLASSIC });
     h.send('a', { type: 'progress', round: 0, value: 0.5 }); // intro
     h.advance(INTRO_MS);
     h.send('a', { type: 'result', round: 0, score: 5 }); // countdown
@@ -226,9 +228,9 @@ describe('show flow', () => {
     h.send('b', { type: 'start' });
     h.send('stage', { type: 'start' });
     expect(beat().kind).toBe('lobby');
-    h.send('a', { type: 'start' });
+    h.send('a', { type: 'start', playlist: CLASSIC });
     expect(beat()).toMatchObject({ kind: 'intro', round: 0, totalRounds: 3, game: 'masher', endsAt: h.time + INTRO_MS });
-    h.send('a', { type: 'start' });
+    h.send('a', { type: 'start', playlist: CLASSIC });
     expect(beat().kind).toBe('intro');
   });
 
@@ -236,7 +238,7 @@ describe('show flow', () => {
     setupThree();
     h.randomValue = 0.999999;
     const t0 = h.time;
-    h.send('a', { type: 'start' });
+    h.send('a', { type: 'start', playlist: CLASSIC });
     h.advance(INTRO_MS);
     const c = beat();
     expect(c).toMatchObject({ kind: 'countdown', round: 0, game: 'masher', goAt: t0 + INTRO_MS + COUNTDOWN_MS, durationMs: 10000 });
@@ -249,7 +251,7 @@ describe('show flow', () => {
   it('plays a full party to the finale with correct points and standings', () => {
     setupThree();
     const [A, B, C] = h.state('a').players.map((p) => p.id) as [string, string, string];
-    h.send('a', { type: 'start' });
+    h.send('a', { type: 'start', playlist: CLASSIC });
 
     // Round 0 masher (higher wins): c 90, b 60, a 40
     h.advance(INTRO_MS + COUNTDOWN_MS);
@@ -310,7 +312,7 @@ describe('show flow', () => {
   it('awards on-a-roll and most-wins', () => {
     setupThree();
     const [, , C] = h.state('a').players.map((p) => p.id) as [string, string, string];
-    h.send('a', { type: 'start' });
+    h.send('a', { type: 'start', playlist: CLASSIC });
     h.advance(INTRO_MS + COUNTDOWN_MS);
     playRound({ a: 10, b: 20, c: 90 });
     h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
@@ -395,7 +397,7 @@ describe('show flow', () => {
 
   it('again returns to the lobby, resets scores and drops disconnected players', () => {
     setupThree();
-    h.send('a', { type: 'start' });
+    h.send('a', { type: 'start', playlist: CLASSIC });
     for (let r = 0; r < 3; r++) {
       h.advance(INTRO_MS + COUNTDOWN_MS);
       playRound({ a: 1, b: 2, c: 3 });
@@ -409,7 +411,7 @@ describe('show flow', () => {
     const s = h.state('a');
     expect(s.beat.kind).toBe('lobby');
     expect(s.players.map((p) => [p.name, p.score])).toEqual([['Ann', 0], ['Ben', 0]]);
-    h.send('a', { type: 'start' });
+    h.send('a', { type: 'start', playlist: CLASSIC });
     expect(beat().kind).toBe('intro');
   });
 
@@ -417,5 +419,134 @@ describe('show flow', () => {
     setupThree();
     h.send('a', { type: 'again' });
     expect(beat().kind).toBe('lobby');
+  });
+});
+
+describe('choosing the playlist', () => {
+  const playlist = () => h.state('stage').playlist;
+
+  function freshRoom(players = 3, random = 0.5): void {
+    h.director.dispose();
+    h = new Harness();
+    h.randomValue = random;
+    h.stage();
+    for (let i = 0; i < players; i++) h.join(`p${i}`, `Player ${i}`);
+  }
+
+  // Starts the party as the host and plays every round to the finale.
+  function playParty(playlistToPlay?: string[]): string[] {
+    h.send('p0', { type: 'start', ...(playlistToPlay ? { playlist: playlistToPlay } : {}) });
+    const games = playlist();
+    h.advance(INTRO_MS + COUNTDOWN_MS);
+    for (let round = 0; round < games.length; round++) {
+      if (round > 0) h.advance(STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+      for (const id of ['p0', 'p1', 'p2']) h.send(id, { type: 'result', round, score: 1 });
+      h.advance(revealDurationMs(3));
+    }
+    h.advance(STANDINGS_MS);
+    expect(beat().kind).toBe('finale');
+    return games;
+  }
+
+  it('is empty in the lobby', () => {
+    freshRoom();
+    expect(playlist()).toEqual([]);
+  });
+
+  it('picks PARTY_LENGTH distinct known games and starts with the first', () => {
+    for (const r of [0, 0.3, 0.77, 0.999999]) {
+      freshRoom(3, r);
+      h.send('p0', { type: 'start' });
+      const list = playlist();
+      expect(list).toHaveLength(PARTY_LENGTH);
+      expect(new Set(list).size).toBe(PARTY_LENGTH);
+      expect(list.every((id) => GAME_IDS.includes(id))).toBe(true);
+      expect(beat()).toMatchObject({ kind: 'intro', totalRounds: PARTY_LENGTH, game: list[0] });
+    }
+  });
+
+  it('still picks a full party for one player', () => {
+    freshRoom(1);
+    h.send('p0', { type: 'start' });
+    expect(new Set(playlist()).size).toBe(PARTY_LENGTH);
+  });
+
+  it('only picks games the connected players are enough for', () => {
+    MINIGAMES.duo = { ...MINIGAMES.masher!, id: 'duo', minPlayers: 2 };
+    MINIGAMES.crowd = { ...MINIGAMES.masher!, id: 'crowd', minPlayers: 4 };
+    try {
+      const picked = (players: number) => {
+        const seen = new Set<string>();
+        for (const r of [0, 0.2, 0.4, 0.6, 0.8, 0.999999]) {
+          freshRoom(players, r);
+          h.send('p0', { type: 'start' });
+          for (const id of playlist()) seen.add(id);
+        }
+        return seen;
+      };
+      expect(picked(1)).not.toContain('duo');
+      expect(picked(1)).not.toContain('crowd');
+      expect(picked(3)).toContain('duo');
+      expect(picked(3)).not.toContain('crowd');
+      expect(picked(4)).toContain('crowd'); // the last game in the pool is picked when random() is near 1
+    } finally {
+      delete MINIGAMES.duo;
+      delete MINIGAMES.crowd;
+    }
+  });
+
+  it('avoids the previous party when the pool allows', () => {
+    for (const r of [0, 0.4, 0.999999]) {
+      freshRoom(3, r);
+      const first = playParty();
+      h.send('p0', { type: 'again' });
+      expect(playlist()).toEqual([]);
+      h.send('p0', { type: 'start' });
+      const second = playlist();
+      expect(new Set(second).size).toBe(PARTY_LENGTH);
+      expect(second.filter((id) => first.includes(id))).toEqual([]);
+    }
+  });
+
+  it('reuses previous games, without duplicates, only when the pool is too small', () => {
+    freshRoom();
+    const eight = GAME_IDS.slice(0, 8);
+    playParty(eight); // leaves 3 unused games
+    h.send('p0', { type: 'again' });
+    h.send('p0', { type: 'start' });
+    const list = playlist();
+    expect(new Set(list).size).toBe(PARTY_LENGTH);
+    for (const unused of GAME_IDS.slice(8)) expect(list).toContain(unused);
+    expect(list.filter((id) => eight.includes(id))).toHaveLength(PARTY_LENGTH - 3);
+  });
+
+  it('honours an explicit playlist, including repeats', () => {
+    freshRoom();
+    h.send('p0', { type: 'start', playlist: ['timing', 'masher', 'timing'] });
+    expect(playlist()).toEqual(['timing', 'masher', 'timing']);
+    expect(beat()).toMatchObject({ kind: 'intro', totalRounds: 3, game: 'timing' });
+  });
+
+  it('rejects an invalid explicit playlist and stays in the lobby', () => {
+    freshRoom();
+    const bad = [[], ['nope'], ['masher', 'nope'], 'masher', [1], Array(13).fill('masher'), null, ['toString']];
+    for (const playlist of bad) h.send('p0', { type: 'start', playlist });
+    expect(h.errors('p0')).toEqual(Array(bad.length).fill('bad-message'));
+    expect(beat().kind).toBe('lobby');
+    h.send('p0', { type: 'start', playlist: Array(12).fill('masher') });
+    expect(playlist()).toHaveLength(12);
+  });
+
+  it('is deterministic for the same random() sequence', () => {
+    const run = (values: number[]) => {
+      freshRoom();
+      let i = 0;
+      h.director['deps'].random = () => values[i++ % values.length]!;
+      h.send('p0', { type: 'start' });
+      return playlist();
+    };
+    const seq = [0.1, 0.9, 0.5, 0.33, 0.7];
+    expect(run(seq)).toEqual(run(seq));
+    expect(run(seq)).not.toEqual(run([0.8, 0.1, 0.3, 0.6, 0.05]));
   });
 });

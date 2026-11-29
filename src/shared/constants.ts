@@ -2,6 +2,8 @@ export const ROOM_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 export const ROOM_CODE_LENGTH = 4;
 export const MAX_PLAYERS = 12;
 export const MAX_NAME_LENGTH = 12;
+export const PARTY_LENGTH = 5;         // games per party
+export const MAX_PLAYLIST_LENGTH = 12;  // longest explicit playlist a host may send
 
 export const INTRO_MS = 6000;
 export const COUNTDOWN_MS = 4000;       // 3, 2, 1, go

@@ -45,7 +45,7 @@ export type Beat =
 export interface RoomState {
   code: string;
   players: PlayerInfo[];  // in join order
-  playlist: string[];     // minigame ids, in play order
+  playlist: string[];     // minigame ids, in play order; empty in the lobby until a party starts
   beat: Beat;
   // During countdown/live: ids of the players taking part in this round
   // (those connected when the countdown began). Empty otherwise.
@@ -61,7 +61,8 @@ export type ClientMessage =
   // token: random id the phone keeps in localStorage, used to rejoin the same player slot
   | { type: 'hello'; role: 'player'; name: string; token: string }
   | { type: 'sync'; t0: number }
-  | { type: 'start' }                                   // host only, lobby only
+  // host only, lobby only. playlist (1..12 game ids) is a testing aid; without it the server picks the party.
+  | { type: 'start'; playlist?: string[] }
   | { type: 'emote' }                                   // player; rate-limited by the server
   | { type: 'progress'; round: number; value: number }  // 0..1 during live
   | { type: 'result'; round: number; score: number }

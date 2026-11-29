@@ -5,13 +5,15 @@ import {
   INTRO_MS,
   MAX_NAME_LENGTH,
   MAX_PLAYERS,
+  MAX_PLAYLIST_LENGTH,
+  PARTY_LENGTH,
   PLAYER_COLOURS,
   PROGRESS_BROADCAST_MS,
   RESULT_GRACE_MS,
   STANDINGS_MS,
   revealDurationMs,
 } from '../shared/constants';
-import { DEFAULT_PLAYLIST, MINIGAMES } from '../minigames/meta';
+import { MINIGAMES } from '../minigames/meta';
 import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
 
 export interface DirectorDeps {
@@ -49,7 +51,8 @@ export class Director {
   private players: Player[] = []; // join order
   private conns = new Map<string, Conn>();
   private beat: Beat = { kind: 'lobby' };
-  private playlist = DEFAULT_PLAYLIST;
+  private playlist: string[] = [];
+  private previousPlaylist: string[] = []; // the last party's games, so the next one can avoid them
   private roundPlayers: string[] = [];
   private submitted = new Map<string, number>();
   private progress = new Map<string, number>();
@@ -133,7 +136,7 @@ export class Director {
     const player = this.playerById(conn.playerId)!;
     switch (msg.type) {
       case 'start':
-        if (this.beat.kind === 'lobby' && this.isHost(player) && player.connId === connId) this.startParty();
+        if (this.beat.kind === 'lobby' && this.isHost(player) && player.connId === connId) this.startParty(msg.playlist);
         break;
       case 'again':
         if (this.beat.kind === 'finale' && this.isHost(player)) this.backToLobby();
@@ -220,13 +223,13 @@ export class Director {
 
   // ---- show flow ---------------------------------------------------------
 
-  private startParty(): void {
+  private startParty(playlist?: string[]): void {
     if (!this.players.some((p) => p.connId)) return;
     for (const p of this.players) {
       p.score = 0;
       this.clearRemoveTimer(p); // nobody is removed once the show has started
     }
-    this.playlist = DEFAULT_PLAYLIST;
+    this.playlist = playlist ?? this.pickPlaylist();
     this.winnersByRound = [];
     this.lastStandings = [];
     this.startIntro(0);
@@ -356,7 +359,27 @@ export class Director {
     this.afterBeatChange(null);
   }
 
+  // PARTY_LENGTH distinct games the room's players can play, chosen with
+  // deps.random(). Games from the previous party come last, so they are used
+  // only when the rest of the pool is too small; repeats within a party only
+  // when the whole pool is.
+  private pickPlaylist(): string[] {
+    const connected = this.players.filter((p) => p.connId).length;
+    const eligible = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected).map((g) => g.id);
+    const fresh = eligible.filter((id) => !this.previousPlaylist.includes(id));
+    const stale = eligible.filter((id) => this.previousPlaylist.includes(id));
+    const picked: string[] = [];
+    while (picked.length < PARTY_LENGTH) {
+      let pool = [fresh, stale, eligible].map((ids) => ids.filter((id) => !picked.includes(id))).find((ids) => ids.length > 0);
+      pool ??= eligible;
+      picked.push(pool[Math.floor(this.deps.random() * pool.length)]!);
+    }
+    return picked;
+  }
+
   private backToLobby(): void {
+    this.previousPlaylist = this.playlist;
+    this.playlist = [];
     for (const p of this.players) p.score = 0;
     this.players = this.players.filter((p) => p.connId);
     this.winnersByRound = [];
@@ -492,6 +515,16 @@ function isNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
+function parsePlaylist(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_PLAYLIST_LENGTH) {
+    throw new BadMessage(`Playlist must have 1 to ${MAX_PLAYLIST_LENGTH} games.`);
+  }
+  for (const id of raw) {
+    if (typeof id !== 'string' || !Object.hasOwn(MINIGAMES, id)) throw new BadMessage('Unknown game in playlist.');
+  }
+  return raw as string[];
+}
+
 function parseMessage(raw: string): ClientMessage {
   let data: unknown;
   try {
@@ -512,6 +545,8 @@ function parseMessage(raw: string): ClientMessage {
       if (isNum(m.t0)) return { type: 'sync', t0: m.t0 };
       throw new BadMessage('Bad sync.');
     case 'start':
+      if (m.playlist === undefined) return { type: 'start' };
+      return { type: 'start', playlist: parsePlaylist(m.playlist) };
     case 'emote':
     case 'again':
       return { type: m.type };
