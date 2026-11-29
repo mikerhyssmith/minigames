@@ -78,5 +78,10 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - One full party has been played on one Android phone through the tunnel.
   Nothing else has run on real devices: no iPhone, no real TV, no room full
   of people.
+- The eight canvas games (`tiles`, `beam`, `rail`, `slide`, `stack`, `maze`,
+  `vault`, `charge`) have been played only in headless Chromium, by scripted
+  players that dispatch pointer events (`npm run e2e -- --all`). Nobody has
+  played them with a finger on a real phone: real multi-touch, drag feel,
+  difficulty, and how the arena sits under a notch or home bar are untested.
 - Music and the announcer played during that party, so sound works on the
   stage. It has not been tried in a TV's own browser.
