@@ -380,7 +380,11 @@ const dnfScore = (game, score) => !!GAMES[game].dnf && score > GAMES[game].ms;
 async function playRound(phone, probe, round, game) {
   if (!GAMES[game].original) {
     await phone.page.waitForSelector('.game-box canvas', { timeout: 20000 });
-    const out = await phone.page.evaluate(botMain, { game, role: ROLE[phone.skill] });
+    // A page that hangs (a game stuck in a loop) must fail the test, not hang it.
+    let timer;
+    const hung = new Promise((res) => (timer = setTimeout(() => res({ error: `the page did not finish the round within ${GAMES[game].ms + 25000} ms (hung?)` }), GAMES[game].ms + 25000)));
+    const out = await Promise.race([phone.page.evaluate(botMain, { game, role: ROLE[phone.skill] }), hung]);
+    clearTimeout(timer);
     check(!out?.error, `${phone.name} (${ROLE[phone.skill]}) ${game} bot failed: ${out?.error}`);
     return { game, shown: null };
   }
@@ -929,6 +933,16 @@ async function main() {
     await browser.close().catch(() => {});
   }
 }
+
+// A hung page or server must end the run with a failure, not leave it waiting forever.
+const WATCHDOG_MIN = ALL ? 35 : 20;
+const watchdog = setTimeout(() => {
+  console.error(`\n[e2e] FAILED: still running after ${WATCHDOG_MIN} minutes, giving up`);
+  for (const f of failures) console.error(`  - ${f}`);
+  stopServer();
+  setTimeout(() => process.exit(1), 500);
+}, WATCHDOG_MIN * 60 * 1000);
+watchdog.unref();
 
 let exitCode = 0;
 try {

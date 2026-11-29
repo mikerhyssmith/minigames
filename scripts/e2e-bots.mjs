@@ -268,8 +268,10 @@ export function botMain({ game, role }) {
           };
           const offset = role === 'good' ? 0 : 30 * (s.tower.length % 2 ? 1 : -1);
           const hit = find(top.left + offset) ?? find(top.left - offset);
-          if (hit === null || hit - now > 25) return;
-          while (D.now() < hit) { /* the last few ms: wait for the exact moment */ }
+          if (hit === null || hit - now > 25 || hit > 29990) return;
+          // The last few ms: wait for the exact moment (never longer than 40 ms of wall time).
+          const giveUp = performance.now() + 40;
+          while (D.now() < hit && performance.now() < giveUp) { /* spin */ }
           down(1, 180, 320);
           up(1, 180, 320);
         };
