@@ -26,11 +26,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
   return mountGame(container, ctx, (kit) => {
     const s = createState(ctx.seed);
 
-    // The press is judged in update (see logic.step), against what was on screen.
-    kit.input({ hold: (down) => down && press(s) });
+    // The press is judged in update (see logic.step), at the game time of the touch.
+    kit.input({ hold: (down, _at, _id, t) => down && press(s, t) });
 
     let lastT = 0;
-    window.__dbg = { state: s, movingAt, drop, t: () => lastT };
+    window.__dbg = { state: s, movingAt, drop, t: () => lastT, now: () => kit.t };
 
     const screenTop = (level: number, cam: number): number => BASE_TOP - (level - cam) * BLOCK_H;
 

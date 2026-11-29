@@ -118,6 +118,22 @@ describe('Session', () => {
     expect(finished).toEqual([123]);
   });
 
+  it('now() is continuous game time, clamped to the duration, and frozen once over', () => {
+    const { s, clock } = makeSession(1000);
+    expect(s.now()).toBe(0);
+    clock.now += 300; // before start
+    expect(s.now()).toBe(0);
+    s.start();
+    clock.now += 123.4;
+    expect(s.now()).toBeCloseTo(123.4); // not rounded to a step
+    clock.now += 5000;
+    expect(s.now()).toBe(1000);
+    s.advance();
+    s.end();
+    clock.now += 500;
+    expect(s.now()).toBeCloseTo(s.t);
+  });
+
   it('start() twice does not restart the clock', () => {
     const { s, clock, log } = makeSession();
     s.start();

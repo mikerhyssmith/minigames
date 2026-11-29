@@ -30,6 +30,10 @@ export interface Kit {
   ctx: MinigameContext;
   arena: Arena;
   readonly phase: Phase;
+  // Game time right now in ms (continuous, 0 before start). Input handlers
+  // also receive the game time of the press, so a press can be judged against
+  // the world as the player saw it. Frame.t is the simulated time instead.
+  readonly t: number;
   finish(score: number): void;
   // Progress 0..1 for the stage; ignored outside play.
   progress(value: number): void;
@@ -95,12 +99,15 @@ export function mountGame(
     get phase() {
       return session.phase;
     },
+    get t() {
+      return session.now();
+    },
     finish: (score) => session.finish(score),
     progress(value) {
       if (session.phase === 'playing') ctx.reportProgress(Math.min(1, Math.max(0, value)));
     },
     input(handlers) {
-      unbind.push(bindInput(arena.canvas, arena.toLogical, () => session.phase === 'playing', handlers));
+      unbind.push(bindInput(arena.canvas, arena.toLogical, () => session.phase === 'playing', handlers, () => session.now()));
     },
   };
 

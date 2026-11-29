@@ -10,15 +10,18 @@ export interface InputHandlers {
   // units. Move an avatar by this, so the finger never covers it.
   drag?(dx: number, dy: number, at: Point, id: number): void;
   // A quick press and release without moving much. Fires on release; for
-  // instant reactions use hold(true) instead.
-  tap?(at: Point, id: number): void;
-  // down = true on press, false on release or cancel.
-  hold?(down: boolean, at: Point, id: number): void;
+  // instant reactions use hold(true) instead. t is the game time of the PRESS.
+  tap?(at: Point, id: number, t: number): void;
+  // down = true on press, false on release or cancel. t is the game time of
+  // this event in ms (not rounded to a step): judge a press against the world
+  // as it was at t, not as it is when the next step runs.
+  hold?(down: boolean, at: Point, id: number, t: number): void;
   maxPointers?: number; // default 1: only the first (primary) pointer
 }
 
 interface Tracked {
   last: Point;
+  downT: number;
   cssX: number;
   cssY: number;
   downAt: number;
@@ -30,6 +33,7 @@ export function bindInput(
   toLogical: (e: { clientX: number; clientY: number }) => Point,
   active: () => boolean,
   h: InputHandlers,
+  gameTime: () => number = () => 0,
 ): () => void {
   const max = h.maxPointers ?? 1;
   const pointers = new Map<number, Tracked>();
@@ -45,8 +49,9 @@ export function bindInput(
       // the pointer is already gone
     }
     const at = toLogical(e);
-    pointers.set(e.pointerId, { last: at, cssX: e.clientX, cssY: e.clientY, downAt: e.timeStamp, movedPx: 0 });
-    h.hold?.(true, at, e.pointerId);
+    const t = gameTime();
+    pointers.set(e.pointerId, { last: at, downT: t, cssX: e.clientX, cssY: e.clientY, downAt: e.timeStamp, movedPx: 0 });
+    h.hold?.(true, at, e.pointerId, t);
   };
 
   const move = (e: PointerEvent): void => {
@@ -68,8 +73,8 @@ export function bindInput(
     pointers.delete(e.pointerId);
     if (!active()) return;
     const at = toLogical(e);
-    h.hold?.(false, at, e.pointerId);
-    if (e.type === 'pointerup' && isTap(e.timeStamp - p.downAt, p.movedPx)) h.tap?.(at, e.pointerId);
+    h.hold?.(false, at, e.pointerId, gameTime());
+    if (e.type === 'pointerup' && isTap(e.timeStamp - p.downAt, p.movedPx)) h.tap?.(at, e.pointerId, p.downT);
   };
 
   el.addEventListener('pointerdown', down);

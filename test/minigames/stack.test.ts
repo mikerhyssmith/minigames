@@ -147,6 +147,27 @@ describe('stack input and step', () => {
     expect(a.spawnT).toBe(600 - STEP_MS);
   });
 
+  it('judges a press at the game time of the touch when the game gives it', () => {
+    const a = createState(7);
+    const b = createState(7);
+    press(a, 583.4);
+    step(a, STEP_MS, 600); // the step that runs after the touch, 16.6 ms later
+    drop(b, 583.4);
+    expect(a.tower).toEqual(b.tower);
+    expect(a.spawnT).toBeCloseTo(583.4);
+    expect(a.pressAt).toBeNull();
+  });
+
+  it('keeps the first press when two arrive before a step', () => {
+    const a = createState(7);
+    const b = createState(7);
+    press(a, 500);
+    press(a, 510);
+    step(a, STEP_MS, 517);
+    drop(b, 500);
+    expect(a.tower).toEqual(b.tower);
+  });
+
   it('does nothing without a press, and ignores presses after the game is over', () => {
     const s = createState(7);
     expect(step(s, STEP_MS, 100)).toBeNull();
@@ -176,6 +197,12 @@ describe('stack score and progress', () => {
     dropOffBy(s, 2500, 60); // 120 -> 60 wide = 40%
     expect(scoreOf(s)).toBe(300 + 40);
     expect(formatScore('stack', scoreOf(s))).toBe('3 blocks');
+  });
+
+  it('prints one block in the singular', () => {
+    expect(formatScore('stack', 199)).toBe('1 block');
+    expect(formatScore('stack', 99)).toBe('0 blocks');
+    expect(formatScore('stack', 200)).toBe('2 blocks');
   });
 
   it('keeps a score from a miss: the blocks stacked so far', () => {

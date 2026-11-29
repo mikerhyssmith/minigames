@@ -76,6 +76,7 @@ export interface StackState {
   tower: Span[];       // [0] is the base
   spawnT: number;      // when the current block started sliding
   pressed: boolean;    // a press arrived since the last step
+  pressAt: number | null; // game time of that press, if the game gave one
   over: boolean;       // the player missed
   missT: number;       // game ms of the miss
   pieces: Piece[];
@@ -92,6 +93,7 @@ export function createState(seed: number): StackState {
     tower: [{ left: (ARENA_W - BASE_W) / 2, w: BASE_W }],
     spawnT: 0,
     pressed: false,
+    pressAt: null,
     over: false,
     missT: 0,
     pieces: [],
@@ -134,8 +136,11 @@ export function camAt(s: StackState, t: number): number {
   return s.camFrom + (camTarget(s) - s.camFrom) * e;
 }
 
-export function press(s: StackState): void {
-  if (!s.over) s.pressed = true;
+// A press, at game time `at` if known (the kit gives the time of the touch).
+export function press(s: StackState, at?: number): void {
+  if (s.over || s.pressed) return;
+  s.pressed = true;
+  s.pressAt = at ?? null;
 }
 
 // Drop the moving block as it was at game time `at`.
@@ -179,11 +184,14 @@ export function drop(s: StackState, at: number): DropResult {
 }
 
 // One fixed step. A press that arrived since the last step is judged against
-// the block where the last frame showed it (the previous step), so the drop is
-// where the player saw the block when they pressed.
+// the block where it was at the moment of the touch, so the drop is where the
+// player saw the block when they pressed. Without a press time (older callers)
+// it is judged one step back, where the last frame showed the block.
 export function step(s: StackState, dtMs: number, t: number): DropResult | null {
   if (s.over) return null;
   if (!s.pressed) return null;
   s.pressed = false;
-  return drop(s, t - dtMs);
+  const at = s.pressAt ?? t - dtMs;
+  s.pressAt = null;
+  return drop(s, at);
 }

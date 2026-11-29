@@ -145,8 +145,10 @@ export function formatScore(gameId: string, score: number): string {
       return score > MINIGAMES[gameId]!.durationMs ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
     case 'slide':
       return `${score} pts`;
-    case 'stack':
-      return `${Math.floor(score / 100)} blocks`;
+    case 'stack': {
+      const blocks = Math.floor(score / 100);
+      return blocks === 1 ? '1 block' : `${blocks} blocks`;
+    }
     case 'charge':
       return `${score} charge`;
     default:

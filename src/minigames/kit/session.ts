@@ -41,6 +41,14 @@ export class Session {
     return stepTime(this.steps);
   }
 
+  // Game time right now, in ms: the wall clock since start, not rounded down
+  // to a step. 0 before start, the simulated time once the game is over.
+  now(): number {
+    if (this.phase === 'ready') return 0;
+    if (this.phase === 'over') return this.t;
+    return Math.max(0, Math.min(this.o.now() - this.t0, this.o.durationMs));
+  }
+
   start(): void {
     if (this.phase !== 'ready') return;
     this.phase = 'playing';
