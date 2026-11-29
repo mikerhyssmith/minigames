@@ -127,6 +127,6 @@ The Director has no I/O of its own: the Durable Object adapter feeds it sockets 
 - Phones need iOS 16+ or a 2022+ browser (the games use CSS container queries); older ones get a "browser too old" message.
 - Scores are self-reported: each phone computes its own score and sends it, so a determined player can cheat. The server only clamps the number to a sane range.
 - Rooms live in memory. If the server (or the Durable Object) restarts, the party is lost; the room code stays reserved but is empty. Rooms with nobody connected are freed after 10 minutes.
-- Music and the announcer (Web Audio and speech synthesis) have never been heard by anyone; they are only checked for not throwing.
+- Music and the announcer (Web Audio and speech synthesis) played on the stage during one real party. They have not been tried in a TV's own browser.
 - Barely tested on real devices: one full party has been played on one Android phone through the tunnel route. Everything else is headless Chromium (desktop, emulated touch and phone viewport), so iPhones, a real TV, real-device timing, multi-touch and wifi behaviour are unknown.
 - The deploy to Cloudflare has not been run.

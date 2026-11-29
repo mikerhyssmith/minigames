@@ -63,7 +63,8 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 
 ## Not yet verified
 
-- Music and the announcer have never been heard, only checked for not throwing.
 - One full party has been played on one Android phone through the tunnel.
   Nothing else has run on real devices: no iPhone, no real TV, no room full
   of people.
+- Music and the announcer played during that party, so sound works on the
+  stage. It has not been tried in a TV's own browser.
