@@ -23,7 +23,13 @@ sports commentator.
   behind the others' game clock.
 - **Same view for everyone.** Arena games draw into a 360 x 640 logical
   canvas (portrait, y down), scaled to fit and letterboxed, so no phone sees
-  more of the arena than another.
+  more of the arena than another. On a phone the canvas fills the game box
+  below the shell's time bar; a tall phone gets an empty strip above and below
+  the arena, a 16:9 phone none.
+- **Presses are judged at the touch.** The kit gives input handlers the game
+  time of the touch (`kit.t` is the game time now), so a drop or a release is
+  judged against what the player saw when they pressed, not against the next
+  1/60 s step.
 - **One input scheme per game**, usable with one thumb, with no dependence on
   touch sampling rate (no flick-velocity inputs).
 - **Integer scores.** A game either calls `finish(score)` once when the
@@ -54,9 +60,17 @@ interface MinigameContext {
 - `live: 'race' | 'survival' | 'custom'`: how the stage shows the round.
   `race` is the bar per player with a tick on finish. `survival` uses the same
   bars but marks a player OUT when their result arrives before time-up.
-  `custom` means the game supplies its own stage view (wave 2).
+  `custom` means the game supplies its own stage view (wave 2). Use
+  `survival` for any game where an early result means the player failed (Last
+  Tile, Beam Jump, Stack) and `race` where it means they finished.
 - `minPlayers: number`: the game is only picked when at least this many
   players are connected.
+
+The phone shell shows the game under a 3-2-1 that sits at the top, small, so
+the game's ready state (hints, targets) stays readable. When a game ends
+before time-up, the shell waits 1.2 s (the kit's afterglow) before covering it
+with the Done card, so the player sees how it ended; the result has already
+gone to the server.
 
 A party is `PARTY_LENGTH` (5) games picked at random from the pool, avoiding
 the games of the room's previous party where possible. `start` may carry an
@@ -78,6 +92,9 @@ Controls and numbers are the starting point; tune by play.
   connected (4-neighbour), so nobody is stranded by luck.
 - Interval between drops shrinks linearly from 1.3 s to 0.45 s; warning
   shrinks from 1.0 s to 0.7 s. Two tiles remain at the end.
+- Everyone starts on the centre tile. It is always the 2nd to 5th tile to drop
+  (seeded), so standing still never lasts: left to chance it outlived the round
+  one time in six.
 - Out when the avatar's centre is over a dropped tile. Call `finish`.
 - Progress: elapsed / duration while alive.
 
@@ -103,7 +120,8 @@ Controls and numbers are the starting point; tune by play.
   in a seeded pattern; there is always an open track reachable from the
   previous row's open track.
 - Tap the left or right half of the screen to switch one track.
-- 60 rows. Speed rises through the course; a clean run takes about 24 s.
+- 60 rows. Speed rises from 2.1 to 3.3 rows/s through the course; a clean run
+  takes 24.0 s.
 - Hitting a barrier stalls the cart for 1.2 s, then it continues.
 - Did not finish: `durationMs + rowsLeft * 200`.
 - Progress: rows passed / 60.
@@ -136,7 +154,8 @@ Controls and numbers are the starting point; tune by play.
   slice.
 - Slide speed starts at 135 u/s and rises 9 u/s per block up to 380 u/s, with a
   seeded variation of +-10% per block and a seeded starting side.
-- Missing the tower completely ends the game. Call `finish`.
+- Missing the tower completely ends the game. Call `finish`. The stage shows
+  Stack as survival: a miss is OUT, playing on to time-up is IN.
 - Progress: min(1, blocks / 25).
 
 ### Blind Maze (`maze`)
@@ -145,7 +164,8 @@ Controls and numbers are the starting point; tune by play.
   exit. Shown as `11.20s`.
 - A seeded 5 x 7 perfect maze (one route between any two cells). Start bottom
   left, exit top right.
-- The whole maze is visible for 5 s, then the walls hide.
+- The whole maze is visible for 5 s after go, then the walls hide. It is also
+  on screen, with the exit and start marked, during the 4 s countdown.
 - A four-button d-pad moves one cell per press. Walking into a hidden wall
   reveals that wall for the rest of the round and stuns for 0.5 s.
 - Did not finish: `durationMs + cellsLeftOnShortestPath * 500`.
@@ -158,7 +178,9 @@ Controls and numbers are the starting point; tune by play.
   `14.82s`.
 - A combination dial numbered 0 to 39. Four target numbers, seeded, with the
   required turn direction alternating (right, left, right, left).
-- Drag around the dial to turn it. Only movement in the required direction
+- Drag around the dial to turn it: the dial follows the angle of the finger
+  around its centre (the finger can be anywhere, except within 28 u of the
+  centre). Only movement in the required direction
   turns the dial, so overshooting means going all the way round again.
 - A tumbler opens when the pointer rests on the target (within half a tick)
   for 300 ms.

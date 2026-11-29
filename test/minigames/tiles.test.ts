@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import {
-  AVATAR_R, DROP_COUNT, GRID_H, GRID_W, GRID_X, GRID_Y, MAX_SPEED, TILE_COUNT,
+  AVATAR_R, DROP_COUNT, GRID_H, START_DROPS_WITHIN, START_TILE, GRID_W, GRID_X, GRID_Y, MAX_SPEED, TILE_COUNT,
   addDrag, buildBoard, buildSchedule, dropOrder, intervalAfter, isConnected, isOut, outTime,
   startMover, stepMover, survivedScore, tileAt, tileCentre, tileState, warningOf, warningProgress,
 } from '../../src/minigames/tiles/logic';
@@ -23,6 +23,16 @@ describe('tiles drop order', () => {
       }
       expect(alive.size).toBe(2);
     }
+  });
+
+  it('drops the start tile early (2nd to 5th), so standing still never lasts', () => {
+    for (let seed = 0; seed < 3000; seed++) {
+      const at = dropOrder(seed).indexOf(START_TILE);
+      expect(at, `seed ${seed}`).toBeGreaterThanOrEqual(1);
+      expect(at, `seed ${seed}`).toBeLessThan(START_DROPS_WITHIN);
+    }
+    const first = buildBoard(5).dropAt[START_TILE]!;
+    expect(first).toBeLessThan(10000);
   });
 
   it('is the same for the same seed and differs between seeds', () => {

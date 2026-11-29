@@ -66,22 +66,45 @@ export function isConnected(alive: ReadonlySet<number>): boolean {
   return seen.size === alive.size;
 }
 
+// Everyone starts here, on the centre tile.
+export const START_TILE = Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2);
+// The start tile is among the first this many to drop (2nd to 5th), so standing
+// still is never a strategy. Left to chance it outlived the round one time in six.
+export const START_DROPS_WITHIN = 5;
+
 // The order tiles drop in: DROP_COUNT tiles, each chosen at random among those
-// whose removal leaves the rest connected (there is always at least one).
+// whose removal leaves the rest connected (there is always at least one), except
+// that the start tile is picked as one of the first START_DROPS_WITHIN.
 export function dropOrder(seed: number): number[] {
   const rng = createRng(seed);
   const alive = new Set<number>(Array.from({ length: TILE_COUNT }, (_, i) => i));
+  const removable = (t: number): boolean => {
+    alive.delete(t);
+    const ok = isConnected(alive);
+    alive.add(t);
+    return ok;
+  };
+  // Removing t must leave the start tile still removable, until it has gone.
+  const keepsStartRemovable = (t: number): boolean => {
+    alive.delete(t);
+    const ok = isConnected(alive) && removable(START_TILE);
+    alive.add(t);
+    return ok;
+  };
+  const startAt = 1 + rng.int(START_DROPS_WITHIN - 1);
   const order: number[] = [];
   while (order.length < DROP_COUNT) {
-    const candidates = rng.shuffle([...alive]);
-    const pick = candidates.find((t) => {
-      alive.delete(t);
-      const ok = isConnected(alive);
-      alive.add(t);
-      return ok;
-    })!;
-    alive.delete(pick);
-    order.push(pick);
+    let pick: number | undefined;
+    if (!alive.has(START_TILE)) {
+      pick = rng.shuffle([...alive]).find(removable);
+    } else if (order.length >= startAt && removable(START_TILE)) {
+      pick = START_TILE;
+    } else {
+      const candidates = rng.shuffle([...alive]).filter((t) => t !== START_TILE);
+      pick = candidates.find(keepsStartRemovable) ?? candidates.find(removable);
+    }
+    alive.delete(pick!);
+    order.push(pick!);
   }
   return order;
 }
@@ -153,7 +176,7 @@ export interface Mover {
 }
 
 export function startMover(): Mover {
-  const c = tileCentre(Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2));
+  const c = tileCentre(START_TILE);
   return { x: c.x, y: c.y, pendingX: 0, pendingY: 0 };
 }
 

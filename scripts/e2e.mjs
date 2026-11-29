@@ -359,12 +359,12 @@ async function playMemory(page, skill, live) {
 
 // What the test knows about each game. Durations are checked against the server's countdown
 // beat; the direction against the server's places (a wrong entry fails the ranking checks).
-// `order` lists the roles best first; roles in one group are not compared with each other.
+// `order` lists the roles best first (a group of roles would not be compared with each other).
 const GAMES = {
   masher: { ms: 10000, dir: 'higher', original: true },
   timing: { ms: 20000, dir: 'lower', original: true },
   memory: { ms: 25000, dir: 'higher', original: true },
-  tiles: { ms: 30000, dir: 'higher', survival: true, outFromGame: true, mid: 8000, order: [['good'], ['poor', 'idle']], marker: ['__tiles', null] },
+  tiles: { ms: 30000, dir: 'higher', survival: true, outFromGame: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__tiles', null] },
   beam: { ms: 30000, dir: 'higher', survival: true, outFromGame: true, mid: 6000, order: [['good'], ['poor'], ['idle']], marker: ['__beam', null] },
   rail: { ms: 35000, dir: 'lower', dnf: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__rail', null] },
   slide: { ms: 32000, dir: 'higher', mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'targets'] },
@@ -528,7 +528,7 @@ async function watchStageLive(stage, probe, round, game, goAt, ms) {
 // ---------------------------------------------------------------- per-round checks for the new games
 
 // Scores by role against the game's scoring direction, and the server's places against the scores.
-function checkRanking(game, rows, byRole, exempt = []) {
+function checkRanking(game, rows, byRole) {
   const { dir, order } = GAMES[game];
   const better = (a, b) => (dir === 'higher' ? a > b : a < b);
   if (order) {
@@ -536,7 +536,6 @@ function checkRanking(game, rows, byRole, exempt = []) {
       for (let j = i + 1; j < order.length; j++) {
         for (const a of order[i]) {
           for (const b of order[j]) {
-            if (exempt.includes(`${a}>${b}`)) continue;
             check(better(byRole[a].score, byRole[b].score), `${game}: the ${a} player (${byRole[a].score}) should beat the ${b} player (${byRole[b].score}), ${dir}-wins`);
           }
         }
@@ -614,7 +613,6 @@ async function playParty(env, playlist, party) {
             const r = canvas?.getBoundingClientRect();
             return {
               present: !!dbg && (!key || key in dbg.state),
-              startTileDrops: g === '__tiles' && dbg ? Number.isFinite(dbg.board.dropAt[17]) : null,
               canvas: r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: innerWidth, h: innerHeight } : null,
             };
           }, [spec.marker[0], null, spec.marker[1]]),
@@ -693,8 +691,7 @@ async function playParty(env, playlist, party) {
     if (!spec.original) {
       const byRole = Object.fromEntries(phones.map((ph) => [ROLE[ph.skill], serverRows[ph.name]]));
       const outOf = Object.fromEntries(phones.map((ph) => [ROLE[ph.skill], ph.outAt]));
-      const idleSurvives = facts[phones.findIndex((ph) => ROLE[ph.skill] === 'idle')]?.startTileDrops === false;
-      checkRanking(game, serverRows, byRole, game === 'tiles' && idleSurvives ? ['good>idle'] : []);
+      checkRanking(game, serverRows, byRole);
       log(`  scores: good ${byRole.good.score}, poor ${byRole.poor.score}, idle ${byRole.idle.score}`);
       if (spec.dnf) {
         check(dnfScore(game, byRole.idle.score), `${game}: the idle player should not finish (${byRole.idle.score})`);
@@ -708,12 +705,12 @@ async function playParty(env, playlist, party) {
         check(!early('good') && !early('idle'), `${game}: the good and the idle player should play to time-up`);
         check(early('poor'), `${game}: the poor player should miss before time-up`);
       }
+      if (game === 'tiles') check(byRole.idle.score >= 3000 && byRole.idle.score <= 7500, `tiles: standing on the start tile should end in 3 to 7 s (${byRole.idle.score})`);
       if (spec.survival && spec.outFromGame) {
         check(byRole.good.score === spec.ms, `${game}: the good player should survive the whole round (${byRole.good.score})`);
         for (const role of ['good', 'poor', 'idle']) {
           const score = byRole[role].score;
           const out = outOf[role];
-          if (game === 'tiles' && role === 'idle' && idleSurvives) continue;
           check((out !== null) === (score < spec.ms), `${game}: the ${role} player scored ${score} but the game says it went out at ${out}`);
           if (out !== null) check(Math.round(out) === score, `${game}: the ${role} player went out at ${out} but sent ${score}`);
         }

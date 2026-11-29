@@ -51,7 +51,7 @@ This builds, starts `wrangler dev` bound to all interfaces on port 8787 (`PORT=9
 2. Press the start button on the stage. It shows a QR code and a four-letter room code.
 3. Phones on the same wifi scan the QR code (or open the address and type the code), enter a name and join. The first person to join is the host and starts the game from their phone.
 
-Insecure-context limits (the page is plain `http://` on a LAN address, which browsers do not treat as a secure context). Checked in headless Chromium by the e2e test run with `--lan`: joining, all three games, reveal, standings, finale and "Play again" work with no console or page errors. What is missing in that mode:
+Insecure-context limits (the page is plain `http://` on a LAN address, which browsers do not treat as a secure context). Checked in headless Chromium by the e2e test run with `--lan`: joining, the default party (five games, including a canvas survival game and a canvas race), reveal, standings, finale and "Play again" work with no console or page errors. What is missing in that mode:
 
 - `navigator.wakeLock` does not exist, so a phone may dim or lock its screen mid-game. The code tolerates this; keep the screen on by touching it, or raise the phone's auto-lock time.
 - `crypto.randomUUID` and `navigator.clipboard` do not exist. Nothing in the client uses them (the server, which runs in Workers, uses `randomUUID`).
