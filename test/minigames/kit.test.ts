@@ -1,0 +1,200 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { ARENA_H, ARENA_W, fitArena, isTap, toLogicalPoint } from '../../src/minigames/kit/geometry';
+import { PALETTE, darken, lighten, mix, rgba } from '../../src/minigames/kit/colour';
+import { Session, STEP_MS, stepTime, stepsDue } from '../../src/minigames/kit/session';
+
+describe('stepsDue', () => {
+  it('counts whole 1/60 s steps', () => {
+    expect(stepsDue(0)).toBe(0);
+    expect(stepsDue(-5)).toBe(0);
+    expect(stepsDue(16)).toBe(0);
+    expect(stepsDue(16.7)).toBe(1);
+    expect(stepsDue(1000)).toBe(60);
+    expect(stepsDue(30000)).toBe(1800);
+    expect(stepTime(1800)).toBe(30000);
+  });
+});
+
+function makeSession(durationMs = 1000) {
+  const clock = { now: 5000 };
+  const log: number[] = [];
+  const finished: number[] = [];
+  let finishInUpdate: number | null = null;
+  const s: Session = new Session({
+    durationMs,
+    now: () => clock.now,
+    update: (dt, t) => {
+      expect(dt).toBeCloseTo(STEP_MS);
+      log.push(t);
+      if (finishInUpdate !== null && log.length === finishInUpdate) s.finish(123.4);
+    },
+    score: () => 77,
+    onFinish: (score) => finished.push(score),
+  });
+  return { s, clock, log, finished, finishAtStep: (n: number) => (finishInUpdate = n) };
+}
+
+describe('Session', () => {
+  it('does nothing before start', () => {
+    const { s, clock, log } = makeSession();
+    clock.now += 500;
+    s.advance();
+    s.finish(5);
+    expect(log).toHaveLength(0);
+    expect(s.phase).toBe('ready');
+  });
+
+  it('steps from elapsed time since start, not since mount', () => {
+    const { s, clock, log } = makeSession();
+    clock.now += 10_000;
+    s.start();
+    clock.now += 100;
+    s.advance();
+    expect(log).toHaveLength(6);
+    expect(s.t).toBeCloseTo(100);
+    s.advance();
+    expect(log).toHaveLength(6);
+  });
+
+  it('catches up fully after a stall', () => {
+    const { s, clock, log } = makeSession(30_000);
+    s.start();
+    clock.now += 16;
+    s.advance();
+    clock.now += 2000; // frozen main thread
+    s.advance();
+    expect(log).toHaveLength(stepsDue(2016));
+    expect(log[log.length - 1]).toBeCloseTo(stepTime(stepsDue(2016)));
+    // the steps ran in order with no gaps
+    log.forEach((t, i) => expect(t).toBeCloseTo(stepTime(i + 1)));
+  });
+
+  it('never simulates past the duration', () => {
+    const { s, clock, log } = makeSession(1000);
+    s.start();
+    clock.now += 5000;
+    s.advance();
+    expect(log).toHaveLength(60);
+  });
+
+  it('reports finish once, stops stepping mid catch-up, and end() returns the same score', () => {
+    const { s, clock, log, finished, finishAtStep } = makeSession();
+    finishAtStep(10);
+    s.start();
+    clock.now += 500;
+    s.advance();
+    expect(log).toHaveLength(10);
+    expect(finished).toEqual([123]);
+    s.finish(999);
+    expect(finished).toEqual([123]);
+    clock.now += 100;
+    s.advance();
+    expect(log).toHaveLength(10);
+    expect(s.end()).toBe(123);
+    expect(s.end()).toBe(123);
+    expect(finished).toHaveLength(1);
+  });
+
+  it('end() catches up, then returns the game score without calling onFinish', () => {
+    const { s, clock, log, finished } = makeSession();
+    s.start();
+    clock.now += 1000;
+    expect(s.end()).toBe(77);
+    expect(log).toHaveLength(60);
+    expect(finished).toHaveLength(0);
+    expect(s.phase).toBe('over');
+    s.finish(5);
+    expect(finished).toHaveLength(0);
+    expect(s.end()).toBe(77);
+  });
+
+  it('a finish during end()s catch-up wins over the time-up score', () => {
+    const { s, clock, finished, finishAtStep } = makeSession();
+    finishAtStep(59);
+    s.start();
+    clock.now += 1000;
+    expect(s.end()).toBe(123);
+    expect(finished).toEqual([123]);
+  });
+
+  it('start() twice does not restart the clock', () => {
+    const { s, clock, log } = makeSession();
+    s.start();
+    clock.now += 100;
+    s.start();
+    s.advance();
+    expect(log).toHaveLength(6);
+  });
+});
+
+describe('fitArena', () => {
+  it('letterboxes a taller phone top and bottom, centred, keeping the aspect ratio', () => {
+    const l = fitArena(390, 834, 2);
+    expect(l.scale).toBeCloseTo(390 / ARENA_W);
+    expect(l.offX).toBeCloseTo(0);
+    expect(l.offY).toBeCloseTo((834 - ARENA_H * l.scale) / 2);
+    expect(l.offY).toBeGreaterThan(0);
+    expect(l.pxW).toBe(780);
+    expect(l.pxH).toBe(1668);
+  });
+
+  it('pillarboxes a landscape container left and right', () => {
+    const l = fitArena(844, 390, 1);
+    expect(l.scale).toBeCloseTo(390 / ARENA_H);
+    expect(l.offY).toBeCloseTo(0);
+    expect(l.offX).toBeCloseTo((844 - ARENA_W * l.scale) / 2);
+  });
+
+  it('survives an empty container and caps the pixel ratio', () => {
+    const l = fitArena(0, 0, 9);
+    expect(l.scale).toBeGreaterThan(0);
+    expect(l.dpr).toBe(3);
+    expect(l.pxW).toBeGreaterThanOrEqual(1);
+  });
+
+  it('maps pointer positions back to logical units', () => {
+    const l = fitArena(844, 390, 1);
+    const centre = toLogicalPoint(l, 844 / 2, 390 / 2);
+    expect(centre.x).toBeCloseTo(ARENA_W / 2);
+    expect(centre.y).toBeCloseTo(ARENA_H / 2);
+    const corner = toLogicalPoint(l, l.offX, l.offY);
+    expect(corner.x).toBeCloseTo(0);
+    expect(corner.y).toBeCloseTo(0);
+  });
+});
+
+describe('isTap', () => {
+  it('needs a short, nearly still press', () => {
+    expect(isTap(120, 3)).toBe(true);
+    expect(isTap(900, 3)).toBe(false);
+    expect(isTap(120, 40)).toBe(false);
+  });
+});
+
+describe('colour', () => {
+  it('uses the same hex values as theme.css', () => {
+    const css = readFileSync(new URL('../../src/shared/theme.css', import.meta.url), 'utf8');
+    const vars: Record<string, string> = {
+      '--bg': PALETTE.bg,
+      '--surface': PALETTE.surface,
+      '--surface-raised': PALETTE.surfaceRaised,
+      '--text': PALETTE.text,
+      '--text-dim': PALETTE.textDim,
+      '--yellow': PALETTE.yellow,
+      '--pink': PALETTE.pink,
+      '--teal': PALETTE.teal,
+      '--blue': PALETTE.blue,
+      '--good': PALETTE.good,
+      '--bad': PALETTE.bad,
+    };
+    for (const [name, hex] of Object.entries(vars)) expect(css).toContain(`${name}: ${hex};`);
+  });
+
+  it('mixes colours', () => {
+    expect(mix('#000000', '#ffffff', 0.5)).toBe('#808080');
+    expect(darken('#ffffff', 1)).toBe('#000000');
+    expect(lighten('#000000', 1)).toBe('#ffffff');
+    expect(rgba('#ff0000', 0.5)).toBe('rgba(255, 0, 0, 0.5)');
+  });
+});

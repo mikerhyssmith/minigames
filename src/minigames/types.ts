@@ -1,9 +1,17 @@
 // Contract between the phone shell and a minigame. Minigames are plain
 // TypeScript + DOM/canvas, with no framework.
 
+export interface MinigamePlayer {
+  id: string;
+  name: string;
+  colour: string; // hex, from the shared palette
+}
+
 export interface MinigameContext {
   seed: number;        // same for every player this round; use createRng(seed)
   durationMs: number;  // maximum play time, from the game's meta
+  me: MinigamePlayer;
+  players: MinigamePlayer[]; // everyone in this round, same order on every phone
   // Live progress for the stage's race view, 0..1. Call as often as you
   // like; the shell throttles it.
   reportProgress(value: number): void;

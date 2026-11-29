@@ -1,6 +1,6 @@
 import type { ClientMessage, RoomState } from '../shared/protocol';
 import { loaders } from '../minigames/index';
-import type { MinigameInstance, MinigameModule } from '../minigames/types';
+import type { MinigameInstance, MinigameModule, MinigamePlayer } from '../minigames/types';
 import { createProgressSender, type ProgressSender } from './logic';
 
 // Runs one minigame round on this phone: loads and mounts the game, starts it
@@ -34,6 +34,8 @@ interface RoundInfo {
   seed: number;
   goAt: number;
   durationMs: number;
+  me: MinigamePlayer;
+  players: MinigamePlayer[];
 }
 
 const IDLE: RoundView = { mode: 'none', phase: 'loading', score: null, failed: false };
@@ -72,8 +74,18 @@ export class RoundController {
     const key = `${beat.round}:${beat.goAt}`;
     if (this.info?.key !== key) {
       this.teardown();
+      const players: MinigamePlayer[] = [];
+      for (const id of state.roundPlayers) {
+        const p = state.players.find((q) => q.id === id);
+        if (p) players.push({ id: p.id, name: p.name, colour: p.colour });
+      }
+      const me = players.find((p) => p.id === playerId);
+      if (!me) {
+        this.teardown();
+        return;
+      }
       this.begin(
-        { key, round: beat.round, game: beat.game, seed: beat.seed, goAt: beat.goAt, durationMs: beat.durationMs },
+        { key, round: beat.round, game: beat.game, seed: beat.seed, goAt: beat.goAt, durationMs: beat.durationMs, me, players },
         beat.kind === 'live' && state.submitted.includes(playerId),
       );
     } else if (beat.kind === 'live' && this.sent && !state.submitted.includes(playerId)) {
@@ -137,6 +149,8 @@ export class RoundController {
     this.instance = this.module.mount(this.el, {
       seed: info.seed,
       durationMs: info.durationMs,
+      me: info.me,
+      players: info.players,
       reportProgress: (value) => {
         if (this.started && !this.sent) this.progress?.report(value);
       },

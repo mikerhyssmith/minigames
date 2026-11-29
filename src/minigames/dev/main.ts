@@ -1,11 +1,13 @@
 import '../../shared/theme.css';
 import './dev.css';
+import { PLAYER_COLOURS } from '../../shared/constants';
 import { MINIGAMES, formatScore } from '../meta';
 import { loaders } from '../index';
-import type { MinigameInstance } from '../types';
+import type { MinigameInstance, MinigamePlayer } from '../types';
 
-// Dev-only page: /dev-games.html?game=masher&seed=123[&countdown=3][&bare=1]
+// Dev-only page: /dev-games.html?game=masher&seed=123[&countdown=3][&bare=1][&players=4]
 // bare=1 hides the controls and fills the viewport with the game.
+// players=N (1..8) sets how many fake players the game gets; you are the first.
 interface DevWindow extends Window {
   __state?: 'idle' | 'countdown' | 'playing' | 'done';
   __lastScore?: number | null;
@@ -23,6 +25,14 @@ let seed = Number(params.get('seed') ?? 1);
 if (!Number.isFinite(seed)) seed = 1;
 const countdownSeconds = Number(params.get('countdown') ?? 3);
 const bare = params.get('bare') === '1';
+const FAKE_NAMES = ['Ava', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus', 'Hana'];
+const FAKE_PLAYERS: MinigamePlayer[] = FAKE_NAMES.map((name, i) => ({
+  id: `p${i + 1}`,
+  name,
+  colour: PLAYER_COLOURS[i]!,
+}));
+const playerCount = Math.min(8, Math.max(1, Math.round(Number(params.get('players') ?? 1)) || 1));
+const players = FAKE_PLAYERS.slice(0, playerCount);
 
 const app = document.getElementById('dev-app')!;
 if (bare) app.classList.add('dev-bare');
@@ -91,6 +101,8 @@ async function run(): Promise<void> {
   instance = mod.mount(box, {
     seed,
     durationMs: meta.durationMs,
+    me: players[0]!,
+    players,
     reportProgress(value) {
       w.__lastProgress = value;
       if (!finished) setInfo(`${meta.icon} ${meta.title} &middot; progress ${Math.round(value * 100)}%`);

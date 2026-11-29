@@ -1,0 +1,10 @@
+// The minigame kit: everything a canvas game needs except its own rules,
+// input mapping and drawing. Import from here.
+
+export { mountGame, AFTERGLOW_MS, type Game, type Kit, type Frame } from './game';
+export { type Arena } from './arena';
+export { type InputHandlers } from './input';
+export { ARENA_W, ARENA_H, clamp, type Point } from './geometry';
+export { STEP_MS, type Phase } from './session';
+export { PALETTE, FONT, mix, lighten, darken, rgba } from './colour';
+export { fillBackground, fillRoundRect, roundRectPath, drawAvatar, drawText, drawHud, type TextOpts } from './draw';

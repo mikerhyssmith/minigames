@@ -1,0 +1,131 @@
+// mountGame: turns a small Game (rules, input, drawing) into a correct
+// MinigameInstance on a canvas arena. It owns the lifecycle so a game file
+// does not: ready state before start(), fixed 1/60 s steps with full catch-up,
+// finish reported once, end() returning the same score, input ignored outside
+// play, the final frame left visible, destroy() cleaning up.
+
+import type { MinigameContext, MinigameInstance } from '../types';
+import { createArena, type Arena } from './arena';
+import { bindInput, type InputHandlers } from './input';
+import { Session, type Phase } from './session';
+
+export interface Frame {
+  t: number;       // game time in ms, a whole number of 1/60 s steps
+  phase: Phase;
+  overMs: number;  // wall ms since the game ended (0 while playing), capped at AFTERGLOW_MS; for cosmetics only
+}
+
+export interface Game {
+  // One 1/60 s step. t is game time in ms at the end of the step. Call
+  // kit.finish(score) here when the player is done; no more steps follow.
+  update(dtMs: number, t: number): void;
+  // Draw the current state. Called every animation frame, and once on every
+  // phase change and resize. c is in logical units (360 x 640), already clipped.
+  draw(c: CanvasRenderingContext2D, f: Frame): void;
+  // The score if time runs out (end() returns it unless finish already ran).
+  score(): number;
+}
+
+export interface Kit {
+  ctx: MinigameContext;
+  arena: Arena;
+  readonly phase: Phase;
+  finish(score: number): void;
+  // Progress 0..1 for the stage; ignored outside play.
+  progress(value: number): void;
+  // Bind pointer input. Handlers only fire while playing.
+  input(handlers: InputHandlers): void;
+}
+
+export const AFTERGLOW_MS = 1200; // how long to keep animating after the game ends
+
+export function mountGame(
+  container: HTMLElement,
+  ctx: MinigameContext,
+  build: (kit: Kit) => Game,
+): MinigameInstance {
+  let game: Game;
+  let raf = 0;
+  let overAt = 0;
+  let destroyed = false;
+  const unbind: Array<() => void> = [];
+
+  const markOver = (): void => {
+    overAt = performance.now();
+    loop();
+  };
+
+  const session = new Session({
+    durationMs: ctx.durationMs,
+    now: () => performance.now(),
+    update: (dt, t) => game.update(dt, t),
+    score: () => game.score(),
+    onFinish: (score) => {
+      markOver();
+      ctx.finish(score);
+    },
+  });
+
+  const arena = createArena(container, () => render());
+
+  const render = (): void => {
+    if (destroyed) return;
+    const overMs = session.phase === 'over' ? Math.min(AFTERGLOW_MS, performance.now() - overAt) : 0;
+    const c = arena.begin();
+    game.draw(c, { t: session.t, phase: session.phase, overMs });
+    arena.end();
+  };
+
+  const loop = (): void => {
+    if (raf || destroyed) return;
+    const frame = (): void => {
+      raf = 0;
+      if (destroyed) return;
+      session.advance();
+      render();
+      const animating = session.phase === 'playing' || performance.now() - overAt < AFTERGLOW_MS;
+      if (animating) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+  };
+
+  const kit: Kit = {
+    ctx,
+    arena,
+    get phase() {
+      return session.phase;
+    },
+    finish: (score) => session.finish(score),
+    progress(value) {
+      if (session.phase === 'playing') ctx.reportProgress(Math.min(1, Math.max(0, value)));
+    },
+    input(handlers) {
+      unbind.push(bindInput(arena.canvas, arena.toLogical, () => session.phase === 'playing', handlers));
+    },
+  };
+
+  game = build(kit);
+  render();
+
+  return {
+    start() {
+      if (session.phase !== 'ready') return;
+      session.start();
+      loop();
+    },
+    end() {
+      const wasOver = session.phase === 'over';
+      const score = session.end();
+      if (!wasOver) markOver();
+      return score;
+    },
+    destroy() {
+      destroyed = true;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      unbind.forEach((u) => u());
+      arena.destroy();
+      container.innerHTML = '';
+    },
+  };
+}
