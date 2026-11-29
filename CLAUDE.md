@@ -37,8 +37,11 @@ problems as well, but has not been run yet.
 
 - `npm run typecheck`: two TypeScript programs, client and server.
 - `npm test`: Vitest unit tests.
-- `npm run e2e`: a whole party in headless Chromium against the built Worker.
-  Needs a global Playwright; do not add Playwright to `package.json`.
+- `npm run e2e`: a whole party in headless Chromium against the built Worker,
+  with an explicit playlist (the three original games, `tiles`, `rail`).
+  `npm run e2e -- --all` adds a second party with the other six new games, and
+  `--games a,b` plays just those. Besides `--lan`, `--shots DIR`, `--phone WxH`,
+  `--port`. Needs a global Playwright; do not add Playwright to `package.json`.
 - `npm run dev:api` and `npm run dev:web`: Worker on 8787 and Vite on 5173.
   In Vite dev the stage is `/stage.html`; the built Worker serves it at `/stage`.
 - `node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host`:
