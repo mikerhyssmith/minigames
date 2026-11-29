@@ -920,7 +920,9 @@ async function main() {
     check(new Set(picked).size === picked.length, `a bare start picked a game twice: ${picked}`);
     check(picked.every((g) => Object.hasOwn(GAMES, g)), `a bare start picked an unknown game: ${picked}`);
     const lastParty = parties[parties.length - 1][1];
-    check(picked.every((g) => !lastParty.includes(g)), `a bare start repeated a game from the party just played (${lastParty}): ${picked}`);
+    const fresh = Object.keys(GAMES).filter((g) => !lastParty.includes(g));
+    if (fresh.length >= 5) check(picked.every((g) => fresh.includes(g)), `a bare start repeated a game from the party just played (${lastParty}): ${picked}`);
+    else check(fresh.every((g) => picked.includes(g)), `a bare start should use every game the last party skipped (${fresh}): ${picked}`);
     await phones[0].page.waitForFunction(() => document.querySelector('.eyebrow')?.textContent?.startsWith('Round 1 of 5'), null, { timeout: 5000 });
     await stage.waitForFunction(() => document.querySelector('.intro .pill')?.textContent?.startsWith('Round 1 of 5'), null, { timeout: 5000 });
 

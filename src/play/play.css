@@ -268,8 +268,8 @@ h1, p { margin: 0; }
   animation: pop 0.9s ease-out;
 }
 .count-word { font-size: calc(var(--u) * 18); color: var(--text); }
-.round:has(.game-box canvas) .count { font-size: calc(var(--u) * 22); }
-.round:has(.game-box canvas) .count-word { font-size: calc(var(--u) * 9); }
+.round:has(.game-box canvas) .count { font-size: calc(var(--u) * 18); }
+.round:has(.game-box canvas) .count-word { font-size: calc(var(--u) * 8); }
 @keyframes pop {
   0% { transform: scale(1.5); opacity: 0.5; }
   20% { transform: scale(1); opacity: 1; }
