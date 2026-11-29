@@ -88,9 +88,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     });
 
     function drawArrow(c: CanvasRenderingContext2D, cx: number, cy: number, r: number, right: boolean, colour: string): void {
-      // A 270 degree arc with a head, clockwise for right.
-      const sweep = Math.PI * 1.5;
-      const a0 = right ? -Math.PI * 0.75 : -Math.PI * 0.25;
+      // A 300 degree arc, open at the top, with a head: clockwise for right.
+      const sweep = (Math.PI * 5) / 3;
+      const a0 = right ? -Math.PI / 3 : (-Math.PI * 2) / 3;
       const a1 = right ? a0 + sweep : a0 - sweep;
       c.save();
       c.strokeStyle = colour;
@@ -117,7 +117,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
     function drawDial(c: CanvasRenderingContext2D, t: number, over: boolean): void {
       const flash = clamp01(1 - (t - openFlashAt) / 450);
-      const bezel = over && s.finishedAt !== null ? PALETTE.good : flash > 0 ? PALETTE.good : PALETTE.surfaceRaised;
+      const opened = over && s.finishedAt !== null;
       // Bezel and face
       c.beginPath();
       c.arc(CX, CY + 5, R + 10, 0, Math.PI * 2);
@@ -125,10 +125,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       c.fill();
       c.beginPath();
       c.arc(CX, CY, R + 10, 0, Math.PI * 2);
-      c.fillStyle = flash > 0 ? lighten(PALETTE.surfaceRaised, 0) : bezel;
+      c.fillStyle = PALETTE.surfaceRaised;
       c.fill();
-      if (flash > 0) {
-        c.fillStyle = rgba(PALETTE.good, 0.25 + 0.75 * flash);
+      if (opened || flash > 0) {
+        c.fillStyle = rgba(PALETTE.good, opened ? 1 : 0.25 + 0.75 * flash); // the bezel lights up on each click
         c.fill();
       }
       c.beginPath();
@@ -207,7 +207,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         c.lineWidth = 3;
         c.stroke();
         drawText(c, ok ? 'VAULT OPEN' : 'TIME UP', 180, 88, { size: 44, colour: ok ? PALETTE.good : PALETTE.bad });
-        drawText(c, ok ? formatScore('vault', finalScore ?? 0) : `${TUMBLERS - s.open} of ${TUMBLERS} still locked`, 180, 138, {
+        drawText(c, ok ? formatScore('vault', finalScore ?? 0) : `${TUMBLERS - s.open} ${TUMBLERS - s.open === 1 ? 'tumbler' : 'tumblers'} still locked`, 180, 138, {
           size: ok ? 42 : 24, colour: PALETTE.text,
         });
         return;

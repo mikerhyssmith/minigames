@@ -18,7 +18,7 @@ const CELL = 56;
 const MAZE_W = COLS * CELL;
 const MAZE_H = ROWS * CELL;
 const MAZE_X = (360 - MAZE_W) / 2;
-const MAZE_Y = 52;
+const MAZE_Y = 46;
 const AVATAR_R = 17;
 const WALL = 6;
 const MOVE_MS = 90;
@@ -28,12 +28,12 @@ const HIDE_MS = 350; // how long the walls take to fade out
 const BTN_W = 84;
 const BTN_H = 62;
 const PAD: Record<Dir, { x: number; y: number }> = {
-  up: { x: 180, y: 500 },
-  left: { x: 86, y: 572 },
-  down: { x: 180, y: 572 },
-  right: { x: 274, y: 572 },
+  up: { x: 180, y: 506 },
+  left: { x: 86, y: 578 },
+  down: { x: 180, y: 578 },
+  right: { x: 274, y: 578 },
 };
-const PANEL = { x: 24, y: 466, w: 312, h: 146 }; // study countdown / result, in place of the d-pad
+const PANEL = { x: 24, y: 472, w: 312, h: 146 }; // study countdown / result, in place of the d-pad
 
 const cellX = (cell: number): number => MAZE_X + cellCol(cell) * CELL;
 const cellY = (cell: number): number => MAZE_Y + cellRow(cell) * CELL;
@@ -362,7 +362,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               : s.bumps > 0
                 ? { text: `${s.bumps} ${s.bumps === 1 ? 'bump' : 'bumps'}`, colour: PALETTE.textDim }
                 : { text: 'Find the exit', colour: PALETTE.textDim };
-          drawText(c, msg.text, 180, 456, { size: 16, colour: msg.colour });
+          drawText(c, msg.text, 180, 461, { size: 16, colour: msg.colour });
         }
       },
 
