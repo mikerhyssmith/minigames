@@ -6,8 +6,8 @@ import {
   mountGame, rgba, type Frame,
 } from '../kit';
 import {
-  AIM_MS, BULL_RADIUS, LANE_BOTTOM, LANE_L, LANE_R, LANE_TOP, MAX_PULL, MIN_PULL, PUCK_R, SHOTS, START,
-  addPull, createState, predict, pressDown, pullLength, releaseFinger, shotsTaken, step, totalPoints,
+  AIM_LINE, AIM_MS, BULL_RADIUS, LANE_BOTTOM, LANE_L, LANE_R, LANE_TOP, MAX_PULL, MIN_PULL, PUCK_R, SHOTS, START,
+  addPull, aimDirection, createState, predict, pressDown, pullLength, releaseFinger, shotsTaken, step, totalPoints,
 } from './logic';
 
 declare global {
@@ -28,6 +28,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       drag: (dx, dy) => addPull(s, dx, dy),
     });
 
+    // Debug handle for scripted play (the e2e test); the drawing never uses predict.
     window.__dbg = { state: s, predict, STEP_MS };
 
     function drawLane(c: CanvasRenderingContext2D, target: { x: number; y: number }): void {
@@ -109,30 +110,31 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const hx = START.x + s.pull.x * 0.6;
       const hy = START.y + s.pull.y * 0.6;
       if (armed) {
-        const pr = predict(s.pull, STEP_MS);
-        // Dotted path with the rebounds included, and the stop marker.
+        // A short straight line shows the direction only. Where the puck will
+        // stop is for the player to judge from the power.
+        const dir = aimDirection(s.pull)!;
+        const x0 = START.x + dir.x * (PUCK_R + 8);
+        const y0 = START.y + dir.y * (PUCK_R + 8);
+        const x1 = START.x + dir.x * AIM_LINE;
+        const y1 = START.y + dir.y * AIM_LINE;
         c.save();
-        c.fillStyle = rgba('#ffffff', 0.85);
-        for (let i = 1; i < pr.path.length; i++) {
-          const p = pr.path[i]!;
-          const fade = 1 - i / (pr.path.length + 4);
-          c.globalAlpha = 0.25 + 0.7 * fade;
-          c.beginPath();
-          c.arc(p.x, p.y, 2.4, 0, Math.PI * 2);
-          c.fill();
-        }
-        c.restore();
-        const colour = pr.lost ? PALETTE.bad : PALETTE.text;
-        c.save();
-        c.setLineDash([5, 4]);
-        c.lineWidth = 2.5;
-        c.strokeStyle = colour;
-        c.globalAlpha = 0.9;
+        c.setLineDash([9, 7]);
+        c.lineCap = 'round';
+        c.lineWidth = 3;
+        c.strokeStyle = rgba('#ffffff', 0.85);
         c.beginPath();
-        c.arc(pr.stop.x, clamp(pr.stop.y, LANE_TOP - 6, 640), PUCK_R, 0, Math.PI * 2);
+        c.moveTo(x0, y0);
+        c.lineTo(x1, y1);
         c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = rgba('#ffffff', 0.9);
+        c.beginPath();
+        c.moveTo(x1 + dir.x * 12, y1 + dir.y * 12);
+        c.lineTo(x1 - dir.y * 9, y1 + dir.x * 9);
+        c.lineTo(x1 + dir.y * 9, y1 - dir.x * 9);
+        c.closePath();
+        c.fill();
         c.restore();
-        if (pr.lost) drawText(c, 'OFF THE END', pr.stop.x, LANE_TOP + 24, { size: 13, colour: PALETTE.bad });
 
         // Band from the puck to the finger.
         c.lineCap = 'round';

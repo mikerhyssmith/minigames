@@ -18,6 +18,7 @@ export const START = { x: 180, y: 540 };
 
 export const MAX_PULL = 130;       // drag length that gives full power, u
 export const MIN_PULL = 14;        // a shorter pull is a cancelled shot
+export const AIM_LINE = 90;        // length of the direction line shown while aiming, u
 export const POWER = 4;            // launch speed per unit of pull, u/s
 export const FRICTION = 250;       // constant deceleration, u/s^2
 export const RESTITUTION = 0.8;    // speed kept after a wall rebound
@@ -152,6 +153,16 @@ export function stepPuck(p: Puck, dtMs: number): 'moving' | 'rest' | 'lost' {
   return p.y < LANE_TOP ? 'lost' : 'moving';
 }
 
+// The way a pull would send the puck, as a unit vector (opposite to the drag),
+// or null for a pull too short to count. This is all the aim shows: judging
+// how far it will slide for a given power is the skill.
+export function aimDirection(pull: Point): Point | null {
+  const len = Math.hypot(pull.x, pull.y);
+  if (len < MIN_PULL) return null;
+  return { x: -pull.x / len, y: -pull.y / len };
+}
+
+// Not used by the game's drawing. For tests and for scripted play.
 export interface Prediction {
   path: Point[];   // sampled positions, for drawing
   stop: Point;

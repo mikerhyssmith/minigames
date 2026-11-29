@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { STEP_MS } from '../../src/minigames/kit/session';
 import {
   AIM_MS, FRICTION, LANE_L, LANE_R, LANE_TOP, MAX_PULL, MIN_PULL, POWER, PUCK_R, RESULT_MS, SHOTS, START,
-  addPull, buildTargets, createState, launchVelocity, pointsFor, predict, pressDown, releaseFinger, step,
+  AIM_LINE, addPull, aimDirection, buildTargets, createState, launchVelocity, pointsFor, predict, pressDown, releaseFinger, step,
   stepPuck, totalPoints, type Puck, type SlideEvent, type SlideState,
 } from '../../src/minigames/slide/logic';
 
@@ -112,6 +113,24 @@ describe('slide physics', () => {
     while (s.phase !== 'result') step(s, STEP_MS);
     expect(s.stops[0]!.x).toBeCloseTo(pr.stop.x, 6);
     expect(s.stops[0]!.y).toBeCloseTo(pr.stop.y, 6);
+  });
+});
+
+describe('slide aiming', () => {
+  it('shows only a direction: opposite to the drag, unit length, none for a cancelled pull', () => {
+    expect(aimDirection({ x: 0, y: 60 })).toEqual({ x: -0, y: -1 });
+    const d = aimDirection({ x: 30, y: 40 })!;
+    expect(d.x).toBeCloseTo(-0.6);
+    expect(d.y).toBeCloseTo(-0.8);
+    expect(Math.hypot(d.x, d.y)).toBeCloseTo(1);
+    expect(aimDirection({ x: 3, y: 4 })).toBeNull();
+    expect(AIM_LINE).toBe(90);
+  });
+
+  it('does not reveal the stopping point: the drawing never calls predict', () => {
+    const src = readFileSync(new URL('../../src/minigames/slide/index.ts', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/predict\(/);
+    expect(src).not.toMatch(/OFF THE END/);
   });
 });
 
