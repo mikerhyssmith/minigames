@@ -401,9 +401,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         // Stall: say what happened and for how long.
         if (race.stallLeft > 0) {
           const k = race.stallLeft / STALL_MS;
-          drawText(c, 'CRASH!', ARENA_W / 2, CART_Y - 112, { size: 34, colour: PALETTE.bad });
-          fillRoundRect(c, ARENA_W / 2 - 60, CART_Y - 86, 120, 9, 4, rgba(PALETTE.surface, 0.9));
-          fillRoundRect(c, ARENA_W / 2 - 60, CART_Y - 86, Math.max(6, 120 * k), 9, 4, PALETTE.bad);
+          drawText(c, 'CRASH!', ARENA_W / 2, CART_Y + 36, { size: 30, colour: PALETTE.bad });
+          fillRoundRect(c, ARENA_W / 2 - 60, CART_Y + 58, 120, 9, 4, rgba(PALETTE.surface, 0.9));
+          fillRoundRect(c, ARENA_W / 2 - 60, CART_Y + 58, Math.max(6, 120 * k), 9, 4, PALETTE.bad);
         }
 
         // Touch zones.
