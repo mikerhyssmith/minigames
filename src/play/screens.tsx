@@ -227,7 +227,20 @@ function GameBox({ round }: { round: RoundController }) {
   return <div class="game-box" ref={ref} />;
 }
 
-function DoneOverlay({ game, score }: { game: string; score: number | null }) {
+// A game that just ended shows its own ending (the OUT panel, the final total,
+// the blow) for about the kit's afterglow before this card covers it. The
+// result has already gone to the server by then. With no game on screen
+// (joined late, reloaded) the card shows at once.
+const DONE_DELAY_MS = 1200;
+
+function DoneOverlay({ game, score, delayMs }: { game: string; score: number | null; delayMs: number }) {
+  const [shown, setShown] = useState(delayMs <= 0);
+  useEffect(() => {
+    if (delayMs <= 0) return;
+    const timer = setTimeout(() => setShown(true), delayMs);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!shown) return null;
   return (
     <div class="overlay done">
       <div class="done-card">
@@ -254,7 +267,9 @@ function Round({ beat, ctx }: { beat: Extract<Beat, { kind: 'countdown' | 'live'
       {view.mode === 'game' && view.phase !== 'done' && <CountdownOverlay goAt={beat.goAt} serverNow={ctx.serverNow} />}
       {view.mode === 'game' && view.phase === 'loading' && !view.failed && <div class="overlay"><p class="lead">Loading…</p></div>}
       {view.mode === 'game' && view.failed && <div class="overlay"><p class="lead">Having trouble loading the game…</p></div>}
-      {view.phase === 'done' && view.mode !== 'none' && <DoneOverlay game={beat.game} score={view.score} />}
+      {view.phase === 'done' && view.mode !== 'none' && (
+        <DoneOverlay key={`${beat.round}:${beat.goAt}`} game={beat.game} score={view.score} delayMs={view.mode === 'game' ? DONE_DELAY_MS : 0} />
+      )}
     </div>
   );
 }

@@ -10,17 +10,28 @@ import {
 import {
   AVATAR_R, GRID_H, GRID_W, GRID_X, GRID_Y, PITCH, TILE, TILE_COUNT,
   addDrag, buildBoard, isOut, outTime, startMover, stepMover, survivedScore, tileCol, tileRow, tileState, warningProgress,
+  type Board, type Mover,
 } from './logic';
 
 const FALL_MS = 520;
 
+declare global {
+  interface Window {
+    // Debug handle for scripted play (the e2e test): the avatar, the drop times and the game time.
+    __tiles?: { me: Mover; board: Board; t(): number; outAt(): number | null };
+  }
+}
+
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
-  return mountGame(container, ctx, (kit) => {
+  const instance = mountGame(container, ctx, (kit) => {
     const board = buildBoard(ctx.seed);
     const me = startMover();
     let outAt: number | null = null; // game time the player went out
+    let lastT = 0;
 
     kit.input({ drag: (dx, dy) => addDrag(me, dx, dy) });
+
+    window.__tiles = { me, board, t: () => lastT, outAt: () => outAt };
 
     function drawTile(c: CanvasRenderingContext2D, tile: number, t: number): void {
       const x = GRID_X + tileCol(tile) * PITCH;
@@ -73,6 +84,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     return {
       update(dt, t) {
         const prevT = t - dt;
+        lastT = t;
         stepMover(me, dt);
         kit.progress(t / ctx.durationMs);
         if (outAt === null && isOut(board, me.x, me.y, t)) {
@@ -142,4 +154,13 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       score: () => ctx.durationMs,
     };
   });
+
+  return {
+    start: () => instance.start(),
+    end: () => instance.end(),
+    destroy() {
+      delete window.__tiles;
+      instance.destroy();
+    },
+  };
 }
