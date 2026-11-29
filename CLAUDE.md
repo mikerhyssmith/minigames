@@ -1,0 +1,67 @@
+# Party minigames
+
+A party game: everyone plays short minigames on their own phone at the same
+moment, and a big-screen "stage" runs the show around them. A room server (the
+"director") sequences timed beats and owns the scores. The concept is in
+`docs/design.md`; `README.md` covers running, testing and the project layout.
+
+This repo is a validation prototype. It deliberately differs from the design
+doc's stack: one npm package, no Phaser, no monorepo, and the stage is a web
+page, not a TV app.
+
+## Testing with real phones
+
+Use the tunnel. It is the only route confirmed to work on a real phone.
+
+```
+npm run party:tunnel
+```
+
+It builds, serves on this machine and opens a Cloudflare quick tunnel (no
+account needed). Open the printed `https://….trycloudflare.com/stage` address
+on the laptop connected to the TV; phones scan the QR code it shows. The
+address changes on every run.
+
+Do not suggest the home-network mode (`npm run party`, `http://<laptop-ip>`)
+for phone testing. On a recent Android phone, Chrome refused to load the
+laptop's address and asked for local-network access, even with the "Nearby
+devices" permission already set to Allow (seen 2026-11-29). Plain `http://` on
+a LAN address is also not a secure context, so phones cannot hold the screen
+awake.
+
+Deploying (`npx wrangler login`, then `npm run deploy`) should avoid both
+problems as well, but has not been run yet.
+
+## Commands
+
+- `npm run typecheck`: two TypeScript programs, client and server.
+- `npm test`: Vitest unit tests.
+- `npm run e2e`: a whole party in headless Chromium against the built Worker.
+  Needs a global Playwright; do not add Playwright to `package.json`.
+- `npm run dev:api` and `npm run dev:web`: Worker on 8787 and Vite on 5173.
+  In Vite dev the stage is `/stage.html`; the built Worker serves it at `/stage`.
+- `node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host`:
+  fake players.
+
+Run typecheck, unit tests and the e2e test before calling a change done.
+
+## Things to know before changing code
+
+- `src/shared/protocol.ts` is the wire contract between server, phones and
+  stage. Changing its shape means updating all three and their tests.
+- Server code (`src/server`) may import only from `src/shared` and
+  `src/minigames/meta.ts`. It is typechecked without DOM types.
+- `src/server/director.ts` holds all room logic with no I/O, so it is tested
+  with a fake clock in `test/server`. The Durable Object is a thin adapter.
+- Minigames are plain TypeScript and DOM. All randomness comes from
+  `createRng(seed)` and all motion from elapsed time, so every phone gets the
+  same challenge. Adding one is described in the README.
+- The stage and phones render from the latest room state and the synced server
+  clock (`serverNow()`), never from timers started when a message arrived.
+- The e2e test hard-codes the three games and their score text.
+
+## Not yet verified
+
+- Music and the announcer have never been heard, only checked for not throwing.
+- Beyond one Android phone through the tunnel, nothing has run on real
+  devices: no iPhone, no real TV, no room full of people.

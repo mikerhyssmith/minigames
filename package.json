@@ -11,6 +11,7 @@
     "test": "vitest run",
     "e2e": "node scripts/e2e.mjs",
     "party": "node scripts/party.mjs",
+    "party:tunnel": "node scripts/tunnel.mjs",
     "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {

@@ -24,7 +24,20 @@ npm run dev:web     # Vite on :5173, proxies /api (including WebSockets) to the 
 
 Vite allows only one dev server per project at a time in practice: a second `npm run dev:web` takes the next free port and then proxies to the same API. To run two copies side by side, give each its own `PORT` (Vite), `API_PORT` and `INSPECTOR_PORT` (wrangler), for example `API_PORT=8801 INSPECTOR_PORT=9301 npm run dev:api` and `API_PORT=8801 PORT=5174 npm run dev:web`.
 
-## Running a party on a home network (no deploy)
+## Running a party with real phones (no deploy)
+
+```
+npm run party:tunnel
+```
+
+This builds, starts the Worker on this machine and opens a Cloudflare quick tunnel to it, then prints a temporary public address. No Cloudflare account is needed. It uses `cloudflared` if it is installed, otherwise `npx cloudflared`.
+
+1. On the laptop connected to the TV, open the printed `https://….trycloudflare.com/stage` address and press the start button.
+2. Phones scan the QR code (or open the address and type the room code), enter a name and join. The first person to join is the host and starts the game from their phone.
+
+The address changes on every run, and the laptop must stay on and online. Because phones load an ordinary `https://` page, they need no local-network permission and can keep their screens awake. This is the route that has worked on a real Android phone.
+
+## Running a party on a home network (not recommended for phones)
 
 The Worker serves the built pages itself, so one process is enough.
 
@@ -43,6 +56,7 @@ Insecure-context limits (the page is plain `http://` on a LAN address, which bro
 - `navigator.wakeLock` does not exist, so a phone may dim or lock its screen mid-game. The code tolerates this; keep the screen on by touching it, or raise the phone's auto-lock time.
 - `crypto.randomUUID` and `navigator.clipboard` do not exist. Nothing in the client uses them (the server, which runs in Workers, uses `randomUUID`).
 - Not verified: how real phone browsers treat plain-http pages beyond that, such as iOS "not secure" warnings or Android data-saver and "private DNS" setups. Speech and Web Audio are available in Chromium in that mode; whether a TV browser unlocks audio without a click is unverified (the stage has a sound button).
+- Recent Android: Chrome on one Android phone refused to load the laptop's address and asked for local-network access, even with the "Nearby devices" permission set to Allow. Use `npm run party:tunnel` instead.
 - Phones and laptop must be on the same network, and "client isolation" on some guest wifi or routers blocks phone-to-laptop traffic.
 
 ## Deploying to Cloudflare
@@ -94,7 +108,7 @@ src/server/      Worker + Room Durable Object (index.ts), pure Director (directo
 src/client/      connection.ts: WebSocket with reconnect and server clock sync
 src/play/        phone client, served at /
 src/stage/       big-screen stage, served at /stage (stage.html in Vite dev)
-scripts/         e2e.mjs, bots.mjs, party.mjs, dev-api.mjs
+scripts/         e2e.mjs, bots.mjs, tunnel.mjs, party.mjs, dev-api.mjs
 test/            Vitest tests
 docs/design.md   the design doc
 ```
@@ -114,5 +128,5 @@ The Director has no I/O of its own: the Durable Object adapter feeds it sockets 
 - Scores are self-reported: each phone computes its own score and sends it, so a determined player can cheat. The server only clamps the number to a sane range.
 - Rooms live in memory. If the server (or the Durable Object) restarts, the party is lost; the room code stays reserved but is empty. Rooms with nobody connected are freed after 10 minutes.
 - Music and the announcer (Web Audio and speech synthesis) have never been heard by anyone; they are only checked for not throwing.
-- Never tested on real phones or a real TV, only headless Chromium (desktop, emulated touch and phone viewport). Real-device timing, multi-touch, dimming and wifi behaviour are unknown.
+- Barely tested on real devices: one Android phone has been used through the tunnel route. Everything else is headless Chromium (desktop, emulated touch and phone viewport), so iPhones, a real TV, real-device timing, multi-touch and wifi behaviour are unknown.
 - The deploy to Cloudflare has not been run.
