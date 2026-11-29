@@ -40,6 +40,7 @@ const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : u
 const SHOTS = option('--shots') ? resolve(option('--shots')) : null;
 const LAN = flag('--lan');
 const ALL = flag('--all');
+const TRACE = flag('--trace'); // print how long the waits at the end of each round take
 const PHONE = (option('--phone') ?? '390x844').split('x').map(Number);
 
 const START_SPREAD_TOLERANCE_MS = 100; // phones starting a game, max minus min
@@ -626,7 +627,19 @@ async function playParty(env, playlist, party) {
     await shoot(`${label}-${game}-live`, stage, phones, montage);
 
     const revealState = await probe.waitBeat('reveal', round);
-    await Promise.all([...players, ...endWatchers, stageWatch]);
+    const revealSeen = Date.now();
+    const waiting = new Set();
+    const timed = (name, p) => {
+      waiting.add(name);
+      return p.then((v) => {
+        waiting.delete(name);
+        if (TRACE) log(`  trace: ${name} done ${Date.now() - revealSeen} ms after the reveal began (server says it began ${revealSeen - revealState.beat.startedAt} ms before)`);
+        return v;
+      });
+    };
+    const slow = setInterval(() => log(`  still waiting for ${[...waiting].join(', ')} ${Date.now() - revealSeen} ms after the reveal began`), 3000);
+    await Promise.all([...players.map((p, i) => timed(`${phones[i].name} bot`, p)), ...endWatchers.map((p, i) => timed(`${phones[i].name} end watcher`, p)), timed('stage watcher', stageWatch)]);
+    clearInterval(slow);
     const reveal = revealState.beat;
     const nameOf = (id) => revealState.players.find((p) => p.id === id).name;
     const serverRows = Object.fromEntries(reveal.results.map((r) => [nameOf(r.playerId), r]));
