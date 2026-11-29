@@ -4,9 +4,9 @@ import { MAX_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH } from '../shared/consta
 import type { Beat, PlayerInfo, RoomState } from '../shared/protocol';
 import { MINIGAMES, formatScore } from '../minigames/meta';
 import type { RoundController, RoundView } from './round';
-import { countdownLabel, movement, movementText, normaliseCode, ordinal, pointsText, timeLeftFraction } from './logic';
+import { countdownLabel, movement, movementText, normaliseCode, ordinal, playlistFromSearch, pointsText, timeLeftFraction } from './logic';
 
-type Send = (msg: { type: 'start' } | { type: 'emote' } | { type: 'again' }) => void;
+type Send = (msg: { type: 'start'; playlist?: string[] } | { type: 'emote' } | { type: 'again' }) => void;
 
 interface Ctx {
   state: RoomState;
@@ -125,6 +125,15 @@ function PlayerChips(props: { players: PlayerInfo[]; meId: string | undefined })
   );
 }
 
+// ?playlist=a,b,c on the address is a testing aid; players never see it.
+function startPlaylist(): string[] | undefined {
+  try {
+    return playlistFromSearch(location.search);
+  } catch {
+    return undefined;
+  }
+}
+
 function Lobby({ state, me, host, send, onLeave }: Ctx) {
   const [waved, setWaved] = useState(0);
   const isHost = !!me?.isHost;
@@ -148,7 +157,7 @@ function Lobby({ state, me, host, send, onLeave }: Ctx) {
           👋 Wave
         </button>
         {isHost ? (
-          <button class="btn" onClick={() => send({ type: 'start' })}>Start the game</button>
+          <button class="btn" onClick={() => send({ type: 'start', playlist: startPlaylist() })}>Start the game</button>
         ) : (
           <p class="lead">Waiting for {host?.name ?? 'the host'} to start</p>
         )}

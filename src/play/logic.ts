@@ -6,6 +6,14 @@ export function normaliseCode(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z]/g, '').slice(0, ROOM_CODE_LENGTH);
 }
 
+// The `?playlist=a,b,c` testing aid: the games the host's Start button asks
+// for, or undefined when the address has none. The server checks the ids.
+export function playlistFromSearch(search: string): string[] | undefined {
+  const raw = new URLSearchParams(search).get('playlist');
+  const ids = (raw ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+  return ids.length > 0 ? ids : undefined;
+}
+
 export function cleanName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH);
 }

@@ -149,6 +149,19 @@ h1, h2, p { margin: 0; }
   transition: transform 0.3s cubic-bezier(.2, 1.8, .4, 1), opacity 0.2s;
 }
 .lane-tick.on { opacity: 1; transform: scale(1); }
+/* Survival rounds: a tag instead of a tick. IN is quiet until time-up, OUT is loud. */
+.lane-tag {
+  width: calc(var(--row) * 2); height: var(--row); flex: none; border-radius: calc(var(--row) * 0.3);
+  display: flex; align-items: center; justify-content: center;
+  font-size: calc(var(--row) * 0.55); letter-spacing: 0.04em;
+  color: var(--text-dim); border: 2px solid rgba(255, 255, 255, 0.18); opacity: 0.45;
+}
+.lane-tag.out { color: #fff; background: var(--bad); border-color: var(--bad); opacity: 1; animation: pop 0.35s cubic-bezier(.2, 1.8, .4, 1) both; }
+.lane-tag.in { color: #15132e; background: var(--good); border-color: var(--good); opacity: 1; }
+.lane.out .lane-name, .lane.out .lane-track { opacity: 0.4; }
+.lane.out .lane-fill { filter: grayscale(0.8); transition: none; }
+.lane.in .lane-track { box-shadow: 0 0 0 calc(var(--u) * 0.2) var(--good); }
+@keyframes pop { from { transform: scale(0.4); } }
 .go-flash { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--u) * 36); color: var(--good); text-shadow: 0 calc(var(--u) * 1) 0 rgba(0, 0, 0, 0.5); animation: goflash 0.9s ease-out both; pointer-events: none; }
 
 /* ---- reveal and standings */

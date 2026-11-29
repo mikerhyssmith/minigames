@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   cleanName, countdownLabel, createProgressSender, makeToken, movement, movementText,
-  normaliseCode, ordinal, pointsText, timeLeftFraction,
+  normaliseCode, ordinal, playlistFromSearch, pointsText, timeLeftFraction,
 } from '../../src/play/logic';
 import { createStore } from '../../src/play/storage';
+
+describe('playlist testing aid', () => {
+  it('reads ?playlist= from the address', () => {
+    expect(playlistFromSearch('?room=ABCD&playlist=timing, masher,')).toEqual(['timing', 'masher']);
+    expect(playlistFromSearch('?room=ABCD')).toBeUndefined();
+    expect(playlistFromSearch('?playlist=')).toBeUndefined();
+  });
+});
 
 describe('text helpers', () => {
   it('uppercases and trims room codes', () => {

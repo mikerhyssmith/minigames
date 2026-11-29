@@ -5,8 +5,9 @@ import type { Audio } from './audio';
 import { MINIGAMES } from '../minigames/meta';
 import type { RoomState } from '../shared/protocol';
 import {
-  AWARDS_AT, AWARD_GAP_MS, FINALE_AWARDS_AT, MOVE_AT, MOVE_MS, countdownLabel, introSpeech, joinNames, leaderChange,
-  podiumGroups, podiumTimes, revealTimes, sortResults, winnerResults, winsSpeech,
+  AWARDS_AT, AWARD_GAP_MS, FINALE_AWARDS_AT, MOVE_AT, MOVE_MS, championSpeech, countdownLabel, introSpeech, isOut,
+  knockoutSpeech, lastStandingSpeech, leadSpeech, leaderChange, noteSubmissions, podiumGroups, podiumTimes, revealTimes,
+  sortResults, winnerResults, winsSpeech,
 } from './helpers';
 
 const FRESH_MS = 1500;
@@ -16,6 +17,7 @@ export function createCues(audio: Audio) {
   let fired = new Set<string>();
   let knownPlayers: Set<string> | null = null;
   let lastCountdown = '';
+  let seenSubmitted = new Map<string, number>(); // survival rounds: when each result was first seen
 
   function once(key: string, ts: number, now: number, fn: () => void, maxAge = FRESH_MS): void {
     if (now < ts || fired.has(key)) return;
@@ -40,6 +42,7 @@ export function createCues(audio: Audio) {
         beatKey = key;
         fired = new Set();
         lastCountdown = '';
+        seenSubmitted = new Map();
         audio.cancelSpeech();
         audio.music(beat.kind === 'live' ? 'urgent' : beat.kind === 'countdown' ? 'off' : 'chill');
       }
@@ -51,7 +54,7 @@ export function createCues(audio: Audio) {
       switch (beat.kind) {
         case 'intro': {
           const meta = MINIGAMES[beat.game];
-          if (meta) once('say', beat.startedAt, now, () => audio.speak(introSpeech(beat.round, meta.title, meta.instruction)), 2500);
+          if (meta) once('say', beat.startedAt, now, () => audio.speak(introSpeech(beat.round, beat.totalRounds, meta.title)), 2500);
           break;
         }
         case 'countdown': {
@@ -67,6 +70,14 @@ export function createCues(audio: Audio) {
         case 'live': {
           once('go', beat.goAt, now, () => audio.sfx('go'));
           for (const s of [3, 2, 1]) once(`t${s}`, beat.goAt + beat.durationMs - s * 1000, now, () => audio.sfx('tick'), 400);
+          if (MINIGAMES[beat.game]?.live === 'survival') {
+            noteSubmissions(seenSubmitted, state.submitted, now);
+            const out = state.roundPlayers.filter((id) => isOut(seenSubmitted.get(id), beat.goAt, beat.durationMs));
+            const standing = state.roundPlayers.filter((id) => !out.includes(id));
+            const only = standing.length === 1 && state.roundPlayers.length > 1 ? standing[0] : undefined;
+            if (only) once('last', now, now, () => audio.speak(lastStandingSpeech(names(state, [only])[0]!, beat.round)));
+            else if (out.length === 1 && out[0]) once('first-out', now, now, () => audio.speak(knockoutSpeech(names(state, out)[0]!, beat.round)));
+          }
           break;
         }
         case 'reveal': {
@@ -81,7 +92,7 @@ export function createCues(audio: Audio) {
           const winners = winnerResults(sorted);
           const last = times[order.length - 1];
           if (winners.length > 0 && last !== undefined) {
-            once('wins', beat.startedAt + last + 250, now, () => audio.speak(winsSpeech(names(state, winners.map((w) => w.playerId)))), 2500);
+            once('wins', beat.startedAt + last + 250, now, () => audio.speak(winsSpeech(names(state, winners.map((w) => w.playerId)), beat.round)), 2500);
           }
           break;
         }
@@ -91,7 +102,7 @@ export function createCues(audio: Audio) {
             const name = names(state, [leader.playerId])[0]!;
             once('lead', beat.startedAt + MOVE_AT + MOVE_MS, now, () => {
               audio.sfx('lead');
-              audio.speak(`${name} takes the lead!`);
+              audio.speak(leadSpeech(name, beat.round));
             }, 2500);
           }
           beat.awards.forEach((_, i) => once(`award${i}`, beat.startedAt + AWARDS_AT + i * AWARD_GAP_MS, now, () => audio.sfx('award')));
@@ -108,8 +119,7 @@ export function createCues(audio: Audio) {
           const champs = groups.find((g) => g.rank === 1);
           if (champs) {
             const at = beat.startedAt + times[groups.length - 1]! + 400;
-            const who = joinNames(names(state, champs.ids));
-            once('champ', at, now, () => audio.speak(champs.ids.length === 1 ? `${who} is the champion!` : `${who} are the champions!`), 3000);
+            once('champ', at, now, () => audio.speak(championSpeech(names(state, champs.ids))), 3000);
           }
           beat.awards.forEach((_, i) => once(`award${i}`, beat.startedAt + FINALE_AWARDS_AT + i * AWARD_GAP_MS, now, () => audio.sfx('award'), 2500));
           break;

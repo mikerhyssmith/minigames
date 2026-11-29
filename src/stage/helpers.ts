@@ -138,12 +138,56 @@ export function joinNames(names: string[]): string {
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 export const numberWord = (n: number): string => WORDS[n] ?? String(n);
 
-export function introSpeech(round: number, title: string, instruction: string): string {
-  return `Round ${numberWord(round + 1)}. ${title}. ${instruction}`;
+// ---- announcer lines
+// A confident sports commentator: short, punchy, and varied by round number so
+// five rounds do not repeat one sentence. Same input, same line.
+
+function pick<T>(options: T[], n: number): T {
+  return options[n % options.length]!;
 }
 
-export function winsSpeech(names: string[]): string {
-  return names.length === 1 ? `${names[0]} wins!` : `${joinNames(names)} win!`;
+export function introSpeech(round: number, totalRounds: number, title: string): string {
+  const label = round === totalRounds - 1 && totalRounds > 1 ? 'Final round' : `Round ${numberWord(round + 1)}`;
+  return pick([`${label}. ${title}.`, `${label}. Up next, ${title}.`, `${label} is ${title}. Here we go.`], round);
+}
+
+export function winsSpeech(names: string[], round: number): string {
+  const who = joinNames(names);
+  if (names.length === 1) return pick([`${who} takes it.`, `${who} wins it.`, `${who} on top.`, `${who} with the win.`], round);
+  return pick([`${who} take it.`, `${who} share it.`, `${who} finish level on top.`], round);
+}
+
+export function leadSpeech(name: string, round: number): string {
+  return pick([`${name} takes the lead.`, `Lead change. ${name} moves in front.`, `New leader. ${name}.`], round);
+}
+
+export function championSpeech(names: string[]): string {
+  const who = joinNames(names);
+  return names.length === 1 ? `That's the party. ${who} is your champion.` : `That's the party. ${who} share the title.`;
+}
+
+export function knockoutSpeech(name: string, round: number): string {
+  return pick([`${name} is out first.`, `First one down. ${name}.`, `And ${name} is gone.`], round);
+}
+
+export function lastStandingSpeech(name: string, round: number): string {
+  return pick([`${name} is the last one standing.`, `${name} survives.`, `Only ${name} is left.`], round);
+}
+
+// ---- survival rounds
+// The server only says WHO has submitted, not when. In a survival game a
+// result that arrives before time-up means the player went out, so the stage
+// notes when it first sees each id in `submitted`. A phone that is still in
+// at the end submits at time-up; OUT_MARGIN_MS covers clock error there.
+
+export const OUT_MARGIN_MS = 500;
+
+export function noteSubmissions(seenAt: Map<string, number>, submitted: string[], now: number): void {
+  for (const id of submitted) if (!seenAt.has(id)) seenAt.set(id, now);
+}
+
+export function isOut(seenAt: number | undefined, goAt: number, durationMs: number): boolean {
+  return seenAt !== undefined && seenAt < goAt + durationMs - OUT_MARGIN_MS;
 }
 
 export function leaderChange(standings: Standing[]): Standing | null {

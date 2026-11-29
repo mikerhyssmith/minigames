@@ -1,9 +1,9 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo, useRef } from 'preact/hooks';
 import { MINIGAMES, formatScore } from '../minigames/meta';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import {
   AWARDS_AT, AWARD_GAP_MS, COUNT_AT, COUNT_MS, FINALE_AWARDS_AT, GO_FLASH_MS, MOVE_AT, awardsShown, clamp01,
-  countdownLabel, easeOutCubic, joinNames, nameMap, podiumGroups, podiumLayout, podiumTimes, qrPath, revealTimes,
+  countdownLabel, easeOutCubic, isOut, joinNames, nameMap, noteSubmissions, podiumGroups, podiumLayout, podiumTimes, qrPath, revealTimes,
   rowSize, sortResults, sortStandings, timerFraction, winnerResults,
 } from './helpers';
 import { useNow } from './ticker';
@@ -114,15 +114,22 @@ export function Live({ state, beat, progress }: { state: RoomState; beat: BeatOf
   const now = useNow();
   const players = nameMap(state.players);
   const lanes = state.roundPlayers;
+  const meta = MINIGAMES[beat.game];
+  // `custom` games get their own stage view later; until then they look like a race.
+  const survival = meta?.live === 'survival';
+  const seenAt = useRef(new Map<string, number>()).current;
+  noteSubmissions(seenAt, state.submitted, now);
+  const timeUp = now >= beat.goAt + beat.durationMs;
+  const isLaneOut = (id: string) => survival && isOut(seenAt.get(id), beat.goAt, beat.durationMs);
+  const out = lanes.filter(isLaneOut).length;
   const done = lanes.filter((id) => state.submitted.includes(id)).length;
   const left = timerFraction(now, beat.goAt, beat.durationMs);
   const secs = Math.ceil((beat.goAt + beat.durationMs - now) / 1000);
-  const meta = MINIGAMES[beat.game];
   return (
     <div class="screen live" style={`--row:calc(var(--u) * ${rowSize(lanes.length, 35, 3.0, 6.5)})`}>
       <div class="live-head">
         <div class="live-title"><span class="live-icon">{meta?.icon}</span> {meta?.title}</div>
-        <div class="live-count">{done} of {lanes.length} finished</div>
+        <div class="live-count">{survival ? `${lanes.length - out} still in` : `${done} of ${lanes.length} finished`}</div>
         <div class={secs <= 3 ? 'live-time hot' : 'live-time'}>{secs > 0 ? secs : '…'}</div>
       </div>
       <div class="bar-track timer"><div class={left < 0.25 ? 'bar-fill hot' : 'bar-fill'} style={`transform:scaleX(${left})`} /></div>
@@ -131,14 +138,21 @@ export function Live({ state, beat, progress }: { state: RoomState; beat: BeatOf
         {lanes.map((id) => {
           const p = players.get(id) ?? { ...FALLBACK, id };
           const finished = state.submitted.includes(id);
-          const v = finished ? 1 : clamp01(progress[id] ?? 0);
+          const knockedOut = isLaneOut(id);
+          const survived = survival && timeUp && !knockedOut;
+          // A knocked-out bar stays where the last progress update left it.
+          const v = finished && !knockedOut ? 1 : clamp01(progress[id] ?? 0);
           return (
-            <div class="lane" key={id}>
+            <div class={knockedOut ? 'lane out' : survived ? 'lane in' : 'lane'} key={id}>
               <div class="lane-name">{p.name}</div>
               <div class="lane-track">
                 <div class="lane-fill" style={`background:${p.colour};transform:scaleX(${Math.max(0.02, v)})`} />
               </div>
-              <div class={finished ? 'lane-tick on' : 'lane-tick'}>✓</div>
+              {survival ? (
+                <div class={knockedOut ? 'lane-tag out' : survived ? 'lane-tag in' : 'lane-tag'}>{knockedOut ? 'OUT' : 'IN'}</div>
+              ) : (
+                <div class={finished ? 'lane-tick on' : 'lane-tick'}>✓</div>
+              )}
             </div>
           );
         })}
