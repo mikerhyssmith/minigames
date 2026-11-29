@@ -166,7 +166,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       // Hint until the first shot.
       if (!launched && !s.pulling) {
         const bob = Math.sin(tv / 220) * 5;
-        drawText(c, 'Drag down, then let go', 180, 604, { size: 18, colour: PALETTE.textDim });
+        drawText(c, 'Drag down, then let go', 180, 484, { size: 18, colour: PALETTE.text });
+        drawText(c, 'The longer the pull, the harder the shot', 180, 507, { size: 14, colour: PALETTE.textDim });
         c.fillStyle = PALETTE.yellow;
         c.beginPath();
         c.moveTo(180, START.y + 30 + bob + 14);

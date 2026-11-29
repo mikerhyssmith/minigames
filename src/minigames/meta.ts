@@ -89,7 +89,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     icon: '🧱',
     durationMs: 30000,
     scoring: 'higher-wins',
-    live: 'race',
+    live: 'survival',
     minPlayers: 1,
   },
   maze: {

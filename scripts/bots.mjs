@@ -66,6 +66,11 @@ function planRound(game, durationMs) {
       return plan(rand(14000, 30000), shot() + shot() + shot(), 1);
     }
     case 'stack': {
+      // A miss ends the round for that player (OUT on the stage); some keep stacking until time-up.
+      if (Math.random() < 0.25) {
+        const blocks = randInt(15, 30);
+        return plan(atEnd, blocks * 100 + randInt(0, 99), Math.min(1, blocks / 25));
+      }
       const blocks = randInt(3, 20);
       return plan(Math.min(28000, blocks * 1300 + randInt(0, 3000)), blocks * 100 + randInt(0, 99), Math.min(1, blocks / 25));
     }

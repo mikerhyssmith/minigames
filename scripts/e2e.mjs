@@ -364,11 +364,11 @@ const GAMES = {
   masher: { ms: 10000, dir: 'higher', original: true },
   timing: { ms: 20000, dir: 'lower', original: true },
   memory: { ms: 25000, dir: 'higher', original: true },
-  tiles: { ms: 30000, dir: 'higher', survival: true, mid: 8000, order: [['good'], ['poor', 'idle']], marker: ['__tiles', null] },
-  beam: { ms: 30000, dir: 'higher', survival: true, mid: 6000, order: [['good'], ['poor'], ['idle']], marker: ['__beam', null] },
+  tiles: { ms: 30000, dir: 'higher', survival: true, outFromGame: true, mid: 8000, order: [['good'], ['poor', 'idle']], marker: ['__tiles', null] },
+  beam: { ms: 30000, dir: 'higher', survival: true, outFromGame: true, mid: 6000, order: [['good'], ['poor'], ['idle']], marker: ['__beam', null] },
   rail: { ms: 35000, dir: 'lower', dnf: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__rail', null] },
   slide: { ms: 32000, dir: 'higher', mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'targets'] },
-  stack: { ms: 30000, dir: 'higher', mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'tower'] },
+  stack: { ms: 30000, dir: 'higher', survival: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'tower'] },
   maze: { ms: 30000, dir: 'lower', dnf: true, mid: 9000, order: [['good'], ['poor'], ['idle']], marker: ['__mazeDebug', null] },
   vault: { ms: 25000, dir: 'lower', dnf: true, mid: 5000, order: [['good'], ['poor'], ['idle']], marker: ['__vaultDebug', null] },
   charge: { ms: 26000, dir: 'higher', mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'limits'] },
@@ -510,11 +510,11 @@ async function watchStageLive(stage, probe, round, game, goAt, ms) {
   }
   if (!survival) return;
   for (const [name, at] of submittedAt) {
-    if (at < goAt + ms - 2000 && endedAt - at > 900) {
+    if (at < goAt + ms - 1000 && endedAt - at > 900) {
       const seen = sawOut.get(name);
       check(seen !== undefined, `round ${round + 1} (${game}): ${name}'s result arrived ${Math.round(goAt + ms - at)} ms before time-up but the stage never showed OUT`);
       if (seen !== undefined) check(seen - at < 1500, `round ${round + 1}: the stage took ${seen - at} ms to show ${name} as OUT`);
-    } else if (at >= goAt + ms - 2000) {
+    } else if (at >= goAt + ms - 100) {
       check(!sawOut.has(name), `round ${round + 1} (${game}): the stage shows ${name} as OUT although they played to the end`);
     }
   }
@@ -631,7 +631,12 @@ async function playParty(env, playlist, party) {
     results[round] = serverRows;
 
     // -- start times
-    const starts = await Promise.all(phones.map((ph) => ph.page.evaluate(([i, orig]) => (orig ? window.__e2e.starts[i] : window.__e2e.go[i]) ?? null, [round, !!spec.original])));
+    // (A game may call vibrate(60) itself, like Blind Maze on a bump, so take the call nearest goAt.)
+    const starts = await Promise.all(
+      phones.map((ph) =>
+        ph.page.evaluate(([i, orig, at]) => (orig ? window.__e2e.starts[i] : window.__e2e.go.find((g) => Math.abs(g.t - at) < 1500)) ?? null, [round, !!spec.original, goAt]),
+      ),
+    );
     // The stage can show GO! twice (countdown, then the live flash): take the first one near goAt.
     const goSeen = (await stage.evaluate(() => window.__e2e.goSeen)).find((t) => Math.abs(t - goAt) < 1500) ?? null;
     if (check(starts.every(Boolean), `round ${round + 1}: not every phone started its game (${JSON.stringify(starts)})`)) {
@@ -692,7 +697,14 @@ async function playParty(env, playlist, party) {
         check(!dnfScore(game, byRole.good.score), `${game}: the good player should finish (${byRole.good.score})`);
         if (game === 'vault') check(dnfScore(game, byRole.poor.score) && byRole.poor.score < byRole.idle.score, `vault: the player who gave up after two tumblers should rank above the idle one with a Did not finish (${byRole.poor.score} vs ${byRole.idle.score})`);
       }
-      if (spec.survival) {
+      if (spec.survival && !spec.outFromGame) {
+        // Stack: a miss ends the round for that player; a result before time-up is OUT on the stage
+        // (checked by watchStageLive). The good player never misses, so it plays to time-up.
+        const early = (role) => phones.find((ph) => ROLE[ph.skill] === role).sentAt < goAt + spec.ms - 2000;
+        check(!early('good') && !early('idle'), `${game}: the good and the idle player should play to time-up`);
+        check(early('poor'), `${game}: the poor player should miss before time-up`);
+      }
+      if (spec.survival && spec.outFromGame) {
         check(byRole.good.score === spec.ms, `${game}: the good player should survive the whole round (${byRole.good.score})`);
         for (const role of ['good', 'poor', 'idle']) {
           const score = byRole[role].score;

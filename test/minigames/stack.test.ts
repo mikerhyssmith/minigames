@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatScore } from '../../src/minigames/meta';
+import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { STEP_MS } from '../../src/minigames/kit/session';
 import {
   ARENA_W, BASE_W, JITTER, MARGIN, PERFECT_WINDOW, SPEED_MAX, SPEED_START, blocksPlaced, buildPlan, camAt,
@@ -197,6 +197,11 @@ describe('stack score and progress', () => {
     dropOffBy(s, 2500, 60); // 120 -> 60 wide = 40%
     expect(scoreOf(s)).toBe(300 + 40);
     expect(formatScore('stack', scoreOf(s))).toBe('3 blocks');
+  });
+
+  it('shows on the stage as survival: a miss ends the round, so the player is OUT', () => {
+    expect(MINIGAMES.stack!.live).toBe('survival');
+    expect(MINIGAMES.stack!.scoring).toBe('higher-wins');
   });
 
   it('prints one block in the singular', () => {
