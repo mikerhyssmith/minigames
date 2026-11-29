@@ -46,7 +46,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         if (k >= 1) return;
         const e = k * k;
         face = PALETTE.bad;
-        dy = e * 140;
+        dy = e * 90;
         scale = 1 - e * 0.45;
         alpha = 1 - e;
         rot = (tile % 2 ? 1 : -1) * e * 0.5;
@@ -121,13 +121,19 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           c.fillStyle = rgba(PALETTE.bad, 0.22 * (1 - a * 0.5));
           c.fillRect(0, 0, 360, 640);
           const pop = 1 + Math.max(0, 1 - f.overMs / 220) * 0.35;
+          const slide = Math.min(1, f.overMs / 160);
           c.save();
-          c.translate(180, 320);
-          c.scale(pop, pop);
-          drawText(c, 'OUT', 3, 4, { size: 96, colour: rgba('#000000', 0.4) });
-          drawText(c, 'OUT', 0, 0, { size: 96, colour: PALETTE.bad });
+          c.globalAlpha = slide;
+          fillRoundRect(c, 40, 250, 280, 170, 26, rgba(PALETTE.bg, 0.88));
           c.restore();
-          drawText(c, `You lasted ${formatScore('tiles', outAt)}`, 180, 392, { size: 24, colour: PALETTE.text });
+          c.save();
+          c.globalAlpha = slide;
+          c.translate(180, 308);
+          c.scale(pop, pop);
+          drawText(c, 'OUT', 3, 4, { size: 88, colour: rgba('#000000', 0.4) });
+          drawText(c, 'OUT', 0, 0, { size: 88, colour: PALETTE.bad });
+          c.restore();
+          drawText(c, `You lasted ${formatScore('tiles', outAt)}`, 180, 380, { size: 24, colour: PALETTE.text, alpha: slide });
         } else if (f.phase === 'over') {
           drawText(c, 'MADE IT!', 180, 320, { size: 64, colour: PALETTE.good });
         }

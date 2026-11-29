@@ -20,7 +20,7 @@ export const GRID_Y = 100;
 
 export const MAX_SPEED = 260;               // u/s
 export const MAX_BACKLOG = 60;              // how far the finger may run ahead of the avatar, u
-export const AVATAR_R = 14;
+export const AVATAR_R = 16;
 
 export const FIRST_WARN_MS = 1000;          // first tile starts flashing here
 export const INTERVAL_START_MS = 1300;      // gap between drops, shrinking linearly...
