@@ -294,12 +294,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const pop = 1 + (1 - k) * 0.6;
           const rise = clamp(rms / 800, 0, 1) * 14;
           const label = blown ? 'BLOWN!' : res.kind === 'bank' ? `+${res.value}` : 'TOO SLOW';
-          const sub = blown ? 'ZERO' : res.kind === 'bank' ? 'BANKED' : 'NOTHING BANKED';
+          const sub = blown ? 'ZERO' : res.kind === 'bank' ? 'BANKED' : 'TIME OUT';
           const colour = blown ? PALETTE.bad : res.kind === 'bank' ? PALETTE.good : PALETTE.yellow;
-          const size = blown ? 52 : res.kind === 'bank' ? 76 : 44;
+          const size = blown ? 40 : res.kind === 'bank' ? 68 : 32;
           c.save();
           c.globalAlpha = Math.min(1, k * 1.5);
-          fillRoundRect(c, CX - 112, CY - 62 - rise, 224, 124, 22, rgba(PALETTE.bg, 0.78));
+          fillRoundRect(c, CX - 88, CY - 62 - rise, 176, 124, 22, rgba(PALETTE.bg, 0.82));
           c.translate(CX, CY - 14 - rise);
           c.scale(pop, pop);
           drawText(c, label, 2, 3, { size, colour: rgba('#000000', 0.5) });
