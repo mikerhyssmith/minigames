@@ -86,10 +86,13 @@ Controls and numbers are the starting point; tune by play.
 - Survival, 30 s, higher wins. Score: milliseconds survived. Shown as `12.4s`.
 - Side view. The avatar stands on a platform. Beams sweep in from the right:
   low beams must be jumped, high beams must be ducked.
-- Two large buttons: JUMP (tap; about 550 ms airtime) and DUCK (hold).
-- Seeded sequence. Gap between beams shrinks from 1300 ms to 550 ms and beam
-  speed rises through the round. From the halfway point, pairs appear (low
-  then high in quick succession).
+- The left half of the screen is JUMP (instant on press; about 550 ms
+  airtime; a press just before landing is buffered) and the right half is
+  DUCK (while held). Two labelled buttons mark the halves.
+- Seeded sequence: low, then high, then random. Gap between beams shrinks from
+  1300 ms to 550 ms and beam speed rises from 300 to 560 u/s through the
+  round. From the halfway point, 45% of beams are a pair (low then high, 520
+  ms apart).
 - One hit and the player is out. Call `finish`.
 - Progress: elapsed / duration while alive.
 
@@ -110,9 +113,13 @@ Controls and numbers are the starting point; tune by play.
 - Precision, 32 s, higher wins. Score: total points over three shots, 0 to
   300. Shown as `214 pts`.
 - A lane with a bullseye. Pull back from the puck and release (slingshot):
-  drag length sets power, drag direction sets aim, with a visible aim line.
-- The bullseye moves to a seeded position for each shot. Constant friction;
-  the puck rebounds off the side walls and is lost off the far end (0 points).
+  drag length sets power (full power at 130 u), drag direction sets aim. While
+  aiming the screen shows only a short straight direction line (90 u) from the
+  puck and a power gauge (ring and percentage). It does not show the path or
+  where the puck will stop: judging power is the skill.
+- The bullseye moves to a seeded position for each shot. Constant friction
+  (250 u/s^2, launch speed 4 u/s per unit of pull); the puck rebounds off the
+  side walls and is lost off the far end (0 points).
 - Points per shot: 100 at the centre, falling linearly to 0 at 150 u away.
 - 6.5 s to take each shot; an untaken shot scores 0. After the third, `finish`.
 - Progress: shots taken / 3.
@@ -122,11 +129,13 @@ Controls and numbers are the starting point; tune by play.
 - Timing, 30 s, higher wins. Score: `blocks * 100 + width`, where width is the
   top block's width as a percentage (0 to 99) of the first block, as a
   tie-break. Shown as `14 blocks`.
-- A block slides side to side above the tower. Tap to drop it. Whatever
-  overhangs the block below is sliced off, and the next block is that
-  narrower width. Within 3 u counts as perfect: no slice.
-- Slide speed rises with each block, with a small seeded variation and a
-  seeded starting side.
+- The tower's base is 150 u wide. A block slides side to side above the tower.
+  Tap anywhere to drop it, on the press; the drop is judged where the block was
+  at the moment of the touch. Whatever overhangs the block below is sliced off,
+  and the next block is that narrower width. Within 3 u counts as perfect: no
+  slice.
+- Slide speed starts at 135 u/s and rises 9 u/s per block up to 380 u/s, with a
+  seeded variation of +-10% per block and a seeded starting side.
 - Missing the tower completely ends the game. Call `finish`.
 - Progress: min(1, blocks / 25).
 
