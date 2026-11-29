@@ -283,10 +283,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         }
 
         // Big readout under the cell.
-        drawText(c, 'CHARGE', CX, 528, { size: 14, colour: PALETTE.textDim });
+        drawText(c, 'CHARGE', CX, 524, { size: 14, colour: PALETTE.textDim });
         const readout = res ? (res.kind === 'bank' ? res.value : 0) : meterInt(s);
         const readColour = blown ? PALETTE.bad : res?.kind === 'bank' ? PALETTE.good : meterColour(s.meter);
-        drawText(c, String(readout), CX, 574, { size: 68, colour: readColour });
+        drawText(c, String(readout), CX, 562, { size: 56, colour: readColour });
 
         // Result callout over the cell.
         if (res) {
@@ -313,16 +313,16 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
         // Instruction line.
         if (f.phase === 'ready') {
-          drawText(c, 'GET READY', 180, 614, { size: 26, colour: PALETTE.yellow });
+          drawText(c, 'GET READY', 180, 612, { size: 26, colour: PALETTE.yellow });
         } else if (s.done) {
-          drawText(c, `TOTAL ${totalBanked(s)}`, 180, 614, { size: 28, colour: PALETTE.yellow, alpha: clamp((f.overMs - 350) / 250, 0, 1) });
+          drawText(c, `TOTAL ${totalBanked(s)}`, 180, 612, { size: 28, colour: PALETTE.yellow, alpha: clamp((f.overMs - 350) / 250, 0, 1) });
         } else if (s.phase === 'wait') {
           const pulse = 0.65 + 0.35 * Math.sin(f.t / 170);
-          drawText(c, 'HOLD to charge', 180, 614, { size: 24, colour: PALETTE.yellow, alpha: pulse });
+          drawText(c, 'HOLD to charge', 180, 612, { size: 24, colour: PALETTE.yellow, alpha: pulse });
         } else if (charging) {
-          drawText(c, 'LET GO to bank it!', 180, 614, { size: 24, colour: PALETTE.text });
+          drawText(c, 'LET GO to bank it!', 180, 612, { size: 24, colour: PALETTE.text });
         }
-        if (f.phase === 'over' && !s.done) drawText(c, 'TIME', 180, 614, { size: 28, colour: PALETTE.bad });
+        if (f.phase === 'over' && !s.done) drawText(c, 'TIME', 180, 612, { size: 28, colour: PALETTE.bad });
       },
 
       score: () => totalBanked(s),

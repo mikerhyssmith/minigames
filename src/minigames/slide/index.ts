@@ -66,8 +66,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       c.lineWidth = 3;
       c.strokeStyle = darken(PALETTE.yellow, 0.4);
       c.stroke();
-      drawText(c, '66', target.x, target.y - 50 + 11, { size: 11, colour: PALETTE.textDim, alpha: 0.8 });
-      drawText(c, '33', target.x, target.y - 100 + 11, { size: 11, colour: PALETTE.textDim, alpha: 0.8 });
+      drawText(c, '66', target.x, target.y + 50 - 11, { size: 11, colour: PALETTE.textDim, alpha: 0.8 });
+      drawText(c, '33', target.x, target.y + 100 - 11, { size: 11, colour: PALETTE.textDim, alpha: 0.8 });
       c.restore();
 
       // The far end: a hazard edge. Past it the puck is lost.
@@ -105,8 +105,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const power = Math.min(1, len / MAX_PULL);
       const armed = len >= MIN_PULL;
       // Pull handle and band: the puck is "drawn back" towards the finger.
-      const hx = START.x + s.pull.x;
-      const hy = START.y + s.pull.y;
+      // (drawn at 60% so it stays inside the arena at full pull)
+      const hx = START.x + s.pull.x * 0.6;
+      const hy = START.y + s.pull.y * 0.6;
       if (armed) {
         const pr = predict(s.pull, STEP_MS);
         // Dotted path with the rebounds included, and the stop marker.
@@ -145,7 +146,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         c.arc(hx, hy, 10, 0, Math.PI * 2);
         c.fillStyle = rgba('#ffffff', 0.9);
         c.fill();
-        drawText(c, `${Math.round(power * 100)}%`, hx, hy + 26, { size: 18, colour: mix(PALETTE.good, PALETTE.bad, power) });
+        drawText(c, `${Math.round(power * 100)}%`, START.x + 52, START.y - 2, { size: 20, colour: mix(PALETTE.good, PALETTE.bad, power), align: 'left' });
       }
       // Power ring around the puck.
       c.lineWidth = 5;
@@ -249,11 +250,13 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const x = clamp(out === 'timeout' ? 180 : s.stops[s.shot]!.x, 80, 280);
           const y = out === 'lost' ? LANE_TOP + 70 : out === 'timeout' ? 430 : clamp(s.stops[s.shot]!.y, 150, 520) - 34;
           const size = out === 'rest' ? 44 : 34;
+          const hide = s.done ? clamp((f.overMs - 350) / 200, 0, 1) : 0;
           c.save();
+          c.globalAlpha = 1 - hide;
           c.translate(x, y - rise * 18);
           const pop = 1 + (1 - k) * 0.5;
           c.scale(pop, pop);
-          c.globalAlpha = Math.min(1, k * 1.6);
+          c.globalAlpha *= Math.min(1, k * 1.6);
           drawText(c, label, 2, 3, { size, colour: rgba('#000000', 0.45) });
           drawText(c, label, 0, 0, { size, colour });
           c.restore();

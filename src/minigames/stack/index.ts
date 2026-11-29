@@ -29,7 +29,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     // The press is judged in update (see logic.step), against what was on screen.
     kit.input({ hold: (down) => down && press(s) });
 
-    window.__dbg = { state: s, movingAt, drop };
+    let lastT = 0;
+    window.__dbg = { state: s, movingAt, drop, t: () => lastT };
 
     const screenTop = (level: number, cam: number): number => BASE_TOP - (level - cam) * BLOCK_H;
 
@@ -46,6 +47,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
     return {
       update(dt, t) {
+        lastT = t;
         const r = step(s, dt, t);
         if (r === null) return;
         kit.progress(progressOf(s));
@@ -158,7 +160,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const label = b.streak > 1 ? `PERFECT x${b.streak}` : 'PERFECT';
           const pop = 1 + Math.max(0, 1 - k * 5) * 0.4;
           c.save();
-          c.translate(180, y - 26 - k * 30);
+          c.translate(180, y - 64 - k * 26);
           c.scale(pop, pop);
           c.globalAlpha = Math.min(1, (1 - k) * 2.4);
           drawText(c, label, 1, 2, { size: 26, colour: rgba('#000000', 0.5) });
@@ -166,7 +168,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           c.restore();
         }
 
-        drawHud(c, 'STACK', `${blocksPlaced(s)} blocks`);
+        drawHud(c, 'STACK', blocksPlaced(s) === 1 ? '1 block' : `${blocksPlaced(s)} blocks`);
         // Time left.
         const left = clamp(1 - f.t / ctx.durationMs, 0, 1);
         fillRoundRect(c, 16, 38, 328, 5, 2.5, rgba('#ffffff', 0.1));
