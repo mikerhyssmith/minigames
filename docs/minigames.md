@@ -1,0 +1,241 @@
+# Minigame designs
+
+The build spec for the minigame pool. `docs/design.md` covers the product;
+this file covers what each game is and the contract it is built on.
+
+## Tone
+
+All-ages, not for kids. Games are mechanics first, set in clean arcade
+arenas: platforms, hazards, machines. No jokey premises. The humour comes
+from failing and from rivalry. A game is 20 to 35 seconds, has one rule that
+is understood at a glance, and has room to get better at it.
+
+Players are simple avatars in their own colour. The announcer is a confident
+sports commentator.
+
+## Shared rules for every game
+
+- **Same challenge for everyone.** All randomness comes from
+  `createRng(ctx.seed)`. Everything that moves by itself is a function of
+  game time, not of frame count.
+- **Fixed timestep.** Simulation advances in 1/60 s steps derived from
+  elapsed time since go. A phone that stalls catches up; it never falls
+  behind the others' game clock.
+- **Same view for everyone.** Arena games draw into a 360 x 640 logical
+  canvas (portrait, y down), scaled to fit and letterboxed, so no phone sees
+  more of the arena than another.
+- **One input scheme per game**, usable with one thumb, with no dependence on
+  touch sampling rate (no flick-velocity inputs).
+- **Integer scores.** A game either calls `finish(score)` once when the
+  player is done, or returns the score from `end()` at time-up.
+- **Did not finish.** In lower-wins races, a player who runs out of time
+  scores `durationMs` plus a penalty for the distance left, so unfinished
+  players still rank by how far they got.
+
+## Contract changes
+
+`MinigameContext` gains the players, so games can draw avatars:
+
+```ts
+interface MinigamePlayer { id: string; name: string; colour: string }
+
+interface MinigameContext {
+  seed: number;
+  durationMs: number;
+  me: MinigamePlayer;
+  players: MinigamePlayer[];  // everyone in this round, same order on every phone
+  reportProgress(value: number): void;
+  finish(score: number): void;
+}
+```
+
+`MinigameMeta` gains:
+
+- `live: 'race' | 'survival' | 'custom'`: how the stage shows the round.
+  `race` is the bar per player with a tick on finish. `survival` uses the same
+  bars but marks a player OUT when their result arrives before time-up.
+  `custom` means the game supplies its own stage view (wave 2).
+- `minPlayers: number`: the game is only picked when at least this many
+  players are connected.
+
+A party is `PARTY_LENGTH` (5) games picked at random from the pool, avoiding
+the games of the room's previous party where possible. `start` may carry an
+explicit `playlist` for tests.
+
+## Wave 1: games that run entirely on the phone
+
+Controls and numbers are the starting point; tune by play.
+
+### Last Tile (`tiles`)
+
+- Survival, 30 s, higher wins. Score: milliseconds survived (30000 if alive at
+  the end). Shown as `12.4s`.
+- A 5 x 7 grid of tiles fills the arena. Drag anywhere to move the avatar:
+  relative drag (the avatar moves by the finger's delta, so the finger never
+  covers it), capped at 260 u/s.
+- Tiles fall one at a time in a seeded order. A tile flashes for a warning
+  period, then drops. The order is chosen so the remaining tiles always stay
+  connected (4-neighbour), so nobody is stranded by luck.
+- Interval between drops shrinks linearly from 1.3 s to 0.45 s; warning
+  shrinks from 1.0 s to 0.7 s. Two tiles remain at the end.
+- Out when the avatar's centre is over a dropped tile. Call `finish`.
+- Progress: elapsed / duration while alive.
+
+### Beam Jump (`beam`)
+
+- Survival, 30 s, higher wins. Score: milliseconds survived. Shown as `12.4s`.
+- Side view. The avatar stands on a platform. Beams sweep in from the right:
+  low beams must be jumped, high beams must be ducked.
+- Two large buttons: JUMP (tap; about 550 ms airtime) and DUCK (hold).
+- Seeded sequence. Gap between beams shrinks from 1300 ms to 550 ms and beam
+  speed rises through the round. From the halfway point, pairs appear (low
+  then high in quick succession).
+- One hit and the player is out. Call `finish`.
+- Progress: elapsed / duration while alive.
+
+### Rail Rush (`rail`)
+
+- Race, 35 s limit, lower wins. Score: finish time in ms. Shown as `23.41s`.
+- A cart runs up a three-track line. Barriers block one or two tracks per row
+  in a seeded pattern; there is always an open track reachable from the
+  previous row's open track.
+- Tap the left or right half of the screen to switch one track.
+- 60 rows. Speed rises through the course; a clean run takes about 24 s.
+- Hitting a barrier stalls the cart for 1.2 s, then it continues.
+- Did not finish: `durationMs + rowsLeft * 200`.
+- Progress: rows passed / 60.
+
+### Slide (`slide`)
+
+- Precision, 32 s, higher wins. Score: total points over three shots, 0 to
+  300. Shown as `214 pts`.
+- A lane with a bullseye. Pull back from the puck and release (slingshot):
+  drag length sets power, drag direction sets aim, with a visible aim line.
+- The bullseye moves to a seeded position for each shot. Constant friction;
+  the puck rebounds off the side walls and is lost off the far end (0 points).
+- Points per shot: 100 at the centre, falling linearly to 0 at 150 u away.
+- 6.5 s to take each shot; an untaken shot scores 0. After the third, `finish`.
+- Progress: shots taken / 3.
+
+### Stack (`stack`)
+
+- Timing, 30 s, higher wins. Score: `blocks * 100 + width`, where width is the
+  top block's width as a percentage (0 to 99) of the first block, as a
+  tie-break. Shown as `14 blocks`.
+- A block slides side to side above the tower. Tap to drop it. Whatever
+  overhangs the block below is sliced off, and the next block is that
+  narrower width. Within 3 u counts as perfect: no slice.
+- Slide speed rises with each block, with a small seeded variation and a
+  seeded starting side.
+- Missing the tower completely ends the game. Call `finish`.
+- Progress: min(1, blocks / 25).
+
+### Blind Maze (`maze`)
+
+- Memory, 30 s, lower wins. Score: ms from the walls hiding to reaching the
+  exit. Shown as `11.20s`.
+- A seeded 5 x 7 perfect maze (one route between any two cells). Start bottom
+  left, exit top right.
+- The whole maze is visible for 5 s, then the walls hide.
+- A four-button d-pad moves one cell per press. Walking into a hidden wall
+  reveals that wall for the rest of the round and stuns for 0.5 s.
+- Did not finish: `durationMs + cellsLeftOnShortestPath * 500`.
+- Progress: 1 - (shortest path left / shortest path from the start), best so
+  far.
+
+### Crack the Vault (`vault`)
+
+- Skill, 25 s, lower wins. Score: ms to open all four tumblers. Shown as
+  `14.82s`.
+- A combination dial numbered 0 to 39. Four target numbers, seeded, with the
+  required turn direction alternating (right, left, right, left).
+- Drag around the dial to turn it. Only movement in the required direction
+  turns the dial, so overshooting means going all the way round again.
+- A tumbler opens when the pointer rests on the target (within half a tick)
+  for 300 ms.
+- Did not finish: `durationMs + tumblersLeft * 5000`.
+- Progress: tumblers open / 4.
+
+### Overcharge (`charge`)
+
+- Push your luck, 26 s, higher wins. Score: total charge banked over three
+  attempts. Shown as `187 charge`.
+- Hold to charge the cell; release to bank what is on the meter. Charge climbs
+  from 0 to 100 in 6 s, accelerating.
+- Each attempt has a hidden blow limit between 55 and 97, seeded, the same
+  for everyone. Still holding at the limit: the cell blows and banks 0.
+- The cell gives a tell: it starts to flicker 15 points below the limit, more
+  violently as it nears. Reading the tell is the skill.
+- 7 s per attempt, with a short pause between. After the third, `finish`.
+- Progress: attempts done / 3.
+
+## Wave 2: games where phones talk to each other
+
+These need a relay through the room server. The server does not understand
+the messages; it orders them, timestamps them and passes them on.
+
+### The game channel
+
+- Phone to server: `{ type: 'game', round, data, volatile? }`. `data` is any
+  JSON value up to 200 bytes. At most 15 messages per second per player;
+  extra ones are dropped. Accepted only during `live`, from round players.
+- Server to every round player and the stage:
+  `{ type: 'game', round, items: [{ from, at, data }] }`, flushed every 50 ms
+  in arrival order. `at` is the server's receive time.
+- The sender gets its own messages back and treats the echo as the truth. All
+  phones apply the same ordered, timestamped stream, so they agree on the
+  outcome without the server knowing the rules.
+- The server keeps the round's non-volatile messages and replays them to a
+  participant who reconnects mid-round. Volatile messages (positions) are not
+  kept.
+- `MinigameContext` gains `send(data, opts?)` and `onMessage(handler)`, where
+  the handler receives `{ from, at, data }` with `at` in ms since go.
+- Games with `live: 'custom'` export a stage view that receives the same
+  stream.
+
+### Ghosts
+
+Arena games broadcast the avatar's position eight times a second as volatile
+messages and draw the other players as translucent avatars, interpolated,
+with no collisions. Used by Last Tile, Rail Rush and Crossfire.
+
+### Fuse (`fuse`), 2+ players
+
+- Tension, 40 s, lower wins. Score: `hits * 10000 + holdTime` (hold time in
+  hundredths of a second). Shown as `1 hit, held 6.3s`.
+- One bomb. The holder taps another player's avatar to throw it to them. A
+  throw counts only if the sender holds the bomb and has held it for at least
+  600 ms, judged by the stream's timestamps.
+- Five seeded fuse lengths of 5 to 10 s. When a fuse ends, the holder takes a
+  hit; 1.5 s later a new bomb appears with a seeded player. The bomb glows for
+  the last 1.5 s of each fuse.
+- Nobody is eliminated; everyone plays the full 40 s.
+
+### Crossfire (`crossfire`), 2+ players
+
+- One against the rest, 25 s, higher wins. One seeded player is the gunner;
+  the rest are dodgers.
+- Dodgers drag to move (as Last Tile) in an open arena. The gunner sees their
+  ghosts and taps to call a strike: a warning circle of radius 60 u appears on
+  every phone and detonates 900 ms after the message's timestamp. 700 ms
+  cooldown between strikes.
+- A dodger inside a circle when it detonates is out and announces it.
+- Dodger score: ms survived. Gunner score: duration minus the dodgers' mean
+  survival time. Shown as `14.2s`.
+
+### Power Struggle (`power`), 2+ players
+
+- Teams, 20 s, higher wins. Teams are a seeded split of the round players.
+- Everyone mashes. Phones broadcast their cumulative tap count five times a
+  second. The meter is `K * (mean taps of A - mean taps of B)`, clamped to
+  -1..1, so uneven teams are fair.
+- A team wins the moment the meter reaches its end, or holds the lead at
+  time-up.
+- Score: `(won ? 1000 : 0) + own taps`, so winners rank above losers and each
+  team ranks by effort. Shown as `Won, 84 taps`.
+
+### Stage views
+
+Fuse shows the ring of players with the bomb moving between them. Crossfire
+shows the arena from above with every dodger and every strike. Power Struggle
+shows the meter and both teams.
