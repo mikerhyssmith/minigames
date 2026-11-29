@@ -78,11 +78,24 @@ npm run e2e         # whole party in a real browser, see below
 
 ### End-to-end test
 
-`npm run e2e` builds the clients, starts `wrangler dev` on a free port serving the built assets, and drives headless Chromium: one stage page (1280x720) and three phone pages in separate contexts (390x844, touch). The phones join through the room code and URL the stage shows, the first phone starts the game, and all three rounds are played with scripted input at three skill levels. (It still assumes the original three games, `masher`, `timing` and `memory`, and needs updating to start them with an explicit playlist.) It asserts, through reveal, standings, finale and "Play again", that every phone starts each game within a small tolerance of the same server time (measured spread is about 1 ms, limit 100 ms), each phone sends exactly one result per round, the stage and phones show the same scores, places and totals as the server's state (read over a spare stage socket), the QR code encodes the join URL, and no page logs errors. Then it stops the server. Exit code 0 means pass; otherwise it prints what failed and exits 1.
+`npm run e2e` builds the clients, starts `wrangler dev` on a free port serving the built assets, and drives headless Chromium: one stage page (1280x720) and three phone pages in separate contexts (390x844, touch). The phones join through the room code and URL the stage shows, and the first phone (the host) starts a party with an explicit playlist (the `?playlist=` testing aid, see below). The default party is `masher`, `timing`, `memory`, `tiles` (a survival game that ends before time-up) and `rail` (lower wins, with "Did not finish"); `--all` follows it with a second party in the same room: `beam`, `slide`, `stack`, `maze`, `vault`, `charge`. After the last party a bare start must pick five distinct known games that were not in the party just played (read from server state, not played).
 
-Options: `--lan` (use the machine's non-loopback IP, wrangler bound to all interfaces, so the pages run in an insecure context), `--shots DIR` (save a screenshot of the stage and each phone, plus a side-by-side picture, at every beat), `--port N`.
+The three original games are played through their DOM at three skill levels. In every new game's round the three phones behave differently, and the test checks the outcome: Mum plays well, Dad plays badly but legitimately, Gran does nothing. The players are in `scripts/e2e-bots.mjs`: they run inside the page, read the game's debug object and press with pointer events at whatever element is under the touch point (so overlays that block touches would show up). The test asserts:
 
-Playwright is taken from the global install (`createRequire(import.meta.url)('playwright')`) and is deliberately not in package.json; you need a global Playwright with Chromium available. The spread across phones is measured on one machine with one clock, so it shows the shared start logic works, not how phones with different clocks and network delay would behave.
+- every phone starts each game within a small tolerance of the same server time (measured spread is a few ms, limit 100 ms);
+- each phone sends exactly one result per round, and the Done card appears about 1.2 s after a game that ended early, showing the same score;
+- the scores rank in the right order for the game's scoring direction, and the server's places agree with the scores;
+- "Did not finish" appears on the phone's reveal screen and on the stage for unfinished runs in the lower-wins races, and nowhere else;
+- in a survival game the game itself reports OUT for exactly the players whose result was sent before time-up, and the stage's live view shows those players as OUT (and nobody as OUT in other games);
+- the stage reveal, standings and finale show the same scores, places and totals as the server's state (read over a spare stage socket), the QR code encodes the join URL, and no page logs errors; then "Play again" returns to a lobby with everyone on 0 points.
+
+Exit code 0 means pass; otherwise it prints what failed and exits 1.
+
+Options: `--all` (the second party, about 6 minutes in total), `--lan` (use the machine's non-loopback IP, wrangler bound to all interfaces, so the pages run in an insecure context), `--shots DIR` (save a screenshot of the stage and each phone, plus a side-by-side picture, at every beat and, for the new games, mid-play, just after a game ends and under the Done card), `--phone 320x568` (phone viewport), `--port N`.
+
+Playwright is taken from the global install (`createRequire(import.meta.url)('playwright')`) and is deliberately not in package.json; you need a global Playwright with Chromium available. The spread across phones is measured on one machine with one clock, so it shows the shared start logic works, not how phones with different clocks and network delay would behave. For canvas games the start is the shell's `navigator.vibrate(60)` call that follows `start()`.
+
+Debug objects the games expose for scripted play: `window.__tiles` (Last Tile), `__beam`, `__rail`, `__mazeDebug`, `__vaultDebug`, and `__dbg` for Slide, Stack and Overcharge (one at a time, each only while its game is mounted).
 
 ### Bots
 
@@ -119,7 +132,7 @@ src/server/      Worker + Room Durable Object (index.ts), pure Director (directo
 src/client/      connection.ts: WebSocket with reconnect and server clock sync
 src/play/        phone client, served at /
 src/stage/       big-screen stage, served at /stage (stage.html in Vite dev)
-scripts/         e2e.mjs, bots.mjs, tunnel.mjs, party.mjs, dev-api.mjs
+scripts/         e2e.mjs, e2e-bots.mjs, bots.mjs, tunnel.mjs, party.mjs, dev-api.mjs
 test/            Vitest tests
 docs/design.md   the design doc
 ```
@@ -135,7 +148,7 @@ What each game is and the shared rules are in [docs/minigames.md](docs/minigames
 3. Add a loader to `src/minigames/index.ts`.
 4. Teach `scripts/bots.mjs` a plausible score for it (`planRound`).
 
-Nothing else lists games: the pool is `MINIGAMES`, so the new game is picked at random once its meta entry exists. The e2e test hard-codes the three original games and their score text (`expectedScoreText`).
+Nothing else lists games: the pool is `MINIGAMES`, so the new game is picked at random once its meta entry exists. The e2e test hard-codes every game's duration, scoring direction and score text (`GAMES` and `expectedScoreText` in `scripts/e2e.mjs`); add the new game there, and a player for it in `scripts/e2e-bots.mjs`, if it should be played in `--all`.
 
 ## Known limits
 

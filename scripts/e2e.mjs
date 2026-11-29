@@ -1,11 +1,21 @@
 // Production-style end-to-end test: builds the clients, serves the BUILT assets
-// from `wrangler dev`, then plays a whole party with one stage page and three
+// from `wrangler dev`, then plays whole parties with one stage page and three
 // phone pages (separate browser contexts, touch input).
 //
-//   npm run e2e                      loopback origin (http://127.0.0.1:PORT)
+//   npm run e2e                      loopback origin (http://127.0.0.1:PORT); one party:
+//                                    masher, timing, memory, tiles, rail (explicit playlist)
+//   npm run e2e -- --all             then a second party in the same room: beam, slide, stack, maze, vault, charge
 //   npm run e2e -- --lan             same, through the machine's LAN IP (not a secure context)
 //   npm run e2e -- --shots DIR       also save screenshots (and side-by-side montages) per beat
+//   npm run e2e -- --phone 320x568   phone viewport (default 390x844)
 //   npm run e2e -- --port 8799       choose the port instead of a free one
+//
+// Every party ends with "Play again"; the last one is followed by a bare start, which must pick
+// five distinct known games (checked from server state, not played).
+//
+// In the new games' rounds the three phones play differently: Mum plays well, Dad plays badly,
+// Gran does nothing (scripts/e2e-bots.mjs). The test checks the ranking, "Did not finish", and
+// OUT on the phone and on the stage.
 //
 // Playwright is not a dependency of the project: it is taken from the global install.
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,6 +26,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
+import { botMain } from './e2e-bots.mjs';
 
 const require = createRequire(import.meta.url);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,6 +38,8 @@ const flag = (name) => args.includes(name);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const SHOTS = option('--shots') ? resolve(option('--shots')) : null;
 const LAN = flag('--lan');
+const ALL = flag('--all');
+const PHONE = (option('--phone') ?? '390x844').split('x').map(Number);
 
 const START_SPREAD_TOLERANCE_MS = 100; // phones starting a game, max minus min
 const STAGE_GO_TOLERANCE_MS = 200;     // stage "GO!" against the phones' start
@@ -164,7 +177,25 @@ function openProbe(origin, code) {
 
 // Runs in every page before its own scripts.
 const INSTRUMENT = () => {
-  window.__e2e = { starts: [], sent: [], shown: [], goSeen: [] };
+  window.__e2e = { starts: [], go: [], sent: [], shown: [], goSeen: [], doneSeen: [] };
+  // A new party starts counting rounds from 0 again.
+  window.__e2e.reset = () => {
+    for (const k of ['starts', 'go', 'sent', 'shown', 'goSeen', 'doneSeen']) window.__e2e[k] = [];
+    delete window.__e2e.lastCount;
+  };
+  // The shell calls navigator.vibrate(60) right after it starts a game: the start time of canvas games.
+  const vibrate = navigator.vibrate?.bind(navigator);
+  Object.defineProperty(navigator, 'vibrate', {
+    configurable: true,
+    value: (pattern) => {
+      if (pattern === 60) window.__e2e.go.push({ t: Date.now() });
+      try {
+        return vibrate ? vibrate(pattern) : false;
+      } catch {
+        return false;
+      }
+    },
+  });
   const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (data) {
     try {
@@ -181,7 +212,10 @@ const INSTRUMENT = () => {
       if (m.type === 'childList') {
         if (el.matches?.('[data-count]')) window.__e2e.lastCount = Number(el.textContent); // masher's tap counter
         for (const n of m.addedNodes) {
-          if (n.nodeType === 1 && (n.matches?.('.giant.go, .go-flash') || n.querySelector?.('.giant.go, .go-flash'))) window.__e2e.goSeen.push(Date.now());
+          if (n.nodeType !== 1) continue;
+          if (n.matches?.('.giant.go, .go-flash') || n.querySelector?.('.giant.go, .go-flash')) window.__e2e.goSeen.push(Date.now());
+          const done = n.matches?.('.overlay.done') ? n : n.querySelector?.('.overlay.done');
+          if (done) window.__e2e.doneSeen.push({ t: Date.now(), score: done.querySelector('.score')?.textContent ?? null });
         }
         continue;
       }
@@ -322,13 +356,38 @@ async function playMemory(page, skill, live) {
   });
 }
 
-async function playRound(phone, probe, round) {
+// What the test knows about each game. Durations are checked against the server's countdown
+// beat; the direction against the server's places (a wrong entry fails the ranking checks).
+// `order` lists the roles best first; roles in one group are not compared with each other.
+const GAMES = {
+  masher: { ms: 10000, dir: 'higher', original: true },
+  timing: { ms: 20000, dir: 'lower', original: true },
+  memory: { ms: 25000, dir: 'higher', original: true },
+  tiles: { ms: 30000, dir: 'higher', survival: true, mid: 8000, order: [['good'], ['poor', 'idle']], marker: ['__tiles', null] },
+  beam: { ms: 30000, dir: 'higher', survival: true, mid: 6000, order: [['good'], ['poor'], ['idle']], marker: ['__beam', null] },
+  rail: { ms: 35000, dir: 'lower', dnf: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__rail', null] },
+  slide: { ms: 32000, dir: 'higher', mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'targets'] },
+  stack: { ms: 30000, dir: 'higher', mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'tower'] },
+  maze: { ms: 30000, dir: 'lower', dnf: true, mid: 9000, order: [['good'], ['poor'], ['idle']], marker: ['__mazeDebug', null] },
+  vault: { ms: 25000, dir: 'lower', dnf: true, mid: 5000, order: [['good'], ['poor'], ['idle']], marker: ['__vaultDebug', null] },
+  charge: { ms: 26000, dir: 'higher', mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'limits'] },
+};
+const ROLE = { strong: 'good', middling: 'poor', clumsy: 'idle' };
+// Lower-wins games where a player who runs out of time scores more than the limit.
+const dnfScore = (game, score) => !!GAMES[game].dnf && score > GAMES[game].ms;
+
+async function playRound(phone, probe, round, game) {
+  if (!GAMES[game].original) {
+    await phone.page.waitForSelector('.game-box canvas', { timeout: 20000 });
+    const out = await phone.page.evaluate(botMain, { game, role: ROLE[phone.skill] });
+    check(!out?.error, `${phone.name} (${ROLE[phone.skill]}) ${game} bot failed: ${out?.error}`);
+    return { game, shown: null };
+  }
   const live = stillLive(probe, round);
   await phone.page.waitForFunction(() => document.querySelector('.mg-masher-root, .mg-timing-root, .mg-memory-root'), null, { polling: 'raf', timeout: 20000 });
-  const game = await whichGame(phone.page);
-  const play = { masher: playMasher, timing: playTiming, memory: playMemory }[game];
-  if (!play) fatal(`${phone.name}: no game on screen in round ${round + 1}`);
-  const shown = await play(phone.page, SKILLS[phone.skill], live);
+  const seen = await whichGame(phone.page);
+  if (seen !== game) fatal(`${phone.name}: expected ${game} on screen in round ${round + 1}, found ${seen}`);
+  const shown = await { masher: playMasher, timing: playTiming, memory: playMemory }[game](phone.page, SKILLS[phone.skill], live);
   return { game, shown };
 }
 
@@ -337,10 +396,20 @@ async function playRound(phone, probe, round) {
 // Mirrors formatScore in src/minigames/meta.ts. The test compares what the
 // pages print against this, so a change there needs the same change here.
 function expectedScoreText(game, score) {
-  if (game === 'masher') return `${score} taps`;
-  if (game === 'timing') return `${score} off target`;
-  if (game === 'memory') return `Level ${Math.floor(score / 100)}`;
-  return String(score);
+  switch (game) {
+    case 'masher': return `${score} taps`;
+    case 'timing': return `${score} off target`;
+    case 'memory': return `Level ${Math.floor(score / 100)}`;
+    case 'tiles':
+    case 'beam': return `${(score / 1000).toFixed(1)}s`;
+    case 'rail':
+    case 'maze':
+    case 'vault': return score > GAMES[game].ms ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
+    case 'slide': return `${score} pts`;
+    case 'stack': return Math.floor(score / 100) === 1 ? '1 block' : `${Math.floor(score / 100)} blocks`;
+    case 'charge': return `${score} charge`;
+    default: return String(score);
+  }
 }
 const ordinal = (n) => {
   const t = n % 100;
@@ -373,8 +442,16 @@ function expectedQrPath(text) {
 // ---------------------------------------------------------------- screenshots
 
 let shotCounter = 0;
-async function shoot(label, stagePage, phones, montagePage) {
-  if (!SHOTS) return;
+let shotQueue = Promise.resolve();
+// Screenshots run one at a time, so the picture numbers and the montage page do not get mixed up.
+function shoot(label, stagePage, phones, montagePage) {
+  if (!SHOTS) return Promise.resolve();
+  const job = shotQueue.then(() => takeShots(label, stagePage, phones, montagePage));
+  shotQueue = job.catch(() => {});
+  return job;
+}
+
+async function takeShots(label, stagePage, phones, montagePage) {
   const n = String(++shotCounter).padStart(2, '0');
   const dir = SHOTS;
   const files = [];
@@ -397,6 +474,340 @@ async function shoot(label, stagePage, phones, montagePage) {
      </body>`,
   );
   await montagePage.screenshot({ path: join(dir, `${n}-${label}.png`) });
+}
+
+// ---------------------------------------------------------------- live checks on the stage
+
+// Samples the stage's live view for the whole round. In a survival game a player whose result
+// arrived well before time-up must show OUT there (and the others IN); in any other game
+// nobody may show OUT.
+async function watchStageLive(stage, probe, round, game, goAt, ms) {
+  const survival = !!GAMES[game].survival;
+  const sawOut = new Map();     // player name -> first time the stage showed OUT
+  const submittedAt = new Map(); // player name -> first time the server listed their result
+  const nameOf = (id) => probe.state.players.find((p) => p.id === id)?.name ?? id;
+  let countText = '';
+  const running = () => probe.state?.beat.round === round && ['countdown', 'live'].includes(probe.state.beat.kind);
+  let endedAt = Date.now();
+  while (running() && Date.now() < goAt + ms + 400) {
+    endedAt = Date.now();
+    if (probe.state.beat.kind === 'live') {
+      for (const id of probe.state.submitted) if (!submittedAt.has(nameOf(id))) submittedAt.set(nameOf(id), Date.now());
+    }
+    const lanes = await stage.$$eval('.live .lane', (els) =>
+      els.map((e) => ({ name: e.querySelector('.lane-name')?.textContent ?? '', out: e.classList.contains('out'), tag: e.querySelector('.lane-tag')?.textContent ?? null })),
+    ).catch(() => []);
+    for (const l of lanes) {
+      if (l.out && !sawOut.has(l.name)) {
+        sawOut.set(l.name, Date.now());
+        check(survival, `round ${round + 1} (${game}): stage shows ${l.name} as OUT in a game that is not a survival game`);
+        check(l.tag === 'OUT', `round ${round + 1}: ${l.name} is out but the stage tag says ${JSON.stringify(l.tag)}`);
+      }
+    }
+    countText = (await stage.textContent('.live-count').catch(() => '')) ?? countText;
+    await sleep(150);
+  }
+  if (!survival) return;
+  for (const [name, at] of submittedAt) {
+    if (at < goAt + ms - 2000 && endedAt - at > 900) {
+      const seen = sawOut.get(name);
+      check(seen !== undefined, `round ${round + 1} (${game}): ${name}'s result arrived ${Math.round(goAt + ms - at)} ms before time-up but the stage never showed OUT`);
+      if (seen !== undefined) check(seen - at < 1500, `round ${round + 1}: the stage took ${seen - at} ms to show ${name} as OUT`);
+    } else if (at >= goAt + ms - 2000) {
+      check(!sawOut.has(name), `round ${round + 1} (${game}): the stage shows ${name} as OUT although they played to the end`);
+    }
+  }
+  log(`  stage live view: OUT shown for ${[...sawOut.keys()].join(', ') || 'nobody'}; last count "${countText}"`);
+}
+
+// ---------------------------------------------------------------- per-round checks for the new games
+
+// Scores by role against the game's scoring direction, and the server's places against the scores.
+function checkRanking(game, rows, byRole, exempt = []) {
+  const { dir, order } = GAMES[game];
+  const better = (a, b) => (dir === 'higher' ? a > b : a < b);
+  if (order) {
+    for (let i = 0; i < order.length; i++) {
+      for (let j = i + 1; j < order.length; j++) {
+        for (const a of order[i]) {
+          for (const b of order[j]) {
+            if (exempt.includes(`${a}>${b}`)) continue;
+            check(better(byRole[a].score, byRole[b].score), `${game}: the ${a} player (${byRole[a].score}) should beat the ${b} player (${byRole[b].score}), ${dir}-wins`);
+          }
+        }
+      }
+    }
+  }
+  const all = Object.values(rows);
+  for (const x of all) {
+    for (const y of all) {
+      if (x === y) continue;
+      if (better(x.score, y.score)) check(x.place < y.place, `${game}: score ${x.score} should place above ${y.score} (places ${x.place} and ${y.place})`);
+      if (x.score === y.score) check(x.place === y.place, `${game}: equal scores ${x.score} should share a place`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- one party
+
+async function playParty(env, playlist, party) {
+  const { stage, phones, probe, montage, origin } = env;
+  const results = []; // per round: server results by player name
+  const startSpreads = [];
+  for (const page of [stage, ...phones.map((p) => p.page)]) await page.evaluate(() => window.__e2e.reset());
+
+  for (let round = 0; round < playlist.length; round++) {
+    const label = `${party}r${round + 1}`;
+    await probe.waitBeat('intro', round);
+    const game = probe.state.beat.game;
+    const spec = GAMES[game];
+    log(`${party} round ${round + 1}: ${game}`);
+    if (round === 0) check(probe.state.playlist.join() === playlist.join(), `server playlist ${probe.state.playlist} is not the requested ${playlist}`);
+    check(game === playlist[round], `round ${round + 1} should be ${playlist[round]} but the server is running ${game}`);
+    check(probe.state.beat.totalRounds === playlist.length, `intro says ${probe.state.beat.totalRounds} rounds, expected ${playlist.length}`);
+    await sleep(1200);
+    await shoot(`${label}-${game}-intro`, stage, phones, montage);
+
+    const countdown = await probe.waitBeat('countdown', round);
+    const goAt = countdown.beat.goAt;
+    check(countdown.beat.durationMs === spec.ms, `${game}: the server gives ${countdown.beat.durationMs} ms, the test expects ${spec.ms}`);
+    await sleep(1300);
+    await shoot(`${label}-${game}-countdown`, stage, phones, montage);
+
+    // Per phone: play, and note when its result was sent (for the end-of-game shots and the Done card).
+    const players = phones.map((ph) => playRound(ph, probe, round, game).then((r) => (ph.rounds[round] = r)));
+    let firstEnd = null;
+    const endWatchers = phones.map((ph) =>
+      ph.page
+        .waitForFunction((r) => window.__play.lastResult?.round === r, round, { timeout: spec.ms + 8000, polling: 100 })
+        .then(async () => {
+          // Survival: the game itself says whether the player went out (read before the game leaves the screen).
+          ph.outAt = await ph.page.evaluate(() => window.__tiles?.outAt?.() ?? window.__beam?.outAt?.() ?? null).catch(() => null);
+          if (!firstEnd) {
+            firstEnd = Date.now();
+            if (SHOTS && Date.now() < goAt + spec.ms - 3000) {
+              await sleep(600);
+              await shoot(`${label}-${game}-end`, stage, phones, montage);
+              await sleep(1100);
+              await shoot(`${label}-${game}-done`, stage, phones, montage);
+            }
+          }
+        })
+        .catch(() => {}),
+    );
+    const stageWatch = watchStageLive(stage, probe, round, game, goAt, spec.ms);
+
+    await probe.waitBeat('live', round);
+    await sleep(Math.max(0, goAt - Date.now()) + (spec.mid ?? 3000));
+    const facts = [];
+    if (!spec.original) {
+      for (const ph of phones) {
+        facts.push(
+          await ph.page.evaluate(([g, marker, key]) => {
+            const dbg = window[g];
+            const canvas = document.querySelector('.game-box canvas');
+            const r = canvas?.getBoundingClientRect();
+            return {
+              present: !!dbg && (!key || key in dbg.state),
+              startTileDrops: g === '__tiles' && dbg ? Number.isFinite(dbg.board.dropAt[17]) : null,
+              canvas: r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: innerWidth, h: innerHeight } : null,
+            };
+          }, [spec.marker[0], null, spec.marker[1]]),
+        );
+      }
+      facts.forEach((f, i) => {
+        check(f.present, `${phones[i].name}: round ${round + 1} should be ${game} but its debug object is missing`);
+        if (f.canvas) check(f.canvas.top >= 0 && f.canvas.bottom <= f.canvas.h + 0.5 && f.canvas.left >= 0 && f.canvas.right <= f.canvas.w + 0.5, `${phones[i].name}: the ${game} canvas sticks out of the screen ${JSON.stringify(f.canvas)}`);
+      });
+    }
+    await shoot(`${label}-${game}-live`, stage, phones, montage);
+
+    const revealState = await probe.waitBeat('reveal', round);
+    await Promise.all([...players, ...endWatchers, stageWatch]);
+    const reveal = revealState.beat;
+    const nameOf = (id) => revealState.players.find((p) => p.id === id).name;
+    const serverRows = Object.fromEntries(reveal.results.map((r) => [nameOf(r.playerId), r]));
+    results[round] = serverRows;
+
+    // -- start times
+    const starts = await Promise.all(phones.map((ph) => ph.page.evaluate(([i, orig]) => (orig ? window.__e2e.starts[i] : window.__e2e.go[i]) ?? null, [round, !!spec.original])));
+    // The stage can show GO! twice (countdown, then the live flash): take the first one near goAt.
+    const goSeen = (await stage.evaluate(() => window.__e2e.goSeen)).find((t) => Math.abs(t - goAt) < 1500) ?? null;
+    if (check(starts.every(Boolean), `round ${round + 1}: not every phone started its game (${JSON.stringify(starts)})`)) {
+      const ts = starts.map((s) => s.t);
+      const spread = Math.max(...ts) - Math.min(...ts);
+      startSpreads.push(spread);
+      const late = ts.map((t) => t - goAt);
+      log(`  start spread across phones ${spread} ms; each phone vs server goAt: ${late.join(', ')} ms; stage GO! vs goAt: ${goSeen === null ? 'n/a' : goSeen - goAt} ms`);
+      check(spread <= START_SPREAD_TOLERANCE_MS, `round ${round + 1}: phones started ${spread} ms apart (limit ${START_SPREAD_TOLERANCE_MS})`);
+      if (goSeen !== null) {
+        const stageSpread = Math.max(Math.abs(goSeen - Math.min(...ts)), Math.abs(goSeen - Math.max(...ts)));
+        check(stageSpread <= STAGE_GO_TOLERANCE_MS, `round ${round + 1}: stage GO! and phone starts differ by ${stageSpread} ms`);
+      }
+      if (spec.original) check(starts.every((s) => s.game === game), `round ${round + 1}: a phone ran the wrong game`);
+    }
+
+    // -- one result per phone, matching the game's own display and the server
+    for (const ph of phones) {
+      const sent = await ph.page.evaluate((r) => window.__e2e.sent.filter((m) => m.round === r), round);
+      if (!check(sent.length === 1, `${ph.name} sent ${sent.length} results in round ${round + 1}`)) continue;
+      const row = serverRows[ph.name];
+      check(row.score === sent[0].score, `${ph.name} round ${round + 1}: server has ${row.score}, phone sent ${sent[0].score}`);
+      const lastResult = await ph.page.evaluate(() => window.__play.lastResult);
+      check(lastResult?.round === round && lastResult.score === sent[0].score, `${ph.name} round ${round + 1}: __play.lastResult ${JSON.stringify(lastResult)} differs from what was sent`);
+      const shown = ph.rounds[round].shown;
+      if (game === 'masher') check(shown === sent[0].score, `${ph.name}: masher display ${shown} vs sent ${sent[0].score}`);
+      if (game === 'timing' && shown !== null) check(shown === sent[0].score, `${ph.name}: timing display ${shown} vs sent ${sent[0].score}`);
+      if (game === 'memory' && shown !== null) check(shown === Math.floor(sent[0].score / 100), `${ph.name}: memory display ${shown} levels vs sent ${sent[0].score}`);
+      ph.sentAt = sent[0].t;
+
+      // -- the Done card comes about 1.2 s after the game ended (so its own ending is seen), not before,
+      // and only if the round is still running by then.
+      const doneSeen = await ph.page.evaluate(() => window.__e2e.doneSeen.slice());
+      const stillRunningFor = reveal.startedAt - sent[0].t;
+      if (stillRunningFor > 2200) {
+        if (check(doneSeen.length === 1, `${ph.name} round ${round + 1}: the Done card should have appeared once (it ran for ${stillRunningFor} ms after the result), saw ${doneSeen.length}`)) {
+          const delay = doneSeen[0].t - sent[0].t;
+          check(delay >= 1050 && delay <= 1900, `${ph.name} round ${round + 1}: the Done card appeared ${delay} ms after the result was sent (expected about 1200)`);
+          check(doneSeen[0].score === expectedScoreText(game, sent[0].score), `${ph.name} round ${round + 1}: the Done card says ${JSON.stringify(doneSeen[0].score)}, expected ${expectedScoreText(game, sent[0].score)}`);
+        }
+      } else if (stillRunningFor < 900) {
+        check(doneSeen.length === 0, `${ph.name} round ${round + 1}: the Done card appeared although the round was over ${stillRunningFor} ms after the result`);
+      }
+      if (doneSeen.length > 0) await ph.page.evaluate(() => window.__e2e.doneSeen.splice(0));
+    }
+    check(reveal.results.length === 3, `round ${round + 1}: ${reveal.results.length} results on the server`);
+    check(probe.progressMessages > 0, 'stage socket never received live progress');
+
+    // -- the new games: ranking by role, Did not finish, OUT
+    if (!spec.original) {
+      const byRole = Object.fromEntries(phones.map((ph) => [ROLE[ph.skill], serverRows[ph.name]]));
+      const outOf = Object.fromEntries(phones.map((ph) => [ROLE[ph.skill], ph.outAt]));
+      const idleSurvives = facts[phones.findIndex((ph) => ROLE[ph.skill] === 'idle')]?.startTileDrops === false;
+      checkRanking(game, serverRows, byRole, game === 'tiles' && idleSurvives ? ['good>idle'] : []);
+      log(`  scores: good ${byRole.good.score}, poor ${byRole.poor.score}, idle ${byRole.idle.score}`);
+      if (spec.dnf) {
+        check(dnfScore(game, byRole.idle.score), `${game}: the idle player should not finish (${byRole.idle.score})`);
+        check(!dnfScore(game, byRole.good.score), `${game}: the good player should finish (${byRole.good.score})`);
+        if (game === 'vault') check(dnfScore(game, byRole.poor.score) && byRole.poor.score < byRole.idle.score, `vault: the player who gave up after two tumblers should rank above the idle one with a Did not finish (${byRole.poor.score} vs ${byRole.idle.score})`);
+      }
+      if (spec.survival) {
+        check(byRole.good.score === spec.ms, `${game}: the good player should survive the whole round (${byRole.good.score})`);
+        for (const role of ['good', 'poor', 'idle']) {
+          const score = byRole[role].score;
+          const out = outOf[role];
+          if (game === 'tiles' && role === 'idle' && idleSurvives) continue;
+          check((out !== null) === (score < spec.ms), `${game}: the ${role} player scored ${score} but the game says it went out at ${out}`);
+          if (out !== null) check(out === score, `${game}: the ${role} player went out at ${out} but sent ${score}`);
+        }
+      }
+      if (game === 'stack') check(byRole.good.score >= 1000, `stack: a perfect-timing player should stack at least 10 blocks (${byRole.good.score})`);
+      if (game === 'slide') check(byRole.good.score >= 200, `slide: the best-aimed shots should score at least 200 (${byRole.good.score})`);
+      if (game === 'maze') check(byRole.good.score < 8000, `maze: walking the route from memory should take under 8 s (${byRole.good.score})`);
+    }
+
+    // -- reveal: phones, then stage
+    // The phone that submitted last ends the round at once (when everyone
+    // is in before the clock runs out): its reveal screen must show its score
+    // straight away, so no pause before looking.
+    const lastIn = phones.map((ph) => ({ ph, t: ph.sentAt ?? 0 }));
+    lastIn.sort((a, b) => b.t - a.t);
+    log(`  last to submit: ${lastIn[0].ph.name}; round ended ${Math.round(goAt + countdown.beat.durationMs - reveal.startedAt)} ms before its deadline`);
+    for (const ph of [lastIn[0].ph, ...phones.filter((p) => p !== lastIn[0].ph)]) {
+      const row = serverRows[ph.name];
+      await ph.page.waitForFunction(() => window.__play.beat === 'reveal', null, { timeout: 5000 });
+      const text = await ph.page.innerText('main');
+      check(text.includes(expectedScoreText(game, row.score)), `${ph.name} reveal screen lacks "${expectedScoreText(game, row.score)}": ${JSON.stringify(text)}`);
+      if (spec.dnf) check(text.includes('Did not finish') === dnfScore(game, row.score), `${ph.name} reveal screen: "Did not finish" ${text.includes('Did not finish') ? 'shown' : 'missing'} for score ${row.score}`);
+    }
+    // wait for every row to have been revealed on the stage
+    await stage.waitForFunction((n) => document.querySelectorAll('.reveal .row').length === n, 3, { timeout: 15000 }).catch(() => {});
+    await sleep(700);
+    const stageRows = await stage.$$eval('.reveal .row', (rows) =>
+      rows.map((r) => ({
+        name: r.querySelector('.row-name').textContent.replace('👑', '').trim(),
+        place: Number(r.querySelector('.place').textContent),
+        score: r.querySelector('.row-score').textContent,
+        points: r.querySelector('.row-points').textContent,
+      })),
+    );
+    check(stageRows.length === 3, `round ${round + 1}: stage reveal shows ${stageRows.length} rows`);
+    for (const s of stageRows) {
+      const row = serverRows[s.name];
+      if (!check(!!row, `stage reveal shows unknown player ${s.name}`)) continue;
+      check(s.score === expectedScoreText(game, row.score), `round ${round + 1} stage reveal ${s.name}: "${s.score}" vs server ${row.score}`);
+      check(s.place === row.place, `round ${round + 1} stage reveal ${s.name}: place ${s.place} vs server ${row.place}`);
+      check(s.points === `+${row.points}`, `round ${round + 1} stage reveal ${s.name}: ${s.points} vs server +${row.points}`);
+    }
+    await shoot(`${label}-${game}-reveal`, stage, phones, montage);
+
+    // -- standings
+    const standState = await probe.waitBeat('standings', round);
+    const standings = standState.beat.standings;
+    const total = Object.fromEntries(standings.map((s) => [nameOf(s.playerId), s]));
+    await sleep(4300); // the stage moves rows and counts points up over ~3 s
+    const stageBoard = await stage.$$eval('.standings .board .row', (rows) =>
+      rows.map((r) => ({ name: r.querySelector('.row-name').textContent.trim(), place: Number(r.querySelector('.place').textContent), total: Number(r.querySelector('.row-total').textContent) })),
+    );
+    check(stageBoard.length === 3, `round ${round + 1}: stage standings has ${stageBoard.length} rows`);
+    for (const s of stageBoard) {
+      const t = total[s.name];
+      check(t && s.total === t.score && s.place === t.rank, `round ${round + 1} stage standings ${s.name}: rank ${s.place} total ${s.total} vs server ${t?.rank}/${t?.score}`);
+    }
+    for (const ph of phones) {
+      const t = total[ph.name];
+      const text = await ph.page.innerText('main');
+      check(text.includes(`You're ${ordinal(t.rank)}`) && text.includes(`${t.score} point`), `${ph.name} standings: expected "${ordinal(t.rank)}" and ${t.score} points, got ${JSON.stringify(text)}`);
+      // totals add up: previous total + this round's points
+      const previous = round === 0 ? 0 : results.slice(0, round).reduce((a, r) => a + r[ph.name].points, 0);
+      check(t.score === previous + serverRows[ph.name].points, `${ph.name}: total ${t.score} != ${previous} + ${serverRows[ph.name].points}`);
+      const serverTotal = standState.players.find((p) => p.name === ph.name).score;
+      check(serverTotal === t.score, `${ph.name}: player score ${serverTotal} vs standings ${t.score}`);
+    }
+    await shoot(`${label}-${game}-standings`, stage, phones, montage);
+  }
+
+  // ---- finale
+  const finaleState = await probe.waitBeat('finale');
+  await sleep(6500);
+  const finalRows = Object.fromEntries(finaleState.beat.standings.map((s) => [finaleState.players.find((p) => p.id === s.playerId).name, s]));
+  const stageFinale = await stage.$$eval('.finale .full-list .mini', (rows) =>
+    rows.map((r) => ({ name: r.querySelector('.row-name').textContent.trim(), place: Number(r.querySelector('.place').textContent), total: Number(r.querySelector('.row-total').textContent) })),
+  );
+  check(stageFinale.length === 3, `stage finale list has ${stageFinale.length} rows`);
+  for (const s of stageFinale) {
+    const t = finalRows[s.name];
+    check(t && s.total === t.score && s.place === t.rank, `stage finale ${s.name}: rank ${s.place} total ${s.total} vs server ${t?.rank}/${t?.score}`);
+  }
+  const champion = Object.entries(finalRows).filter(([, s]) => s.rank === 1).map(([n]) => n);
+  const title = await stage.innerText('.finale-title');
+  check(champion.every((n) => title.includes(n)), `stage finale title "${title}" does not name the champion ${champion}`);
+  for (const ph of phones) {
+    const t = finalRows[ph.name];
+    const text = await ph.page.innerText('main');
+    check(text.includes(t.rank === 1 ? 'Champion!' : `You finished ${ordinal(t.rank)}`) && text.includes(`${t.score} point`), `${ph.name} finale: expected rank ${t.rank} and ${t.score} points, got ${JSON.stringify(text)}`);
+  }
+  await shoot(`${party}-finale`, stage, phones, montage);
+
+  // ---- play again
+  await phones[0].page.tap('text=Play again');
+  await probe.waitBeat('lobby');
+  check(probe.state.players.every((p) => p.score === 0) && probe.state.players.length === 3, 'play again should return to a lobby with all three players on 0 points');
+  await stage.waitForFunction(() => document.querySelector('.lobby'), null, { timeout: 5000 });
+  for (const ph of phones) await ph.page.waitForFunction(() => window.__play.beat === 'lobby', null, { timeout: 5000 });
+  await sleep(600);
+  await shoot(`${party}-lobby-again`, stage, phones, montage);
+  return startSpreads;
+}
+
+// The host's Start button asks for whatever ?playlist= the address has (or nothing, if it has none).
+async function setPlaylistParam(page, playlist) {
+  await page.evaluate((list) => {
+    const url = new URL(location.href);
+    if (list) url.searchParams.set('playlist', list);
+    else url.searchParams.delete('playlist');
+    history.replaceState(null, '', url);
+  }, playlist ? playlist.join(',') : null);
 }
 
 // ---------------------------------------------------------------- main
@@ -446,7 +857,7 @@ async function main() {
     const montage = SHOTS ? await (await browser.newContext({ viewport: { width: 1700, height: 620 } })).newPage() : null;
     const phones = [];
     for (const [name, skill] of [['Mum', 'strong'], ['Dad', 'middling'], ['Gran', 'clumsy']]) {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+      const ctx = await browser.newContext({ viewport: { width: PHONE[0], height: PHONE[1] }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
       const page = await ctx.newPage();
       await page.addInitScript(INSTRUMENT);
       watchErrors(page, name, errors);
@@ -464,163 +875,32 @@ async function main() {
     await stage.waitForFunction(() => document.querySelectorAll('.chip').length === 3, null, { timeout: 5000 });
     check((await stage.locator('.lobby .chip-name').allTextContents()).join() === 'Mum,Dad,Gran', 'stage lobby does not list the three players in join order');
     await sleep(600);
+    const env = { stage, phones, probe, montage, origin };
     await shoot('lobby', stage, phones, montage);
 
-    // The host starts from their phone.
-    await phones[0].page.tap('text=Start the game');
-
-    const results = []; // per round: server results by player name
+    // ---- party 1 (and with --all, party 2): explicit playlists, the host starts from their phone
+    const parties = [['p1', ['masher', 'timing', 'memory', 'tiles', 'rail']]];
+    if (ALL) parties.push(['p2', ['beam', 'slide', 'stack', 'maze', 'vault', 'charge']]);
     const startSpreads = [];
-
-    for (let round = 0; round < 3; round++) {
-      const label = `r${round + 1}`;
-      await probe.waitBeat('intro', round);
-      const game = probe.state.beat.game;
-      log(`round ${round + 1}: ${game}`);
-      await sleep(1200);
-      await shoot(`${label}-intro`, stage, phones, montage);
-
-      const countdown = await probe.waitBeat('countdown', round);
-      const goAt = countdown.beat.goAt;
-      await sleep(1300);
-      await shoot(`${label}-countdown`, stage, phones, montage);
-
-      const players = phones.map((ph) => playRound(ph, probe, round).then((r) => (ph.rounds[round] = r)));
-      await probe.waitBeat('live', round);
-      await sleep(Math.max(0, goAt - Date.now()) + 3000);
-      await shoot(`${label}-live`, stage, phones, montage);
-
-      const revealState = await probe.waitBeat('reveal', round);
-      await Promise.all(players);
-      const reveal = revealState.beat;
-      const nameOf = (id) => revealState.players.find((p) => p.id === id).name;
-      const serverRows = Object.fromEntries(reveal.results.map((r) => [nameOf(r.playerId), r]));
-      results[round] = serverRows;
-
-      // -- start times
-      const starts = await Promise.all(phones.map((ph) => ph.page.evaluate((i) => window.__e2e.starts[i] ?? null, round)));
-      // The stage can show GO! twice (countdown, then the live flash): take the first one near goAt.
-      const goSeen = (await stage.evaluate(() => window.__e2e.goSeen)).find((t) => Math.abs(t - goAt) < 1500) ?? null;
-      if (check(starts.every(Boolean), `round ${round + 1}: not every phone started its game (${JSON.stringify(starts)})`)) {
-        const ts = starts.map((s) => s.t);
-        const spread = Math.max(...ts) - Math.min(...ts);
-        startSpreads.push(spread);
-        const late = ts.map((t) => t - goAt);
-        log(`  start spread across phones ${spread} ms; each phone vs server goAt: ${late.join(', ')} ms; stage GO! vs goAt: ${goSeen === null ? 'n/a' : goSeen - goAt} ms`);
-        check(spread <= START_SPREAD_TOLERANCE_MS, `round ${round + 1}: phones started ${spread} ms apart (limit ${START_SPREAD_TOLERANCE_MS})`);
-        if (goSeen !== null) {
-          const stageSpread = Math.max(Math.abs(goSeen - Math.min(...ts)), Math.abs(goSeen - Math.max(...ts)));
-          check(stageSpread <= STAGE_GO_TOLERANCE_MS, `round ${round + 1}: stage GO! and phone starts differ by ${stageSpread} ms`);
-        }
-        check(starts.every((s) => s.game === game), `round ${round + 1}: a phone ran the wrong game`);
-      }
-
-      // -- one result per phone, matching the game's own display and the server
-      for (const ph of phones) {
-        const sent = await ph.page.evaluate((r) => window.__e2e.sent.filter((m) => m.round === r), round);
-        if (!check(sent.length === 1, `${ph.name} sent ${sent.length} results in round ${round + 1}`)) continue;
-        const row = serverRows[ph.name];
-        check(row.score === sent[0].score, `${ph.name} round ${round + 1}: server has ${row.score}, phone sent ${sent[0].score}`);
-        const lastResult = await ph.page.evaluate(() => window.__play.lastResult);
-        check(lastResult?.round === round && lastResult.score === sent[0].score, `${ph.name} round ${round + 1}: __play.lastResult ${JSON.stringify(lastResult)} differs from what was sent`);
-        const shown = ph.rounds[round].shown;
-        if (game === 'masher') check(shown === sent[0].score, `${ph.name}: masher display ${shown} vs sent ${sent[0].score}`);
-        if (game === 'timing' && shown !== null) check(shown === sent[0].score, `${ph.name}: timing display ${shown} vs sent ${sent[0].score}`);
-        if (game === 'memory' && shown !== null) check(shown === Math.floor(sent[0].score / 100), `${ph.name}: memory display ${shown} levels vs sent ${sent[0].score}`);
-      }
-      check(reveal.results.length === 3, `round ${round + 1}: ${reveal.results.length} results on the server`);
-      check(probe.progressMessages > 0, 'stage socket never received live progress');
-
-      // -- reveal: phones, then stage
-      // The phone that submitted last ends the round at once (when everyone
-      // is in before the clock runs out): its reveal screen must show its score
-      // straight away, so no pause before looking.
-      const lastIn = await Promise.all(phones.map(async (ph) => ({ ph, t: await ph.page.evaluate((r) => window.__e2e.sent.find((m) => m.round === r)?.t ?? 0, round) })));
-      lastIn.sort((a, b) => b.t - a.t);
-      log(`  last to submit: ${lastIn[0].ph.name}; round ended ${Math.round(goAt + countdown.beat.durationMs - reveal.startedAt)} ms before its deadline`);
-      for (const ph of [lastIn[0].ph, ...phones.filter((p) => p !== lastIn[0].ph)]) {
-        const row = serverRows[ph.name];
-        await ph.page.waitForFunction(() => window.__play.beat === 'reveal', null, { timeout: 5000 });
-        const text = await ph.page.innerText('main');
-        check(text.includes(expectedScoreText(game, row.score)), `${ph.name} reveal screen lacks "${expectedScoreText(game, row.score)}": ${JSON.stringify(text)}`);
-      }
-      // wait for every row to have been revealed on the stage
-      await stage.waitForFunction((n) => document.querySelectorAll('.reveal .row').length === n, 3, { timeout: 15000 }).catch(() => {});
-      await sleep(700);
-      const stageRows = await stage.$$eval('.reveal .row', (rows) =>
-        rows.map((r) => ({
-          name: r.querySelector('.row-name').textContent.replace('👑', '').trim(),
-          place: Number(r.querySelector('.place').textContent),
-          score: r.querySelector('.row-score').textContent,
-          points: r.querySelector('.row-points').textContent,
-        })),
-      );
-      check(stageRows.length === 3, `round ${round + 1}: stage reveal shows ${stageRows.length} rows`);
-      for (const s of stageRows) {
-        const row = serverRows[s.name];
-        if (!check(!!row, `stage reveal shows unknown player ${s.name}`)) continue;
-        check(s.score === expectedScoreText(game, row.score), `round ${round + 1} stage reveal ${s.name}: "${s.score}" vs server ${row.score}`);
-        check(s.place === row.place, `round ${round + 1} stage reveal ${s.name}: place ${s.place} vs server ${row.place}`);
-        check(s.points === `+${row.points}`, `round ${round + 1} stage reveal ${s.name}: ${s.points} vs server +${row.points}`);
-      }
-      await shoot(`${label}-reveal`, stage, phones, montage);
-
-      // -- standings
-      const standState = await probe.waitBeat('standings', round);
-      const standings = standState.beat.standings;
-      const total = Object.fromEntries(standings.map((s) => [nameOf(s.playerId), s]));
-      await sleep(4300); // the stage moves rows and counts points up over ~3 s
-      const stageBoard = await stage.$$eval('.standings .board .row', (rows) =>
-        rows.map((r) => ({ name: r.querySelector('.row-name').textContent.trim(), place: Number(r.querySelector('.place').textContent), total: Number(r.querySelector('.row-total').textContent) })),
-      );
-      check(stageBoard.length === 3, `round ${round + 1}: stage standings has ${stageBoard.length} rows`);
-      for (const s of stageBoard) {
-        const t = total[s.name];
-        check(t && s.total === t.score && s.place === t.rank, `round ${round + 1} stage standings ${s.name}: rank ${s.place} total ${s.total} vs server ${t?.rank}/${t?.score}`);
-      }
-      for (const ph of phones) {
-        const t = total[ph.name];
-        const text = await ph.page.innerText('main');
-        check(text.includes(`You're ${ordinal(t.rank)}`) && text.includes(`${t.score} point`), `${ph.name} standings: expected "${ordinal(t.rank)}" and ${t.score} points, got ${JSON.stringify(text)}`);
-        // totals add up: previous total + this round's points
-        const previous = round === 0 ? 0 : results.slice(0, round).reduce((a, r) => a + r[ph.name].points, 0);
-        check(t.score === previous + serverRows[ph.name].points, `${ph.name}: total ${t.score} != ${previous} + ${serverRows[ph.name].points}`);
-        const serverTotal = standState.players.find((p) => p.name === ph.name).score;
-        check(serverTotal === t.score, `${ph.name}: player score ${serverTotal} vs standings ${t.score}`);
-      }
-      await shoot(`${label}-standings`, stage, phones, montage);
+    for (const [party, playlist] of parties) {
+      await setPlaylistParam(phones[0].page, playlist);
+      await phones[0].page.tap('text=Start the game');
+      startSpreads.push(...(await playParty(env, playlist, party)));
     }
 
-    // ---- finale
-    const finaleState = await probe.waitBeat('finale');
-    await sleep(6500);
-    const finalRows = Object.fromEntries(finaleState.beat.standings.map((s) => [finaleState.players.find((p) => p.id === s.playerId).name, s]));
-    const stageFinale = await stage.$$eval('.finale .full-list .mini', (rows) =>
-      rows.map((r) => ({ name: r.querySelector('.row-name').textContent.trim(), place: Number(r.querySelector('.place').textContent), total: Number(r.querySelector('.row-total').textContent) })),
-    );
-    check(stageFinale.length === 3, `stage finale list has ${stageFinale.length} rows`);
-    for (const s of stageFinale) {
-      const t = finalRows[s.name];
-      check(t && s.total === t.score && s.place === t.rank, `stage finale ${s.name}: rank ${s.place} total ${s.total} vs server ${t?.rank}/${t?.score}`);
-    }
-    const champion = Object.entries(finalRows).filter(([, s]) => s.rank === 1).map(([n]) => n);
-    const title = await stage.innerText('.finale-title');
-    check(champion.every((n) => title.includes(n)), `stage finale title "${title}" does not name the champion ${champion}`);
-    for (const ph of phones) {
-      const t = finalRows[ph.name];
-      const text = await ph.page.innerText('main');
-      check(text.includes(t.rank === 1 ? 'Champion!' : `You finished ${ordinal(t.rank)}`) && text.includes(`${t.score} point`), `${ph.name} finale: expected rank ${t.rank} and ${t.score} points, got ${JSON.stringify(text)}`);
-    }
-    await shoot('finale', stage, phones, montage);
-
-    // ---- play again
-    await phones[0].page.tap('text=Play again');
-    await probe.waitBeat('lobby');
-    check(probe.state.players.every((p) => p.score === 0) && probe.state.players.length === 3, 'play again should return to a lobby with all three players on 0 points');
-    await stage.waitForFunction(() => document.querySelector('.lobby'), null, { timeout: 5000 });
-    for (const ph of phones) await ph.page.waitForFunction(() => window.__play.beat === 'lobby', null, { timeout: 5000 });
-    await sleep(600);
-    await shoot('lobby-again', stage, phones, montage);
+    // ---- random playlist: a bare start picks five distinct known games, preferring ones not just played
+    await setPlaylistParam(phones[0].page, null);
+    await phones[0].page.tap('text=Start the game');
+    await probe.waitBeat('intro', 0);
+    const picked = probe.state.playlist;
+    log(`random playlist: ${picked.join(', ')}`);
+    check(picked.length === 5, `a bare start should pick 5 games, got ${picked.length}`);
+    check(new Set(picked).size === picked.length, `a bare start picked a game twice: ${picked}`);
+    check(picked.every((g) => Object.hasOwn(GAMES, g)), `a bare start picked an unknown game: ${picked}`);
+    const lastParty = parties[parties.length - 1][1];
+    check(picked.every((g) => !lastParty.includes(g)), `a bare start repeated a game from the party just played (${lastParty}): ${picked}`);
+    await phones[0].page.waitForFunction(() => document.querySelector('.eyebrow')?.textContent?.startsWith('Round 1 of 5'), null, { timeout: 5000 });
+    await stage.waitForFunction(() => document.querySelector('.intro .pill')?.textContent?.startsWith('Round 1 of 5'), null, { timeout: 5000 });
 
     // ---- no errors anywhere
     check(errors.length === 0, `browser errors:\n  ${errors.join('\n  ')}`);
