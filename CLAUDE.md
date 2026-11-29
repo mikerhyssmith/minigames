@@ -11,7 +11,8 @@ page, not a TV app.
 
 ## Testing with real phones
 
-Use the tunnel. It is the only route confirmed to work on a real phone.
+Use the tunnel. It is the only route confirmed to work on a real phone: a full
+party has been played on an Android phone this way (2026-11-29).
 
 ```
 npm run party:tunnel
@@ -63,5 +64,6 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 ## Not yet verified
 
 - Music and the announcer have never been heard, only checked for not throwing.
-- Beyond one Android phone through the tunnel, nothing has run on real
-  devices: no iPhone, no real TV, no room full of people.
+- One full party has been played on one Android phone through the tunnel.
+  Nothing else has run on real devices: no iPhone, no real TV, no room full
+  of people.

@@ -35,7 +35,7 @@ This builds, starts the Worker on this machine and opens a Cloudflare quick tunn
 1. On the laptop connected to the TV, open the printed `https://….trycloudflare.com/stage` address and press the start button.
 2. Phones scan the QR code (or open the address and type the room code), enter a name and join. The first person to join is the host and starts the game from their phone.
 
-The address changes on every run, and the laptop must stay on and online. Because phones load an ordinary `https://` page, they need no local-network permission and can keep their screens awake. This is the route that has worked on a real Android phone.
+The address changes on every run, and the laptop must stay on and online. Because phones load an ordinary `https://` page, they need no local-network permission and can keep their screens awake. A full party has been played on a real Android phone this way.
 
 ## Running a party on a home network (not recommended for phones)
 
@@ -128,5 +128,5 @@ The Director has no I/O of its own: the Durable Object adapter feeds it sockets 
 - Scores are self-reported: each phone computes its own score and sends it, so a determined player can cheat. The server only clamps the number to a sane range.
 - Rooms live in memory. If the server (or the Durable Object) restarts, the party is lost; the room code stays reserved but is empty. Rooms with nobody connected are freed after 10 minutes.
 - Music and the announcer (Web Audio and speech synthesis) have never been heard by anyone; they are only checked for not throwing.
-- Barely tested on real devices: one Android phone has been used through the tunnel route. Everything else is headless Chromium (desktop, emulated touch and phone viewport), so iPhones, a real TV, real-device timing, multi-touch and wifi behaviour are unknown.
+- Barely tested on real devices: one full party has been played on one Android phone through the tunnel route. Everything else is headless Chromium (desktop, emulated touch and phone viewport), so iPhones, a real TV, real-device timing, multi-touch and wifi behaviour are unknown.
 - The deploy to Cloudflare has not been run.
