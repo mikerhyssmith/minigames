@@ -729,7 +729,8 @@ async function playParty(env, playlist, party) {
     log(`  last to submit: ${lastIn[0].ph.name}; round ended ${Math.round(goAt + countdown.beat.durationMs - reveal.startedAt)} ms before its deadline`);
     for (const ph of [lastIn[0].ph, ...phones.filter((p) => p !== lastIn[0].ph)]) {
       const row = serverRows[ph.name];
-      await ph.page.waitForFunction(() => window.__play.beat === 'reveal', null, { timeout: 5000 });
+      const shown = await ph.page.waitForFunction(() => window.__play.beat === 'reveal', null, { timeout: 5000, polling: 100 }).then(() => true, () => false);
+      if (!check(shown, `${ph.name}: the phone never showed the reveal screen in round ${round + 1} (phone beat ${await ph.page.evaluate(() => window.__play.beat).catch(() => 'unresponsive')}, server beat ${probe.state.beat.kind})`)) continue;
       const text = await ph.page.innerText('main');
       check(text.includes(expectedScoreText(game, row.score)), `${ph.name} reveal screen lacks "${expectedScoreText(game, row.score)}": ${JSON.stringify(text)}`);
       if (spec.dnf) check(text.includes('Did not finish') === dnfScore(game, row.score), `${ph.name} reveal screen: "Did not finish" ${text.includes('Did not finish') ? 'shown' : 'missing'} for score ${row.score}`);
