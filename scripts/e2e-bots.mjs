@@ -172,7 +172,7 @@ export function botMain({ game, role }) {
       },
 
       // Rail Rush: good looks four rows ahead and takes the route with the fewest switches;
-      // poor looks at the next row only, and only once it is nearly on top of it.
+      // poor looks at the next row only, and leaves every fourth switch until it is too late.
       rail() {
         const open = (row, l) => (row.open & (1 << l)) !== 0;
         function plan(rows, r, lane, depth) {
@@ -186,14 +186,23 @@ export function botMain({ game, role }) {
           }
           return best ?? { cost: 99, first: lane };
         }
+        let decidedRow = -1;
+        let switches = 0;
         return () => {
           const R = window.__rail;
           if (!R || role === 'idle') return;
           const race = R.race;
           if (race.queue.length > 0 || race.checked >= R.rows.length) return;
-          if (role === 'poor' && race.checked + 1 - race.d > 0.3) return;
           const want = plan(R.rows, race.checked, race.lane, role === 'good' ? 4 : 1).first;
           if (want === race.lane) return;
+          if (role === 'poor') {
+            if (decidedRow !== race.checked) {
+              decidedRow = race.checked;
+              switches++;
+            }
+            // 0.3 rows is a comfortable moment; 0.03 rows is about 10 ms before the barrier: too late.
+            if (race.checked + 1 - race.d > (switches % 4 === 0 ? 0.03 : 0.3)) return;
+          }
           const x = want < race.lane ? 90 : 270;
           down(1, x, 300);
           up(1, x, 300);

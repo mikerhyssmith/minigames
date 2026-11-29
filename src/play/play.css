@@ -62,6 +62,7 @@ h1, p { margin: 0; }
   font-size: calc(var(--u) * 6);
   line-height: 1.2;
   color: var(--text-dim);
+  text-wrap: balance;
 }
 .lead.small { font-size: calc(var(--u) * 4.5); }
 .eyebrow {
@@ -248,16 +249,22 @@ h1, p { margin: 0; }
   justify-content: center;
   pointer-events: none;
 }
-.countdown { background: rgba(21, 19, 46, 0.8); }
+/* The game is mounted under the countdown and shows its ready state (what to do, where things are):
+   keep it readable, and keep the number off the middle of the arena, where avatars and hints sit. */
+.countdown {
+  background: rgba(21, 19, 46, 0.4);
+  align-items: flex-start;
+  padding-top: calc(var(--u) * 38);
+}
 .count {
-  font-size: calc(var(--u) * 60);
+  font-size: calc(var(--u) * 34);
   font-weight: 900;
   line-height: 1;
   color: var(--yellow);
   text-shadow: 0 calc(var(--u) * 1.5) 0 rgba(0, 0, 0, 0.4);
   animation: pop 0.9s ease-out;
 }
-.count-word { font-size: calc(var(--u) * 18); color: var(--text); }
+.count-word { font-size: calc(var(--u) * 14); color: var(--text); }
 @keyframes pop {
   0% { transform: scale(1.5); opacity: 0.5; }
   20% { transform: scale(1); opacity: 1; }

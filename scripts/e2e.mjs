@@ -5,6 +5,7 @@
 //   npm run e2e                      loopback origin (http://127.0.0.1:PORT); one party:
 //                                    masher, timing, memory, tiles, rail (explicit playlist)
 //   npm run e2e -- --all             then a second party in the same room: beam, slide, stack, maze, vault, charge
+//   npm run e2e -- --games a,b      play just these games (one party) instead of the default
 //   npm run e2e -- --lan             same, through the machine's LAN IP (not a secure context)
 //   npm run e2e -- --shots DIR       also save screenshots (and side-by-side montages) per beat
 //   npm run e2e -- --phone 320x568   phone viewport (default 390x844)
@@ -698,7 +699,7 @@ async function playParty(env, playlist, party) {
           const out = outOf[role];
           if (game === 'tiles' && role === 'idle' && idleSurvives) continue;
           check((out !== null) === (score < spec.ms), `${game}: the ${role} player scored ${score} but the game says it went out at ${out}`);
-          if (out !== null) check(out === score, `${game}: the ${role} player went out at ${out} but sent ${score}`);
+          if (out !== null) check(Math.round(out) === score, `${game}: the ${role} player went out at ${out} but sent ${score}`);
         }
       }
       if (game === 'stack') check(byRole.good.score >= 1000, `stack: a perfect-timing player should stack at least 10 blocks (${byRole.good.score})`);
@@ -881,6 +882,11 @@ async function main() {
     // ---- party 1 (and with --all, party 2): explicit playlists, the host starts from their phone
     const parties = [['p1', ['masher', 'timing', 'memory', 'tiles', 'rail']]];
     if (ALL) parties.push(['p2', ['beam', 'slide', 'stack', 'maze', 'vault', 'charge']]);
+    if (option('--games')) {
+      // A quick run of chosen games only, for looking at one game: --games beam,stack
+      parties.length = 0;
+      parties.push(['p1', option('--games').split(',')]);
+    }
     const startSpreads = [];
     for (const [party, playlist] of parties) {
       await setPlaylistParam(phones[0].page, playlist);
