@@ -8,19 +8,19 @@ import { createRng } from '../../shared/rng';
 export const DURATION_MS = 30000;
 
 // Heights are measured up from the platform surface, in logical units.
-export const AVATAR_X = 96;
-export const AVATAR_R = 18;
-export const STAND_H = 36;            // body height standing
-export const DUCK_H = 20;             // body height ducking
-export const HIT_HALF_W = 13;         // narrower than the drawn avatar: forgiveness
-export const JUMP_PEAK = 100;
+export const AVATAR_X = 92;
+export const AVATAR_R = 22;
+export const STAND_H = 44;            // body height standing
+export const DUCK_H = 24;             // body height ducking
+export const HIT_HALF_W = 15;         // narrower than the drawn avatar: forgiveness
+export const JUMP_PEAK = 116;
 export const AIR_MS = 550;
 export const BUFFER_MS = 120;         // a jump pressed this early before landing still fires
 
-export const BEAM_HALF_W = 13;
-export const LOW_H = 30;              // low beams reach this high
-export const HIGH_BOTTOM = 26;        // high beams hang down to this height
-export const TOL = 4;                 // vertical forgiveness, in the player's favour
+export const BEAM_HALF_W = 16;
+export const LOW_H = 38;              // low beams reach this high
+export const HIGH_BOTTOM = 32;        // high beams hang down to this height
+export const TOL = 5;                 // vertical forgiveness, in the player's favour
 
 export const FIRST_ARRIVE_MS = 2000;
 export const GAP_START_MS = 1300;     // gap between beams, shrinking linearly...

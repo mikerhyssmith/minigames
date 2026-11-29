@@ -14,10 +14,10 @@ import {
   type Beam,
 } from './logic';
 
-const GROUND_Y = 400;
-const CEIL_Y = 150;
-const BTN_Y = 478;
-const BTN_H = 134;
+const GROUND_Y = 432;
+const CEIL_Y = 108;
+const BTN_Y = 506;
+const BTN_H = 118;
 const PRESS_FLASH_MS = 130;
 
 declare global {
@@ -63,16 +63,27 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     function drawWorld(c: CanvasRenderingContext2D, t: number, over: number): void {
       const scroll = scrollAt(t);
 
-      // Far pillars, slow parallax.
+      // Playfield glow, brighter towards the floor, and far pillars on a slow parallax.
+      const sky = c.createLinearGradient(0, CEIL_Y, 0, GROUND_Y);
+      sky.addColorStop(0, rgba(PALETTE.bg, 0));
+      sky.addColorStop(1, rgba(PALETTE.surface, 0.9));
+      c.fillStyle = sky;
+      c.fillRect(0, CEIL_Y, ARENA_W, GROUND_Y - CEIL_Y);
       for (let i = -1; i < 8; i++) {
-        const x = i * 60 - (scroll * 0.18 % 60);
-        c.fillStyle = rgba(PALETTE.surface, 0.55);
-        c.fillRect(x, CEIL_Y + 14, 14, GROUND_Y - CEIL_Y - 14);
+        const x = i * 60 - ((scroll * 0.18) % 60);
+        c.fillStyle = rgba(PALETTE.surfaceRaised, 0.45);
+        c.fillRect(x, CEIL_Y + 14, 12, GROUND_Y - CEIL_Y - 14);
       }
-      // Faint horizon lines for depth.
-      for (let i = 0; i < 4; i++) {
-        c.fillStyle = rgba(PALETTE.surfaceRaised, 0.28);
-        c.fillRect(0, CEIL_Y + 50 + i * 58, ARENA_W, 2);
+      // Drifting streaks at two speeds give a sense of how fast the beams really come.
+      for (let layer = 0; layer < 2; layer++) {
+        for (let i = 0; i < 6; i++) {
+          const speed = layer === 0 ? 0.55 : 0.9;
+          const period = 420;
+          const x = ARENA_W + 40 - (((scroll * speed) + i * 71 + layer * 37) % period);
+          const y = CEIL_Y + 40 + ((i * 53 + layer * 97) % (GROUND_Y - CEIL_Y - 80));
+          c.fillStyle = rgba(PALETTE.textDim, layer === 0 ? 0.1 : 0.18);
+          c.fillRect(x, y, 28 + layer * 18, 2);
+        }
       }
 
       // Ceiling rail with emitter lights.
@@ -118,41 +129,53 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const w = BEAM_HALF_W * 2;
       const hot = b === hitBy;
 
-      // Speed streak behind the beam, longer when it is faster.
-      const streak = 26 + b.speed * 0.12;
+      // Speed streak behind the beam; for a high beam only along the part that matters.
+      const streak = 30 + b.speed * 0.14;
+      const sTop = low ? top + 4 : bottom - 46;
       const grad = c.createLinearGradient(x + BEAM_HALF_W, 0, x + BEAM_HALF_W + streak, 0);
-      grad.addColorStop(0, rgba(colour, 0.45));
+      grad.addColorStop(0, rgba(colour, 0.5));
       grad.addColorStop(1, rgba(colour, 0));
       c.fillStyle = grad;
-      c.fillRect(x + BEAM_HALF_W, top + 3, streak, bottom - top - 6);
+      c.fillRect(x + BEAM_HALF_W, sTop, streak, bottom - 4 - sTop);
 
-      // Glow, body and a bright core.
-      c.fillStyle = rgba(colour, 0.2);
-      c.fillRect(x - BEAM_HALF_W - 5, top, w + 10, bottom - top);
-      fillRoundRect(c, x - BEAM_HALF_W, top, w, bottom - top, 6, hot ? '#ffffff' : darken(colour, 0.25));
-      fillRoundRect(c, x - BEAM_HALF_W + 3, top + 3, w - 6, bottom - top - 6, 4, hot ? '#ffffff' : colour);
-      fillRoundRect(c, x - 3, top + 5, 6, bottom - top - 10, 3, rgba('#ffffff', 0.75));
+      // Glow, body and a bright core. A high beam is a translucent column with a solid blade at its foot.
+      c.fillStyle = rgba(colour, 0.18);
+      c.fillRect(x - BEAM_HALF_W - 6, top, w + 12, bottom - top);
+      if (low) {
+        fillRoundRect(c, x - BEAM_HALF_W, top, w, bottom - top, 7, hot ? '#ffffff' : darken(colour, 0.3));
+        fillRoundRect(c, x - BEAM_HALF_W + 3, top + 3, w - 6, bottom - top - 6, 5, hot ? '#ffffff' : colour);
+        fillRoundRect(c, x - 3, top + 7, 6, bottom - top - 14, 3, rgba('#ffffff', 0.8));
+      } else {
+        fillRoundRect(c, x - BEAM_HALF_W + 4, top, w - 8, bottom - top, 4, rgba(colour, 0.4));
+        fillRoundRect(c, x - 3, top, 6, bottom - top, 3, rgba('#ffffff', 0.7));
+        fillRoundRect(c, x - BEAM_HALF_W, top - 6, w, 14, 5, darken(colour, 0.35));
+        const blade = 58;
+        fillRoundRect(c, x - BEAM_HALF_W, bottom - blade, w, blade, 7, hot ? '#ffffff' : darken(colour, 0.3));
+        fillRoundRect(c, x - BEAM_HALF_W + 3, bottom - blade + 3, w - 6, blade - 6, 5, hot ? '#ffffff' : colour);
+        fillRoundRect(c, x - 3, bottom - blade + 7, 6, blade - 14, 3, rgba('#ffffff', 0.8));
+      }
 
       // Chevrons point the way out: up for a low beam, down for a high one.
-      const cy = low ? top - 16 : bottom + 16;
+      const cy = low ? top - 18 : bottom + 18;
       const dir = low ? -1 : 1;
-      const pulse = 0.6 + 0.4 * Math.sin(t / 90);
+      const pulse = 0.65 + 0.35 * Math.sin(t / 90);
       c.save();
       c.strokeStyle = rgba(colour, pulse);
-      c.lineWidth = 4;
+      c.lineWidth = 5;
       c.lineCap = 'round';
       c.lineJoin = 'round';
       c.beginPath();
-      c.moveTo(x - 9, cy - dir * 4);
-      c.lineTo(x, cy + dir * 5);
-      c.lineTo(x + 9, cy - dir * 4);
+      c.moveTo(x - 11, cy - dir * 5);
+      c.lineTo(x, cy + dir * 6);
+      c.lineTo(x + 11, cy - dir * 5);
       c.stroke();
       c.restore();
 
       // Teach the first two beams by name.
       if (index < 2 && x < ARENA_W - 10) {
-        const label = low ? 'JUMP' : 'DUCK';
-        drawText(c, label, x, low ? top - 40 : bottom + 40, { size: 20, colour, alpha: Math.min(1, (ARENA_W - x) / 80) });
+        drawText(c, low ? 'JUMP' : 'DUCK', x, low ? top - 46 : bottom + 46, {
+          size: 22, colour, alpha: Math.min(1, (ARENA_W - x) / 80),
+        });
       }
     }
 
@@ -189,7 +212,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       if (out && hitBy && over < 350) {
         const k = over / 350;
         const hx = AVATAR_X + 10;
-        const hy = GROUND_Y - (hitBy.kind === 'low' ? 14 : 40);
+        const hy = GROUND_Y - (hitBy.kind === 'low' ? 20 : 50);
         c.save();
         c.globalAlpha = 1 - k;
         c.strokeStyle = '#ffffff';
@@ -219,15 +242,15 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       c.fillStyle = PALETTE.bg;
       c.beginPath();
       const dir = up ? -1 : 1;
-      const ay = y + 56;
+      const ay = y + 34;
       c.moveTo(cx - 20, ay - dir * 8);
       c.lineTo(cx + 20, ay - dir * 8);
       c.lineTo(cx, ay + dir * 14);
       c.closePath();
       c.fill();
       c.restore();
-      drawText(c, label, cx, y + 90, { size: 30, colour: PALETTE.bg });
-      drawText(c, hint, cx, y + 118, { size: 15, colour: rgba(PALETTE.bg, 0.7) });
+      drawText(c, label, cx, y + 70, { size: 30, colour: PALETTE.bg });
+      drawText(c, hint, cx, y + 98, { size: 15, colour: rgba(PALETTE.bg, 0.7) });
     }
 
     return {
@@ -284,14 +307,14 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const pop = 1 + Math.max(0, 1 - f.overMs / 220) * 0.35;
           c.save();
           c.globalAlpha = slide;
-          c.translate(236, 262);
+          c.translate(236, 200);
           c.scale(pop, pop);
           drawText(c, 'OUT', 3, 4, { size: 76, colour: rgba('#000000', 0.45) });
           drawText(c, 'OUT', 0, 0, { size: 76, colour: PALETTE.bad });
           c.restore();
           const kind = hitBy?.kind === 'low' ? 'Hit a low beam: jump it' : 'Hit a high beam: duck it';
-          drawText(c, `You lasted ${formatScore('beam', outAt)}`, 236, 318, { size: 22, alpha: slide });
-          drawText(c, kind, 236, 346, { size: 15, colour: PALETTE.textDim, alpha: slide });
+          drawText(c, `You lasted ${formatScore('beam', outAt)}`, 236, 256, { size: 22, alpha: slide });
+          drawText(c, kind, 236, 284, { size: 15, colour: PALETTE.textDim, alpha: slide });
         } else if (f.phase === 'over') {
           drawText(c, 'MADE IT!', 180, 262, { size: 64, colour: PALETTE.good });
         }

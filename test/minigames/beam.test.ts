@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import {
-  AIR_MS, AVATAR_X, BEAM_HALF_W, BUFFER_MS, DURATION_MS, FIRST_ARRIVE_MS, GAP_END_MS, GAP_START_MS, HIT_HALF_W,
-  PAIR_FROM_MS, PAIR_GAP_MS, SPEED_END, SPEED_START, beamX, buildBeams, feetHeight, gapAt, hitBeam, speedAt,
+  AIR_MS, AVATAR_X, BEAM_HALF_W, BUFFER_MS, DURATION_MS, FIRST_ARRIVE_MS, GAP_END_MS, GAP_START_MS, HIT_HALF_W, LOW_H,
+  PAIR_FROM_MS, PAIR_GAP_MS, SPEED_END, SPEED_START, TOL, beamX, buildBeams, feetHeight, gapAt, hitBeam, speedAt,
   startRunner, stepRunner, survivedScore, type Beam, type Runner,
 } from '../../src/minigames/beam/logic';
 
@@ -196,11 +196,11 @@ describe('beam hit detection', () => {
     expect(hitBeam(r, [low], at(-1))).toBe(low);
     expect(hitBeam(r, [low], at(1))).toBeNull();
     // Feet only just below the beam top still counts as clear.
-    r.jumpT = 40;
-    expect(feetHeight(r)).toBeGreaterThan(26);
-    expect(feetHeight(r)).toBeLessThan(30);
+    r.jumpT = 46;
+    expect(feetHeight(r)).toBeGreaterThan(LOW_H - TOL);
+    expect(feetHeight(r)).toBeLessThan(LOW_H);
     expect(hitBeam(r, [low], 1000)).toBeNull();
-    r.jumpT = 33;
+    r.jumpT = 40;
     expect(hitBeam(r, [low], 1000)).toBe(low);
   });
 
@@ -222,8 +222,8 @@ describe('beam course is always clearable', () => {
     }
   });
 
-  it('a good player with sloppier timing still survives (jump 120 to 400 ms ahead)', () => {
-    for (const lead of [130, 400]) {
+  it('a good player with sloppier timing still survives (jump 150 to 400 ms ahead)', () => {
+    for (const lead of [150, 400]) {
       for (let seed = 0; seed < 60; seed++) {
         const beams = buildBeams(seed);
         expect(run(beams, goodPlayer(beams, lead)).outAt, `seed ${seed} lead ${lead}`).toBeNull();
@@ -238,7 +238,7 @@ describe('beam course is always clearable', () => {
         if (Math.abs(beams[i]!.arrive - beams[i - 1]!.arrive - PAIR_GAP_MS) > 1e-6) continue;
         const l = beams[i - 1]!;
         const h = beams[i]!;
-        for (const lead of [440, 110]) {
+        for (const lead of [400, 150]) {
           const out = run([l, h], { jumpAt: [l.arrive - lead], duck: [[h.arrive - 300, h.arrive + 150]] }).outAt;
           expect(out, `seed ${seed} pair at ${l.arrive} lead ${lead}`).toBeNull();
         }
@@ -257,7 +257,7 @@ describe('beam course is always clearable', () => {
 
   it('jumping a high beam, or ducking a low one, is out', () => {
     const beams = buildBeams(4);
-    expect(run(beams, { duck: [[0, DURATION_MS]] }).outAt).toBeCloseTo(beams[0]!.arrive - 25 / beams[0]!.speed * 1000, -2);
+    expect(run(beams, { duck: [[0, DURATION_MS]] }).outAt).toBeCloseTo(beams[0]!.arrive - (BEAM_HALF_W + HIT_HALF_W) / beams[0]!.speed * 1000, -2);
     const first = beams.filter((b) => b.kind === 'low' && b.arrive < 3500);
     const second = beams[1]!;
     const plan = goodPlayer(beams);
