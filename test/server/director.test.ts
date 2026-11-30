@@ -510,14 +510,18 @@ describe('choosing the playlist', () => {
 
   it('reuses previous games, without duplicates, only when the pool is too small', () => {
     freshRoom();
-    const eight = GAME_IDS.slice(0, 8);
-    playParty(eight); // leaves 3 unused games
+    // The previous party used all but 3 of the games (a playlist holds at most 12), so the pool
+    // is too small to avoid them; whatever the pool's size, the unused ones must all come back.
+    const used = GAME_IDS.slice(0, Math.min(12, GAME_IDS.length - 3));
+    const unused = GAME_IDS.slice(used.length);
+    playParty(used);
     h.send('p0', { type: 'again' });
     h.send('p0', { type: 'start' });
     const list = playlist();
     expect(new Set(list).size).toBe(PARTY_LENGTH);
-    for (const unused of GAME_IDS.slice(8)) expect(list).toContain(unused);
-    expect(list.filter((id) => eight.includes(id))).toHaveLength(PARTY_LENGTH - 3);
+    const fresh = Math.min(PARTY_LENGTH, unused.length);
+    expect(list.filter((id) => unused.includes(id))).toHaveLength(fresh);
+    expect(list.filter((id) => used.includes(id))).toHaveLength(PARTY_LENGTH - fresh);
   });
 
   it('honours an explicit playlist, including repeats', () => {
