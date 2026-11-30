@@ -1,4 +1,5 @@
-import type { ClientMessage, RoomState } from '../shared/protocol';
+import type { ClientMessage, GameItem, RoomState } from '../shared/protocol';
+import { GameChannel } from '../client/gamechannel';
 import { loaders } from '../minigames/index';
 import type { MinigameInstance, MinigameModule, MinigamePlayer } from '../minigames/types';
 import { createProgressSender, type ProgressSender } from './logic';
@@ -57,6 +58,7 @@ export class RoundController {
   private endTimer: ReturnType<typeof setTimeout> | null = null;
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
   private progress: ProgressSender | null = null;
+  private channel: GameChannel | null = null;
   private destroyed = false;
 
   constructor(private io: RoundIO) {}
@@ -93,6 +95,11 @@ export class RoundController {
     }
   }
 
+  // A batch of the game channel (or the replay after a reload) for the round on screen.
+  receiveGame(round: number, items: readonly GameItem[]): void {
+    if (this.info?.round === round) this.channel?.receive(items);
+  }
+
   // The element the game is mounted into; null when it leaves the screen.
   attach(el: HTMLElement | null): void {
     this.el = el;
@@ -113,6 +120,7 @@ export class RoundController {
     this.info = info;
     this.sent = false;
     this.started = false;
+    this.channel = new GameChannel(info.round, info.goAt, (m) => this.io.send(m));
     const over = this.io.serverNow() >= info.goAt + info.durationMs;
     if (alreadySubmitted || over || !loaders[info.game]) {
       this.setView({ mode: 'submitted', phase: 'done', score: null, failed: false });
@@ -146,6 +154,7 @@ export class RoundController {
     const info = this.info;
     if (!info || this.instance || !this.el || !this.module || this.view.mode !== 'game') return;
     this.el.innerHTML = '';
+    const channel = this.channel!;
     this.instance = this.module.mount(this.el, {
       seed: info.seed,
       durationMs: info.durationMs,
@@ -155,6 +164,8 @@ export class RoundController {
         if (this.started && !this.sent) this.progress?.report(value);
       },
       finish: (score) => this.complete(score),
+      send: (data, opts) => channel.send(data, opts),
+      onMessage: (handler) => channel.onMessage(handler),
     });
     this.setView({ mode: 'game', phase: 'ready', score: null, failed: false });
     this.scheduleStart();
@@ -234,6 +245,8 @@ export class RoundController {
     this.progress?.stop();
     this.progress = null;
     this.destroyInstance();
+    this.channel?.close();
+    this.channel = null;
     this.module = null;
     this.info = null;
     if (this.view !== IDLE) this.setView(IDLE);

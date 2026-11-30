@@ -4,7 +4,8 @@
 // finish reported once, end() returning the same score, input ignored outside
 // play, the final frame left visible, destroy() cleaning up.
 
-import type { MinigameContext, MinigameInstance } from '../types';
+import type { GameMessage, MinigameContext, MinigameInstance } from '../types';
+import { createGhosts, type Ghosts } from './ghosts';
 import { createArena, type Arena } from './arena';
 import { bindInput, type InputHandlers } from './input';
 import { Session, type Phase } from './session';
@@ -39,6 +40,14 @@ export interface Kit {
   progress(value: number): void;
   // Bind pointer input. Handlers only fire while playing.
   input(handlers: InputHandlers): void;
+  // The game channel (ctx.send and ctx.onMessage). Register handlers inside
+  // the build function: messages that arrive before it returns are held and
+  // delivered to every handler, in order, as soon as it has. Several handlers
+  // are fine; the kit's own (ghosts) is one of them.
+  send(data: unknown, opts?: { volatile?: boolean }): void;
+  onMessage(handler: (m: GameMessage) => void): () => void;
+  // Other players as translucent avatars, and publishing your own position.
+  readonly ghosts: Ghosts;
 }
 
 export const AFTERGLOW_MS = 1200; // how long to keep animating after the game ends
@@ -52,7 +61,23 @@ export function mountGame(
   let raf = 0;
   let overAt = 0;
   let destroyed = false;
+  let startedAt: number | null = null; // performance.now() at start(); the game clock of the channel
   const unbind: Array<() => void> = [];
+  const handlers: Array<(m: GameMessage) => void> = [];
+  let held: GameMessage[] | null = []; // until build() has returned
+  const dispatch = (m: GameMessage): void => {
+    if (held) {
+      held.push(m);
+      return;
+    }
+    for (const h of [...handlers]) {
+      try {
+        h(m);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
 
   const markOver = (): void => {
     overAt = performance.now();
@@ -93,9 +118,31 @@ export function mountGame(
     raf = requestAnimationFrame(frame);
   };
 
+  // Game time for the channel keeps running after the game is over (a ghost
+  // still fades), unlike kit.t, which stops with the game.
+  const channelClock = (): number => (startedAt === null ? 0 : performance.now() - startedAt);
+  const ghostKit = createGhosts({
+    me: ctx.me,
+    players: ctx.players,
+    clock: channelClock,
+    playing: () => session.phase === 'playing',
+    send: (data, opts) => ctx.send(data, opts),
+  });
+  handlers.push(ghostKit.handle);
+  unbind.push(ctx.onMessage(dispatch));
+
   const kit: Kit = {
     ctx,
     arena,
+    ghosts: ghostKit.ghosts,
+    send: (data, opts) => ctx.send(data, opts),
+    onMessage(handler) {
+      handlers.push(handler);
+      return () => {
+        const i = handlers.indexOf(handler);
+        if (i >= 0) handlers.splice(i, 1);
+      };
+    },
     get phase() {
       return session.phase;
     },
@@ -112,12 +159,16 @@ export function mountGame(
   };
 
   game = build(kit);
+  const early = held!;
+  held = null;
+  for (const m of early) dispatch(m);
   render();
 
   return {
     start() {
       if (session.phase !== 'ready') return;
       session.start();
+      startedAt = performance.now();
       loop();
     },
     end() {

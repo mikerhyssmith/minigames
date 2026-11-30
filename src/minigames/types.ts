@@ -7,6 +7,13 @@ export interface MinigamePlayer {
   colour: string; // hex, from the shared palette
 }
 
+// One message of the game channel. `at` is ms since go (the server's receive time).
+export interface GameMessage {
+  from: string; // player id
+  at: number;
+  data: unknown;
+}
+
 export interface MinigameContext {
   seed: number;        // same for every player this round; use createRng(seed)
   durationMs: number;  // maximum play time, from the game's meta
@@ -17,6 +24,33 @@ export interface MinigameContext {
   reportProgress(value: number): void;
   // Call at most once if the player completes the game before time-up.
   finish(score: number): void;
+  // Game channel (docs/minigames.md): phones talk through the room server.
+  // A normal message goes to everyone including this phone (the echo is the
+  // truth); a volatile one goes to everyone else and is not kept. data is JSON,
+  // at most 200 bytes serialised; by convention an array starting with a tag.
+  send(data: unknown, opts?: { volatile?: boolean }): void;
+  // Messages that arrived before the first handler was registered are delivered
+  // to it, in order, when it is. Returns a function that removes the handler.
+  onMessage(handler: (m: GameMessage) => void): () => void;
+}
+
+// What a stage view gets. It depends on nothing else, so after a reload of
+// the stage it draws the same picture as before.
+export interface StageContext {
+  seed: number;
+  durationMs: number;
+  players: MinigamePlayer[];
+  now(): number; // ms since go, on the synced clock (negative before go)
+  onMessage(handler: (m: GameMessage) => void): () => void; // the stream the phones get, volatile included, replay included
+}
+
+export interface StageViewInstance {
+  destroy(): void;
+}
+
+export interface StageViewModule {
+  // Fill the container: the whole area of the stage's live screen below its header.
+  mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance;
 }
 
 export interface MinigameInstance {

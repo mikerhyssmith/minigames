@@ -54,6 +54,21 @@ export function drawAvatar(
   c.restore();
 }
 
+// Another player, seen through the game channel: the avatar translucent, with
+// the first letter of their name. Never drawn for the local player.
+export function drawGhostAvatar(
+  c: CanvasRenderingContext2D, x: number, y: number, radius: number, colour: string, name: string, alpha = 1,
+): void {
+  c.save();
+  c.globalAlpha *= 0.55 * alpha;
+  drawAvatar(c, x, y, radius, colour);
+  c.restore();
+  const initial = Array.from(name.trim())[0]?.toUpperCase() ?? '';
+  if (initial) {
+    drawText(c, initial, x, y + radius * 0.06, { size: Math.round(radius * 1.05), colour: PALETTE.text, alpha: 0.9 * alpha });
+  }
+}
+
 export interface TextOpts {
   size?: number;
   colour?: string;

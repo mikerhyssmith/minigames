@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from 'vitest';
+import { GameChannel } from '../../src/client/gamechannel';
+import type { ClientMessage } from '../../src/shared/protocol';
+import type { GameMessage } from '../../src/minigames/types';
+
+const GO = 1_000_000;
+const make = () => {
+  const sent: ClientMessage[] = [];
+  return { sent, ch: new GameChannel(3, GO, (m) => sent.push(m)) };
+};
+
+describe('GameChannel', () => {
+  it('sends normal and volatile messages for its round', () => {
+    const { ch, sent } = make();
+    ch.send(['out']);
+    ch.send(['g', 1, 2], { volatile: true });
+    ch.send(['x'], { volatile: false });
+    expect(sent).toEqual([
+      { type: 'game', round: 3, data: ['out'] },
+      { type: 'game', round: 3, data: ['g', 1, 2], volatile: true },
+      { type: 'game', round: 3, data: ['x'] },
+    ]);
+  });
+
+  it('converts at to ms since go', () => {
+    const { ch } = make();
+    const got: GameMessage[] = [];
+    ch.onMessage((m) => got.push(m));
+    ch.receive([{ from: 'p1', at: GO + 1234, data: ['a'] }, { from: 'p2', at: GO - 10, data: ['b'] }]);
+    expect(got).toEqual([{ from: 'p1', at: 1234, data: ['a'] }, { from: 'p2', at: -10, data: ['b'] }]);
+  });
+
+  it('holds messages until a handler is registered, then delivers them in order, once', () => {
+    const { ch } = make();
+    ch.receive([{ from: 'p1', at: GO + 1, data: 1 }, { from: 'p1', at: GO + 2, data: 2 }]);
+    ch.receive([{ from: 'p2', at: GO + 3, data: 3 }]);
+    const got: unknown[] = [];
+    ch.onMessage((m) => got.push(m.data));
+    expect(got).toEqual([1, 2, 3]);
+    ch.receive([{ from: 'p2', at: GO + 4, data: 4 }]);
+    expect(got).toEqual([1, 2, 3, 4]);
+    const second: unknown[] = [];
+    ch.onMessage((m) => second.push(m.data)); // later handlers only hear what follows
+    ch.receive([{ from: 'p2', at: GO + 5, data: 5 }]);
+    expect(second).toEqual([5]);
+    expect(got).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('lets a handler be removed, and keeps going if one throws', () => {
+    const { ch } = make();
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const a: unknown[] = [];
+    const off = ch.onMessage((m) => a.push(m.data));
+    const b: unknown[] = [];
+    ch.onMessage(() => {
+      throw new Error('broken game');
+    });
+    ch.onMessage((m) => b.push(m.data));
+    ch.receive([{ from: 'p1', at: GO, data: 1 }]);
+    off();
+    ch.receive([{ from: 'p1', at: GO, data: 2 }]);
+    expect(a).toEqual([1]);
+    expect(b).toEqual([1, 2]);
+    quiet.mockRestore();
+  });
+
+  it('does nothing after close', () => {
+    const { ch, sent } = make();
+    const got: unknown[] = [];
+    ch.onMessage((m) => got.push(m));
+    ch.close();
+    ch.send(['x']);
+    ch.receive([{ from: 'p1', at: GO, data: 1 }]);
+    expect(sent).toEqual([]);
+    expect(got).toEqual([]);
+  });
+});

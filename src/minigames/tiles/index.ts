@@ -5,11 +5,11 @@ import { formatScore } from '../meta';
 import type { MinigameContext, MinigameInstance } from '../types';
 import {
   PALETTE, darken, drawAvatar, drawHud, drawText, fillBackground, fillRoundRect, lighten, mountGame, rgba,
-  type Frame,
+  type Frame, type KitGhostPose,
 } from '../kit';
 import {
   AVATAR_R, GRID_H, GRID_W, GRID_X, GRID_Y, PITCH, TILE, TILE_COUNT,
-  addDrag, buildBoard, isOut, outTime, startMover, stepMover, survivedScore, tileCol, tileRow, tileState, warningProgress,
+  OUT_TAG, addDrag, buildBoard, isOut, isOutMessage, outTime, startMover, stepMover, survivedScore, tileCol, tileRow, tileState, warningProgress,
   type Board, type Mover,
 } from './logic';
 
@@ -18,7 +18,7 @@ const FALL_MS = 520;
 declare global {
   interface Window {
     // Debug handle for scripted play (the e2e test): the avatar, the drop times and the game time.
-    __tiles?: { me: Mover; board: Board; t(): number; outAt(): number | null };
+    __tiles?: { me: Mover; board: Board; t(): number; outAt(): number | null; ghosts(): KitGhostPose[] };
   }
 }
 
@@ -31,7 +31,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
     kit.input({ drag: (dx, dy) => addDrag(me, dx, dy) });
 
-    window.__tiles = { me, board, t: () => lastT, outAt: () => outAt };
+    // Another player's fall: their ghost goes at once instead of fading after 1.5 s.
+    kit.onMessage((m) => {
+      if (isOutMessage(m.data)) kit.ghosts.drop(m.from);
+    });
+
+    window.__tiles = { me, board, t: () => lastT, outAt: () => outAt, ghosts: () => kit.ghosts.poses() };
 
     function drawTile(c: CanvasRenderingContext2D, tile: number, t: number): void {
       const x = GRID_X + tileCol(tile) * PITCH;
@@ -87,8 +92,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         lastT = t;
         stepMover(me, dt);
         kit.progress(t / ctx.durationMs);
+        if (outAt === null) kit.ghosts.publish(me.x, me.y);
         if (outAt === null && isOut(board, me.x, me.y, t)) {
           outAt = outTime(board, me.x, me.y, prevT);
+          kit.send([OUT_TAG]); // before finish: the last player's result ends the round at once
           try {
             navigator.vibrate?.(150);
           } catch {
@@ -106,6 +113,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         for (let i = 0; i < TILE_COUNT; i++) drawEmptyCell(c, i);
         // After the game ends the board keeps animating for a moment (overMs).
         for (let i = 0; i < TILE_COUNT; i++) drawTile(c, i, f.t + f.overMs);
+
+        kit.ghosts.draw(c, { radius: AVATAR_R });
 
         // The avatar: shadow, then the disc. After going out it sinks.
         const sink = outAt === null ? 0 : Math.min(1, (f.t - outAt + f.overMs) / 450);

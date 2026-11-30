@@ -107,6 +107,8 @@ async function run(): Promise<void> {
       w.__lastProgress = value;
       if (!finished) setInfo(`${meta.icon} ${meta.title} &middot; progress ${Math.round(value * 100)}%`);
     },
+    send() {},
+    onMessage: () => () => {},
     finish(score) {
       if (finished) return;
       w.__finishCalled = true;

@@ -220,3 +220,8 @@ export function outTime(board: Board, x: number, y: number, prevT: number): numb
 export function survivedScore(timeMs: number, durationMs: number): number {
   return Math.round(Math.min(durationMs, Math.max(0, timeMs)));
 }
+
+// Game channel: a normal ['out'] when the player falls, so the stage (and the
+// other phones' ghosts) know at once. Positions are the kit's volatile ['g', x, y].
+export const OUT_TAG = 'out';
+export const isOutMessage = (data: unknown): boolean => Array.isArray(data) && data[0] === OUT_TAG;

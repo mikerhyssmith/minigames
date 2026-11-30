@@ -5,7 +5,7 @@
 import type { MinigameContext, MinigameInstance } from '../types';
 import {
   ARENA_W, PALETTE, darken, drawAvatar, drawHud, drawText, fillBackground, fillRoundRect, lighten, mountGame, rgba,
-  type Frame,
+  type Frame, type KitGhostPose,
 } from '../kit';
 import {
   DURATION_MS, FINISH_D, LANES, ROWS, STALL_MS,
@@ -29,7 +29,7 @@ const xAt = (lane: number, z: number): number => ARENA_W / 2 + (lane - 1) * LANE
 
 declare global {
   interface Window {
-    __rail?: { race: Race; rows: Row[]; t(): number };
+    __rail?: { race: Race; rows: Row[]; t(): number; ghosts(): KitGhostPose[] };
   }
 }
 
@@ -57,7 +57,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       },
     });
 
-    window.__rail = { race, rows, t: () => lastT };
+    window.__rail = { race, rows, t: () => lastT, ghosts: () => kit.ghosts.poses() };
 
     function drawBarrier(c: CanvasRenderingContext2D, lane: number, z: number, alpha: number): void {
       const k = scaleAt(z);
@@ -283,6 +283,33 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       c.restore();
     }
 
+    // Another player's cart on its track at its row. Ghost positions are the cart's x in arena
+    // units and its distance in tenths of a row, so a ghost ahead of you is
+    // smaller and nearer the horizon, one behind you slips under the bottom of the screen.
+    function drawGhostCart(c: CanvasRenderingContext2D, g: KitGhostPose, d: number): void {
+      const z = g.y / 10 - d;
+      if (z > FAR_Z - 0.5 || z < -1.3) return;
+      const k = scaleAt(z);
+      const lane = (g.x - ARENA_W / 2) / LANE_W + 1;
+      c.save();
+      c.translate(xAt(lane, z), yAt(z));
+      c.scale(k, k);
+      c.save();
+      c.globalAlpha *= 0.55 * g.alpha;
+      c.fillStyle = rgba('#000000', 0.35);
+      c.beginPath();
+      c.ellipse(0, 6, 34, 8, 0, 0, Math.PI * 2);
+      c.fill();
+      fillRoundRect(c, -31, -34, 62, 30, 8, darken(PALETTE.surfaceRaised, 0.3));
+      fillRoundRect(c, -31, -34, 62, 24, 8, PALETTE.surfaceRaised);
+      fillRoundRect(c, -31, -22, 62, 7, 2, g.player.colour);
+      drawAvatar(c, 0, -40, 15, g.player.colour);
+      c.restore();
+      const initial = Array.from(g.player.name.trim())[0]?.toUpperCase();
+      if (initial) drawText(c, initial, 0, -40, { size: 16, colour: PALETTE.text, alpha: 0.9 * g.alpha });
+      c.restore();
+    }
+
     function drawSparks(c: CanvasRenderingContext2D, t: number): void {
       if (race.lastCrashAt === null) return;
       const age = t - race.lastCrashAt;
@@ -328,6 +355,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         const crashesBefore = race.crashes;
         stepRace(race, rows, dt, t);
         kit.progress(progressOf(race));
+        // Where the cart is, for the others' ghosts: x in arena units, distance in tenths of a row.
+        kit.ghosts.publish(ARENA_W / 2 + (cartPos(race, t) - 1) * LANE_W, race.d * 10);
         if (race.crashes !== crashesBefore) {
           const row = rows[race.lastCrashRow]!;
           const pos = cartPos(race, t);
@@ -381,7 +410,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           }
         };
         drawRows(false);
+        const ghosts = kit.ghosts.poses().sort((a, b) => b.y - a.y); // far to near
+        for (const g of ghosts) if (g.y / 10 >= d) drawGhostCart(c, g, d);
         drawCart(c, t, d);
+        for (const g of ghosts) if (g.y / 10 < d) drawGhostCart(c, g, d);
         drawSparks(c, t);
         drawRows(true);
 

@@ -95,6 +95,8 @@ export function App() {
           setView('room');
         } else if (msg.type === 'state') {
           apply(msg.state);
+        } else if (msg.type === 'game') {
+          round.current?.receiveGame(msg.round, msg.items);
         } else if (msg.type === 'error') {
           if (msg.code === 'room-not-found' || msg.code === 'room-full') {
             store.clearRoom();
