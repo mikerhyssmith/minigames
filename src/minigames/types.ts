@@ -19,6 +19,10 @@ export interface MinigameContext {
   durationMs: number;  // maximum play time, from the game's meta
   me: MinigamePlayer;
   players: MinigamePlayer[]; // everyone in this round, same order on every phone
+  // Ms since go on the synced server clock (negative before go). Normally 0 when the game starts;
+  // a phone that reloaded in the middle of the round mounts its game later than that, and a kit
+  // game starts its clock from it, so its time is the same as everyone else's.
+  now(): number;
   // Live progress for the stage's race view, 0..1. Call as often as you
   // like; the shell throttles it.
   reportProgress(value: number): void;

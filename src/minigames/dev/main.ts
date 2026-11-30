@@ -188,6 +188,7 @@ async function run(): Promise<void> {
       durationMs: meta.durationMs,
       me: s.player,
       players: split ? roundPlayers : players,
+      now: () => Date.now() - goAt,
       reportProgress(value) {
         if (i === 0) {
           w.__lastProgress = value;

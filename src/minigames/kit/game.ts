@@ -167,8 +167,11 @@ export function mountGame(
   return {
     start() {
       if (session.phase !== 'ready') return;
-      session.start();
-      startedAt = performance.now();
+      // Normally go has only just happened; a phone that reloaded mid-round is late, and its game
+      // starts on the shared clock instead of at 0.
+      const late = Math.max(0, ctx.now());
+      session.start(late);
+      startedAt = performance.now() - Math.min(late, ctx.durationMs);
       loop();
     },
     end() {

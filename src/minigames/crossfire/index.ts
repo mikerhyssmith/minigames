@@ -104,8 +104,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     kit.onMessage((m) => {
       const applied = applyMessage(round, { from: m.from, at: m.at, data: m.data }, D);
       if (applied.kind === 'strike') {
-        // (A strike that went off long ago, handed over by the replay of a reloaded phone, is not judged.)
-        if (!isStale(applied.strike, kit.t)) pending.push({ strike: applied.strike, arrivedT: kit.t, done: false });
+        // The game time it reaches this phone on the shared clock (kit.t is 0 until the game starts, and
+        // a phone that reloaded gets the round so far before that). A strike that went off long ago, as
+        // the replay hands over, is not judged.
+        const arrivedT = Math.max(kit.t, ctx.now());
+        if (!isStale(applied.strike, arrivedT)) pending.push({ strike: applied.strike, arrivedT, done: false });
       } else if (applied.kind === 'out' && applied.id !== ctx.me.id) {
         // Another dodger is out: a burst where their ghost was, and the ghost goes at once.
         const g = kit.ghosts.poses().find((p) => p.player.id === applied.id);

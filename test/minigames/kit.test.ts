@@ -57,6 +57,30 @@ describe('Session', () => {
     expect(log).toHaveLength(6);
   });
 
+  it('starts on the shared clock when the phone is late (it reloaded mid-round): the missed steps run at once', () => {
+    const { s, clock, log } = makeSession(30_000);
+    s.start(10_000); // go was ten seconds ago
+    expect(s.now()).toBeCloseTo(10_000);
+    s.advance();
+    expect(log).toHaveLength(stepsDue(10_000));
+    expect(s.t).toBeCloseTo(10_000, 0);
+    clock.now += 500;
+    expect(s.now()).toBeCloseTo(10_500);
+    s.advance();
+    expect(log).toHaveLength(stepsDue(10_500));
+  });
+
+  it('never starts later than the duration, and a negative lateness is on time', () => {
+    const { s, log } = makeSession(30_000);
+    s.start(90_000);
+    s.advance();
+    expect(s.now()).toBeCloseTo(30_000);
+    expect(log).toHaveLength(stepsDue(30_000));
+    const b = makeSession(30_000);
+    b.s.start(-50);
+    expect(b.s.now()).toBe(0);
+  });
+
   it('catches up fully after a stall', () => {
     const { s, clock, log } = makeSession(30_000);
     s.start();

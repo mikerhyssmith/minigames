@@ -160,6 +160,7 @@ export class RoundController {
       durationMs: info.durationMs,
       me: info.me,
       players: info.players,
+      now: () => this.io.serverNow() - info.goAt,
       reportProgress: (value) => {
         if (this.started && !this.sent) this.progress?.report(value);
       },

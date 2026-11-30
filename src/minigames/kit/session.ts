@@ -49,10 +49,13 @@ export class Session {
     return Math.max(0, Math.min(this.o.now() - this.t0, this.o.durationMs));
   }
 
-  start(): void {
+  // `lateMs`: how long ago the shared game clock started, if this phone is late (it reloaded in the
+  // middle of the round). The game's time then begins there, and the steps it has missed run at once,
+  // as for a phone that stalled.
+  start(lateMs = 0): void {
     if (this.phase !== 'ready') return;
     this.phase = 'playing';
-    this.t0 = this.o.now();
+    this.t0 = this.o.now() - Math.max(0, Math.min(lateMs, this.o.durationMs));
   }
 
   // Runs every step that is due. A stalled phone runs many at once, so it
