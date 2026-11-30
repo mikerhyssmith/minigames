@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GameChannel } from '../../src/client/gamechannel';
+import { GameChannel, viewMessages } from '../../src/client/gamechannel';
 import type { ClientMessage } from '../../src/shared/protocol';
 import type { GameMessage } from '../../src/minigames/types';
 
@@ -98,5 +98,40 @@ describe('GameChannel', () => {
     ch.receive([{ from: 'p1', at: GO, data: 1 }]);
     expect(sent).toEqual([]);
     expect(got).toEqual([]);
+  });
+});
+
+describe('viewMessages (a stage view with several handlers)', () => {
+  it('gives the replay to every handler the view registered while mounting, not only the first', () => {
+    const { ch } = make();
+    ch.receive([{ from: 'p1', at: GO + 1, data: ['o', 5] }, { from: 'p2', at: GO + 2, data: ['s', 1, 2] }]); // the replay, before the view exists
+    const view = viewMessages(ch);
+    const first: unknown[] = [];
+    const second: unknown[] = [];
+    view.onMessage((m) => first.push(m.data));
+    view.onMessage((m) => second.push(m.data));
+    view.attach();
+    expect(first).toEqual([['o', 5], ['s', 1, 2]]);
+    expect(second).toEqual([['o', 5], ['s', 1, 2]]);
+    ch.receive([{ from: 'p1', at: GO + 3, data: ['g', 3, 4] }]);
+    expect(first).toHaveLength(3);
+    expect(second).toHaveLength(3);
+  });
+
+  it('stops delivering to a handler that was removed, and when detached', () => {
+    const { ch } = make();
+    const view = viewMessages(ch);
+    const a: unknown[] = [];
+    const b: unknown[] = [];
+    const offA = view.onMessage((m) => a.push(m.data));
+    view.onMessage((m) => b.push(m.data));
+    const detach = view.attach();
+    ch.receive([{ from: 'p1', at: GO + 1, data: 1 }]);
+    offA();
+    ch.receive([{ from: 'p1', at: GO + 2, data: 2 }]);
+    detach();
+    ch.receive([{ from: 'p1', at: GO + 3, data: 3 }]);
+    expect(a).toEqual([1]);
+    expect(b).toEqual([1, 2]);
   });
 });

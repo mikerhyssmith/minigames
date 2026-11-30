@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import type { GameChannel } from '../client/gamechannel';
+import { viewMessages, type GameChannel } from '../client/gamechannel';
 import { stageViews } from '../minigames/stage-views';
 import type { MinigamePlayer, StageViewInstance, StageViewModule } from '../minigames/types';
 import { serverTime } from './ticker';
@@ -49,18 +49,21 @@ export function StageView(p: Props) {
   useEffect(() => {
     let dead = false;
     let instance: StageViewInstance | null = null;
+    let detach: (() => void) | null = null;
     loadStageView(p.game).then(
       (mod) => {
         if (dead || !box.current) return;
         const { seed, durationMs, goAt, players, channel } = latest.current;
         if (!channel) return; // cannot happen while live; the bars stay
+        const messages = viewMessages(channel);
         instance = mod.mountStage(box.current, {
           seed,
           durationMs,
           players,
           now: () => serverTime() - goAt,
-          onMessage: (h) => channel.onMessage(h),
+          onMessage: messages.onMessage,
         });
+        detach = messages.attach(); // the replay, to every handler the view registered
         latest.current.instance.current = instance;
         latest.current.onStatus('ready');
       },
@@ -72,6 +75,7 @@ export function StageView(p: Props) {
     return () => {
       dead = true;
       latest.current.instance.current = null;
+      detach?.();
       try {
         instance?.destroy();
       } catch (err) {

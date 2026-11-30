@@ -88,3 +88,35 @@ export class GameChannel {
     }
   }
 }
+
+// What a stage view gets as its `onMessage`. The channel hands the messages that arrived before
+// the first listener (the replay after a reload of the stage) to that listener only, so a view
+// that registers more than one handler (Crossfire: its own and the arena helper's) would leave
+// every later one without the replay. Handlers are therefore collected while the view mounts,
+// and `attach()`, called once mount() has returned, makes the one subscription that feeds them all.
+export function viewMessages(channel: Pick<GameChannel, 'onMessage'>): {
+  onMessage(handler: GameHandler): () => void;
+  attach(): () => void;
+} {
+  const handlers: GameHandler[] = [];
+  return {
+    onMessage(handler) {
+      handlers.push(handler);
+      return () => {
+        const i = handlers.indexOf(handler);
+        if (i >= 0) handlers.splice(i, 1);
+      };
+    },
+    attach() {
+      return channel.onMessage((m) => {
+        for (const h of [...handlers]) {
+          try {
+            h(m);
+          } catch (err) {
+            console.error(err);
+          }
+        }
+      });
+    },
+  };
+}
