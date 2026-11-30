@@ -365,9 +365,9 @@ const GAMES = {
   masher: { ms: 10000, dir: 'higher', original: true },
   timing: { ms: 20000, dir: 'lower', original: true },
   memory: { ms: 25000, dir: 'higher', original: true },
-  tiles: { ms: 30000, dir: 'higher', survival: true, outFromGame: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__tiles', null] },
+  tiles: { ms: 30000, dir: 'higher', survival: true, outFromGame: true, channel: true, stageView: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__tiles', null] },
   beam: { ms: 30000, dir: 'higher', survival: true, outFromGame: true, mid: 6000, order: [['good'], ['poor'], ['idle']], marker: ['__beam', null] },
-  rail: { ms: 35000, dir: 'lower', dnf: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__rail', null] },
+  rail: { ms: 35000, dir: 'lower', dnf: true, channel: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__rail', null] },
   slide: { ms: 32000, dir: 'higher', mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'targets'] },
   stack: { ms: 30000, dir: 'higher', survival: true, mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'tower'] },
   maze: { ms: 30000, dir: 'lower', dnf: true, mid: 9000, order: [['good'], ['poor'], ['idle']], marker: ['__mazeDebug', null] },
@@ -500,8 +500,13 @@ async function watchStageLive(stage, probe, round, game, goAt, ms) {
     if (probe.state.beat.kind === 'live') {
       for (const id of probe.state.submitted) if (!submittedAt.has(nameOf(id))) submittedAt.set(nameOf(id), Date.now());
     }
-    const lanes = await stage.$$eval('.live .lane', (els) =>
-      els.map((e) => ({ name: e.querySelector('.lane-name')?.textContent ?? '', out: e.classList.contains('out'), tag: e.querySelector('.lane-tag')?.textContent ?? null })),
+    // The bars (.lane) or, for a game with its own stage view, the view's roster (.as-row).
+    const lanes = await stage.$$eval('.live .lane, .live .as-row', (els) =>
+      els.map((e) => ({
+        name: e.querySelector('.lane-name, .as-name')?.textContent ?? '',
+        out: e.classList.contains('out'),
+        tag: e.querySelector('.lane-tag, .as-tag')?.textContent ?? null,
+      })),
     ).catch(() => []);
     for (const l of lanes) {
       if (l.out && !sawOut.has(l.name)) {
@@ -554,6 +559,133 @@ function checkRanking(game, rows, byRole) {
   }
 }
 
+// ---------------------------------------------------------------- the game channel
+
+const debugHandle = { tiles: '__tiles', rail: '__rail' };
+
+// What a phone's game currently shows as ghosts (ids and positions), from its debug handle.
+const ghostsOf = (ph, game) =>
+  ph.page.evaluate((h) => (window[h]?.ghosts?.() ?? []).map((g) => ({ id: g.player.id, x: g.x, y: g.y, alpha: g.alpha })), debugHandle[game]);
+
+// Reads what the stage's view reports through window.__stageView (set by the kit's stage helper).
+const stageViewState = (stage) =>
+  stage
+    .evaluate(() => ({
+      avatars: window.__stageView?.avatars() ?? null,
+      roster: [...document.querySelectorAll('.live .as-row')].map((r) => ({ id: r.dataset.player, name: r.querySelector('.as-name').textContent, out: r.classList.contains('out') })),
+      canvasInk: (() => {
+        const c = document.querySelector('.live .as-canvas');
+        if (!c || !c.width) return 0;
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4 * 17) if (d[i] > 90 || d[i + 2] > 120) n++; // anything brighter than the dark background
+        return n;
+      })(),
+    }))
+    .catch(() => ({ avatars: null, roster: [], canvasInk: 0 }));
+
+// Shortly after go everybody is alive: every phone shows the other two as ghosts, in the
+// grid, and the stage view shows all three avatars and nobody out.
+async function checkChannelEarly(game, stage, phones, probe) {
+  const ids = phones.map((p) => p.id);
+  for (const ph of phones) {
+    const ghosts = await ghostsOf(ph, game);
+    const want = ids.filter((id) => id !== ph.id).sort();
+    check(JSON.stringify(ghosts.map((g) => g.id).sort()) === JSON.stringify(want), `${game}: ${ph.name} should see ghosts of ${want}, sees ${JSON.stringify(ghosts.map((g) => g.id))}`);
+    for (const g of ghosts) {
+      check(g.alpha === 1 && Number.isFinite(g.x) && Number.isFinite(g.y), `${game}: ${ph.name}'s ghost of ${g.id} is not solid and finite: ${JSON.stringify(g)}`);
+      if (game === 'tiles') check(g.x >= 10 && g.x <= 350 && g.y >= 98 && g.y <= 578, `${game}: ${ph.name}'s ghost of ${g.id} is outside the grid at ${g.x}, ${g.y}`);
+    }
+  }
+  if (!GAMES[game].stageView) return;
+  await stage.waitForFunction(() => window.__stageView?.avatars().every((a) => a.shown), null, { timeout: 3000 }).catch(() => {});
+  const v = await stageViewState(stage);
+  if (!check(!!v.avatars, `${game}: the stage did not show the game's stage view (no window.__stageView)`)) return;
+  check(v.avatars.length === 3 && v.avatars.every((a) => a.shown && !a.out && Number.isFinite(a.x)), `${game}: the stage view should show all three avatars, none out: ${JSON.stringify(v.avatars)}`);
+  check(v.roster.length === 3 && v.roster.every((r) => !r.out), `${game}: the stage roster should list three players, none out: ${JSON.stringify(v.roster)}`);
+  check(v.canvasInk > 50, `${game}: the stage view's board looks empty (${v.canvasInk} bright samples)`);
+}
+
+// At the middle of the round: in Last Tile the idle player has fallen, so their ghost is gone from the
+// phones and the stage marks them OUT; the stage is then reloaded, which must bring the view back with
+// the fallen player still out. In Rail Rush the ghosts are carts: where they are must match where the
+// other phones' carts are.
+async function checkChannelMid(game, stage, phones, probe, goAt) {
+  if (game === 'rail') {
+    const state = await Promise.all(phones.map((ph) => ph.page.evaluate(() => ({ d: window.__rail.race.d, lane: window.__rail.race.lane }))));
+    for (let i = 0; i < phones.length; i++) {
+      const ghosts = await ghostsOf(phones[i], game);
+      check(ghosts.length === 2, `rail: ${phones[i].name} should see two ghost carts, sees ${ghosts.length}`);
+      for (const g of ghosts) {
+        const j = phones.findIndex((p) => p.id === g.id);
+        if (j < 0) continue;
+        const rows = g.y / 10;
+        // The ghost is drawn 150 ms in the past and the carts move up to 3.3 rows a second.
+        check(Math.abs(rows - state[j].d) <= 1.5, `rail: ${phones[i].name}'s ghost of ${phones[j].name} is at row ${rows.toFixed(2)} but that cart is at ${state[j].d.toFixed(2)}`);
+        check(Math.abs((g.x - 180) / 108 + 1 - state[j].lane) <= 1.01, `rail: ${phones[i].name}'s ghost of ${phones[j].name} is in track ${((g.x - 180) / 108 + 1).toFixed(2)} but that cart is in ${state[j].lane}`);
+      }
+    }
+    return;
+  }
+  // Last Tile. Who is out is read from the games themselves, before and after each look at what
+  // the phone or the stage shows: a player is judged only if the two readings agree and, for a
+  // fall, only once it is a second old (the stage is about 0.3 s behind the phones).
+  const read = () => Promise.all(phones.map((ph) => ph.page.evaluate(() => ({ out: window.__tiles.outAt(), t: window.__tiles.t() }))));
+  const verdicts = (before, after) =>
+    phones.map((_, j) => {
+      if (before[j].out === null && after[j].out === null) return 'in';
+      if (before[j].out !== null && before[0].t - before[j].out > 1000) return 'out';
+      return 'unknown';
+    });
+  // The idle player falls by about 7.2 s at the latest; wait until that is a second old.
+  let first = await read();
+  for (let i = 0; i < 12 && !verdicts(first, first).includes('out'); i++) {
+    await sleep(300);
+    first = await read();
+  }
+  check(verdicts(first, first).includes('out'), `tiles: nobody had fallen by ${Math.round(first[0].t)} ms, but the idle player stands on a tile that drops within 7.2 s`);
+  for (let i = 0; i < phones.length; i++) {
+    const before = await read();
+    const ghosts = await ghostsOf(phones[i], game);
+    const after = await read();
+    const v = verdicts(before, after);
+    for (let j = 0; j < phones.length; j++) {
+      if (i === j) continue;
+      const has = ghosts.some((g) => g.id === phones[j].id);
+      if (v[j] === 'out') check(!has, `tiles: ${phones[i].name} still sees a ghost of ${phones[j].name}, who has fallen`);
+      else if (v[j] === 'in') check(has, `tiles: ${phones[i].name} sees no ghost of ${phones[j].name}, who is still playing`);
+    }
+  }
+  const stageShows = async (when) => {
+    await stage.waitForFunction((n) => (window.__stageView?.roster().length ?? 0) === n, phones.length, { timeout: 8000 }).catch(() => {});
+    await sleep(1200); // the replay and the first positions after a reload
+    const before = await read();
+    const view = await stageViewState(stage);
+    const after = await read();
+    if (!check(!!view.avatars, `tiles: ${when}: the stage shows no Last Tile view`)) return;
+    const v = verdicts(before, after);
+    for (let j = 0; j < phones.length; j++) {
+      const row = view.roster.find((r) => r.id === phones[j].id);
+      const av = view.avatars.find((a) => a.id === phones[j].id);
+      if (!check(!!row && !!av, `tiles: ${when}: the stage has no entry for ${phones[j].name}`)) continue;
+      if (v[j] === 'out') check(row.out && av.out, `tiles: ${when}: the stage should show ${phones[j].name} as out (roster ${row.out}, avatar ${av.out})`);
+      else if (v[j] === 'in') check(!row.out && !av.out && av.shown, `tiles: ${when}: the stage should show ${phones[j].name} still in, on the board (roster out ${row.out}, avatar ${JSON.stringify(av)})`);
+    }
+    check(view.roster.length === phones.length, `tiles: ${when}: the stage roster has ${view.roster.length} rows`);
+    check(view.canvasInk > 50, `tiles: ${when}: the stage view's board looks empty`);
+    log(`  stage view ${when}: ${view.roster.map((r) => `${r.name} ${r.out ? 'OUT' : 'IN'}`).join(', ')}`);
+  };
+  await stageShows('before the reload');
+  // Reload the stage in the middle of the round. It must come back by itself with the view, the
+  // replay of the round so far and the fallen player still out.
+  const saved = await stage.evaluate(() => window.__e2e.goSeen.slice());
+  await stage.reload();
+  await stage.click('.start-btn');
+  await stage.waitForSelector('.live .as-wrap', { timeout: 10000 }).catch(() => {});
+  await stage.evaluate((g) => window.__e2e.goSeen.push(...g), saved);
+  await stageShows('after the reload');
+}
+
 // ---------------------------------------------------------------- one party
 
 async function playParty(env, playlist, party) {
@@ -604,7 +736,14 @@ async function playParty(env, playlist, party) {
     const stageWatch = watchStageLive(stage, probe, round, game, goAt, spec.ms);
 
     await probe.waitBeat('live', round);
-    await sleep(Math.max(0, goAt - Date.now()) + (spec.mid ?? 3000));
+    if (spec.channel) {
+      await sleep(Math.max(0, goAt - Date.now()) + 1800);
+      await checkChannelEarly(game, stage, phones, probe);
+      await sleep(Math.max(0, goAt + (spec.mid ?? 3000) - Date.now()));
+      await checkChannelMid(game, stage, phones, probe, goAt);
+    } else {
+      await sleep(Math.max(0, goAt - Date.now()) + (spec.mid ?? 3000));
+    }
     const facts = [];
     if (!spec.original) {
       for (const ph of phones) {
