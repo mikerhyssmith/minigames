@@ -65,3 +65,20 @@ body { overflow: hidden; }
   pointer-events: none;
 }
 .dev-bar[hidden] { display: none; }
+
+/* ---- split screen: one frame per player, plus the stage view */
+.dev-split-mode .dev-stage { align-items: flex-start; justify-content: flex-start; overflow: auto; }
+.dev-split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; width: 100%; }
+.dev-slot { flex: none; display: flex; flex-direction: column; gap: 6px; width: min(300px, calc((100vw - 16px * 4) / var(--slots, 3))); }
+.dev-slot .dev-frame { width: 100%; height: auto; aspect-ratio: 390 / 844; max-width: none; max-height: none; border-radius: 22px; box-shadow: 0 0 0 5px var(--surface-raised); }
+.dev-who { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.dev-who i { width: 14px; height: 14px; border-radius: 50%; }
+.dev-who span { margin-left: auto; color: var(--yellow); }
+/* The stage view box: about the size of the stage's live area on a 1280 px wide screen, shrunk to 0.75. */
+.dev-stagebox {
+  --u: 9.6px;
+  flex: none; position: relative; width: 885px; height: 398px; align-self: center;
+  background: var(--bg); border-radius: 12px; box-shadow: 0 0 0 5px var(--surface-raised); overflow: hidden;
+  font-size: calc(var(--u) * 2);
+}
+.dev-stagebox[hidden] { display: none; }

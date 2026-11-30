@@ -3,17 +3,26 @@ import './dev.css';
 import { PLAYER_COLOURS } from '../../shared/constants';
 import { MINIGAMES, formatScore } from '../meta';
 import { loaders } from '../index';
-import type { MinigameInstance, MinigamePlayer } from '../types';
+import { stageViews } from '../stage-views';
+import type { MinigameInstance, MinigamePlayer, StageViewInstance } from '../types';
+import { createDevRelay, type DevRelay } from './relay';
 
 // Dev-only page: /dev-games.html?game=masher&seed=123[&countdown=3][&bare=1][&players=4]
-// bare=1 hides the controls and fills the viewport with the game.
-// players=N (1..8) sets how many fake players the game gets; you are the first.
+//   bare=1     hides the controls and fills the viewport with the game.
+//   players=N  (1..8) how many fake players the game gets; you are the first.
+// Split screen, for games that talk to each other (docs: README, "Game channel"):
+//   split=1    one copy of the game per player, side by side, joined by an in-page
+//              relay that follows the room server's channel rules.
+//   stage=1    also mount the game's stage view (if it has one) beside them.
+//   lag=80     add this many ms of network delay to every delivery.
 interface DevWindow extends Window {
   __state?: 'idle' | 'countdown' | 'playing' | 'done';
   __lastScore?: number | null;
   __lastProgress?: number;
   __finishCalled?: boolean;
   __game?: MinigameInstance | null;
+  // Split-screen state for scripted checks: one entry per player.
+  __split?: { slots: { player: MinigamePlayer; instance: MinigameInstance | null; score: number | null; finishedEarly: boolean }[]; relay: DevRelay | null };
 }
 const w = window as DevWindow;
 
@@ -25,6 +34,9 @@ let seed = Number(params.get('seed') ?? 1);
 if (!Number.isFinite(seed)) seed = 1;
 const countdownSeconds = Number(params.get('countdown') ?? 3);
 const bare = params.get('bare') === '1';
+const split = params.get('split') === '1';
+const withStage = params.get('stage') === '1';
+const lagMs = Math.max(0, Number(params.get('lag') ?? 0) || 0);
 const FAKE_NAMES = ['Ava', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus', 'Hana'];
 const FAKE_PLAYERS: MinigamePlayer[] = FAKE_NAMES.map((name, i) => ({
   id: `p${i + 1}`,
@@ -36,6 +48,8 @@ const players = FAKE_PLAYERS.slice(0, playerCount);
 
 const app = document.getElementById('dev-app')!;
 if (bare) app.classList.add('dev-bare');
+if (split) app.classList.add('dev-split-mode');
+app.style.setProperty('--slots', String(playerCount));
 app.innerHTML = `
   <div class="dev-bar" ${bare ? 'hidden' : ''}>
     <select data-game>${ids.map((id) => `<option value="${id}">${MINIGAMES[id]!.title}</option>`).join('')}</select>
@@ -43,18 +57,63 @@ app.innerHTML = `
     <button data-play>Play again</button>
     <span class="dev-info" data-info></span>
   </div>
-  <div class="dev-stage"><div class="dev-frame" data-frame><div class="dev-game" data-game-box></div></div></div>`;
+  <div class="dev-stage">${
+    split
+      ? `<div class="dev-split" data-split>${players
+          .map(
+            (p) => `<div class="dev-slot" data-slot="${p.id}">
+              <div class="dev-who"><i style="background:${p.colour}"></i><b>${p.name}</b><span data-score></span></div>
+              <div class="dev-frame"><div class="dev-game" data-game-box></div></div>
+            </div>`,
+          )
+          .join('')}${withStage ? '<div class="dev-stagebox" data-stagebox></div>' : ''}</div>`
+      : '<div class="dev-frame" data-frame><div class="dev-game" data-game-box></div></div>'
+  }</div>`;
 const gameSel = app.querySelector<HTMLSelectElement>('[data-game]')!;
 const seedInput = app.querySelector<HTMLInputElement>('[data-seed]')!;
 const playBtn = app.querySelector<HTMLButtonElement>('[data-play]')!;
 const infoEl = app.querySelector<HTMLElement>('[data-info]')!;
-const frame = app.querySelector<HTMLElement>('[data-frame]')!;
-const box = app.querySelector<HTMLElement>('[data-game-box]')!;
 gameSel.value = gameId;
 seedInput.value = String(seed);
 
+interface Slot {
+  player: MinigamePlayer;
+  frame: HTMLElement;
+  box: HTMLElement;
+  scoreEl: HTMLElement | null;
+  instance: MinigameInstance | null;
+  score: number | null;
+  finishedEarly: boolean;
+}
+const slots: Slot[] = split
+  ? players.map((player) => {
+      const root = app.querySelector<HTMLElement>(`[data-slot="${player.id}"]`)!;
+      return {
+        player,
+        frame: root.querySelector<HTMLElement>('.dev-frame')!,
+        box: root.querySelector<HTMLElement>('[data-game-box]')!,
+        scoreEl: root.querySelector<HTMLElement>('[data-score]'),
+        instance: null,
+        score: null,
+        finishedEarly: false,
+      };
+    })
+  : [
+      {
+        player: players[0]!,
+        frame: app.querySelector<HTMLElement>('[data-frame]')!,
+        box: app.querySelector<HTMLElement>('[data-game-box]')!,
+        scoreEl: null,
+        instance: null,
+        score: null,
+        finishedEarly: false,
+      },
+    ];
+const stageBox = app.querySelector<HTMLElement>('[data-stagebox]');
+
 let timers: number[] = [];
-let instance: MinigameInstance | null = null;
+let stageView: StageViewInstance | null = null;
+let relay: DevRelay | null = null;
 let runToken = 0;
 
 function setInfo(html: string): void {
@@ -65,9 +124,18 @@ async function run(): Promise<void> {
   const token = ++runToken;
   timers.forEach((t) => window.clearTimeout(t));
   timers = [];
-  instance?.destroy();
-  instance = null;
-  frame.querySelector('.dev-countdown')?.remove();
+  for (const s of slots) {
+    s.instance?.destroy();
+    s.instance = null;
+    s.score = null;
+    s.finishedEarly = false;
+    s.frame.querySelector('.dev-countdown')?.remove();
+    if (s.scoreEl) s.scoreEl.textContent = '';
+  }
+  stageView?.destroy();
+  stageView = null;
+  relay?.close();
+  relay = null;
 
   gameId = gameSel.value;
   seed = Number(seedInput.value) || 0;
@@ -82,63 +150,99 @@ async function run(): Promise<void> {
   w.__lastProgress = 0;
   w.__finishCalled = false;
   w.__game = null;
+  w.__split = { slots, relay: null };
   setInfo(`${meta.icon} ${meta.title}: ${meta.instruction}`);
 
   const mod = await loaders[gameId]!();
+  const stageMod = withStage && stageViews[gameId] ? await stageViews[gameId]!() : null;
   if (token !== runToken) return;
+  if (stageBox) stageBox.hidden = !stageMod;
 
-  let finished = false;
-  const finalize = (score: number): void => {
-    finished = true;
-    w.__lastScore = score;
-    w.__state = 'done';
-    setInfo(
-      `<b>${meta.title}</b> final: <b>${formatScore(gameId, score)}</b> (raw ${score}) &middot; progress ${Math.round((w.__lastProgress ?? 0) * 100)}%` +
-        (w.__finishCalled ? ' &middot; finished early' : ' &middot; time-up'),
-    );
+  const roundPlayers = slots.map((s) => s.player);
+  const countdownMs = Math.max(0, Math.round(countdownSeconds)) * 1000;
+  const goAt = Date.now() + countdownMs;
+  relay = createDevRelay({ players: roundPlayers, durationMs: meta.durationMs, lagMs });
+  relay.open(goAt);
+  w.__split.relay = relay;
+
+  let remaining = slots.length;
+  const finalizeSlot = (s: Slot, score: number, early: boolean): void => {
+    if (s.score !== null) return;
+    s.score = score;
+    s.finishedEarly = early;
+    if (s.scoreEl) s.scoreEl.textContent = formatScore(gameId, score);
+    if (slots.length === 1) {
+      w.__lastScore = score;
+      w.__finishCalled = early;
+      setInfo(
+        `<b>${meta.title}</b> final: <b>${formatScore(gameId, score)}</b> (raw ${score}) &middot; progress ${Math.round((w.__lastProgress ?? 0) * 100)}%` +
+          (early ? ' &middot; finished early' : ' &middot; time-up'),
+      );
+    }
+    if (--remaining === 0) w.__state = 'done';
   };
 
-  instance = mod.mount(box, {
-    seed,
-    durationMs: meta.durationMs,
-    me: players[0]!,
-    players,
-    reportProgress(value) {
-      w.__lastProgress = value;
-      if (!finished) setInfo(`${meta.icon} ${meta.title} &middot; progress ${Math.round(value * 100)}%`);
-    },
-    send() {},
-    onMessage: () => () => {},
-    finish(score) {
-      if (finished) return;
-      w.__finishCalled = true;
-      timers.forEach((t) => window.clearTimeout(t));
-      finalize(score);
-    },
+  slots.forEach((s, i) => {
+    s.instance = mod.mount(s.box, {
+      seed,
+      durationMs: meta.durationMs,
+      me: s.player,
+      players: split ? roundPlayers : players,
+      reportProgress(value) {
+        if (i === 0) {
+          w.__lastProgress = value;
+          if (slots.length === 1 && s.score === null) setInfo(`${meta.icon} ${meta.title} &middot; progress ${Math.round(value * 100)}%`);
+        }
+      },
+      finish(score) {
+        finalizeSlot(s, score, true);
+      },
+      ...relay!.playerContext(s.player.id),
+    });
   });
-  w.__game = instance;
+  w.__game = slots[0]!.instance;
+
+  if (stageMod && stageBox) {
+    stageView = stageMod.mountStage(stageBox, {
+      seed,
+      durationMs: meta.durationMs,
+      players: roundPlayers,
+      ...relay.stageContext(),
+    });
+  }
 
   const go = (): void => {
-    frame.querySelector('.dev-countdown')?.remove();
+    for (const s of slots) s.frame.querySelector('.dev-countdown')?.remove();
     w.__state = 'playing';
-    instance!.start();
+    for (const s of slots) s.instance!.start();
     timers.push(
       window.setTimeout(() => {
-        if (finished) return;
-        finalize(instance!.end());
+        for (const s of slots) if (s.score === null) finalizeSlot(s, s.instance!.end(), false);
       }, meta.durationMs),
     );
+    if (split) {
+      const stats = window.setInterval(() => {
+        const st = relay?.stats();
+        if (st) setInfo(`${meta.icon} ${meta.title} &middot; relay: ${st.accepted} accepted, ${st.dropped} dropped${lagMs ? ` &middot; lag ${lagMs} ms` : ''}`);
+        if (w.__state === 'done') window.clearInterval(stats);
+      }, 500);
+      timers.push(stats);
+    }
   };
 
-  let n = Math.max(0, Math.round(countdownSeconds));
+  let n = Math.ceil(countdownMs / 1000);
   if (n === 0) return go();
-  const overlay = document.createElement('div');
-  overlay.className = 'dev-countdown';
-  frame.appendChild(overlay);
+  const overlays = slots.map((s) => {
+    const o = document.createElement('div');
+    o.className = 'dev-countdown';
+    s.frame.appendChild(o);
+    return o;
+  });
   const step = (): void => {
     if (n === 0) return go();
-    overlay.textContent = String(n--);
-    timers.push(window.setTimeout(step, 1000));
+    for (const o of overlays) o.textContent = String(n);
+    n--;
+    timers.push(window.setTimeout(step, Math.max(0, goAt - n * 1000 - Date.now())));
   };
   step();
 }
