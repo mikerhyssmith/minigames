@@ -258,14 +258,29 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const last = readyAt() - COOLDOWN_MS;
       const frac = f.phase === 'playing' ? clamp01((f.t - last) / COOLDOWN_MS) : 1;
       const shake = now - denied < 220 ? Math.sin(now / 24) * 3 : 0;
-      c.save();
-      c.translate(shake, 0);
-      fillRoundRect(c, 20, 552, 320, 26, 13, rgba('#000000', 0.3));
-      const w = Math.max(26, 320 * frac);
-      fillRoundRect(c, 20, 552, w, 26, 13, ready ? PALETTE.good : PALETTE.yellow);
-      if (ready) fillRoundRect(c, 20, 552, 320, 26, 13, rgba('#ffffff', 0.08 + 0.08 * Math.sin(now / 150)));
-      drawText(c, ready ? 'READY: TAP TO STRIKE' : 'RELOADING', 180, 566, { size: 15, colour: PALETTE.bg });
-      c.restore();
+      if (f.phase !== 'over') {
+        c.save();
+        c.translate(shake, 0);
+        fillRoundRect(c, 20, 552, 320, 26, 13, rgba('#000000', 0.3));
+        const w = Math.max(26, 320 * frac);
+        fillRoundRect(c, 20, 552, w, 26, 13, ready ? PALETTE.good : PALETTE.yellow);
+        if (ready) fillRoundRect(c, 20, 552, 320, 26, 13, rgba('#ffffff', 0.08 + 0.08 * Math.sin(now / 150)));
+        // The label is dark over the fill and light over the empty track.
+        const label = ready ? 'READY: TAP TO STRIKE' : 'RELOADING';
+        c.save();
+        c.beginPath();
+        c.rect(20, 552, w, 26);
+        c.clip();
+        drawText(c, label, 180, 566, { size: 15, colour: PALETTE.bg });
+        c.restore();
+        c.save();
+        c.beginPath();
+        c.rect(20 + w, 552, 320 - w, 26);
+        c.clip();
+        drawText(c, label, 180, 566, { size: 15, colour: PALETTE.text });
+        c.restore();
+        c.restore();
+      }
       const total = round.dodgerIds.length;
       drawText(c, `${round.out.size} of ${total} dodger${total === 1 ? '' : 's'} out`, 180, 600, { size: 16, colour: PALETTE.textDim, weight: 700 });
       // A little reticle where I just tapped; the real circle appears when the echo arrives.
@@ -305,7 +320,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         c.restore();
         if (isGunner) {
           const all = round.dodgerIds.length > 0 && round.out.size >= round.dodgerIds.length;
-          drawText(c, all ? 'ALL OUT!' : 'TIME UP', 180, 310, { size: 58, colour: all ? PALETTE.good : PALETTE.yellow, alpha: slide });
+          drawText(c, all ? 'ALL OUT!' : 'TIME UP', 180, 310, { size: 50, colour: all ? PALETTE.good : PALETTE.yellow, alpha: slide });
           drawText(c, `Your score ${formatScore('crossfire', gunnerScore(round, D))}`, 180, 378, { size: 24, colour: PALETTE.text, alpha: slide });
         } else {
           drawText(c, 'SURVIVED!', 180, 310, { size: 56, colour: PALETTE.good, alpha: slide });
