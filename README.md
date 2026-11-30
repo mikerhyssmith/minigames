@@ -37,6 +37,17 @@ This builds, starts the Worker on this machine and opens a Cloudflare quick tunn
 
 The address changes on every run, and the laptop must stay on and online. Because phones load an ordinary `https://` page, they need no local-network permission and can keep their screens awake. A full party has been played on a real Android phone this way.
 
+### Trying the team games with one phone
+
+Fuse, Crossfire and Power Struggle need at least two players. With one phone, let the bots fill the room:
+
+1. `npm run party:tunnel -- --playlist fuse,crossfire,power`; open the printed `/stage` address on the laptop and press the start button.
+2. Join on the phone. It is the first player, so it is the host.
+3. In a second terminal: `node scripts/bots.mjs --url http://localhost:8787 --room CODE --count 3`, with the room code shown on the stage (no `--create`, no `--host`).
+4. Press Start on the phone. The three bots play each game alongside it; the phone can sit idle or play.
+
+This was checked with a scripted phone (Playwright, 390x844 touch) against the built Worker, not with a real phone: the party ran all three games to the finale with the scripted phone as a real participant, and the stage showed no errors.
+
 ## Running a party on a home network (not recommended for phones)
 
 The Worker serves the built pages itself, so one process is enough.
