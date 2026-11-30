@@ -186,13 +186,13 @@ describe('power outcome', () => {
     expect(st.winner).toBeNull();
     expect(finalWinner(st)).toBeNull();
     expect(finalWinner(s)).toBeNull();
-    expect(powerScore(st, a)).toBe(140);
-    expect(powerScore(st, b)).toBe(140);
+    expect(powerScore(st, a)).toBe(500 + 140);
+    expect(powerScore(st, b)).toBe(500 + 140);
   });
 });
 
 describe('power score', () => {
-  it('is 1000 for a win plus the echoed taps, capped at 999', () => {
+  it('is 1000 for a win, 500 for a draw, 0 for a loss, plus the echoed taps, capped at 400', () => {
     const { s, a, b } = duel();
     const won = feed(s, ...pace(a, b, 40), [a, 9000, 40 + WIN_DIFF]);
     expect(won.winner).toBe('a');
@@ -202,18 +202,32 @@ describe('power score', () => {
     expect(big.counts[a]).toBe(0); // 1500 taps in 20 s is implausible and ignored
     const s3 = initPower(1, ids(2));
     const huge: PowerState = { ...s3, counts: { ...s3.counts, [s3.teams.a[0]!]: 1200 }, lead: 1200 };
-    expect(powerScore(huge, s3.teams.a[0]!)).toBe(1999);
+    expect(powerScore(huge, s3.teams.a[0]!)).toBe(1400);
     expect(powerScore(huge, s3.teams.b[0]!)).toBe(0);
   });
 
-  it('formats as Won / Lost with taps', () => {
+  it('a drawn round scores 500 plus taps for everyone, taps capped at 400', () => {
+    const s2 = initPower(1, ids(2));
+    const [x, y] = [s2.teams.a[0]!, s2.teams.b[0]!];
+    const level: PowerState = { ...s2, counts: { ...s2.counts, [x]: 700, [y]: 3 } };
+    expect(finalWinner(level)).toBeNull();
+    expect(powerScore(level, x)).toBe(900);
+    expect(powerScore(level, y)).toBe(503);
+  });
+
+  it('formats as Won / Draw / Lost with taps', () => {
+    expect(formatScore('power', 500)).toBe('Draw, 0 taps');
+    expect(formatScore('power', 501)).toBe('Draw, 1 tap');
+    expect(formatScore('power', 640)).toBe('Draw, 140 taps');
+    expect(formatScore('power', 900)).toBe('Draw, 400 taps');
+    expect(formatScore('power', 499)).toBe('Lost, 499 taps');
+    expect(formatScore('power', 1000)).toBe('Won, 0 taps');
+    expect(formatScore('power', 1400)).toBe('Won, 400 taps');
     expect(formatScore('power', 1084)).toBe('Won, 84 taps');
     expect(formatScore('power', 91)).toBe('Lost, 91 taps');
     expect(formatScore('power', 1001)).toBe('Won, 1 tap');
     expect(formatScore('power', 1)).toBe('Lost, 1 tap');
     expect(formatScore('power', 0)).toBe('Lost, 0 taps');
-    expect(formatScore('power', 1999)).toBe('Won, 999 taps');
-    expect(formatScore('power', 999)).toBe('Lost, 999 taps');
   });
 });
 

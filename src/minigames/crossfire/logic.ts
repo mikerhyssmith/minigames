@@ -28,6 +28,17 @@ export const WARN_MS = 800;       // from the strike message's `at` to the deton
 export function cooldownMs(dodgers: number): number {
   return dodgers <= 4 ? 550 : dodgers <= 7 ? 420 : 320;
 }
+// No strike counts before this game time: a dodger needs a moment to find their avatar, and the
+// gunner needs the same moment to see the floor. One place for the rule (the reducer, the gunner's
+// phone and bar, and the bots all use it).
+export const GRACE_MS = 2000;
+export const strikesOpen = (at: number): boolean => at >= GRACE_MS;
+// The game time the gunner may next strike: not before GRACE_MS, and one cooldown after the last
+// counted strike (`lastCounted`) or after the gunner's own last message (`lastSent`).
+export function strikeReadyAt(lastCounted: number | null, lastSent: number, dodgers: number): number {
+  const cd = cooldownMs(dodgers);
+  return Math.max(GRACE_MS, lastCounted === null ? -Infinity : lastCounted + cd, lastSent + cd);
+}
 export const SILENT_MS = 1500;    // a dodger not heard for this long at the end has gone silent (the kit's ghost silence)
 
 export const STRIKE_TAG = 's';
@@ -190,6 +201,7 @@ export function applyMessage(r: Round, m: Msg, durationMs: number): Applied {
   if (m.from === r.gunnerId) {
     const p = parseStrike(m.data);
     if (!p) return { kind: 'none' };
+    if (!strikesOpen(m.at)) return { kind: 'rejected' };
     if (r.lastStrikeAt !== null && m.at - r.lastStrikeAt < cooldownMs(r.dodgerIds.length)) return { kind: 'rejected' };
     r.lastStrikeAt = m.at;
     const strike: Strike = { x: p.x, y: p.y, at: m.at, detonateAt: m.at + WARN_MS };

@@ -205,7 +205,6 @@ Object.assign(SENDERS, {
     const D = durationMs;
     const round = CROSS.newRound(seed, ids.map((id) => ({ id })));
     const rel = relTo(goAt);
-    const cd = CROSS.cooldownMs(round.dodgerIds.length);
     if (round.gunnerId === me) {
       const seen = new Map(); // dodger -> its last two positions [{ at, x, y }]
       let sentAt = -Infinity;
@@ -224,8 +223,8 @@ Object.assign(SENDERS, {
           if (CROSS.allCountedOut(round)) end(CROSS.gunnerScore(round, D), 1);
         },
         tick(elapsed, say) {
-          const ready = Math.max(round.lastStrikeAt === null ? -Infinity : round.lastStrikeAt + cd, sentAt + cd);
-          if (elapsed < 1500 || elapsed < ready + 40) return;
+          const ready = CROSS.strikeReadyAt(round.lastStrikeAt, sentAt, round.dodgerIds.length);
+          if (elapsed < ready + 40) return;
           const alive = round.dodgerIds.filter((id) => !round.out.has(id) && seen.has(id));
           if (alive.length === 0) return;
           const list = seen.get(alive[Math.floor(Math.random() * alive.length)]);

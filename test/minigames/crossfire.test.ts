@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import {
-  AVATAR_R, FLOOR, MAX_SPEED, PLAY, SILENT_MS, STRIKE_R, WARN_MS,
+  AVATAR_R, FLOOR, GRACE_MS, MAX_SPEED, PLAY, SILENT_MS, STRIKE_R, WARN_MS,
   addDrag, allCountedOut, applyMessage, assignRoles, cooldownMs, dodgersInText, gunnerScore, isHit, isStale, judgeTime, nearFloor, newRound, outShare,
-  parseStrike, replay, startMover, startPositions, stepMover, survivalOf, survivedMs, warnProgress,
+  parseStrike, replay, startMover, startPositions, stepMover, strikeReadyAt, strikesOpen, survivalOf, survivedMs, warnProgress,
   type Msg, type Round,
 } from '../../src/minigames/crossfire/logic';
 
@@ -136,18 +136,18 @@ describe('crossfire strikes', () => {
 
   it('counts the first strike and detonates it 800 ms after the message', () => {
     const r = forceGunner(mk());
-    const a = applyMessage(r, strike(gun, 1234, 150, 250), D);
+    const a = applyMessage(r, strike(gun, 2234, 150, 250), D);
     expect(a.kind).toBe('strike');
-    expect(r.strikes).toEqual([{ x: 150, y: 250, at: 1234, detonateAt: 1234 + WARN_MS }]);
+    expect(r.strikes).toEqual([{ x: 150, y: 250, at: 2234, detonateAt: 2234 + WARN_MS }]);
     expect(WARN_MS).toBe(800);
   });
 
   it('applies the cooldown at the boundary: 549 ms is too soon, 550 ms counts', () => {
     const r = forceGunner(mk());
-    expect(applyMessage(r, strike(gun, 1000), D).kind).toBe('strike');
-    expect(applyMessage(r, strike(gun, 1000 + 549), D).kind).toBe('rejected');
-    expect(applyMessage(r, strike(gun, 1000 + 550), D).kind).toBe('strike');
-    expect(r.strikes.map((s) => s.at)).toEqual([1000, 1550]);
+    expect(applyMessage(r, strike(gun, 3000), D).kind).toBe('strike');
+    expect(applyMessage(r, strike(gun, 3000 + 549), D).kind).toBe('rejected');
+    expect(applyMessage(r, strike(gun, 3000 + 550), D).kind).toBe('strike');
+    expect(r.strikes.map((s) => s.at)).toEqual([3000, 3550]);
   });
 
   it('shortens the cooldown with the number of dodgers: 550 up to 4, 420 for 5 to 7, 320 from 8', () => {
@@ -168,13 +168,36 @@ describe('crossfire strikes', () => {
 
   it('measures the cooldown from the last counted strike, not from a rejected one', () => {
     const r = forceGunner(mk());
-    for (const at of [0, 300, 549, 550, 800, 1099, 1100]) applyMessage(r, strike(gun, at), D);
-    expect(r.strikes.map((s) => s.at)).toEqual([0, 550, 1100]);
+    for (const at of [0, 300, 549, 550, 800, 1099, 1100].map((t) => t + GRACE_MS)) applyMessage(r, strike(gun, at), D);
+    expect(r.strikes.map((s) => s.at)).toEqual([2000, 2550, 3100]);
   });
 
-  it('counts a strike at game time zero', () => {
+  it('does not count a strike before the first two seconds: 1999 ms is rejected, 2000 ms counts', () => {
+    expect(GRACE_MS).toBe(2000);
+    expect([0, 1, 1000, 1999].map(strikesOpen)).toEqual([false, false, false, false]);
+    expect([2000, 2001, 25000].map(strikesOpen)).toEqual([true, true, true]);
     const r = forceGunner(mk());
-    expect(applyMessage(r, strike(gun, 0), D).kind).toBe('strike');
+    expect(applyMessage(r, strike(gun, 0), D).kind).toBe('rejected');
+    expect(applyMessage(r, strike(gun, 1999), D).kind).toBe('rejected');
+    expect(r.strikes).toHaveLength(0);
+    expect(r.lastStrikeAt).toBeNull();
+    expect(applyMessage(r, strike(gun, 2000), D).kind).toBe('strike');
+    expect(r.strikes.map((s) => s.at)).toEqual([2000]);
+  });
+
+  it('a rejected early strike does not start the cooldown for the first real one', () => {
+    const r = forceGunner(mk());
+    applyMessage(r, strike(gun, 1900), D);
+    expect(applyMessage(r, strike(gun, 2000), D).kind).toBe('strike');
+  });
+
+  it('tells the gunner when to strike next: not before 2 s, then one cooldown after the last strike or message', () => {
+    expect(strikeReadyAt(null, -Infinity, 3)).toBe(2000);
+    expect(strikeReadyAt(null, 1500, 3)).toBe(2050); // 1500 + 550 is past 2000
+    expect(strikeReadyAt(null, 1000, 3)).toBe(2000);
+    expect(strikeReadyAt(2000, 2000, 3)).toBe(2550);
+    expect(strikeReadyAt(3000, 2000, 3)).toBe(3550);
+    expect(strikeReadyAt(2000, -Infinity, 8)).toBe(2320);
   });
 
   it('counts strikes only from the gunner', () => {
@@ -186,12 +209,12 @@ describe('crossfire strikes', () => {
 
   it('ignores a malformed strike without starting a cooldown', () => {
     const r = forceGunner(mk());
-    applyMessage(r, { from: gun, at: 100, data: ['s', 'x'] }, D);
-    expect(applyMessage(r, strike(gun, 120), D).kind).toBe('strike');
+    applyMessage(r, { from: gun, at: 2100, data: ['s', 'x'] }, D);
+    expect(applyMessage(r, strike(gun, 2120), D).kind).toBe('strike');
   });
 
   it('reads the same stream the same way every time', () => {
-    const stream: Msg[] = [strike(gun, 300), strike(gun, 600), pos('a', 650), strike(gun, 900), out('a', 1100, 1150), strike(gun, 2000)];
+    const stream: Msg[] = [strike(gun, 300), strike(gun, 2300), strike(gun, 2600), pos('a', 2650), strike(gun, 2900), out('a', 3100, 3150), strike(gun, 4000)];
     const one = replay(1, [{ id: gun }, { id: 'a' }, { id: 'b' }], stream, D);
     const two = replay(1, [{ id: gun }, { id: 'a' }, { id: 'b' }], stream, D);
     expect(one).toEqual(two);

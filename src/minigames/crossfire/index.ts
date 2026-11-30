@@ -12,7 +12,7 @@ import {
 import { BURST_MS, drawBurst, drawFloor, drawStrike } from './draw';
 import {
   AVATAR_R, FLOOR, OUT_TAG, STRIKE_TAG,
-  addDrag, allCountedOut, applyMessage, cooldownMs, gunnerScore, isHit, isStale, judgeTime, nearFloor, newRound, outShare,
+  GRACE_MS, addDrag, allCountedOut, applyMessage, cooldownMs, strikeReadyAt, gunnerScore, isHit, isStale, judgeTime, nearFloor, newRound, outShare,
   startMover, startPositions, stepMover, survivedMs,
   type Mover, type Round, type Strike,
 } from './logic';
@@ -69,7 +69,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     // stream), or after my own last message, whichever is later. The cooldown depends on
     // the number of dodgers (logic.ts).
     const cooldown = cooldownMs(round.dodgerIds.length);
-    const readyAt = (): number => Math.max(round.lastStrikeAt === null ? -Infinity : round.lastStrikeAt + cooldown, sentAt + cooldown);
+    const readyAt = (): number => strikeReadyAt(round.lastStrikeAt, sentAt, round.dodgerIds.length);
 
     if (isGunner) {
       kit.input({
@@ -260,9 +260,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     function drawGunnerHud(c: CanvasRenderingContext2D, f: Frame, now: number): void {
       drawHud(c, 'CROSSFIRE', formatScore('crossfire', gunnerScore(round, D, f.t)));
       // Cooldown: fills while reloading, glows when a strike can be called.
-      const ready = f.phase !== 'playing' ? f.phase === 'ready' : f.t >= readyAt();
+      const ready = f.phase === 'playing' && f.t >= readyAt();
+      // Before GRACE_MS the bar fills toward it and reads GET READY; after, it fills one cooldown at a time.
+      const getReady = f.phase === 'ready' || (f.phase === 'playing' && f.t < GRACE_MS);
       const last = readyAt() - cooldown;
-      const frac = f.phase === 'playing' ? clamp01((f.t - last) / cooldown) : 1;
+      const frac = f.phase === 'playing' ? clamp01(getReady ? f.t / GRACE_MS : (f.t - last) / cooldown) : f.phase === 'ready' ? 0 : 1;
       const shake = now - denied < 220 ? Math.sin(now / 24) * 3 : 0;
       if (f.phase !== 'over') {
         c.save();
@@ -272,7 +274,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         fillRoundRect(c, 20, 552, w, 26, 13, ready ? PALETTE.good : PALETTE.yellow);
         if (ready) fillRoundRect(c, 20, 552, 320, 26, 13, rgba('#ffffff', 0.08 + 0.08 * Math.sin(now / 150)));
         // The label is dark over the fill and light over the empty track.
-        const label = ready ? 'READY: TAP TO STRIKE' : 'RELOADING';
+        const label = getReady ? 'GET READY' : ready ? 'READY: TAP TO STRIKE' : 'RELOADING';
         c.save();
         c.beginPath();
         c.rect(20, 552, w, 26);

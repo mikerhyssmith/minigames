@@ -270,7 +270,7 @@ function drawResult(
   drawText(c, head, 3, 4, { size: headSize, colour: rgba('#000000', 0.4) });
   drawText(c, head, 0, 0, { size: headSize, colour: tint });
   c.restore();
-  const verdict = res.winner ? (won ? 'YOU WON!' : 'You lost') : 'Nobody wins a draw';
+  const verdict = res.winner ? (won ? 'YOU WON!' : 'You lost') : 'Level at time-up';
   drawText(c, verdict, 180, 376, {
     size: fitSize(c, verdict, 26, 284), colour: won ? PALETTE.good : res.winner ? PALETTE.bad : PALETTE.text, alpha: a,
   });

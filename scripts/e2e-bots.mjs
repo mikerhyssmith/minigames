@@ -14,7 +14,7 @@
 // the gunner and which team a player is on, and a test that gave the idle phone a role
 // that must act would have nothing to check on some runs. Fuse has no such role, so it
 // follows the skill (good throws at once at whoever has thrown least, poor holds the bomb
-// for 2.4 s, idle never throws). Crossfire: the gunner always strikes; of the two dodgers
+// for 2.4 s, idle never throws). Crossfire: the gunner always strikes (from 2 s, the opening grace, which c.readyAt() includes); of the two dodgers
 // the first stands still and the second dodges every circle until 12 s, then stops (so the
 // round ends early, with every dodger out). Power Struggle: team A taps 5 times a second,
 // team B twice. The games' own debug handles (window.__fuse, __crossfire, __power) are

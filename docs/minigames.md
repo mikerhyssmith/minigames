@@ -365,13 +365,17 @@ delivery (`&lag=80`).
   start at seeded positions spread across the floor.
 - The gunner sees the dodgers' ghosts and taps the floor to call a strike:
   `['s', x, y]`. A warning circle of radius 75 u appears on every phone and
-  detonates 800 ms after the message's timestamp. A strike counts only if it
-  is at least a cooldown after the last one that counted (a strike that did
+  detonates 800 ms after the message's timestamp. No strike counts in the
+  opening 2 s (`GRACE_MS`; a strike whose timestamp is before 2000 ms is
+  ignored, and does not start the cooldown), so a dodger has time to find
+  their avatar and the first circle cannot go off before 2.8 s. Until then the
+  gunner's cooldown bar reads `GET READY` and fills toward 2 s, and taps are
+  not sent. After that a strike counts only if it is at least a cooldown after the last one that counted (a strike that did
   not count does not restart it), and the cooldown depends on how many dodgers
   there are, because one gunner cannot threaten a crowd at the pace that suits
   two: 550 ms for up to 4 dodgers, 420 ms for 5 to 7, 320 ms for 8 or more
-  (`cooldownMs(dodgers)` in `logic.ts`: the rules, the gunner's cooldown bar
-  and the tests all use it).
+  (`cooldownMs(dodgers)` and `strikeReadyAt` in `logic.ts`: the rules, the
+  gunner's cooldown bar, the bots and the tests all use them).
 - Judging: a dodger is judged on their own phone, from where their avatar was
   at the detonation (at the moment the message arrived, if that was later,
   which is what a laggy phone sees; a replayed strike that went off long before
@@ -403,9 +407,12 @@ delivery (`&lag=80`).
 - A team wins the moment the meter reaches its end (the phones finish on that
   same message and the round ends early; counts after it do not matter), or
   holds the lead at time-up. A level meter at time-up is a draw: nobody wins.
-- Score: `(won ? 1000 : 0) + own taps` (taps as the stream counted them,
-  capped at 999), so winners rank above losers and each team ranks by effort.
-  Shown as `Won, 84 taps` or `Lost, 31 taps`.
+- Score: a win `1000 + taps`, a draw `500 + taps`, a loss `taps` (taps as the
+  stream counted them, capped at 400, which is the rate limit over the round),
+  so winners rank above a draw and a draw above losers, and each team ranks by
+  effort. Shown as `Won, 84 taps`, `Draw, 84 taps` or `Lost, 31 taps` (1000 or
+  more, 500 to 999, below 500). A drawn round's result panel says DRAW over
+  `Level at time-up`.
 
 ### Stage views for these games
 

@@ -12,7 +12,8 @@ export const MAX_TAPS_PER_SEC = 20;    // a count above this rate since go is ig
 export const RATE_SLACK = 3;           // ...with a few taps of slack for the first instants
 export const SEND_EVERY_MS = 200;      // five counts a second
 export const WIN_BONUS = 1000;
-export const TAP_CAP = 999;
+export const DRAW_BONUS = 500;
+export const TAP_CAP = 400;           // 20 taps a second for the 20 s round: the most the rate limit allows
 
 export type Team = 'a' | 'b';
 
@@ -113,12 +114,13 @@ export function finalWinner(state: PowerState): Team | null {
   return state.winner ?? leader(state);
 }
 
-// The player's score: 1000 for a win, plus the taps echoed by the deciding
-// instant (the stream's own count for them), capped at 999.
+// The player's score: 1000 for a win, 500 for a draw, nothing for a loss, plus the
+// taps echoed by the deciding instant (the stream's own count for them), capped at 400.
 export function powerScore(state: PowerState, me: string): number {
   const team = state.teamOf[me];
-  const won = team !== undefined && finalWinner(state) === team;
-  return (won ? WIN_BONUS : 0) + Math.min(TAP_CAP, state.counts[me] ?? 0);
+  const w = finalWinner(state);
+  const bonus = team === undefined ? 0 : w === null ? DRAW_BONUS : w === team ? WIN_BONUS : 0;
+  return bonus + Math.min(TAP_CAP, state.counts[me] ?? 0);
 }
 
 // A phone that reloaded mid-round starts counting from 0 while the stream still holds its earlier

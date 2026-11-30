@@ -189,9 +189,9 @@ export function formatScore(gameId: string, score: number): string {
       return `${hits === 0 ? 'No hits' : hits === 1 ? '1 hit' : `${hits} hits`}, ${held}`;
     }
     case 'power': {
-      // (won ? 1000 : 0) + taps; a draw scores as a loss.
-      const taps = score % 1000;
-      return `${score >= 1000 ? 'Won' : 'Lost'}, ${taps === 1 ? '1 tap' : `${taps} taps`}`;
+      // 1000 (win) or 500 (draw) or 0 (loss), plus taps (at most 400).
+      const taps = score >= 1000 ? score - 1000 : score >= 500 ? score - 500 : score;
+      return `${score >= 1000 ? 'Won' : score >= 500 ? 'Draw' : 'Lost'}, ${taps === 1 ? '1 tap' : `${taps} taps`}`;
     }
     default:
       return String(score);

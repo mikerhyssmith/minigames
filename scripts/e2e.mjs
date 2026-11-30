@@ -438,7 +438,7 @@ function expectedScoreText(game, score) {
       const hits = Math.floor(score / 10000);
       return `${hits === 0 ? 'No hits' : hits === 1 ? '1 hit' : `${hits} hits`}, held ${((score % 10000) / 100).toFixed(1)}s`;
     }
-    case 'power': return `${score >= 1000 ? 'Won' : 'Lost'}, ${score % 1000 === 1 ? '1 tap' : `${score % 1000} taps`}`;
+    case 'power': return `${score >= 1000 ? 'Won' : score >= 500 ? 'Draw' : 'Lost'}, ${(() => { const t = score >= 1000 ? score - 1000 : score >= 500 ? score - 500 : score; return t === 1 ? '1 tap' : `${t} taps`; })()}`;
     default: return String(score);
   }
 }

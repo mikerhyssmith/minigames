@@ -15,8 +15,8 @@
 //   crossfire the gunner is the same on every phone, in the rules and on the stage's roster
 //             (exactly one GUNNER tag); the idle dodger goes out and the stage shows it OUT; a
 //             dodger's score is the ms in its out message or the whole round; the gunner's score
-//             is the round minus the mean of the dodgers'; strikes keep the cooldown and every
-//             fall is at a detonation; with every dodger out the round ends early; the header
+//             is the round minus the mean of the dodgers'; strikes keep the cooldown, none counts
+//             before 2 s, and every fall is at a detonation; with every dodger out the round ends early; the header
 //             counts the dodgers in; the roster survives a reload.
 //   power     the teams are the same on every phone, the stage and the rules; the round ends
 //             early on a clear mismatch; winners score 1000 and more, losers less, each exactly
@@ -346,6 +346,11 @@ export function createWave2(h) {
     r.strikes.forEach((s, i) => {
       if (i > 0) check(s.at - r.strikes[i - 1].at >= cd, `crossfire: strikes ${i} and ${i + 1} are ${s.at - r.strikes[i - 1].at} ms apart, the cooldown is ${cd}`);
     });
+    // The opening GRACE_MS is strike-free: the gunner's phone sent nothing before it and nobody fell before the first detonation.
+    const early = stream.filter((m) => m.from === r.gunnerId && Array.isArray(m.data) && m.data[0] === crossfire.STRIKE_TAG && m.at < crossfire.GRACE_MS);
+    check(early.length === 0, `crossfire: the gunner's phone sent ${early.length} strike(s) in the first ${crossfire.GRACE_MS} ms (at ${early.map((m) => m.at)})`);
+    check(r.strikes.length === 0 || r.strikes[0].at >= crossfire.GRACE_MS, `crossfire: the first counted strike is at ${r.strikes[0]?.at}, before ${crossfire.GRACE_MS} ms`);
+    for (const [id, ms] of r.out) check(ms >= crossfire.GRACE_MS + crossfire.WARN_MS - 20, `crossfire: ${nameOf(rc, id)} went out at ${ms} ms, before the first strike could go off (${crossfire.GRACE_MS + crossfire.WARN_MS} ms)`);
     check(r.strikes.length >= 3, `crossfire: only ${r.strikes.length} strikes were counted`);
     for (const [id, ms] of r.out) check(r.strikes.some((s) => ms >= s.detonateAt - 20 && ms <= s.detonateAt + 600), `crossfire: ${nameOf(rc, id)} went out at ${ms} ms but no strike detonated then (${r.strikes.map((s) => s.detonateAt)})`);
     // Every dodger out: the round ends early, with the gunner finishing at once.
@@ -407,8 +412,8 @@ export function createWave2(h) {
     log(`  power: ${label} won at ${st.decidedAt} ms; taps ${rc.ids.map((id) => `${nameOf(rc, id)} ${st.counts[id]}`).join(', ')}; header ${texts.join(' > ')}; status() ends on ${statuses[statuses.length - 1]}`);
   }
 
-  // Mirrors formatScore for Power Struggle ("Won, 84 taps").
-  const expectText = (score) => `${score >= 1000 ? 'Won' : 'Lost'}, ${score % 1000 === 1 ? '1 tap' : `${score % 1000} taps`}`;
+  // Mirrors formatScore for Power Struggle ("Won, 84 taps", "Draw, 84 taps").
+  const expectText = (score) => `${score >= 1000 ? 'Won' : score >= 500 ? 'Draw' : 'Lost'}, ${(() => { const t = score >= 1000 ? score - 1000 : score >= 500 ? score - 500 : score; return t === 1 ? '1 tap' : `${t} taps`; })()}`;
 
   return { installStageRecorder, live, after, facts };
 }
