@@ -299,34 +299,45 @@ delivery (`&lag=80`).
 
 - Tension, 40 s, lower wins. Score: `hits * 10000 + holdTime` (hold time in
   hundredths of a second). Shown as `1 hit, held 6.3s`.
-- One bomb. The holder taps another player's avatar to throw it to them. A
-  throw counts only if the sender holds the bomb and has held it for at least
-  600 ms, judged by the stream's timestamps.
-- Five seeded fuse lengths of 5 to 10 s. When a fuse ends, the holder takes a
-  hit; 1.5 s later a new bomb appears with a seeded player. The bomb glows for
-  the last 1.5 s of each fuse.
+- Every player's avatar sits in a ring. One bomb. The holder taps another
+  player's avatar to throw it: `['t', targetId]`. The bomb moves when the echo
+  arrives. A throw counts only if, at the message's timestamp, a bomb is live,
+  the sender holds it and has held it for at least 600 ms.
+- Five bombs on a seeded timeline. The first appears at 1.0 s with a seeded
+  holder. Fuse lengths are seeded, about 4.5 to 9 s, and sum so the last
+  explosion is at 39.0 s. When a fuse ends, the holder takes a hit; 1.5 s
+  later the next bomb appears with a seeded player (not the one just hit,
+  with three or more players). The bomb glows for the last 1.5 s of a fuse.
 - Nobody is eliminated; everyone plays the full 40 s.
 
 ### Crossfire (`crossfire`), 2+ players
 
 - One against the rest, 25 s, higher wins. One seeded player is the gunner;
-  the rest are dodgers.
-- Dodgers drag to move (as Last Tile) in an open arena. The gunner sees their
-  ghosts and taps to call a strike: a warning circle of radius 60 u appears on
-  every phone and detonates 900 ms after the message's timestamp. 700 ms
-  cooldown between strikes.
-- A dodger inside a circle when it detonates is out and announces it.
-- Dodger score: ms survived. Gunner score: duration minus the dodgers' mean
-  survival time. Shown as `14.2s`.
+  the rest are dodgers. Shown as `14.2s`.
+- Dodgers drag to move (as Last Tile, capped at 220 u/s) on an open floor of
+  about 320 x 420 u, and see each other as ghosts.
+- The gunner sees the dodgers' ghosts and taps to call a strike:
+  `['s', x, y]`. A strike counts if it is at least 550 ms after the last one
+  that counted. A warning circle of radius 70 u appears on every phone and
+  detonates 800 ms after the message's timestamp.
+- A dodger inside a circle when it detonates is out, judged on that dodger's
+  own phone, and sends `['o', ms]`.
+- Dodger score: ms survived. Gunner score: duration minus the mean survival
+  of the dodgers it heard from; one still in counts as the full duration.
+  When every dodger is out the gunner finishes and the round ends early.
 
 ### Power Struggle (`power`), 2+ players
 
-- Teams, 20 s, higher wins. Teams are a seeded split of the round players.
-- Everyone mashes. Phones broadcast their cumulative tap count five times a
-  second. The meter is `K * (mean taps of A - mean taps of B)`, clamped to
-  -1..1, so uneven teams are fair.
-- A team wins the moment the meter reaches its end, or holds the lead at
-  time-up.
+- Teams, 20 s, higher wins. Teams are a seeded split of the round players,
+  in fixed team colours.
+- Everyone mashes. Phones send their cumulative tap count five times a second
+  as normal messages, `['c', count]`. The meter is
+  `K * (mean taps of A - mean taps of B)`, clamped to -1..1, from each
+  player's latest count in the stream, so uneven teams are fair and every
+  phone agrees. `K` starts at 1/15: a mean lead of 15 taps wins outright.
+- A team wins the moment the meter reaches its end (everyone finishes and the
+  round ends early), or holds the lead at time-up. A level meter at time-up
+  is a draw.
 - Score: `(won ? 1000 : 0) + own taps`, so winners rank above losers and each
   team ranks by effort. Shown as `Won, 84 taps`.
 
