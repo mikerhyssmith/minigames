@@ -510,7 +510,8 @@ async function watchStageLive(stage, probe, round, game, goAt, ms) {
         check(l.tag === 'OUT', `round ${round + 1}: ${l.name} is out but the stage tag says ${JSON.stringify(l.tag)}`);
       }
     }
-    countText = (await stage.textContent('.live-count').catch(() => '')) ?? countText;
+    // (evaluate, not textContent: that would wait up to 30 s for an element that has just left the screen)
+    countText = (await stage.evaluate(() => document.querySelector('.live-count')?.textContent ?? '').catch(() => '')) || countText;
     await sleep(150);
   }
   if (!survival) return;
