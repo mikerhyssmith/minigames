@@ -266,7 +266,7 @@ export class Director {
     if (beat.kind !== 'live') return;
     if (playerId !== null && !this.roundPlayers.includes(playerId)) return;
     const items = this.relay.kept;
-    if (items.length > 0) this.deps.send(connId, { type: 'game', round: beat.round, items: [...items] });
+    if (items.length > 0) this.deps.send(connId, { type: 'game', round: beat.round, items: [...items], replay: true });
   }
 
   // ---- show flow ---------------------------------------------------------

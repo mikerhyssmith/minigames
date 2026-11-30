@@ -227,8 +227,10 @@ the messages; it orders them, timestamps them and passes them on.
   not kept.
 - The server keeps the round's normal messages (up to 4000; later ones are
   still relayed but not kept) and replays them, in one `game` message sent
-  right after the welcome, to a round player or stage that connects during
-  `live`. A message is kept when it is flushed, so a replay never repeats one
+  right after the welcome (marked `replay: true`), to a round player or stage
+  that connects during `live`. A phone whose socket dropped and came back, with
+  its game still mounted, gets the replay too, so the client skips the messages
+  it already has (`GameChannel` compares them by sender, time and content). A message is kept when it is flushed, so a replay never repeats one
   that is still waiting for the next flush. The log is cleared at the start and
   at the end of every round. The rules live in `src/shared/gamerelay.ts`, which
   the Director and the dev page share.

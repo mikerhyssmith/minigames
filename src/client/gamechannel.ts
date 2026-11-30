@@ -7,12 +7,18 @@
 import type { ClientMessage, GameItem } from '../shared/protocol';
 import type { GameMessage } from '../minigames/types';
 
+const SEEN_MAX = 6000; // a little over a round's kept messages
+
 export type GameHandler = (m: GameMessage) => void;
 
 export class GameChannel {
   private handlers: GameHandler[] = [];
   private held: GameMessage[] = [];
   private closed = false;
+  // What this channel has been given, by content, so that a replay after a dropped and
+  // restored socket (the game is still mounted) does not deliver anything twice. Counted,
+  // not a set: a player can send identical messages in the same millisecond.
+  private seen = new Map<string, number>();
 
   constructor(
     readonly round: number,
@@ -25,14 +31,29 @@ export class GameChannel {
     this.transmit({ type: 'game', round: this.round, data, ...(opts?.volatile ? { volatile: true } : {}) });
   }
 
-  // A batch from the server (also the replay after a reload).
-  receive(items: readonly GameItem[]): void {
+  // A batch from the server. A replay (the round's normal messages so far, sent when the
+  // socket comes back or after a reload) skips what has been received already.
+  receive(items: readonly GameItem[], replay = false): void {
     if (this.closed) return;
+    const matched = new Map<string, number>(); // replay: how many of each key were already known
+    const fresh: string[] = [];
     for (const it of items) {
+      const key = `${it.from}|${it.at}|${JSON.stringify(it.data)}`;
+      if (replay) {
+        const used = matched.get(key) ?? 0;
+        if (used < (this.seen.get(key) ?? 0)) {
+          matched.set(key, used + 1);
+          continue;
+        }
+      }
+      fresh.push(key);
       const m: GameMessage = { from: it.from, at: it.at - this.goAt, data: it.data };
       if (this.handlers.length === 0) this.held.push(m);
       else this.deliver(m);
     }
+    // Remembered after the loop, so that identical messages inside one replay are not mistaken for repeats.
+    for (const key of fresh) this.seen.set(key, (this.seen.get(key) ?? 0) + 1);
+    while (this.seen.size > SEEN_MAX) this.seen.delete(this.seen.keys().next().value!);
   }
 
   onMessage(handler: GameHandler): () => void {
@@ -51,6 +72,7 @@ export class GameChannel {
     this.closed = true;
     this.handlers = [];
     this.held = [];
+    this.seen.clear();
   }
 
   private deliver(m: GameMessage): void {

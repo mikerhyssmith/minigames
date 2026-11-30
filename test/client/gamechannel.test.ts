@@ -64,6 +64,31 @@ describe('GameChannel', () => {
     quiet.mockRestore();
   });
 
+  it('skips what it already has when a replay arrives, and delivers what it missed', () => {
+    const { ch } = make();
+    const got: unknown[] = [];
+    ch.onMessage((m) => got.push(m.data));
+    ch.receive([{ from: 'p1', at: GO + 1, data: ['a'] }, { from: 'p2', at: GO + 2, data: ['g', 1, 1] }]);
+    ch.receive([{ from: 'p1', at: GO + 3, data: ['b'] }]);
+    // the socket dropped; ['c'] was sent meanwhile; the replay holds every normal message so far
+    ch.receive([{ from: 'p1', at: GO + 1, data: ['a'] }, { from: 'p1', at: GO + 3, data: ['b'] }, { from: 'p3', at: GO + 4, data: ['c'] }], true);
+    expect(got).toEqual([['a'], ['g', 1, 1], ['b'], ['c']]);
+    // a second replay later brings nothing new
+    ch.receive([{ from: 'p1', at: GO + 1, data: ['a'] }, { from: 'p1', at: GO + 3, data: ['b'] }, { from: 'p3', at: GO + 4, data: ['c'] }], true);
+    expect(got).toHaveLength(4);
+  });
+
+  it('treats identical messages as separate ones, and a replay on a fresh channel as all new', () => {
+    const { ch } = make();
+    const got: unknown[] = [];
+    ch.onMessage((m) => got.push(m.data));
+    const twice = [{ from: 'p1', at: GO + 5, data: ['tap'] }, { from: 'p1', at: GO + 5, data: ['tap'] }];
+    ch.receive(twice, true);
+    expect(got).toHaveLength(2);
+    ch.receive([...twice, { from: 'p1', at: GO + 5, data: ['tap'] }], true); // a third arrived meanwhile
+    expect(got).toHaveLength(3);
+  });
+
   it('does nothing after close', () => {
     const { ch, sent } = make();
     const got: unknown[] = [];

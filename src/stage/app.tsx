@@ -97,7 +97,7 @@ export function App() {
     } else if (msg.type === 'progress') {
       setProgress({ round: msg.round, values: msg.values });
     } else if (msg.type === 'game') {
-      if (channel.current?.round === msg.round) channel.current.receive(msg.items);
+      if (channel.current?.round === msg.round) channel.current.receive(msg.items, msg.replay === true);
     } else if (msg.type === 'emote') {
       cues.emote();
       setEmotes((e) => ({ ...e, [msg.playerId]: (e[msg.playerId] ?? 0) + 1 }));

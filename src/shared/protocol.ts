@@ -86,6 +86,7 @@ export type ServerMessage =
   | { type: 'progress'; round: number; values: Record<string, number> } // stage only, at most 5 per second
   | { type: 'emote'; playerId: string }                 // stage only
   // Game channel batch, in arrival order, flushed every GAME_FLUSH_MS; also the replay to a round
-  // player or stage that connects during live. Round players and stages only.
-  | { type: 'game'; round: number; items: GameItem[] }
+  // player or stage that connects during live (replay: true, all the round's normal messages so far;
+  // a client that already has some of them skips those). Round players and stages only.
+  | { type: 'game'; round: number; items: GameItem[]; replay?: true }
   | { type: 'error'; code: ErrorCode; message: string };

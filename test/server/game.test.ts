@@ -233,6 +233,8 @@ describe('game channel: replay', () => {
     expect(gameMsgs('stage2')).toHaveLength(1);
     const replay = gameMsgs('stage2')[0]!;
     expect(replay.round).toBe(0);
+    expect(replay.replay).toBe(true);
+    expect(gameMsgs('stage')[0]).not.toHaveProperty('replay'); // live batches are not replays
     expect(replay.items.map((i) => i.data)).toEqual([['1'], ['2'], ['3']]);
     // after the welcome, so the stage knows the round when the items arrive
     expect(h.msgs('stage2')[0]!.type).toBe('welcome');

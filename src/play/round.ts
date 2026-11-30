@@ -96,8 +96,8 @@ export class RoundController {
   }
 
   // A batch of the game channel (or the replay after a reload) for the round on screen.
-  receiveGame(round: number, items: readonly GameItem[]): void {
-    if (this.info?.round === round) this.channel?.receive(items);
+  receiveGame(round: number, items: readonly GameItem[], replay = false): void {
+    if (this.info?.round === round) this.channel?.receive(items, replay);
   }
 
   // The element the game is mounted into; null when it leaves the screen.

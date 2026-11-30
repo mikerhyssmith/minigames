@@ -96,7 +96,7 @@ export function App() {
         } else if (msg.type === 'state') {
           apply(msg.state);
         } else if (msg.type === 'game') {
-          round.current?.receiveGame(msg.round, msg.items);
+          round.current?.receiveGame(msg.round, msg.items, msg.replay === true);
         } else if (msg.type === 'error') {
           if (msg.code === 'room-not-found' || msg.code === 'room-full') {
             store.clearRoom();
