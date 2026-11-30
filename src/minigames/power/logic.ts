@@ -121,6 +121,13 @@ export function powerScore(state: PowerState, me: string): number {
   return (won ? WIN_BONUS : 0) + Math.min(TAP_CAP, state.counts[me] ?? 0);
 }
 
+// A phone that reloaded mid-round starts counting from 0 while the stream still holds its earlier
+// count (the replay brings it back). Counts at or below the old one are ignored by the rules, so
+// the phone carries on from the stream's count: its taps are never ahead of it in normal play (the
+// echo of its own count is always at or below what it has tapped), so this changes nothing then.
+export const tapsFromStream = (state: PowerState, me: string, taps: number): number =>
+  Math.max(taps, state.counts[me] ?? 0);
+
 // My team's share of the meter, 0..1 (0.5 is level), for the stage's progress.
 export function teamShare(state: PowerState, me: string): number {
   const v = state.teamOf[me] === 'b' ? -state.meter : state.meter;

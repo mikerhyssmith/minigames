@@ -10,7 +10,7 @@ import {
 } from '../kit';
 import { TEAM_COLOUR, TEAM_NAME, drawMeter, drawTeamTag } from './draw';
 import {
-  COUNT_TAG, SEND_EVERY_MS, applyMessage, finalWinner, initPower, powerScore, stepMarker, teamShare,
+  COUNT_TAG, SEND_EVERY_MS, applyMessage, finalWinner, initPower, powerScore, stepMarker, tapsFromStream, teamShare,
   type Marker, type PowerState, type Team,
 } from './logic';
 
@@ -68,6 +68,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const next = applyMessage(state, m, ctx.durationMs);
       if (next === state) return;
       state = next;
+      const resumed = tapsFromStream(state, me.id, taps); // a reload brings my old count back in the replay
+      if (resumed > taps) taps = sentCount = resumed;
       if (state.winner && !result && kit.phase === 'playing') {
         result = { winner: state.winner, score: powerScore(state, me.id) };
         kit.finish(result.score);

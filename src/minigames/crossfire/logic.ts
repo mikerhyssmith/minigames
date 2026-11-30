@@ -148,6 +148,12 @@ export const isHit = (x: number, y: number, s: Point): boolean => (x - s.x) ** 2
 // When a dodger is judged for a strike: at the detonation, or at arrival if the message came later.
 export const judgeTime = (s: Strike, arrivedT: number): number => Math.max(s.detonateAt, arrivedT);
 
+// A strike that reaches a phone this long after it went off was not seen by that phone (it was
+// reloading, or the replay after a reload is handing over the round so far): it is not judged.
+// Ordinary lateness, a few hundred ms, is still judged at the arrival (judgeTime).
+export const STALE_MS = 1000;
+export const isStale = (s: Strike, arrivedT: number): boolean => arrivedT > s.detonateAt + STALE_MS;
+
 // 0 when the strike was called, 1 at the detonation.
 export const warnProgress = (s: Strike, t: number): number => clamp((t - s.at) / WARN_MS, 0, 1);
 

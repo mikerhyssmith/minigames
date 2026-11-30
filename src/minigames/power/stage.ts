@@ -11,7 +11,7 @@ import { applyMessage, finalWinner, initPower, leadSize, leader, powerStatus, st
 
 declare global {
   interface Window {
-    __powerStage?: { state(): PowerState; shown(): number };
+    __powerStage?: { state(): PowerState; shown(): number; status(): string };
   }
 }
 
@@ -198,11 +198,12 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   };
   frame();
 
-  window.__powerStage = { state: () => state, shown: () => marker.pos };
+  const status = (): string => powerStatus(state, ctx.now(), ctx.durationMs);
+  window.__powerStage = { state: () => state, shown: () => marker.pos, status };
 
   return {
     // The header's text: the lead, "Level", or the verdict.
-    status: () => powerStatus(state, ctx.now(), ctx.durationMs),
+    status,
     destroy() {
       dead = true;
       cancelAnimationFrame(raf);

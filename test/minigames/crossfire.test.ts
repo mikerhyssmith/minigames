@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import {
   AVATAR_R, FLOOR, MAX_SPEED, PLAY, SILENT_MS, STRIKE_R, WARN_MS,
-  addDrag, allCountedOut, applyMessage, assignRoles, cooldownMs, dodgersInText, gunnerScore, isHit, judgeTime, nearFloor, newRound, outShare,
+  addDrag, allCountedOut, applyMessage, assignRoles, cooldownMs, dodgersInText, gunnerScore, isHit, isStale, judgeTime, nearFloor, newRound, outShare,
   parseStrike, replay, startMover, startPositions, stepMover, survivalOf, survivedMs, warnProgress,
   type Msg, type Round,
 } from '../../src/minigames/crossfire/logic';
@@ -416,5 +416,20 @@ describe('crossfire stage header', () => {
     expect(dodgersInText(3, [4000, 9000], 5000)).toBe('2 dodgers in');
     expect(dodgersInText(3, [4000, 9000], 9000)).toBe('1 dodger in');
     expect(dodgersInText(1, [100], 100)).toBe('0 dodgers in');
+  });
+});
+
+describe('crossfire replayed strikes', () => {
+  const s = { x: 100, y: 200, at: 1000, detonateAt: 1800 };
+
+  it('judges a strike that arrives late by a normal amount, at its arrival', () => {
+    expect(isStale(s, 1700)).toBe(false);
+    expect(isStale(s, 2300)).toBe(false);
+    expect(isStale(s, 2800)).toBe(false); // exactly STALE_MS after the detonation
+  });
+
+  it('does not judge a strike that went off more than a second before the phone heard of it', () => {
+    expect(isStale(s, 2801)).toBe(true);
+    expect(isStale(s, 12000)).toBe(true); // the replay after a reload ten seconds in
   });
 });

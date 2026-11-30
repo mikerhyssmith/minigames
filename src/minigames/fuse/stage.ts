@@ -14,6 +14,13 @@ import {
   BOMB_COUNT, advance, applyMessage, bombsLeft, bombsText, createFuse, glowOf, holdSoFar, type FuseState,
 } from './logic';
 
+declare global {
+  interface Window {
+    // Debug handle for scripted checks: the rules' state as the stage draws it.
+    __fuseStage?: { state(): FuseState; t(): number };
+  }
+}
+
 const STAGE_FLIGHT_MS = 320; // a little slower than on the phones, so a room can follow it
 
 export interface StageLayout {
@@ -195,6 +202,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     }
   }
 
+  window.__fuseStage = { state: () => advance(committed, ctx.now()), t: () => ctx.now() };
+
   let raf = 0;
   let dead = false;
   const frame = (): void => {
@@ -212,6 +221,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       cancelAnimationFrame(raf);
       observer.disconnect();
       off();
+      delete window.__fuseStage;
       container.innerHTML = '';
     },
   };

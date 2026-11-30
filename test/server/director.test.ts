@@ -471,6 +471,22 @@ describe('choosing the playlist', () => {
     expect(new Set(playlist()).size).toBe(PARTY_LENGTH);
   });
 
+  it('never gives a one-player room a game that needs two (the real pool), and can for two', () => {
+    const needTwo = GAME_IDS.filter((id) => MINIGAMES[id]!.minPlayers >= 2);
+    expect(needTwo).toEqual(expect.arrayContaining(['fuse', 'crossfire', 'power']));
+    const seen = (players: number) => {
+      const out = new Set<string>();
+      for (let r = 0; r < 1; r += 0.01) {
+        freshRoom(players, r);
+        h.send('p0', { type: 'start' });
+        for (const id of playlist()) out.add(id);
+      }
+      return out;
+    };
+    for (const id of needTwo) expect(seen(1)).not.toContain(id);
+    for (const id of needTwo) expect(seen(2)).toContain(id);
+  });
+
   it('only picks games the connected players are enough for', () => {
     MINIGAMES.duo = { ...MINIGAMES.masher!, id: 'duo', minPlayers: 2 };
     MINIGAMES.crowd = { ...MINIGAMES.masher!, id: 'crowd', minPlayers: 4 };

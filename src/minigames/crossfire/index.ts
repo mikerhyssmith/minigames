@@ -12,7 +12,7 @@ import {
 import { BURST_MS, drawBurst, drawFloor, drawStrike } from './draw';
 import {
   AVATAR_R, FLOOR, OUT_TAG, STRIKE_TAG,
-  addDrag, allCountedOut, applyMessage, cooldownMs, gunnerScore, isHit, judgeTime, nearFloor, newRound, outShare,
+  addDrag, allCountedOut, applyMessage, cooldownMs, gunnerScore, isHit, isStale, judgeTime, nearFloor, newRound, outShare,
   startMover, startPositions, stepMover, survivedMs,
   type Mover, type Round, type Strike,
 } from './logic';
@@ -104,7 +104,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     kit.onMessage((m) => {
       const applied = applyMessage(round, { from: m.from, at: m.at, data: m.data }, D);
       if (applied.kind === 'strike') {
-        pending.push({ strike: applied.strike, arrivedT: kit.t, done: false });
+        // (A strike that went off long ago, handed over by the replay of a reloaded phone, is not judged.)
+        if (!isStale(applied.strike, kit.t)) pending.push({ strike: applied.strike, arrivedT: kit.t, done: false });
       } else if (applied.kind === 'out' && applied.id !== ctx.me.id) {
         // Another dodger is out: a burst where their ghost was, and the ghost goes at once.
         const g = kit.ghosts.poses().find((p) => p.player.id === applied.id);

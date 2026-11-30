@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import {
-  K, WIN_DIFF, applyMessage, finalWinner, initPower, leadSize, leader, maxPlausibleCount, powerScore, powerStatus, splitTeams, stepMarker,
+  K, WIN_DIFF, applyMessage, finalWinner, initPower, leadSize, leader, maxPlausibleCount, powerScore, powerStatus, splitTeams, stepMarker, tapsFromStream,
   teamMean, teamShare, type Marker, type PowerState,
 } from '../../src/minigames/power/logic';
 
@@ -267,5 +267,15 @@ describe('power stage header', () => {
   it('gives the verdict at time-up: the leader wins, a level meter is a draw', () => {
     expect(powerStatus(feed(two(), [a, 1000, 6], [b, 1100, 2]), DUR, DUR)).toBe('Teal wins!');
     expect(powerStatus(feed(two(), [a, 1000, 6], [b, 1100, 6]), DUR, DUR)).toBe('Draw');
+  });
+});
+
+describe('power after a reload', () => {
+  it('carries on from the count the stream holds for the player, never below its own', () => {
+    const [a] = splitTeams(5, ids(2)).a;
+    const s = feed(initPower(5, ids(2)), [a!, 2000, 17]);
+    expect(tapsFromStream(s, a!, 0)).toBe(17); // reloaded: the replay says 17
+    expect(tapsFromStream(s, a!, 25)).toBe(25); // normal play: the phone is ahead of its own echo
+    expect(tapsFromStream(s, 'stranger', 3)).toBe(3);
   });
 });
