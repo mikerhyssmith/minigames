@@ -16,7 +16,9 @@
 //
 // In the new games' rounds the three phones play differently: Mum plays well, Dad plays badly,
 // Gran does nothing (scripts/e2e-bots.mjs). The test checks the ranking, "Did not finish", and
-// OUT on the phone and on the stage.
+// OUT on the phone and on the stage. In the tiles and rail rounds it also checks the game channel:
+// ghosts on the phones, in tiles the stage's own view (all three avatars, the fallen player OUT,
+// and the view back after a reload of the stage in the middle of the round).
 //
 // Playwright is not a dependency of the project: it is taken from the global install.
 import { spawn, spawnSync } from 'node:child_process';
