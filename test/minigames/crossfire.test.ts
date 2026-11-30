@@ -85,13 +85,13 @@ describe('crossfire roles and start positions', () => {
 
 describe('crossfire movement', () => {
   it('caps speed at 220 u/s however far the finger runs', () => {
-    const m = startMover({ x: 180, y: 300 });
+    const m = startMover({ x: 40, y: 300 });
     for (let i = 0; i < 60; i++) {
       addDrag(m, 50, 0); // the finger runs ahead of the avatar the whole second
       stepMover(m, 1000 / 60);
     }
-    expect(m.x - 180).toBeLessThanOrEqual(MAX_SPEED + 0.001);
-    expect(m.x - 180).toBeGreaterThan(MAX_SPEED - 1);
+    expect(m.x - 40).toBeLessThanOrEqual(MAX_SPEED + 0.001);
+    expect(m.x - 40).toBeGreaterThan(MAX_SPEED - 1);
   });
 
   it('keeps the avatar inside the floor on every side', () => {
