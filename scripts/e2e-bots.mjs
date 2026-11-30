@@ -339,7 +339,7 @@ export function botMain({ game, role }) {
         };
       },
 
-      // Overcharge: good lets go 3 points short of the blow limit, poor always banks at 40.
+      // Overcharge: good lets go 3 points short of the blow limit, poor always banks at 30 (under the lowest limit).
       charge() {
         let holding = false;
         return () => {
@@ -351,7 +351,7 @@ export function botMain({ game, role }) {
             down(1, 180, 320);
             holding = true;
           } else if (holding && s.phase === 'charge') {
-            const releaseAt = role === 'good' ? s.limits[s.attempt] - 3 : 40;
+            const releaseAt = role === 'good' ? s.limits[s.attempt] - 3 : 30;
             if (s.meter >= releaseAt) {
               up(1, 180, 320);
               holding = false;

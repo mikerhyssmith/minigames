@@ -5,6 +5,7 @@ import {
   AWARDS_AT, AWARD_GAP_MS, COUNT_AT, COUNT_MS, FINALE_AWARDS_AT, GO_FLASH_MS, MOVE_AT, awardsShown, clamp01,
   countdownLabel, easeOutCubic, isOut, joinNames, nameMap, noteSubmissions, podiumGroups, podiumLayout, podiumTimes, qrPath, revealTimes,
   rowSize, sortResults, sortStandings, timerFraction, winnerResults,
+  joinUrl,
 } from './helpers';
 import { useNow } from './ticker';
 
@@ -43,7 +44,7 @@ function Confetti({ count, loop }: { count: number; loop?: boolean }) {
 // ---------------------------------------------------------------- lobby
 
 export function Lobby({ state, emotes, joinText }: { state: RoomState; emotes: Record<string, number>; joinText: string }) {
-  const url = `${location.origin}/?room=${state.code}`;
+  const url = joinUrl(location.origin, state.code, location.search);
   const qr = useMemo(() => qrPath(url), [url]);
   const host = state.players.find((p) => p.isHost && p.connected) ?? state.players.find((p) => p.isHost);
   const count = state.players.length;

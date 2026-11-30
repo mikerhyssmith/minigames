@@ -23,6 +23,13 @@ account needed). Open the printed `https://….trycloudflare.com/stage` address
 on the laptop connected to the TV; phones scan the QR code it shows. The
 address changes on every run.
 
+To choose the games instead of a random five, pass a playlist. The QR code
+carries it to the phones:
+
+```
+npm run party:tunnel -- --playlist tiles,beam,rail,slide
+```
+
 Do not suggest the home-network mode (`npm run party`, `http://<laptop-ip>`)
 for phone testing. On a recent Android phone, Chrome refused to load the
 laptop's address and asked for local-network access, even with the "Nearby
@@ -69,9 +76,11 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.
   The stage shows `survival` rounds with OUT labels; `custom` falls back to the
   race view until custom stage views exist.
-- The e2e test (`scripts/e2e.mjs`) still hard-codes the three original games
-  and their score text, and starts without a playlist, so it needs updating to
-  start them explicitly.
+- The e2e test (`scripts/e2e.mjs`, players in `scripts/e2e-bots.mjs`) knows
+  every game: its expected score text and a scripted player that reads the
+  game's debug object (`window.__tiles`, `__beam`, `__rail`, `__dbg`,
+  `__mazeDebug`, `__vaultDebug`). A new game, or a change to a game's rules,
+  score text or debug object, means updating both scripts and `scripts/bots.mjs`.
 
 ## Not yet verified
 

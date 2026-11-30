@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  championSpeech, countdownLabel, introSpeech, isOut, joinNames, knockoutSpeech, lastStandingSpeech, leadSpeech, leaderChange, noteSubmissions, podiumGroups, podiumLayout, qrPath, revealTimes,
+  championSpeech, countdownLabel, introSpeech, isOut, joinNames, joinUrl, knockoutSpeech, lastStandingSpeech, leadSpeech, leaderChange, noteSubmissions, podiumGroups, podiumLayout, qrPath, revealTimes,
   rowSize, sortResults, sortStandings, timerFraction, winnerResults, winsSpeech,
 } from '../../src/stage/helpers';
 import type { RoundResult, Standing } from '../../src/shared/protocol';
@@ -61,6 +61,12 @@ describe('stage helpers', () => {
   it('sizes rows to fit', () => {
     expect(rowSize(12) * 12).toBeLessThan(45);
     expect(rowSize(1)).toBe(7);
+  });
+
+  it('passes a playlist on the stage address into the join address', () => {
+    expect(joinUrl('https://x.test', 'ABCD')).toBe('https://x.test/?room=ABCD');
+    expect(joinUrl('https://x.test', 'ABCD', '?room=ABCD')).toBe('https://x.test/?room=ABCD');
+    expect(joinUrl('https://x.test', 'ABCD', '?room=ABCD&playlist=tiles,beam')).toBe('https://x.test/?room=ABCD&playlist=tiles,beam');
   });
 
   it('joins names and makes a QR path', () => {

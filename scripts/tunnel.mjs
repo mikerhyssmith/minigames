@@ -3,7 +3,8 @@
 // quick tunnel to it. Phones load an ordinary https:// address, so they need
 // no local-network permission and can keep their screens awake.
 //
-//   npm run party:tunnel          port 8787 (override with PORT=9000)
+//   npm run party:tunnel                              port 8787 (override with PORT=9000)
+//   npm run party:tunnel -- --playlist tiles,beam     the party plays these games, in this order
 //
 // No Cloudflare account is needed. The address changes on every run.
 // Uses `cloudflared` from PATH if it is installed, otherwise `npx cloudflared`.
@@ -11,6 +12,9 @@ import { spawn, spawnSync } from 'node:child_process';
 
 const port = process.env.PORT ?? '8787';
 const local = `http://127.0.0.1:${port}`;
+const playlistAt = process.argv.indexOf('--playlist');
+const playlist = playlistAt > 0 ? (process.argv[playlistAt + 1] ?? '') : '';
+const stageQuery = playlist ? `?playlist=${playlist}` : '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit' });
@@ -68,7 +72,7 @@ function onOutput(chunk) {
   if (!match || announced) return;
   announced = true;
   console.log('\n=== Party time ===');
-  console.log(`Open on the laptop connected to the TV:  ${match[0]}/stage`);
+  console.log(`Open on the laptop connected to the TV:  ${match[0]}/stage${stageQuery}`);
   console.log('Phones scan the QR code it shows. If the page does not load at once,');
   console.log('wait a few seconds and refresh: a new address takes a moment to go live.');
   console.log('Press Ctrl+C to stop.\n');

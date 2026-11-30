@@ -7,8 +7,12 @@ export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi,
 export const clamp01 = (v: number): number => clamp(v, 0, 1);
 export const easeOutCubic = (t: number): number => 1 - Math.pow(1 - clamp01(t), 3);
 
-export function joinUrl(origin: string, code: string): string {
-  return `${origin}/?room=${encodeURIComponent(code)}`;
+// The address in the QR code. A `?playlist=a,b,c` on the stage's own address
+// (a testing aid) is passed on, so the host's phone asks for those games.
+export function joinUrl(origin: string, code: string, stageSearch = ''): string {
+  const playlist = new URLSearchParams(stageSearch).get('playlist');
+  const extra = playlist ? `&playlist=${playlist.split(',').map(encodeURIComponent).join(',')}` : '';
+  return `${origin}/?room=${encodeURIComponent(code)}${extra}`;
 }
 
 // One SVG path covering every dark module, plus a 4-module quiet zone.

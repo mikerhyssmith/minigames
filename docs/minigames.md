@@ -193,10 +193,12 @@ Controls and numbers are the starting point; tune by play.
   attempts. Shown as `187 charge`.
 - Hold to charge the cell; release to bank what is on the meter. Charge climbs
   from 0 to 100 in 6 s, accelerating.
-- Each attempt has a hidden blow limit between 55 and 97, seeded, the same
+- Each attempt has a hidden blow limit between 35 and 97, seeded, the same
   for everyone. Still holding at the limit: the cell blows and banks 0.
 - The cell gives a tell: it starts to flicker 15 points below the limit, more
-  violently as it nears. Reading the tell is the skill.
+  violently as it nears. Reading the tell is the skill. The limit can be low
+  enough that no fixed release point is safe: always letting go at 35 banks
+  105, well under what reading the tell earns.
 - 7 s per attempt, with a short pause between. After the third, `finish`.
 - Progress: attempts done / 3.
 
@@ -208,27 +210,67 @@ the messages; it orders them, timestamps them and passes them on.
 ### The game channel
 
 - Phone to server: `{ type: 'game', round, data, volatile? }`. `data` is any
-  JSON value up to 200 bytes. At most 15 messages per second per player;
-  extra ones are dropped. Accepted only during `live`, from round players.
-- Server to every round player and the stage:
+  JSON value up to 200 bytes when serialised. At most 15 messages per second
+  per player (a token bucket holding 15); extra ones are dropped silently.
+  Accepted only during `live`, for the current round, from that round's
+  players, whether or not they have sent a result.
+- Server to every round player and every stage:
   `{ type: 'game', round, items: [{ from, at, data }] }`, flushed every 50 ms
-  in arrival order. `at` is the server's receive time.
-- The sender gets its own messages back and treats the echo as the truth. All
-  phones apply the same ordered, timestamped stream, so they agree on the
-  outcome without the server knowing the rules.
-- The server keeps the round's non-volatile messages and replays them to a
-  participant who reconnects mid-round. Volatile messages (positions) are not
-  kept.
-- `MinigameContext` gains `send(data, opts?)` and `onMessage(handler)`, where
-  the handler receives `{ from, at, data }` with `at` in ms since go.
-- Games with `live: 'custom'` export a stage view that receives the same
-  stream.
+  in arrival order. `at` is the server's receive time and never goes
+  backwards.
+- A normal message goes to everyone including its sender, who treats the echo
+  as the truth. All phones apply the same ordered, timestamped stream, so they
+  agree on the outcome without the server knowing the rules.
+- A volatile message (positions) goes to everyone except its sender and is
+  not kept.
+- The server keeps the round's normal messages (up to 4000; later ones are
+  still relayed but not kept) and replays them, in one `game` message, to a
+  round player or stage that connects during `live`.
+- `MinigameContext` gains `send(data, opts?: { volatile?: boolean })` and
+  `onMessage(handler)`. The handler receives `{ from, at, data }` with `at` in
+  ms since go. Messages that arrive before a handler is registered are held
+  and delivered in order when it is. The kit passes both through as
+  `kit.send` and `kit.onMessage`.
+- By convention `data` is an array whose first element is a short string tag
+  (`['g', x, y]`), so several parts of a game can share the channel.
+- Game logic for these games is a pure function of the seed and the ordered
+  stream, in `logic.ts`, so it is unit tested without a network.
+
+### Stage views
+
+A game can supply its own picture for the stage's live beat:
+`src/minigames/<id>/stage.ts` exports
+`mountStage(container, ctx): { destroy() }`, where `ctx` is
+`{ seed, durationMs, players, now(), onMessage(handler) }`: `now()` is ms
+since go on the synced clock and `onMessage` delivers the same stream the
+phones get (including volatile messages, and the replay after a reload). A
+stage view depends on nothing else, so it draws the same picture after a
+reload as before it.
+
+The stage keeps its header (title, time left, count) and gives the view the
+whole area below it. Views are loaded lazily from a registry beside the
+minigame registry. A game without a stage view gets the bars for its `live`
+style. The kit has a helper for arena games: the 360 x 640 arena drawn from
+above on the left, and a roster with IN and OUT on the right.
 
 ### Ghosts
 
 Arena games broadcast the avatar's position eight times a second as volatile
-messages and draw the other players as translucent avatars, interpolated,
-with no collisions. Used by Last Tile, Rail Rush and Crossfire.
+messages (`['g', x, y]`, whole logical units) and draw the other players as
+translucent avatars with their initial, interpolated 150 ms behind, with no
+collisions. A ghost that has sent nothing for 1.5 s fades out. The kit owns
+this (`kit.ghosts`). Used by Last Tile, Rail Rush and Crossfire.
+
+Last Tile also sends a normal `['out']` when the player falls, and has a
+stage view: the board from above, tiles flashing and dropping on the seeded
+schedule, every avatar moving, and the roster.
+
+### Trying multiplayer games without a server
+
+The dev page (`dev-games.html`) can mount several players' copies of a game
+side by side in one page (`?players=3&split=1`), joined by an in-page relay
+that follows the channel rules above, and can add the game's stage view
+(`&stage=1`).
 
 ### Fuse (`fuse`), 2+ players
 
@@ -265,7 +307,7 @@ with no collisions. Used by Last Tile, Rail Rush and Crossfire.
 - Score: `(won ? 1000 : 0) + own taps`, so winners rank above losers and each
   team ranks by effort. Shown as `Won, 84 taps`.
 
-### Stage views
+### Stage views for these games
 
 Fuse shows the ring of players with the bomb moving between them. Crossfire
 shows the arena from above with every dodger and every strike. Power Struggle

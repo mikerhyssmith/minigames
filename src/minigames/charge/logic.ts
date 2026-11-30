@@ -10,7 +10,7 @@ export const ATTEMPT_MS = 7000;   // time to press and bank, per attempt
 export const RESULT_MS = 1200;    // pause showing the result before the next attempt
 export const CHARGE_MS = 6000;    // holding this long would reach 100
 export const CURVE = 1.5;         // charge = 100 * (hold / CHARGE_MS) ^ CURVE: accelerating
-export const LIMIT_MIN = 55;
+export const LIMIT_MIN = 35;
 export const LIMIT_MAX = 97;
 export const TELL_RANGE = 15;     // the tell starts this many points below the limit
 

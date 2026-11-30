@@ -117,6 +117,7 @@ A party is `PARTY_LENGTH` (5, in `src/shared/constants.ts`) games picked at rand
 
 Two testing aids pick the games by hand. Neither has any UI:
 
+- Stage: open it with `?playlist=a,b,c` (`/stage?playlist=tiles,beam`) and the QR code carries the playlist to the phones. `npm run party:tunnel -- --playlist tiles,beam` prints that address.
 - Phone: open the address with `?playlist=a,b,c` (for example `/?room=ABCD&playlist=timing,masher`) and the host's Start button sends that playlist.
 - Bots: `node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host --playlist tiles,rail,beam`.
 

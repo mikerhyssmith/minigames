@@ -91,7 +91,7 @@ function planRound(game, durationMs) {
       return plan(time, time, 1);
     }
     case 'charge': {
-      const attempt = () => (Math.random() < 0.25 ? 0 : randInt(30, 97)); // 0 = it blew
+      const attempt = () => (Math.random() < 0.3 ? 0 : randInt(20, 90)); // 0 = it blew
       return plan(rand(21000, 25000), attempt() + attempt() + attempt(), 1);
     }
     default:
