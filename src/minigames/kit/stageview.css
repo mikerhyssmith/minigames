@@ -45,6 +45,6 @@
 @keyframes as-pop { from { transform: scale(0.4); } }
 /* A row with a role (the gunner): its tag replaces IN or OUT, in the role's colour. */
 .as-row.role .as-tag {
-  min-width: 0; padding: 0.08em 0.55em; letter-spacing: 0.05em;
+  min-width: 0; padding: 0.08em 0.5em; letter-spacing: 0.03em; font-size: 0.62em; flex: none;
   color: #fff; background: var(--role, var(--bad, #ff5a5f)); border-color: var(--role, var(--bad, #ff5a5f));
 }

@@ -89,6 +89,16 @@ export function drawText(c: CanvasRenderingContext2D, text: string, x: number, y
   c.restore();
 }
 
+// The size (at most `size`) at which `text` is no wider than maxW. Fonts differ from phone to
+// phone, so a headline that fits on one machine can run off its panel on another.
+export function fitSize(c: CanvasRenderingContext2D, text: string, size: number, maxW: number, weight = 800): number {
+  c.save();
+  c.font = `${weight} ${size}px ${FONT}`;
+  const w = c.measureText(text).width;
+  c.restore();
+  return w > maxW ? Math.max(8, Math.floor((size * maxW) / w)) : size;
+}
+
 // The standard line along the top of every arena game: a label on the left
 // (usually the game's title) and a live value on the right (time, score).
 export function drawHud(c: CanvasRenderingContext2D, left: string, right: string): void {

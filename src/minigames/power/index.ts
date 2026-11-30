@@ -5,7 +5,7 @@
 import { formatScore } from '../meta';
 import type { MinigameContext, MinigameInstance } from '../types';
 import {
-  PALETTE, drawAvatar, drawHud, drawText, fillBackground, fillRoundRect, lighten, roundRectPath, darken, mountGame, rgba,
+  FONT, PALETTE, drawAvatar, drawHud, drawText, fillBackground, fillRoundRect, fitSize, lighten, roundRectPath, darken, mountGame, rgba,
   type Frame,
 } from '../kit';
 import { TEAM_COLOUR, TEAM_NAME, drawMeter, drawTeamTag } from './draw';
@@ -254,16 +254,26 @@ function drawResult(
   c.globalAlpha = a;
   fillRoundRect(c, 24, 256, 312, 190, 28, rgba(PALETTE.bg, 0.92));
   c.restore();
+  // The panel is 312 wide. Fonts differ from phone to phone, so the headline is fitted to it (not
+  // measured on this machine and trusted), and the pop at the start never carries it past the edge.
+  const head = res.winner ? `${TEAM_NAME[res.winner]} WINS` : 'DRAW';
+  const headSize = fitSize(c, head, 46, 284);
+  c.save();
+  c.font = `800 ${headSize}px ${FONT}`;
+  const headW = c.measureText(head).width;
+  c.restore();
+  const popK = Math.min(pop, 304 / Math.max(1, headW));
   c.save();
   c.globalAlpha = a;
   c.translate(180, 318);
-  c.scale(pop, pop);
-  const head = res.winner ? `${TEAM_NAME[res.winner]} WINS` : 'DRAW';
-  drawText(c, head, 3, 4, { size: 46, colour: rgba('#000000', 0.4) });
-  drawText(c, head, 0, 0, { size: 46, colour: tint });
+  c.scale(popK, popK);
+  drawText(c, head, 3, 4, { size: headSize, colour: rgba('#000000', 0.4) });
+  drawText(c, head, 0, 0, { size: headSize, colour: tint });
   c.restore();
-  drawText(c, res.winner ? (won ? 'YOU WON!' : 'You lost') : 'Nobody wins a draw', 180, 376, {
-    size: 26, colour: won ? PALETTE.good : res.winner ? PALETTE.bad : PALETTE.text, alpha: a,
+  const verdict = res.winner ? (won ? 'YOU WON!' : 'You lost') : 'Nobody wins a draw';
+  drawText(c, verdict, 180, 376, {
+    size: fitSize(c, verdict, 26, 284), colour: won ? PALETTE.good : res.winner ? PALETTE.bad : PALETTE.text, alpha: a,
   });
-  drawText(c, formatScore('power', res.score), 180, 418, { size: 20, colour: PALETTE.text, alpha: a * 0.9 });
+  const line = formatScore('power', res.score);
+  drawText(c, line, 180, 418, { size: fitSize(c, line, 20, 284), colour: PALETTE.text, alpha: a * 0.9 });
 }

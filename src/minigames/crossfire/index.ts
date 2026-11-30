@@ -6,7 +6,7 @@
 import { formatScore } from '../meta';
 import type { MinigameContext, MinigameInstance } from '../types';
 import {
-  PALETTE, drawAvatar, drawHud, drawText, fillBackground, fillRoundRect, mountGame, rgba,
+  PALETTE, drawAvatar, drawHud, drawText, fillBackground, fillRoundRect, fitSize, mountGame, rgba,
   type Frame, type KitGhostPose,
 } from '../kit';
 import { BURST_MS, drawBurst, drawFloor, drawStrike } from './draw';
@@ -329,7 +329,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           drawText(c, all ? 'ALL OUT!' : 'TIME UP', 180, 310, { size: 50, colour: all ? PALETTE.good : PALETTE.yellow, alpha: slide });
           drawText(c, `Your score ${formatScore('crossfire', gunnerScore(round, D))}`, 180, 378, { size: 24, colour: PALETTE.text, alpha: slide });
         } else {
-          drawText(c, 'SURVIVED!', 180, 310, { size: 56, colour: PALETTE.good, alpha: slide });
+          drawText(c, 'SURVIVED!', 180, 310, { size: fitSize(c, 'SURVIVED!', 56, 256), colour: PALETTE.good, alpha: slide }); // the panel is 280 wide
           drawText(c, formatScore('crossfire', D), 180, 378, { size: 28, colour: PALETTE.text, alpha: slide });
         }
       }
