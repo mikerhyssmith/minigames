@@ -91,7 +91,7 @@ The three original games are played through their DOM at three skill levels. In 
 
 Exit code 0 means pass; otherwise it prints what failed and exits 1.
 
-Options: `--all` (the second party, about 6 minutes in total), `--lan` (use the machine's non-loopback IP, wrangler bound to all interfaces, so the pages run in an insecure context), `--shots DIR` (save a screenshot of the stage and each phone, plus a side-by-side picture, at every beat and, for the new games, mid-play, just after a game ends and under the Done card), `--phone 320x568` (phone viewport), `--port N`.
+Options: `--all` (the second party; the whole run takes about 12 minutes, the default about 5), `--games a,b,c` (one party of just those games, to look at one game), `--lan` (use the machine's non-loopback IP, wrangler bound to all interfaces, so the pages run in an insecure context), `--shots DIR` (save a screenshot of the stage and each phone, plus a side-by-side picture, at every beat and, for the new games, mid-play, just after a game ends and under the Done card), `--phone 320x568` (phone viewport), `--trace` (say how long the end of each round took), `--port N`. A watchdog ends the run with a failure after 20 minutes (35 with `--all`).
 
 Playwright is taken from the global install (`createRequire(import.meta.url)('playwright')`) and is deliberately not in package.json; you need a global Playwright with Chromium available. The spread across phones is measured on one machine with one clock, so it shows the shared start logic works, not how phones with different clocks and network delay would behave. For canvas games the start is the shell's `navigator.vibrate(60)` call that follows `start()`.
 
