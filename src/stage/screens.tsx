@@ -1,4 +1,5 @@
-import { useMemo, useRef } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
+import type { GameChannel } from '../client/gamechannel';
 import { MINIGAMES, formatScore } from '../minigames/meta';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import {
@@ -8,6 +9,7 @@ import {
   joinUrl,
 } from './helpers';
 import { useNow } from './ticker';
+import { StageView, hasStageView, type StageViewStatus } from './stageview';
 
 type BeatOf<K extends Beat['kind']> = Extract<Beat, { kind: K }>;
 
@@ -111,8 +113,15 @@ export function Countdown({ beat }: { beat: BeatOf<'countdown'> }) {
 
 // ---------------------------------------------------------------- live
 
-export function Live({ state, beat, progress }: { state: RoomState; beat: BeatOf<'live'>; progress: Record<string, number> }) {
+export function Live({ state, beat, progress, channel }: { state: RoomState; beat: BeatOf<'live'>; progress: Record<string, number>; channel: GameChannel | null }) {
   const now = useNow();
+  const [viewStatus, setViewStatus] = useState<StageViewStatus>('loading');
+  const hasView = hasStageView(beat.game);
+  const showBars = !hasView || viewStatus !== 'ready';
+  const roundPlayers = useMemo(
+    () => state.roundPlayers.flatMap((id) => state.players.filter((p) => p.id === id).map((p) => ({ id: p.id, name: p.name, colour: p.colour }))),
+    [state.roundPlayers.join(), beat.round],
+  );
   const players = nameMap(state.players);
   const lanes = state.roundPlayers;
   const meta = MINIGAMES[beat.game];
@@ -134,7 +143,21 @@ export function Live({ state, beat, progress }: { state: RoomState; beat: BeatOf
         <div class={secs <= 3 ? 'live-time hot' : 'live-time'}>{secs > 0 ? secs : '…'}</div>
       </div>
       <div class="bar-track timer"><div class={left < 0.25 ? 'bar-fill hot' : 'bar-fill'} style={`transform:scaleX(${left})`} /></div>
-      <div class="lanes">
+      <div class="live-body">
+      {hasView && (
+        <StageView
+          game={beat.game}
+          round={beat.round}
+          seed={beat.seed}
+          durationMs={beat.durationMs}
+          goAt={beat.goAt}
+          players={roundPlayers}
+          channel={channel}
+          status={viewStatus}
+          onStatus={setViewStatus}
+        />
+      )}
+      {showBars && <div class="lanes">
         {lanes.length === 0 && <div class="lanes-empty">Waiting for players…</div>}
         {lanes.map((id) => {
           const p = players.get(id) ?? { ...FALLBACK, id };
@@ -157,6 +180,7 @@ export function Live({ state, beat, progress }: { state: RoomState; beat: BeatOf
             </div>
           );
         })}
+      </div>}
       </div>
       {now - beat.goAt < GO_FLASH_MS && now >= beat.goAt - 100 && <div class="go-flash">GO!</div>}
     </div>

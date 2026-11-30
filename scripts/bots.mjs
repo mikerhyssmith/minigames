@@ -99,13 +99,67 @@ function planRound(game, durationMs) {
   }
 }
 
+// What a bot says on the game channel while it plays, per game. A sender is
+// created per round: tick(elapsedMs, say) runs every TICK_MS after go, finish(say) runs
+// just before the bot's result goes out. say(data, volatile) sends ['g', ...] and friends.
+// A game that has no entry here sends nothing, which is fine for games that do not use
+// the channel. Add one next to the game's planRound entry.
+const SENDER_TICK_MS = 125; // the kit's ghost rate: 8 a second
+
+const SENDERS = {
+  // Last Tile: wander about the grid at running pace; say ['out'] when the plan says the bot fell.
+  tiles({ plan, durationMs }) {
+    const GX = 12, GY = 100, GW = 336, GH = 476; // the grid, from src/minigames/tiles/logic.ts
+    let x = 180, y = 336; // the start tile
+    let goal = { x, y };
+    const speed = rand(110, 200);
+    let out = false;
+    return {
+      tick(elapsed, say) {
+        if (out || elapsed > plan.at) return;
+        if (Math.hypot(goal.x - x, goal.y - y) < 6) goal = { x: GX + rand(8, GW - 8), y: GY + rand(8, GH - 8) };
+        const d = Math.hypot(goal.x - x, goal.y - y);
+        const step = Math.min(d, (speed * SENDER_TICK_MS) / 1000);
+        x += ((goal.x - x) / d) * step;
+        y += ((goal.y - y) / d) * step;
+        say(['g', Math.round(x), Math.round(y)], true);
+      },
+      finish(say) {
+        if (!out && plan.score < durationMs) say(['out'], false);
+        out = true;
+      },
+    };
+  },
+
+  // Rail Rush: ghost position is the cart's x in arena units and its distance in tenths of a row.
+  rail({ plan }) {
+    let lane = 1;
+    let nextSwitch = rand(600, 1800);
+    let done = false;
+    return {
+      tick(elapsed, say) {
+        if (done || elapsed > plan.at) return;
+        if (elapsed > nextSwitch) {
+          lane = Math.max(0, Math.min(2, lane + (Math.random() < 0.5 ? -1 : 1)));
+          nextSwitch = elapsed + rand(600, 1800);
+        }
+        const rowsDone = plan.progress * 62 * Math.min(1, elapsed / plan.at);
+        say(['g', Math.round(180 + (lane - 1) * 108), Math.round((-2 + rowsDone) * 10)], true);
+      },
+      finish() {
+        done = true;
+      },
+    };
+  },
+};
+
 const opts = parseArgs(process.argv.slice(2));
 const wsBase = opts.url.replace(/^http/, 'ws');
 let code = opts.room;
 let finished = false;
 let lastBeatKey = '';
 const bots = [];
-let stageCounts = { progress: 0, emote: 0 };
+let stageCounts = { progress: 0, emote: 0, game: 0, gameItems: 0, gameBytes: 0 };
 
 if (opts.flags.has('create')) {
   const res = await fetch(`${opts.url}/api/rooms`, { method: 'POST' });
@@ -131,7 +185,9 @@ function finish(state) {
   console.log('FINAL STANDINGS');
   for (const s of state.beat.standings) console.log(`  ${s.rank}. ${names.get(s.playerId)} - ${s.score}`);
   for (const a of state.beat.awards) console.log(`  award ${a.title}: ${names.get(a.playerId)} (${a.detail})`);
-  if (opts.flags.has('stage')) console.log(`STAGE received progress=${stageCounts.progress} emote=${stageCounts.emote}`);
+  if (opts.flags.has('stage')) {
+    console.log(`STAGE received progress=${stageCounts.progress} emote=${stageCounts.emote} game=${stageCounts.game} (${stageCounts.gameItems} items, ${stageCounts.gameBytes} bytes)`);
+  }
   if (finished) return;
   finished = true;
   clearTimeout(deadline);
@@ -164,14 +220,15 @@ class Conn {
           for (let i = 0; i < 5; i++) setTimeout(() => this.send({ type: 'sync', t0: Date.now() }), i * 150);
         };
         ws.onmessage = (ev) => {
-          const msg = JSON.parse(String(ev.data));
+          const raw = String(ev.data);
+          const msg = JSON.parse(raw);
           if (msg.type === 'welcome') {
             attempts = 0;
             this.playerId = msg.playerId;
             this.state = msg.state;
             resolve();
           }
-          this.handle(msg);
+          this.handle(msg, raw.length);
         };
         ws.onerror = () => {}; // onclose follows
         ws.onclose = () => {
@@ -195,7 +252,7 @@ class Conn {
     this.ws.close();
   }
 
-  handle(msg) {
+  handle(msg, bytes = 0) {
     if (msg.type === 'error') fail(`${this.label}: server error ${msg.code}: ${msg.message}`);
     if (msg.type === 'sync') {
       const rtt = Date.now() - msg.t0;
@@ -210,6 +267,8 @@ class Conn {
       this.onProgress?.(msg);
     } else if (msg.type === 'emote') {
       this.onEmote?.(msg);
+    } else if (msg.type === 'game') {
+      this.onGame?.(msg, bytes);
     }
   }
 
@@ -258,9 +317,16 @@ class Bot extends Conn {
     const goLocal = beat.goAt - this.offset;
     const { at, score, progress } = planRound(beat.game, beat.durationMs);
     const round = beat.round;
+    const say = (data, volatile) => this.send({ type: 'game', round, data, ...(volatile ? { volatile: true } : {}) });
+    const sender = SENDERS[beat.game]?.({ plan: { at, score, progress }, durationMs: beat.durationMs });
+    const chatter = () => {
+      sender.tick(Date.now() - goLocal, say);
+      this.timers.push(setTimeout(chatter, SENDER_TICK_MS));
+    };
     const tick = () => {
       const elapsed = Date.now() - goLocal;
       if (elapsed >= at) {
+        sender?.finish(say);
         this.send({ type: 'progress', round, value: progress });
         this.send({ type: 'result', round, score });
         return;
@@ -269,6 +335,7 @@ class Bot extends Conn {
       this.timers.push(setTimeout(tick, 250));
     };
     this.timers.push(setTimeout(tick, Math.max(0, goLocal - Date.now())));
+    if (sender) this.timers.push(setTimeout(chatter, Math.max(0, goLocal - Date.now())));
   }
 
   startEmotes() {
@@ -296,6 +363,11 @@ if (opts.flags.has('stage')) {
   };
   stage.onProgress = () => stageCounts.progress++;
   stage.onEmote = () => stageCounts.emote++;
+  stage.onGame = (m, bytes) => {
+    stageCounts.game++;
+    stageCounts.gameItems += m.items.length;
+    stageCounts.gameBytes += bytes;
+  };
   await stage.open();
   bots.push(stage);
 }

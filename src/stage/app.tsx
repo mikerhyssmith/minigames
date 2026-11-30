@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { connectRoom, roomSocketUrl, type ConnectionStatus, type RoomConnection } from '../client/connection';
 import type { RoomState, ServerMessage } from '../shared/protocol';
+import { GameChannel } from '../client/gamechannel';
+import { hasStageView, loadStageView } from './stageview';
 import { createAudio } from './audio';
 import { createCues } from './cues';
 import { Countdown, Finale, Intro, Live, Lobby, Reveal, Standings } from './screens';
@@ -42,6 +44,7 @@ export function App() {
   const generation = useRef(0);
   const stateRef = useRef<RoomState | null>(null);
   const roundPoints = useRef<Record<string, number>>({});
+  const channel = useRef<GameChannel | null>(null); // the game channel of the live round, for its stage view
 
   useEffect(() => {
     setClock(() => conn.current?.serverNow() ?? Date.now());
@@ -75,6 +78,17 @@ export function App() {
       if (next.beat.kind === 'reveal') {
         roundPoints.current = Object.fromEntries(next.beat.results.map((r) => [r.playerId, r.points]));
       }
+      const b = next.beat;
+      if ((b.kind === 'intro' || b.kind === 'countdown') && hasStageView(b.game)) void loadStageView(b.game).catch(() => {});
+      if (b.kind === 'live') {
+        if (channel.current?.round !== b.round) {
+          channel.current?.close();
+          channel.current = new GameChannel(b.round, b.goAt, () => {}); // the stage only listens
+        }
+      } else if (channel.current) {
+        channel.current.close();
+        channel.current = null;
+      }
       stateRef.current = next;
       window.__room = next.code;
       window.__beat = next.beat.kind;
@@ -82,6 +96,8 @@ export function App() {
       setPhase('running');
     } else if (msg.type === 'progress') {
       setProgress({ round: msg.round, values: msg.values });
+    } else if (msg.type === 'game') {
+      if (channel.current?.round === msg.round) channel.current.receive(msg.items);
     } else if (msg.type === 'emote') {
       cues.emote();
       setEmotes((e) => ({ ...e, [msg.playerId]: (e[msg.playerId] ?? 0) + 1 }));
@@ -162,7 +178,7 @@ export function App() {
   } else if (beat.kind === 'lobby') screen = <Lobby state={state} emotes={emotes} joinText={joinText} />;
   else if (beat.kind === 'intro') screen = <Intro beat={beat} />;
   else if (beat.kind === 'countdown') screen = <Countdown beat={beat} />;
-  else if (beat.kind === 'live') screen = <Live state={state} beat={beat} progress={progress.round === beat.round ? progress.values : {}} />;
+  else if (beat.kind === 'live') screen = <Live state={state} beat={beat} progress={progress.round === beat.round ? progress.values : {}} channel={channel.current} />;
   else if (beat.kind === 'reveal') screen = <Reveal state={state} beat={beat} />;
   else if (beat.kind === 'standings') screen = <Standings state={state} beat={beat} roundPoints={roundPoints.current} />;
   else screen = <Finale state={state} beat={beat} hostName={host?.name ?? ''} />;

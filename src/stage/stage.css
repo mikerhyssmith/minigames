@@ -136,6 +136,10 @@ h1, h2, p { margin: 0; }
 .live-time { font-size: calc(var(--u) * 5); min-width: calc(var(--u) * 6); text-align: right; color: var(--teal); }
 .live-time.hot { color: var(--bad); }
 .bar-track.timer { height: calc(var(--u) * 1.1); flex: none; }
+.live-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+/* A game's own stage view fills the area below the header; the bars are shown over it until it has loaded. */
+.stage-view { position: absolute; inset: 0; visibility: hidden; }
+.stage-view.ready { visibility: visible; }
 .lanes { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 0.45); }
 .lane { height: var(--row); display: flex; align-items: center; gap: calc(var(--u) * 1.5); flex: none; }
 .lane-name { width: calc(var(--u) * 20); font-size: calc(var(--row) * 0.58); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
