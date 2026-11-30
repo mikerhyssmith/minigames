@@ -145,24 +145,27 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           kick: Math.min(1, kick) * 0.6,
         });
 
-        // Who is on which team.
+        // Who is on which team (bigger when there is room).
+        const maxTeam = Math.max(state.teams.a.length, state.teams.b.length);
+        const rosterSize = maxTeam <= 3 ? 17 : 13;
+        const rosterStep = maxTeam <= 3 ? 24 : ROSTER_STEP;
         for (const team of ['a', 'b'] as Team[]) {
           state.teams[team].forEach((id, i) => {
             const p = byId.get(id);
             if (!p) return;
             const isMe = id === me.id;
-            const y = ROSTER_Y + i * ROSTER_STEP;
+            const y = ROSTER_Y + 4 + i * rosterStep;
             const left = team === 'a';
             const x = left ? 18 : 342;
             const label = isMe ? `${p.name} (you)` : p.name;
             c.save();
             c.fillStyle = p.colour;
             c.beginPath();
-            c.arc(left ? x + 4 : x - 4, y, 4, 0, Math.PI * 2);
+            c.arc(left ? x + 5 : x - 5, y, rosterSize > 14 ? 5 : 4, 0, Math.PI * 2);
             c.fill();
             c.restore();
-            drawText(c, label, left ? x + 14 : x - 14, y + 1, {
-              size: 13, align: left ? 'left' : 'right', colour: isMe ? PALETTE.text : PALETTE.textDim, weight: isMe ? 900 : 700,
+            drawText(c, label, left ? x + 16 : x - 16, y + 1, {
+              size: rosterSize, align: left ? 'left' : 'right', colour: isMe ? PALETTE.text : PALETTE.textDim, weight: isMe ? 900 : 700,
             });
           });
         }
@@ -254,8 +257,8 @@ function drawResult(
   c.translate(180, 318);
   c.scale(pop, pop);
   const head = res.winner ? `${TEAM_NAME[res.winner]} WINS` : 'DRAW';
-  drawText(c, head, 3, 4, { size: 54, colour: rgba('#000000', 0.4) });
-  drawText(c, head, 0, 0, { size: 54, colour: tint });
+  drawText(c, head, 3, 4, { size: 46, colour: rgba('#000000', 0.4) });
+  drawText(c, head, 0, 0, { size: 46, colour: tint });
   c.restore();
   drawText(c, res.winner ? (won ? 'YOU WON!' : 'You lost') : 'Nobody wins a draw', 180, 376, {
     size: 26, colour: won ? PALETTE.good : res.winner ? PALETTE.bad : PALETTE.text, alpha: a,

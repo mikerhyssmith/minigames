@@ -14,4 +14,5 @@ export const loaders: Record<string, () => Promise<MinigameModule>> = {
   charge: () => import('./charge/index'),
   fuse: () => import('./fuse/index'),
   power: () => import('./power/index'),
+  crossfire: () => import('./crossfire/index'),
 };

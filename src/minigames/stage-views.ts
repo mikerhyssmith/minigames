@@ -7,4 +7,5 @@ export const stageViews: Record<string, () => Promise<StageViewModule>> = {
   tiles: () => import('./tiles/stage'),
   fuse: () => import('./fuse/stage'),
   power: () => import('./power/stage'),
+  crossfire: () => import('./crossfire/stage'),
 };

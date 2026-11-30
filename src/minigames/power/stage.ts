@@ -161,7 +161,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 
     // Rows: every player with their live tap count.
     const maxN = Math.max(state.teams.a.length, state.teams.b.length, 1);
-    const rh = Math.min(70, Math.floor((H - ROWS_Y - 12) / maxN));
+    const rh = Math.min(maxN <= 2 ? 112 : maxN <= 3 ? 88 : 72, Math.floor((H - ROWS_Y - 12) / maxN));
     for (const team of ['a', 'b'] as Team[]) {
       const colour = TEAM_COLOUR[team];
       const dim = over && winner && winner !== team ? 0.4 : 1;

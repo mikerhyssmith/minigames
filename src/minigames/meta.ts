@@ -142,6 +142,16 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     live: 'custom',
     minPlayers: 2,
   },
+  crossfire: {
+    id: 'crossfire',
+    title: 'Crossfire',
+    instruction: 'One gunner calls the strikes. Everyone else: keep moving and stay out of the circles!',
+    icon: '💥',
+    durationMs: 25000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 2,
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -157,6 +167,7 @@ export function formatScore(gameId: string, score: number): string {
       return `Level ${Math.floor(score / 100)}`;
     case 'tiles':
     case 'beam':
+    case 'crossfire':
       return `${(score / 1000).toFixed(1)}s`;
     case 'rail':
     case 'maze':
