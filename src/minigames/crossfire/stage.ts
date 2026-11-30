@@ -41,7 +41,9 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   });
 
   const view = mountArenaStage(container, ctx, {
-    focus: { x: 8, y: 98, w: 344, h: 440 },
+    // Just the floor (20, 108, 320 x 420) and a 6 u rim: the arena box is as tall as the stage's
+    // live area allows, so the less of the 360 x 640 arena it shows the bigger the floor is.
+    focus: { x: 14, y: 102, w: 332, h: 432 },
     avatarRadius: 16,
     outTag: OUT_TAG,
     roles: { [round.gunnerId]: { label: 'GUNNER' } }, // neither IN nor OUT: the row sits on top and wears a tag

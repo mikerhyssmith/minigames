@@ -104,6 +104,15 @@ export function mountArenaStage(container: HTMLElement, ctx: StageContext, opts:
     if (canvas.height !== h) canvas.height = h;
     const avail = list.getBoundingClientRect().height || r.height;
     wrap.style.setProperty('--avail', `${Math.round(avail)}px`);
+    fitNames();
+  }
+  // A name is shown whole if it can be: a name wider than its row's room is made smaller until it
+  // fits (down to 50%), and only then cut with an ellipsis. Run after the roster is built and on resize.
+  function fitNames(): void {
+    for (const n of Array.from(list.querySelectorAll<HTMLElement>('.as-name'))) {
+      n.style.fontSize = '';
+      for (let k = 0.95; n.scrollWidth > n.clientWidth + 1 && k >= 0.5; k -= 0.05) n.style.fontSize = `${k.toFixed(2)}em`;
+    }
   }
   const observer = new ResizeObserver(resize);
   observer.observe(box);
@@ -184,6 +193,7 @@ export function mountArenaStage(container: HTMLElement, ctx: StageContext, opts:
       }
       list.appendChild(li);
     }
+    fitNames();
   }
 
   let raf = 0;
