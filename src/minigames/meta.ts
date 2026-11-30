@@ -122,6 +122,26 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     live: 'race',
     minPlayers: 1,
   },
+  fuse: {
+    id: 'fuse',
+    title: 'Fuse',
+    instruction: "Holding the bomb? Tap a rival to throw it. Don't be holding it when it blows!",
+    icon: '💣',
+    durationMs: 40000,
+    scoring: 'lower-wins',
+    live: 'custom',
+    minPlayers: 2,
+  },
+  power: {
+    id: 'power',
+    title: 'Power Struggle',
+    instruction: 'Two teams, one meter. Tap as fast as you can to drag it to your side!',
+    icon: '🪢',
+    durationMs: 20000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 2,
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -151,6 +171,17 @@ export function formatScore(gameId: string, score: number): string {
     }
     case 'charge':
       return `${score} charge`;
+    case 'fuse': {
+      // hits * 10000 + hold time in hundredths of a second.
+      const hits = Math.floor(score / 10000);
+      const held = `held ${((score % 10000) / 100).toFixed(1)}s`;
+      return `${hits === 0 ? 'No hits' : hits === 1 ? '1 hit' : `${hits} hits`}, ${held}`;
+    }
+    case 'power': {
+      // (won ? 1000 : 0) + taps; a draw scores as a loss.
+      const taps = score % 1000;
+      return `${score >= 1000 ? 'Won' : 'Lost'}, ${taps === 1 ? '1 tap' : `${taps} taps`}`;
+    }
     default:
       return String(score);
   }
