@@ -4,7 +4,8 @@
 //
 //   npm run e2e                      loopback origin (http://127.0.0.1:PORT); one party:
 //                                    masher, timing, memory, tiles, rail (explicit playlist)
-//   npm run e2e -- --all             then a second party in the same room: beam, slide, stack, maze, vault, charge
+//   npm run e2e -- --all             then a second party in the same room: beam, slide, stack, maze, vault, charge,
+//                                    and a third: fuse, crossfire, power (the games that talk to each other)
 //   npm run e2e -- --games a,b      play just these games (one party) instead of the default
 //   npm run e2e -- --lan             same, through the machine's LAN IP (not a secure context)
 //   npm run e2e -- --shots DIR       also save screenshots (and side-by-side montages) per beat
@@ -20,6 +21,9 @@
 // ghosts on the phones, in tiles the stage's own view (all three avatars, the fallen player OUT,
 // and the view back after a reload of the stage in the middle of the round).
 //
+// The third party's games (scripts/e2e-wave2.mjs) are checked against their own rules, loaded from
+// src/minigames/<id>/logic.ts (scripts/game-logic.mjs) and run over the stream the server relayed.
+//
 // Playwright is not a dependency of the project: it is taken from the global install.
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -30,6 +34,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
 import { botMain } from './e2e-bots.mjs';
+import { loadLogic } from './game-logic.mjs';
+import { createWave2 } from './e2e-wave2.mjs';
 
 const require = createRequire(import.meta.url);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,6 +89,7 @@ function lanAddress() {
 // ---------------------------------------------------------------- server
 
 let server = null; // { child, output }
+let wave2 = null;  // the checks of the games that talk to each other, once the rules are loaded
 
 async function startServer(port, inspectorPort, host) {
   const persist = mkdtempSync(join(tmpdir(), 'minigames-e2e-'));
@@ -140,11 +147,13 @@ function stopServer() {
 // the pages can be compared against the server's own state.
 function openProbe(origin, code) {
   const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}/api/rooms/${code}/ws`);
-  const probe = { state: null, history: [], waiters: [], progressMessages: 0 };
+  // `stream`: the game channel's items by round, as the server relayed them (`at` is the server's clock).
+  const probe = { state: null, history: [], waiters: [], progressMessages: 0, stream: {} };
   ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', role: 'stage' }));
   ws.onmessage = (ev) => {
     const msg = JSON.parse(String(ev.data));
     if (msg.type === 'progress') probe.progressMessages++;
+    if (msg.type === 'game') (probe.stream[msg.round] ??= []).push(...msg.items);
     if (msg.type !== 'welcome' && msg.type !== 'state') return;
     probe.state = msg.state;
     const b = msg.state.beat;
@@ -204,7 +213,8 @@ const INSTRUMENT = () => {
   WebSocket.prototype.send = function (data) {
     try {
       const m = JSON.parse(data);
-      if (m.type === 'result') window.__e2e.sent.push({ round: m.round, score: m.score, t: Date.now() });
+      // `facts`: what a scripted player's game says at the very moment its result goes out (see e2e-bots.mjs).
+      if (m.type === 'result') window.__e2e.sent.push({ round: m.round, score: m.score, t: Date.now(), facts: window.__e2e.snapshot?.() ?? null });
     } catch {
       // not JSON
     }
@@ -375,6 +385,13 @@ const GAMES = {
   maze: { ms: 30000, dir: 'lower', dnf: true, mid: 9000, order: [['good'], ['poor'], ['idle']], marker: ['__mazeDebug', null] },
   vault: { ms: 25000, dir: 'lower', dnf: true, mid: 5000, order: [['good'], ['poor'], ['idle']], marker: ['__vaultDebug', null] },
   charge: { ms: 26000, dir: 'higher', mid: 8000, order: [['good'], ['poor'], ['idle']], marker: ['__dbg', 'limits'] },
+  // The games that talk to each other have checks of their own (e2e-wave2.mjs). Fuse: lower wins, and
+  // hits dominate the score, so the idle player ranks last; the good and the poor one are not compared
+  // (who holds the bomb for longer depends on who it happens to reach). Crossfire is shown as survival:
+  // a dodger who is out shows OUT on the stage.
+  fuse: { ms: 40000, dir: 'lower', own: true, order: [['good', 'poor'], ['idle']], marker: ['__fuse', null] },
+  crossfire: { ms: 25000, dir: 'higher', own: true, survival: true, marker: ['__crossfire', null] },
+  power: { ms: 20000, dir: 'higher', own: true, marker: ['__power', null] },
 };
 const ROLE = { strong: 'good', middling: 'poor', clumsy: 'idle' };
 // Lower-wins games where a player who runs out of time scores more than the limit.
@@ -416,6 +433,12 @@ function expectedScoreText(game, score) {
     case 'slide': return `${score} pts`;
     case 'stack': return Math.floor(score / 100) === 1 ? '1 block' : `${Math.floor(score / 100)} blocks`;
     case 'charge': return `${score} charge`;
+    case 'crossfire': return `${(score / 1000).toFixed(1)}s`;
+    case 'fuse': {
+      const hits = Math.floor(score / 10000);
+      return `${hits === 0 ? 'No hits' : hits === 1 ? '1 hit' : `${hits} hits`}, held ${((score % 10000) / 100).toFixed(1)}s`;
+    }
+    case 'power': return `${score >= 1000 ? 'Won' : 'Lost'}, ${score % 1000 === 1 ? '1 tap' : `${score % 1000} taps`}`;
     default: return String(score);
   }
 }
@@ -710,6 +733,9 @@ async function playParty(env, playlist, party) {
 
     const countdown = await probe.waitBeat('countdown', round);
     const goAt = countdown.beat.goAt;
+    // What the checks of the games that talk to each other need to know about the round.
+    const rc = { game, round, seed: countdown.beat.seed, goAt, ms: spec.ms, phones, stage, probe, ids: [], stagePre: null };
+    if (spec.own) await wave2.installStageRecorder(stage, game);
     check(countdown.beat.durationMs === spec.ms, `${game}: the server gives ${countdown.beat.durationMs} ms, the test expects ${spec.ms}`);
     await sleep(1300);
     await shoot(`${label}-${game}-countdown`, stage, phones, montage);
@@ -723,6 +749,7 @@ async function playParty(env, playlist, party) {
         .then(async () => {
           // Survival: the game itself says whether the player went out (read before the game leaves the screen).
           ph.outAt = await ph.page.evaluate(() => window.__tiles?.outAt?.() ?? window.__beam?.outAt?.() ?? null).catch(() => null);
+          if (spec.own) ph.facts = await wave2.facts(ph.page, round);
           if (!firstEnd) {
             firstEnd = Date.now();
             if (SHOTS && Date.now() < goAt + spec.ms - 3000) {
@@ -738,7 +765,10 @@ async function playParty(env, playlist, party) {
     const stageWatch = watchStageLive(stage, probe, round, game, goAt, spec.ms);
 
     await probe.waitBeat('live', round);
-    if (spec.channel) {
+    rc.ids = probe.state.roundPlayers.slice();
+    if (spec.own) {
+      await wave2.live(rc);
+    } else if (spec.channel) {
       await sleep(Math.max(0, goAt - Date.now()) + 1800);
       await checkChannelEarly(game, stage, phones, probe);
       await sleep(Math.max(0, goAt + (spec.mid ?? 3000) - Date.now()));
@@ -853,7 +883,7 @@ async function playParty(env, playlist, party) {
         check(!dnfScore(game, byRole.good.score), `${game}: the good player should finish (${byRole.good.score})`);
         if (game === 'vault') check(dnfScore(game, byRole.poor.score) && byRole.poor.score < byRole.idle.score, `vault: the player who gave up after two tumblers should rank above the idle one with a Did not finish (${byRole.poor.score} vs ${byRole.idle.score})`);
       }
-      if (spec.survival && !spec.outFromGame) {
+      if (spec.survival && !spec.outFromGame && !spec.own) {
         // Stack: a miss ends the round for that player; a result before time-up is OUT on the stage
         // (checked by watchStageLive). The good player never misses, so it plays to time-up.
         const early = (role) => phones.find((ph) => ROLE[ph.skill] === role).sentAt < goAt + spec.ms - 2000;
@@ -874,6 +904,9 @@ async function playParty(env, playlist, party) {
       if (game === 'slide') check(byRole.good.score >= 200, `slide: the best-aimed shots should score at least 200 (${byRole.good.score})`);
       if (game === 'maze') check(byRole.good.score < 8000, `maze: walking the route from memory should take under 8 s (${byRole.good.score})`);
     }
+
+    // -- the games that talk to each other: what every phone and the stage saw, against the rules over the stream
+    if (spec.own) await wave2.after(rc, serverRows, reveal);
 
     // -- reveal: phones, then stage
     // The phone that submitted last ends the round at once (when everyone
@@ -999,6 +1032,7 @@ async function main() {
   await startServer(port, inspectorPort, lan ? '0.0.0.0' : '127.0.0.1');
 
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  wave2 = createWave2({ check, log, sleep, logic: await loadLogic() });
   // Go direct: some environments set an HTTPS_PROXY that Chromium applies to ws:// too,
   // and the proxy refuses WebSocket upgrades to the machine's own LAN address.
   const browser = await chromium.launch({ args: ['--proxy-server=direct://', '--proxy-bypass-list=*'] });
@@ -1050,7 +1084,10 @@ async function main() {
 
     // ---- party 1 (and with --all, party 2): explicit playlists, the host starts from their phone
     const parties = [['p1', ['masher', 'timing', 'memory', 'tiles', 'rail']]];
-    if (ALL) parties.push(['p2', ['beam', 'slide', 'stack', 'maze', 'vault', 'charge']]);
+    if (ALL) {
+      parties.push(['p2', ['beam', 'slide', 'stack', 'maze', 'vault', 'charge']]);
+      parties.push(['p3', ['fuse', 'crossfire', 'power']]);
+    }
     if (option('--games')) {
       // A quick run of chosen games only, for looking at one game: --games beam,stack
       parties.length = 0;

@@ -9,10 +9,22 @@
 // Roles: 'good' plays well, 'poor' plays badly but legitimately, 'idle' does
 // nothing at all. The promise resolves when the game leaves the screen.
 //
+// The three games that talk to each other (fuse, crossfire, power) are played as the
+// seed's roles say, not as the phone's skill: with three players the seed decides who is
+// the gunner and which team a player is on, and a test that gave the idle phone a role
+// that must act would have nothing to check on some runs. Fuse has no such role, so it
+// follows the skill (good throws at once at whoever has thrown least, poor holds the bomb
+// for 2.4 s, idle never throws). Crossfire: the gunner always strikes; of the two dodgers
+// the first stands still and the second dodges every circle until 12 s, then stops (so the
+// round ends early, with every dodger out). Power Struggle: team A taps 5 times a second,
+// team B twice. The games' own debug handles (window.__fuse, __crossfire, __power) are
+// read; what happened is left in window.__e2e (fuseLog) for the test to compare.
+//
 // It must stay self-contained (no imports, no outer variables).
 
 export function botMain({ game, role }) {
   return new Promise((resolve) => {
+    window.__e2e.snapshot = null; // the bots of some games set this: what to record when the result goes out
     const canvas = () => document.querySelector('.game-box canvas');
     const countdown = () => document.querySelector('.countdown .count');
     // "GO!" shows for a moment after go; before it the label is Get ready / 3 / 2 / 1.
@@ -336,6 +348,132 @@ export function botMain({ game, role }) {
           leg.done += step;
           leg.angle += (turn === 'right' ? 1 : -1) * (step * 2 * Math.PI) / TICKS;
           move(1, ...at(leg.angle));
+        };
+      },
+
+      // Fuse: whoever holds the bomb throws it once it can be thrown. Good throws at 0.7 s to the
+      // rival who has thrown the fewest times (the one who never throws gets the bomb), poor holds
+      // it 2.4 s and throws to the first rival, idle never throws. Every change of the live
+      // bomb (appear, throw, explosion) is logged for the test to compare across phones.
+      fuse() {
+        const log = (window.__e2e.fuseLog = []);
+        const thrown = {};
+        let logKey = '';
+        let lastThrowKey = '';
+        let lastSendT = -1e9;
+        return () => {
+          const F = window.__fuse;
+          if (!F) return;
+          const t = F.t();
+          const s = F.state();
+          const key = `${s.bomb}:${s.live ? 1 : 0}:${s.holder}:${s.hits.join('.')}`;
+          if (key !== logKey) {
+            logKey = key;
+            log.push({ key, t: Math.round(t), bomb: s.bomb, live: s.live, holder: s.holder, hits: s.hits.slice() });
+          }
+          if (s.lastThrow) {
+            const k = `${s.lastThrow.from}@${s.lastThrow.at}`;
+            if (k !== lastThrowKey) {
+              lastThrowKey = k;
+              thrown[s.lastThrow.from] = (thrown[s.lastThrow.from] ?? 0) + 1;
+            }
+          }
+          if (role === 'idle' || !s.live || s.holder !== F.me) return;
+          if (t - s.heldSince < (role === 'good' ? 700 : 2400) || t - lastSendT < 500) return;
+          const rivals = F.points.map((_, i) => i).filter((i) => i !== F.me);
+          rivals.sort((a, b) => (role === 'good' ? (thrown[a] ?? 0) - (thrown[b] ?? 0) || a - b : a - b));
+          lastSendT = t;
+          const p = F.points[rivals[0]];
+          down(1, p.x, p.y);
+          up(1, p.x, p.y);
+        };
+      },
+
+      // Crossfire, by the seed's role. The gunner strikes the next dodger's ghost whenever the cooldown
+      // is over. Of the dodgers the first never moves, the second runs from every circle (the way
+      // out that keeps farthest from all of them) and gives up at 12 s.
+      crossfire() {
+        window.__e2e.snapshot = () => {
+          const c = Object.values(window.__crossfire ?? {})[0];
+          return c ? { role: c.role, outAt: c.outAt() } : null;
+        };
+        const C = () => Object.values(window.__crossfire ?? {})[0];
+        const myId = () => Object.keys(window.__crossfire ?? {})[0];
+        let fx = 180, fy = 320, held = false, last = performance.now(), lastTap = -1e9, next = 0;
+        const X0 = 34, X1 = 326, Y0 = 122, Y1 = 514; // where a dodger's centre may be
+        const clampTo = (x, y) => ({ x: Math.min(X1, Math.max(X0, x)), y: Math.min(Y1, Math.max(Y0, y)) });
+        return (now) => {
+          const c = C();
+          if (!c) return;
+          const t = c.t();
+          const dt = Math.min(0.05, (now - last) / 1000);
+          last = now;
+          if (c.role === 'gunner') {
+            if (t < c.readyAt() + 40 || now - lastTap < 150) return;
+            const targets = c.ghosts().filter((g) => !c.round.out.has(g.player.id) && g.alpha > 0.5);
+            if (!targets.length) return;
+            const g = targets[next++ % targets.length];
+            lastTap = now;
+            down(1, g.x, g.y);
+            up(1, g.x, g.y);
+            return;
+          }
+          const index = c.round.dodgerIds.indexOf(myId());
+          if (index === 0 || t > 12000 || c.outAt() !== null || !c.me) return; // still, tired or out
+          const me = c.me;
+          const threats = c.round.strikes.filter((s) => t < s.detonateAt + 60 && Math.hypot(me.x - s.x, me.y - s.y) < 75 + 30);
+          if (!threats.length) return;
+          const live = c.round.strikes.filter((s) => t < s.detonateAt + 60);
+          let best = null;
+          for (let k = 0; k < 24; k++) {
+            const a = (k / 24) * Math.PI * 2;
+            const p = clampTo(me.x + Math.cos(a) * 170, me.y + Math.sin(a) * 170);
+            const away = Math.min(...live.map((s) => Math.hypot(p.x - s.x, p.y - s.y)));
+            if (!best || away > best.away) best = { away, a };
+          }
+          if (!held) {
+            down(1, fx, fy);
+            held = true;
+          }
+          const step = 220 * dt;
+          let tx = fx + Math.cos(best.a) * step;
+          let ty = fy + Math.sin(best.a) * step;
+          if (tx < 30 || tx > 330 || ty < 110 || ty > 600) {
+            up(1, fx, fy); // lift and put the finger back in the middle
+            fx = 180;
+            fy = 320;
+            down(1, fx, fy);
+            tx = fx + Math.cos(best.a) * step;
+            ty = fy + Math.sin(best.a) * step;
+          }
+          fx = tx;
+          fy = ty;
+          move(1, fx, fy);
+        };
+      },
+
+      // Power Struggle, by the seed's team: team A taps 5 times a second, team B 2 times.
+      power() {
+        // The game leaves the screen within moments of an early result, so what it says is
+        // recorded as the result goes out.
+        window.__e2e.snapshot = () => {
+          const P = window.__power;
+          return P ? { team: P.team(), winner: P.result()?.winner ?? null, teams: P.state().teams } : null;
+        };
+        let acc = 0;
+        let last = performance.now();
+        let i = 0;
+        return (now) => {
+          const P = window.__power;
+          if (!P) return;
+          acc += (P.team() === 'a' ? 5 : 2) * Math.min(100, now - last) / 1000;
+          last = now;
+          while (acc >= 1) {
+            acc -= 1;
+            const x = 100 + (i++ % 2) * 160;
+            down(1, x, 480);
+            up(1, x, 480);
+          }
         };
       },
 
