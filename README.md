@@ -87,6 +87,7 @@ The three original games are played through their DOM at three skill levels. In 
 - the scores rank in the right order for the game's scoring direction, and the server's places agree with the scores;
 - "Did not finish" appears on the phone's reveal screen and on the stage for unfinished runs in the lower-wins races, and nowhere else;
 - in a survival game the game itself reports OUT for exactly the players whose result was sent before time-up, and the stage's live view shows those players as OUT (and nobody as OUT in other games);
+- the game channel works through the real server: in Last Tile and Rail Rush every phone shows the other two players as ghosts (and in Rail Rush they are where the other carts are); in Last Tile the stage shows the game's own view with all three avatars, marks the fallen player OUT, and when the stage page is reloaded in the middle of the round the view comes back by itself with the fallen player still out;
 - the stage reveal, standings and finale show the same scores, places and totals as the server's state (read over a spare stage socket), the QR code encodes the join URL, and no page logs errors; then "Play again" returns to a lobby with everyone on 0 points.
 
 Exit code 0 means pass; otherwise it prints what failed and exits 1.
@@ -95,7 +96,7 @@ Options: `--all` (the second party; the whole run takes about 12 minutes, the de
 
 Playwright is taken from the global install (`createRequire(import.meta.url)('playwright')`) and is deliberately not in package.json; you need a global Playwright with Chromium available. The spread across phones is measured on one machine with one clock, so it shows the shared start logic works, not how phones with different clocks and network delay would behave. For canvas games the start is the shell's `navigator.vibrate(60)` call that follows `start()`.
 
-Debug objects the games expose for scripted play: `window.__tiles` (Last Tile), `__beam`, `__rail`, `__mazeDebug`, `__vaultDebug`, and `__dbg` for Slide, Stack and Overcharge (one at a time, each only while its game is mounted).
+Debug objects the games expose for scripted play: `window.__tiles` (Last Tile), `__beam`, `__rail`, `__mazeDebug`, `__vaultDebug`, and `__dbg` for Slide, Stack and Overcharge (one at a time, each only while its game is mounted). `__tiles` and `__rail` also have `ghosts()`, the ghosts the phone is drawing. A stage view built with the kit's arena helper sets `window.__stageView` (`avatars()`, `roster()`, `messages()`) on the stage page.
 
 ### Bots
 
@@ -105,11 +106,13 @@ Fake players for trying the server and stage without phones:
 node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host --stage
 ```
 
-`--create` makes a room (or `--room CODE` joins one), `--count` is the number of bots, `--host` makes the first bot start the game, `--playlist a,b,c` makes it start those games (see below), `--stage` also attaches a stage socket and counts what it receives, `--emote`, `--stay`, `--timeout SECONDS`. Bots give plausible scores for every game, and in survival games they submit when they go out, so the stage's OUT view can be watched. Bots reconnect with their token if a socket drops. Open the stage in a browser and give the bots the room code to watch a bot party.
+`--create` makes a room (or `--room CODE` joins one), `--count` is the number of bots, `--host` makes the first bot start the game, `--playlist a,b,c` makes it start those games (see below), `--stage` also attaches a stage socket and counts what it receives, `--emote`, `--stay`, `--timeout SECONDS`. Bots give plausible scores for every game, and in survival games they submit when they go out, so the stage's OUT view can be watched. Bots also talk on the game channel (`SENDERS` in the script): in Last Tile they wander the grid sending ghost positions and say `['out']` when they fall, in Rail Rush they send cart positions, so a bot party shows the Last Tile stage view alive. A game with no entry in `SENDERS` sends nothing. At the end the script prints how many game-channel bytes the stage and the first bot received. Bots reconnect with their token if a socket drops. Open the stage in a browser and give the bots the room code to watch a bot party.
 
 ### Minigame dev harness
 
 Under Vite dev, http://localhost:5173/dev-games.html?game=masher&seed=123 runs one game on its own with controls and a score readout. The game picker lists every game in `MINIGAMES`; `countdown=3`, `bare=1` and `players=N` are optional.
+
+For games that use the game channel there is a split-screen mode: `dev-games.html?game=tiles&players=3&split=1` mounts one copy of the game per player side by side, each with its own pointer input, joined by an in-page relay (see "Games that talk to each other" below). `&stage=1` adds the game's stage view in a box under the phones, `&lag=80` delays every delivery by 80 ms, `&countdown=0` starts at once. It does not need a server: only `npm run dev:web`. `window.__split` has the players, their instances and scores, and the relay's counts. The debug handles of the games (`window.__tiles`, ...) belong to the last copy mounted, so for scripted checks read the others through the page's own pointers.
 
 ## How a party is chosen
 
@@ -126,11 +129,13 @@ The server accepts 1 to 12 known game ids (repeats allowed) and answers anything
 ## Project layout
 
 ```
-src/shared/      wire protocol, constants, seeded RNG, theme.css
+src/shared/      wire protocol, constants, seeded RNG, theme.css, gamerelay.ts
 src/minigames/   meta.ts (titles, durations, formatScore), types.ts, index.ts (loaders),
-                 one folder per game (index.ts, logic.ts, style.css), dev harness
+                 stage-views.ts (lazy registry of stage views), kit/ (canvas kit, ghosts, stage helper),
+                 one folder per game (index.ts, logic.ts, optional stage.ts, style.css), dev harness
 src/server/      Worker + Room Durable Object (index.ts), pure Director (director.ts), scoring.ts
-src/client/      connection.ts: WebSocket with reconnect and server clock sync
+src/client/      connection.ts: WebSocket with reconnect and server clock sync;
+                 gamechannel.ts: one round's game channel on a phone or the stage
 src/play/        phone client, served at /
 src/stage/       big-screen stage, served at /stage (stage.html in Vite dev)
 scripts/         e2e.mjs, e2e-bots.mjs, bots.mjs, tunnel.mjs, party.mjs, dev-api.mjs
@@ -145,11 +150,52 @@ The Director has no I/O of its own: the Durable Object adapter feeds it sockets 
 What each game is and the shared rules are in [docs/minigames.md](docs/minigames.md). Canvas games are built on the kit in `src/minigames/kit/` (fixed timestep, the 360 x 640 arena, input, drawing helpers); look at `src/minigames/tiles/` for an example.
 
 1. Create `src/minigames/<id>/` with `index.ts` (exports `mount(el, ctx)` returning `{ start, end, destroy }`, see `src/minigames/types.ts`), `logic.ts` (pure, testable rules; put a test in `test/minigames/`) and `style.css`.
-2. Add an entry to `MINIGAMES` in `src/minigames/meta.ts`: title, one-line instruction, emoji icon, `durationMs`, `scoring` (`higher-wins` or `lower-wins`), `live` (how the stage shows the round: `race`, `survival`, or `custom`, which falls back to the race view for now) and `minPlayers`. Extend `formatScore` so the stage and phones can print the score.
+2. Add an entry to `MINIGAMES` in `src/minigames/meta.ts`: title, one-line instruction, emoji icon, `durationMs`, `scoring` (`higher-wins` or `lower-wins`), `live` (how the stage shows the round: `race`, `survival`, or `custom` for a game that supplies its own stage view; a game with a view in `stage-views.ts` shows the view, and the bars of its `live` style (race for `custom`) while the view loads or if it fails) and `minPlayers`. Extend `formatScore` so the stage and phones can print the score.
 3. Add a loader to `src/minigames/index.ts`.
-4. Teach `scripts/bots.mjs` a plausible score for it (`planRound`).
+4. Teach `scripts/bots.mjs` a plausible score for it (`planRound`), and, if it uses the game channel, a sender (`SENDERS`).
 
 Nothing else lists games: the pool is `MINIGAMES`, so the new game is picked at random once its meta entry exists. The e2e test hard-codes every game's duration, scoring direction and score text (`GAMES` and `expectedScoreText` in `scripts/e2e.mjs`); add the new game there, and a player for it in `scripts/e2e-bots.mjs`, if it should be played in `--all`.
+
+### Games that talk to each other
+
+Wave-2 games need the phones to exchange messages through the room server. The server does not understand them: it orders, timestamps and relays them. The contract is in [docs/minigames.md](docs/minigames.md) ("The game channel", "Stage views", "Ghosts"); this is how to use it.
+
+**Sending and receiving.** `ctx.send(data, { volatile? })` and `ctx.onMessage(handler)` (a canvas game uses `kit.send` and `kit.onMessage`). `data` is any JSON value of at most 200 bytes serialised; by convention an array whose first element is a short tag, so parts of a game can share the channel. At most 15 messages a second per player; extra ones vanish silently. A normal message goes to everyone including its sender, and the echo is the truth: do not apply your own message to your own state until it comes back. A volatile message goes to everyone but its sender and is not kept (use it for positions that are resent anyway). The handler gets `{ from, at, data }`: `from` is the player id, `at` is ms since go on the server's clock, so order and timing are the same on every phone. Messages that arrive before a handler is registered are held and delivered in order to the first one. Messages go out only during the live beat, for the current round, from players in that round; a phone that reloads mid-round gets the round's normal messages again, in one batch.
+
+```ts
+// src/minigames/fuse/index.ts (sketch): the holder throws the bomb to a player
+export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
+  const instance = mountGame(container, ctx, (kit) => {
+    let state = startFuse(ctx.seed, ctx.players);          // logic.ts: pure
+    kit.onMessage((m) => { state = applyMessage(state, m); }); // the same ordered stream on every phone
+    kit.input({ tap: (at) => {
+      const target = playerAt(at, ctx.players);
+      if (target) kit.send(['throw', target.id]);          // not applied until it echoes back
+    } });
+    return { update(dt, t) { state = advance(state, t); }, draw: (c, f) => drawFuse(c, state, f.t), score: () => scoreOf(state, ctx.me.id) };
+  });
+  return { start: () => instance.start(), end: () => instance.end(), destroy: () => instance.destroy() };
+}
+```
+
+Register `onMessage` handlers inside the build function: the kit holds what arrives before it returns and delivers it to every handler, so none is missed. Game rules for such games are a pure function of the seed and the ordered stream (`applyMessage` above lives in `logic.ts`), so they are unit tested without a network.
+
+**Ghosts.** `kit.ghosts` shows the other players as translucent avatars with their initial. Call `kit.ghosts.publish(x, y)` every step with your position: it sends `['g', x, y]` (whole numbers) as a volatile message at most eight times a second, and nothing before go or after the game is over. `kit.ghosts.draw(c)` draws everyone else interpolated 150 ms in the past; a ghost that has sent nothing for 1.5 s fades out over 0.4 s, and `kit.ghosts.drop(id)` removes one at once (Last Tile does that on `['out']`). `kit.ghosts.poses()` returns `{ player, x, y, alpha }` for a game that draws them its own way: Rail Rush publishes the cart's x in arena units and its distance in tenths of a row, and draws a ghost as a small cart at that row. Ghosts are a picture only: nothing in the simulation or the score may depend on them.
+
+**Stage views.** A game can have its own picture on the stage's live screen: add `src/minigames/<id>/stage.ts` exporting `mountStage(container, ctx): { destroy() }` and register it in `src/minigames/stage-views.ts` (a lazy `import()`, so the stage bundle never contains a game; `test/stage/imports.test.ts` checks this). `ctx` is `{ seed, durationMs, players, now(), onMessage(handler) }`: `now()` is ms since go on the synced clock, `onMessage` delivers the same stream the phones get, volatile messages included, and, after a reload of the stage, the replay of the round so far. A view must draw from the seed, the clock and that stream alone, so it looks the same after a reload. The stage keeps its header; the view gets the whole area below it, and until it has loaded (or if it fails to) the stage shows the bars for the game's `live` style. For an arena game use `mountArenaStage` from `src/minigames/kit/stageview.ts`: the arena from above on the left, a roster with IN and OUT on the right, everyone's avatar from the ghost messages and a fall from a normal `['out']` message; you supply the board:
+
+```ts
+// src/minigames/tiles/stage.ts
+export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
+  const board = buildBoard(ctx.seed);
+  return mountArenaStage(container, ctx, {
+    focus: { x: 2, y: 90, w: 356, h: 496 },           // the part of the 360 x 640 arena worth showing
+    drawBoard: (c, t) => drawBoard(c, board, t),      // t: ms since go, already shifted like the avatars
+  });
+}
+```
+
+**Trying it.** `dev-games.html?game=<id>&players=3&split=1&stage=1` (see "Minigame dev harness") runs one copy per player and the stage view, with the same relay rules as the server: the page uses the very `GameRelay` the Director uses (`src/shared/gamerelay.ts`), so limits, batching, timestamps, echo and volatile behave as on the wire. For the server's side, `test/server/game.test.ts`; for a bot party that exercises it end to end, add a sender for the game to `SENDERS` in `scripts/bots.mjs`.
 
 ## Known limits
 

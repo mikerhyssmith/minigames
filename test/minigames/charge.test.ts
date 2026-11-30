@@ -56,7 +56,7 @@ describe('charge curve', () => {
 });
 
 describe('charge limits and the tell', () => {
-  it('are seeded, one per attempt, between 55 and 97', () => {
+  it('are seeded, one per attempt, between 35 and 97', () => {
     expect(buildLimits(2)).toEqual(buildLimits(2));
     expect(buildLimits(2)).not.toEqual(buildLimits(3));
     for (let seed = 0; seed < 300; seed++) {
@@ -70,6 +70,21 @@ describe('charge limits and the tell', () => {
     }
     const seen = new Set(Array.from({ length: 300 }, (_, i) => buildLimits(i)[0]));
     expect(seen.size).toBeGreaterThan(25); // the whole range gets used
+  });
+
+  it('leaves the scripted poor player (e2e: bank at 30) a release point under every possible limit', () => {
+    const POOR_BANKS_AT = 30; // scripts/e2e-bots.mjs
+    expect(POOR_BANKS_AT).toBeLessThan(LIMIT_MIN);
+    for (let seed = 0; seed < 300; seed++) {
+      const s = createState(seed);
+      for (let i = 0; i < ATTEMPTS; i++) {
+        holdTo(s, POOR_BANKS_AT);
+        expect(s.results[i]!.kind).toBe('bank');
+        expect(s.results[i]!.value).toBeGreaterThanOrEqual(POOR_BANKS_AT);
+        expect(s.results[i]!.value).toBeLessThanOrEqual(POOR_BANKS_AT + 1);
+        nextAttempt(s);
+      }
+    }
   });
 
   it('begins 15 points below the limit and grows to 1 at the limit', () => {

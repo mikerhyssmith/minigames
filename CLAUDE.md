@@ -45,10 +45,15 @@ problems as well, but has not been run yet.
 - `npm run typecheck`: two TypeScript programs, client and server.
 - `npm test`: Vitest unit tests.
 - `npm run e2e`: a whole party in headless Chromium against the built Worker,
-  with an explicit playlist (the three original games, `tiles`, `rail`).
+  with an explicit playlist (the three original games, `tiles`, `rail`). The
+  tiles round also checks the game channel (ghosts on the phones, the Last Tile
+  stage view, and a reload of the stage mid-round); the rail round checks ghosts.
   `npm run e2e -- --all` adds a second party with the other six new games, and
   `--games a,b` plays just those. Besides `--lan`, `--shots DIR`, `--phone WxH`,
   `--port`. Needs a global Playwright; do not add Playwright to `package.json`.
+- `npm run dev:web` then `/dev-games.html?game=tiles&players=3&split=1&stage=1`:
+  several players' copies of a game side by side, joined by an in-page relay
+  (no server needed). This is how to develop games that use the game channel.
 - `npm run dev:api` and `npm run dev:web`: Worker on 8787 and Vite on 5173.
   In Vite dev the stage is `/stage.html`; the built Worker serves it at `/stage`.
 - `node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host`:
@@ -74,8 +79,16 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
 - Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.
-  The stage shows `survival` rounds with OUT labels; `custom` falls back to the
-  race view until custom stage views exist.
+  The stage shows `survival` rounds with OUT labels; `custom` (a game with its
+  own stage view) shows the race bars while the view loads or if it has none.
+- The game channel (phones talking through the server, `docs/minigames.md`)
+  has its rules in `src/shared/gamerelay.ts`, used by the Director and by the
+  dev page's relay, so they cannot drift. Its client end is
+  `src/client/gamechannel.ts`. `kit.send`, `kit.onMessage` and `kit.ghosts` are
+  in the kit; a stage view is `src/minigames/<id>/stage.ts` plus an entry in
+  `src/minigames/stage-views.ts`. The stage bundle must not import a game
+  statically (`test/stage/imports.test.ts` checks), and a stage view may use
+  only its `StageContext`, so it draws the same after a reload.
 - The e2e test (`scripts/e2e.mjs`, players in `scripts/e2e-bots.mjs`) knows
   every game: its expected score text and a scripted player that reads the
   game's debug object (`window.__tiles`, `__beam`, `__rail`, `__dbg`,
@@ -92,5 +105,11 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   players that dispatch pointer events (`npm run e2e -- --all`). Nobody has
   played them with a finger on a real phone: real multi-touch, drag feel,
   difficulty, and how the arena sits under a notch or home bar are untested.
+- The game channel, ghosts and the Last Tile stage view have run only against a
+  local server in headless Chromium (and the in-page relay): no real network
+  latency or jitter between phones, so the 150 ms ghost delay and the 50 ms
+  batching are untested on wifi or mobile data, and the stage view has not
+  been seen on a real TV. Bandwidth is computed (about 5.5 KB/s to a phone and
+  6 KB/s to the stage with 12 players in Last Tile), not measured on a device.
 - Music and the announcer played during that party, so sound works on the
   stage. It has not been tried in a TV's own browser.

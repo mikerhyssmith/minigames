@@ -197,8 +197,8 @@ Controls and numbers are the starting point; tune by play.
   for everyone. Still holding at the limit: the cell blows and banks 0.
 - The cell gives a tell: it starts to flicker 15 points below the limit, more
   violently as it nears. Reading the tell is the skill. The limit can be low
-  enough that no fixed release point is safe: always letting go at 35 banks
-  105, well under what reading the tell earns.
+  enough that no fixed release point is safe: always letting go at 34 banks
+  102 (35 would blow on a limit of 35), well under what reading the tell earns.
 - 7 s per attempt, with a short pause between. After the third, `finish`.
 - Progress: attempts done / 3.
 
@@ -217,15 +217,21 @@ the messages; it orders them, timestamps them and passes them on.
 - Server to every round player and every stage:
   `{ type: 'game', round, items: [{ from, at, data }] }`, flushed every 50 ms
   in arrival order. `at` is the server's receive time and never goes
-  backwards.
+  backwards. A batch is sent only if the recipient has something in it (a
+  player's own volatile messages do not count), and whatever is waiting when
+  the round ends is flushed first, so the last messages are not lost.
 - A normal message goes to everyone including its sender, who treats the echo
   as the truth. All phones apply the same ordered, timestamped stream, so they
   agree on the outcome without the server knowing the rules.
 - A volatile message (positions) goes to everyone except its sender and is
   not kept.
 - The server keeps the round's normal messages (up to 4000; later ones are
-  still relayed but not kept) and replays them, in one `game` message, to a
-  round player or stage that connects during `live`.
+  still relayed but not kept) and replays them, in one `game` message sent
+  right after the welcome, to a round player or stage that connects during
+  `live`. A message is kept when it is flushed, so a replay never repeats one
+  that is still waiting for the next flush. The log is cleared at the start and
+  at the end of every round. The rules live in `src/shared/gamerelay.ts`, which
+  the Director and the dev page share.
 - `MinigameContext` gains `send(data, opts?: { volatile?: boolean })` and
   `onMessage(handler)`. The handler receives `{ from, at, data }` with `at` in
   ms since go. Messages that arrive before a handler is registered are held
@@ -249,28 +255,43 @@ reload as before it.
 
 The stage keeps its header (title, time left, count) and gives the view the
 whole area below it. Views are loaded lazily from a registry beside the
-minigame registry. A game without a stage view gets the bars for its `live`
-style. The kit has a helper for arena games: the 360 x 640 arena drawn from
-above on the left, and a roster with IN and OUT on the right.
+minigame registry (`src/minigames/stage-views.ts`), starting at the intro beat.
+A game without a stage view gets the bars for its `live` style, and so does a
+game whose view has not loaded yet or fails to. Last Tile keeps `live:
+'survival'` for exactly that fallback. The kit has a helper for arena games
+(`mountArenaStage`): the arena from above on the left (all of the 360 x 640, or
+a `focus` rectangle of it), and a roster with IN and OUT on the right, in the
+bars' style: IN is quiet until time-up, OUT is loud, and fallen players move
+to the bottom, the last to fall highest.
 
 ### Ghosts
 
 Arena games broadcast the avatar's position eight times a second as volatile
 messages (`['g', x, y]`, whole logical units) and draw the other players as
 translucent avatars with their initial, interpolated 150 ms behind, with no
-collisions. A ghost that has sent nothing for 1.5 s fades out. The kit owns
-this (`kit.ghosts`). Used by Last Tile, Rail Rush and Crossfire.
+collisions. A ghost that has sent nothing for 1.5 s fades out (over 0.4 s), and
+a game can drop one at once (`kit.ghosts.drop`). The kit owns this
+(`kit.ghosts`: `publish(x, y)` every step, which sends at most eight a second;
+`draw(c)`; `poses()` for games that draw them their own way). Used by Last
+Tile, Rail Rush and Crossfire. In Rail Rush a ghost is another cart: the
+message carries the cart's x in arena units and its distance in tenths of a
+row, and the ghost is drawn as a small translucent cart on its track at its
+row, when that row is on screen.
 
-Last Tile also sends a normal `['out']` when the player falls, and has a
-stage view: the board from above, tiles flashing and dropping on the seeded
-schedule, every avatar moving, and the roster.
+Last Tile also sends a normal `['out']` when the player falls (just before it
+reports its result, because the last result ends the round), and has a stage
+view: the board from above, tiles flashing and dropping on the seeded schedule,
+every avatar moving, and the roster. The stage draws all of it, board and
+avatars alike, 150 ms in the past, so a player is on a tile that is still
+there when it sinks; a fall shows at the `at` of its message.
 
 ### Trying multiplayer games without a server
 
 The dev page (`dev-games.html`) can mount several players' copies of a game
 side by side in one page (`?players=3&split=1`), joined by an in-page relay
-that follows the channel rules above, and can add the game's stage view
-(`&stage=1`).
+that follows the channel rules above (it runs the same `GameRelay` as the
+server), and can add the game's stage view (`&stage=1`) and a delay on every
+delivery (`&lag=80`).
 
 ### Fuse (`fuse`), 2+ players
 

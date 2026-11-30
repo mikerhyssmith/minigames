@@ -188,6 +188,8 @@ function finish(state) {
   if (opts.flags.has('stage')) {
     console.log(`STAGE received progress=${stageCounts.progress} emote=${stageCounts.emote} game=${stageCounts.game} (${stageCounts.gameItems} items, ${stageCounts.gameBytes} bytes)`);
   }
+  const first = bots.find((b) => b instanceof Bot);
+  if (first?.game.batches) console.log(`BOT ${first.label} received game=${first.game.batches} (${first.game.items} items, ${first.game.bytes} bytes)`);
   if (finished) return;
   finished = true;
   clearTimeout(deadline);
@@ -268,6 +270,11 @@ class Conn {
     } else if (msg.type === 'emote') {
       this.onEmote?.(msg);
     } else if (msg.type === 'game') {
+      if (this.game) {
+        this.game.batches++;
+        this.game.items += msg.items.length;
+        this.game.bytes += bytes;
+      }
       this.onGame?.(msg, bytes);
     }
   }
@@ -282,6 +289,7 @@ class Bot extends Conn {
     super(name, { type: 'hello', role: 'player', name, token: randomBytes(12).toString('hex') });
     this.isStarter = isStarter;
     this.handledRound = -1;
+    this.game = { batches: 0, items: 0, bytes: 0 }; // what the game channel delivered to this bot
     this.timers = [];
     this.startScheduled = false;
   }
