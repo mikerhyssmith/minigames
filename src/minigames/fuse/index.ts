@@ -9,7 +9,7 @@ import {
   type Frame,
 } from '../kit';
 import {
-  BLAST_MS, bombPose, clamp01, drawBlast, drawBomb, drawPips, drawPlayer, ellipsePerimeter, phonePoints,
+  BLAST_MS, bombAnchor, bombPose, clamp01, drawBlast, drawBomb, drawPips, drawPlayer, ellipsePerimeter, phonePoints,
   pipLanding, pulseOf, shortName, type Pt, type Ring,
 } from './draw';
 import {
@@ -52,6 +52,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     const R = avatarRadius(n);
     const bombR = R * 0.74;
     const nameSize = n <= 6 ? 15 : 12;
+    const titleSize = n <= 8 ? 40 : 34;
     const nameMax = n <= 6 ? 9 : 7;
 
     let committed = createFuse(ctx.seed, ids); // what the stream says so far; only messages move it
@@ -66,14 +67,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       committed = applyMessage(committed, m);
     });
 
-    const anchor = (i: number): Pt => {
-      const p = points[i]!;
-      const dx = RING.cx - p.x;
-      const dy = RING.cy - p.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const off = R + bombR * 0.55;
-      return { x: p.x + (dx / d) * off, y: p.y + (dy / d) * off };
-    };
+    const anchor = (i: number): Pt => bombAnchor(points[i]!, RING, R, bombR);
 
     const send = (target: number, t: number): void => {
       sentAt = t;
@@ -214,7 +208,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         for (const e of s.explosions.slice(-2)) {
           const k = (t - e.at) / BLAST_MS;
           const v = points[e.victim]!;
-          if (k > 0 && k < 1) drawBlast(c, v.x, v.y, R, k, ctx.seed * 31 + e.bomb);
+          if (k > 0 && k < 1) drawBlast(c, v.x, v.y, R * 0.85, k, ctx.seed * 31 + e.bomb);
         }
 
         // Taps: a ring where the touch went.
@@ -244,8 +238,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           c.save();
           c.translate(RING.cx, midY - 12);
           c.scale(wob, wob);
-          drawText(c, 'THROW IT', 3, 4, { size: 40, colour: rgba('#000000', 0.45), alpha: ready >= 1 ? 1 : 0.5 });
-          drawText(c, 'THROW IT', 0, 0, { size: 40, colour: PALETTE.yellow, alpha: ready >= 1 ? 1 : 0.55 });
+          drawText(c, 'THROW IT', 3, 4, { size: titleSize, colour: rgba('#000000', 0.45), alpha: ready >= 1 ? 1 : 0.5 });
+          drawText(c, 'THROW IT', 0, 0, { size: titleSize, colour: PALETTE.yellow, alpha: ready >= 1 ? 1 : 0.55 });
           c.restore();
           drawText(c, 'Tap a rival', RING.cx, midY + 24, { size: 19, colour: PALETTE.text, alpha: ready >= 1 ? 1 : 0.6 });
           fillRoundRect(c, RING.cx - 62, midY + 46, 124, 9, 4.5, rgba('#000000', 0.35));

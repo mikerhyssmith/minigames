@@ -22,18 +22,52 @@ export interface Ring {
   ry: number;
 }
 
-// Player i sits at angle first + 2 pi * i / n, clockwise on screen (y down).
+// n points spaced evenly by arc length along the ellipse, the first at angle
+// `first` (clockwise on screen, y down). Even spacing keeps a wide ring from
+// crowding its ends.
 export function ringPoints(n: number, first: number, ring: Ring): Pt[] {
-  return Array.from({ length: n }, (_, i) => {
-    const a = first + (2 * Math.PI * i) / n;
-    return { x: ring.cx + ring.rx * Math.cos(a), y: ring.cy + ring.ry * Math.sin(a) };
-  });
+  const STEPS = 720;
+  const at = (a: number): Pt => ({ x: ring.cx + ring.rx * Math.cos(a), y: ring.cy + ring.ry * Math.sin(a) });
+  const cum: number[] = [0];
+  let prev = at(first);
+  for (let i = 1; i <= STEPS; i++) {
+    const p = at(first + (2 * Math.PI * i) / STEPS);
+    cum.push(cum[i - 1]! + Math.hypot(p.x - prev.x, p.y - prev.y));
+    prev = p;
+  }
+  const total = cum[STEPS]!;
+  const out: Pt[] = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const target = (total * k) / n;
+    while (j < STEPS - 1 && cum[j + 1]! < target) j++;
+    const span = cum[j + 1]! - cum[j]! || 1;
+    const f = (target - cum[j]!) / span;
+    out.push(at(first + (2 * Math.PI * (j + f)) / STEPS));
+  }
+  return out;
 }
 
 // The phone's ring: the local player at the bottom, the others clockwise in the round's order.
 export function phonePoints(n: number, me: number, ring: Ring): Pt[] {
   const pts = ringPoints(n, Math.PI / 2, ring);
   return Array.from({ length: n }, (_, i) => pts[(i - me + n) % n]!);
+}
+
+// Where the bomb rests beside a player: toward the middle of the ring (`flatten`
+// below 1 flattens the vertical part, so a bomb at the top or bottom of a wide
+// ring sits beside its holder instead of in the middle). A player on the ring's
+// vertical axis has it on their left.
+export function bombAnchor(pt: Pt, ring: Ring, R: number, bombR: number, flatten = 1): Pt {
+  let dx = ring.cx - pt.x;
+  let dy = (ring.cy - pt.y) * flatten;
+  if (flatten < 1 && Math.abs(dx) < R) {
+    dx = -1;
+    dy = Math.sign(ring.cy - pt.y) * 0.25;
+  }
+  const d = Math.hypot(dx, dy) || 1;
+  const off = R + bombR * 0.7;
+  return { x: pt.x + (dx / d) * off, y: pt.y + (dy / d) * off };
 }
 
 export function ellipsePerimeter(a: number, b: number): number {
@@ -201,7 +235,7 @@ export function drawBlast(c: CanvasRenderingContext2D, x: number, y: number, r: 
   c.strokeStyle = rgba('#ffffff', 0.8 * (1 - k));
   c.lineWidth = Math.max(1, r * 0.22 * (1 - k));
   c.beginPath();
-  c.arc(x, y, r * (1 + 2.6 * e), 0, Math.PI * 2);
+  c.arc(x, y, r * (1 + 2.1 * e), 0, Math.PI * 2);
   c.stroke();
 
   const rng = createRng(seed);

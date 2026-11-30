@@ -7,7 +7,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { PALETTE, drawText, rgba } from '../kit';
 import {
-  BLAST_MS, bombPose, clamp01, drawBlast, drawBomb, drawPips, drawPlayer, ellipsePerimeter, pipLanding, pulseOf,
+  BLAST_MS, bombAnchor, bombPose, clamp01, drawBlast, drawBomb, drawPips, drawPlayer, ellipsePerimeter, pipLanding, pulseOf,
   ringPoints, shortName, type Pt, type Ring,
 } from './draw';
 import {
@@ -22,6 +22,8 @@ export interface StageLayout {
   points: Pt[];
   R: number;          // avatar radius
   nameSize: number;
+  midY: number;       // the middle of the free space between the avatars at the top and bottom of the ring
+  half: number;       // half the height of that space
 }
 
 // Where everyone sits for a view of w x h pixels. Two players face each other
@@ -33,11 +35,19 @@ export function stageLayout(n: number, w: number, h: number): StageLayout {
   R = Math.max(20 * u, R);
   const nameSize = Math.max(16 * u, Math.min(30 * u, R * 0.55));
   // The name block (name and held time) sits outside the ring, above or below the avatar.
-  const block = nameSize * (n <= 6 ? 2.3 : 1.2);
+  const block = nameSize * (n <= 6 ? 2.3 : 1.6);
   const ry = Math.max(40, h / 2 - R - block - 6 * u);
   const ring: Ring = { cx: w / 2, cy: h / 2, rx: rxMax, ry };
   const points = ringPoints(n, n === 2 ? Math.PI : -Math.PI / 2, ring);
-  return { u, ring, points, R, nameSize };
+  // Free space for the "bombs left" readout: between the avatars near the vertical axis.
+  let top = 8 * u;
+  let bottom = h - 8 * u;
+  for (const p of points) {
+    if (Math.abs(p.x - ring.cx) > ring.rx * 0.4) continue;
+    if (p.y < ring.cy) top = Math.max(top, p.y + R + 8 * u);
+    else if (p.y > ring.cy) bottom = Math.min(bottom, p.y - R - 8 * u);
+  }
+  return { u, ring, points, R, nameSize, midY: (top + bottom) / 2, half: Math.max(20, (bottom - top) / 2) };
 }
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
@@ -78,7 +88,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   function draw(): void {
     const t = ctx.now();
     const s = advance(committed, t);
-    const { u, ring, points, R, nameSize } = layout;
+    const { u, ring, points, R, nameSize, midY, half } = layout;
     const glow = glowOf(s, t);
     const pulse = pulseOf(glow);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -102,14 +112,14 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     const left = bombsLeft(s);
     const lastBlast = s.explosions[s.explosions.length - 1];
     const popK = lastBlast ? clamp01((t - lastBlast.at) / 400) : 1;
-    const half = Math.max(30, ring.ry - R - 14 * u); // room above and below the middle
-    const k = Math.min(1, half / (92 * u));
+    const k = Math.max(0.4, Math.min(1, half / (92 * u)));
+    const cy = midY;
     const hot = lastBlast && t - lastBlast.at < 1400 && t >= lastBlast.at;
-    drawText(g, hot ? `${shortName(players[lastBlast!.victim]!.name, 10)} is hit!` : 'BOMBS LEFT', ring.cx, ring.cy - 74 * u * k, {
+    drawText(g, hot ? `${shortName(players[lastBlast!.victim]!.name, 10)} is hit!` : 'BOMBS LEFT', ring.cx, cy - 74 * u * k, {
       size: (hot ? 26 : 20) * u * k, colour: hot ? PALETTE.bad : PALETTE.textDim,
     });
     g.save();
-    g.translate(ring.cx, ring.cy - 2 * u * k);
+    g.translate(ring.cx, cy - 2 * u * k);
     const sc = 1 + 0.25 * Math.sin(Math.PI * popK) * (1 - popK);
     g.scale(sc, sc);
     drawText(g, String(left), 0, 0, { size: 110 * u * k, colour: left === 0 ? PALETTE.textDim : PALETTE.yellow });
@@ -117,7 +127,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     const iconR = 10 * u * k;
     for (let b = 0; b < BOMB_COUNT; b++) {
       const x = ring.cx + (b - (BOMB_COUNT - 1) / 2) * iconR * 3;
-      const y = ring.cy + 72 * u * k;
+      const y = cy + 72 * u * k;
       const gone = b < s.explosions.length;
       if (gone) {
         g.beginPath();
@@ -162,7 +172,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       }
       // Hit pips: beside the avatar, on its outer side.
       const side = pt.x < ring.cx - 30 * u ? -1 : 1;
-      const pipSize = Math.max(3.5, R * 0.1);
+      const pipSize = Math.max(5 * u, R * 0.15);
       drawPips(g, pt.x + side * (R + pipSize * 3.2), pt.y, s.hits[i]!, pipSize, {
         vertical: true,
         landing: (k) => pipLanding(s, i, k, t),
@@ -171,14 +181,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 
     // The bomb: beside its holder (toward the middle), flying between players.
     const bombR = R * 0.62;
-    const anchor = (i: number): Pt => {
-      const p = points[i]!;
-      const dx = ring.cx - p.x;
-      const dy = ring.cy - p.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const off2 = R + bombR * 0.7;
-      return { x: p.x + (dx / d) * off2, y: p.y + (dy / d) * off2 };
-    };
+    const anchor = (i: number): Pt => bombAnchor(points[i]!, ring, R, bombR, 0.4);
     const pose = bombPose(s, t, anchor, STAGE_FLIGHT_MS, 90 * u);
     if (pose) drawBomb(g, pose.x, pose.y, bombR * pose.scale, { glow, t });
     for (const e of s.explosions.slice(-2)) {
