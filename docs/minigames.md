@@ -50,6 +50,7 @@ interface MinigameContext {
   durationMs: number;
   me: MinigamePlayer;
   players: MinigamePlayer[];  // everyone in this round, same order on every phone
+  now(): number;              // ms since go on the synced server clock (see "Reloading mid-round")
   reportProgress(value: number): void;
   finish(score: number): void;
 }
@@ -244,6 +245,27 @@ the messages; it orders them, timestamps them and passes them on.
 - Game logic for these games is a pure function of the seed and the ordered
   stream, in `logic.ts`, so it is unit tested without a network.
 
+### Reloading mid-round
+
+A phone that reloads in the middle of a round rejoins by its token, gets the
+live beat, mounts the round's game again and calls `start()` at once, with go
+long past. A kit game starts its clock `ctx.now()` ms in (the missed steps run
+at once, as after a stall), so its time is the shared one again. The
+round's normal messages come back in one replayed batch before the game
+starts, so everything that is a function of the stream is rebuilt: Fuse's bomb
+and hits, Power Struggle's meter (and the phone carries on counting from the
+stream's count for the player, `tapsFromStream`), a Crossfire gunner's strikes.
+What is not rebuilt: volatile messages are not replayed, so a Crossfire dodger
+comes back at its seeded start position (not where it was) and the other
+dodgers' ghosts reappear as their next positions arrive. A strike that went off
+more than a second before the phone heard of it is not judged, so a reloaded
+dodger is not put out by a circle from earlier in the round. A phone whose
+result had already gone out comes back on the "Done!" card without its score
+line (the reveal shows the score). The
+game-clock offset depends on the phone's clock estimate being good by then (it
+is refined from the first syncs); a few tens of ms of error is the same as a
+phone that started late.
+
 ### Stage views
 
 A game can supply its own picture for the stage's live beat:
@@ -251,12 +273,19 @@ A game can supply its own picture for the stage's live beat:
 `mountStage(container, ctx): { destroy() }`, where `ctx` is
 `{ seed, durationMs, players, now(), onMessage(handler) }`: `now()` is ms
 since go on the synced clock and `onMessage` delivers the same stream the
-phones get (including volatile messages, and the replay after a reload). A
+phones get (including volatile messages, and the replay after a reload, to
+every handler the view registers while it mounts). A
 stage view depends on nothing else, so it draws the same picture after a
 reload as before it.
 
 The stage keeps its header (title, time left, count) and gives the view the
-whole area below it. Views are loaded lazily from a registry beside the
+whole area below it. The instance a view returns may have an optional
+`status(): string`. While the view is up the header shows its text in place of
+the race count ("2 of 3 finished", "4 still in"): the stage calls `status()`
+every frame as it renders the header, so it must be cheap and must come from
+the same state as the picture (the clock and the stream, like everything else
+in a view). An empty string, or a throw, falls back to the count. A game
+without a view, and a view without `status()` (Last Tile), keep the count. Views are loaded lazily from a registry beside the
 minigame registry (`src/minigames/stage-views.ts`), starting at the intro beat.
 A game without a stage view gets the bars for its `live` style, and so does a
 game whose view has not loaded yet or fails to. Last Tile keeps `live:
@@ -264,7 +293,10 @@ game whose view has not loaded yet or fails to. Last Tile keeps `live:
 (`mountArenaStage`): the arena from above on the left (all of the 360 x 640, or
 a `focus` rectangle of it), and a roster with IN and OUT on the right, in the
 bars' style: IN is quiet until time-up, OUT is loud, and fallen players move
-to the bottom, the last to fall highest.
+to the bottom, the last to fall highest. A game whose roster has a player who
+is neither (Crossfire's gunner) passes `roles` (player id to a tag label and an
+optional colour): that row sits on top, wears the tag instead of IN or OUT, and
+is never marked OUT.
 
 ### Ghosts
 
@@ -302,47 +334,85 @@ delivery (`&lag=80`).
 - Every player's avatar sits in a ring. One bomb. The holder taps another
   player's avatar to throw it: `['t', targetId]`. The bomb moves when the echo
   arrives. A throw counts only if, at the message's timestamp, a bomb is live,
-  the sender holds it and has held it for at least 600 ms.
+  the sender holds it, has held it for at least 600 ms (exactly 600 counts) and
+  the target is another round player. A tap up to 220 ms before the hold is
+  long enough is kept and sent the moment it is; the phone sends at most one
+  throw every 200 ms.
 - Five bombs on a seeded timeline. The first appears at 1.0 s with a seeded
-  holder. Fuse lengths are seeded, about 4.5 to 9 s, and sum so the last
-  explosion is at 39.0 s. When a fuse ends, the holder takes a hit; 1.5 s
-  later the next bomb appears with a seeded player (not the one just hit,
-  with three or more players). The bomb glows for the last 1.5 s of a fuse.
-- Nobody is eliminated; everyone plays the full 40 s.
+  holder. Fuse lengths are seeded, about 4.5 to 9 s (the longest and the
+  shortest differ by at least 2 s), and sum so the last explosion is at 39.0
+  s. When a fuse ends the holder takes a hit; 1.5 s later the next bomb
+  appears with a seeded player (not the one just hit, with three or more
+  players). The bomb glows for the last 1.5 s of a fuse.
+- Tie-break at a fuse's end: a fuse that ends at or before a throw's timestamp
+  has already gone off. A throw stamped at the very millisecond of the
+  explosion is too late and the holder takes the hit; one stamped a
+  millisecond earlier counts. Messages are judged by the server's timestamp,
+  never by a phone's own clock.
+- Hold time is the time a player has held a bomb, summed over their spells; a
+  spell ends at a counted throw or at the explosion (so the holder's last
+  spell counts in full). Hits dominate: one hit outweighs any amount of
+  holding. Nobody is eliminated; everyone plays the full 40 s.
 
 ### Crossfire (`crossfire`), 2+ players
 
-- One against the rest, 25 s, higher wins. One seeded player is the gunner;
-  the rest are dodgers. Shown as `14.2s`.
-- Dodgers drag to move (as Last Tile, capped at 220 u/s) on an open floor of
-  about 320 x 420 u, and see each other as ghosts.
-- The gunner sees the dodgers' ghosts and taps to call a strike:
-  `['s', x, y]`. A strike counts if it is at least 550 ms after the last one
-  that counted. A warning circle of radius 70 u appears on every phone and
-  detonates 800 ms after the message's timestamp.
-- A dodger inside a circle when it detonates is out, judged on that dodger's
-  own phone, and sends `['o', ms]`.
-- Dodger score: ms survived. Gunner score: duration minus the mean survival
-  of the dodgers it heard from; one still in counts as the full duration.
-  When every dodger is out the gunner finishes and the round ends early.
+- One against the rest, 25 s, higher wins. One seeded player is the gunner; the
+  rest are dodgers. Shown as `14.2s`.
+- The floor is an open rectangle of 320 x 420 u at (20, 108) in the 360 x 640
+  arena; a dodger's avatar (radius 14) stays inside it. Dodgers drag to move
+  (relative drag, as Last Tile: the avatar follows the finger's delta, at most
+  220 u/s, with the finger at most 60 u ahead) and see each other as ghosts. They
+  start at seeded positions spread across the floor.
+- The gunner sees the dodgers' ghosts and taps the floor to call a strike:
+  `['s', x, y]`. A warning circle of radius 75 u appears on every phone and
+  detonates 800 ms after the message's timestamp. A strike counts only if it
+  is at least a cooldown after the last one that counted (a strike that did
+  not count does not restart it), and the cooldown depends on how many dodgers
+  there are, because one gunner cannot threaten a crowd at the pace that suits
+  two: 550 ms for up to 4 dodgers, 420 ms for 5 to 7, 320 ms for 8 or more
+  (`cooldownMs(dodgers)` in `logic.ts`: the rules, the gunner's cooldown bar
+  and the tests all use it).
+- Judging: a dodger is judged on their own phone, from where their avatar was
+  at the detonation (at the moment the message arrived, if that was later,
+  which is what a laggy phone sees; a replayed strike that went off long before
+  the phone was back is not judged at all). Inside a circle (the edge counts)
+  means out: the phone sends `['o', ms]`, then its result, and its ghost
+  disappears at once from the others.
+- Dodger score: ms survived (the whole 25 000 if never hit). Gunner score:
+  duration minus the mean survival of the dodgers it heard from. A dodger
+  that is still in counts as the full duration; one that has not been heard
+  from for the last 1.5 s of the round counts until it was last heard. When
+  every dodger it has heard from is out the gunner finishes and the round ends
+  early.
 
 ### Power Struggle (`power`), 2+ players
 
-- Teams, 20 s, higher wins. Teams are a seeded split of the round players,
-  in fixed team colours.
-- Everyone mashes. Phones send their cumulative tap count five times a second
-  as normal messages, `['c', count]`. The meter is
-  `K * (mean taps of A - mean taps of B)`, clamped to -1..1, from each
-  player's latest count in the stream, so uneven teams are fair and every
-  phone agrees. `K` starts at 1/15: a mean lead of 15 taps wins outright.
-- A team wins the moment the meter reaches its end (everyone finishes and the
-  round ends early), or holds the lead at time-up. A level meter at time-up
-  is a draw.
-- Score: `(won ? 1000 : 0) + own taps`, so winners rank above losers and each
-  team ranks by effort. Shown as `Won, 84 taps`.
+- Teams, 20 s, higher wins. Teams are a seeded shuffle of the round players,
+  cut in two (with an odd number the seed also says which team gets the extra
+  player), in fixed team colours: A is teal, B is pink. Every phone and the
+  stage know both teams from the seed alone.
+- Everyone mashes the pad (two thumbs work). Phones send their cumulative tap
+  count five times a second as normal messages, `['c', count]`, and once more
+  just before time-up. A count counts only if it is higher than the sender's
+  last one, is not above 20 taps a second since go (plus 3 taps of slack for the
+  first instants), and its timestamp is not after time-up. The meter is
+  `K * (mean taps of A - mean taps of B)`, clamped to -1..1, from each player's
+  latest count in the stream, so uneven teams are fair and every phone agrees.
+  `K` is 1/20: a mean lead of 20 taps wins outright (the check is done in
+  integers, so exactly 20 is the end of the meter).
+- A team wins the moment the meter reaches its end (the phones finish on that
+  same message and the round ends early; counts after it do not matter), or
+  holds the lead at time-up. A level meter at time-up is a draw: nobody wins.
+- Score: `(won ? 1000 : 0) + own taps` (taps as the stream counted them,
+  capped at 999), so winners rank above losers and each team ranks by effort.
+  Shown as `Won, 84 taps` or `Lost, 31 taps`.
 
 ### Stage views for these games
 
-Fuse shows the ring of players with the bomb moving between them. Crossfire
-shows the arena from above with every dodger and every strike. Power Struggle
-shows the meter and both teams.
+Fuse shows the ring of players with the bomb moving between them; its header
+says how many bombs are left (`4 bombs left`). Crossfire shows the arena from
+above with every dodger and every strike, and a roster with the gunner tagged
+GUNNER on top; its header says how many dodgers are still in (`3 dodgers in`,
+counted as the roster draws it). Power Struggle shows the meter and both teams;
+its header says who leads (`Pink +2`, the lead in mean taps and never 0 for a
+team that leads), `Level`, and when it is decided `Teal wins!` or `Draw`.

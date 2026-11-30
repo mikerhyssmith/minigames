@@ -48,9 +48,14 @@ problems as well, but has not been run yet.
   with an explicit playlist (the three original games, `tiles`, `rail`). The
   tiles round also checks the game channel (ghosts on the phones, the Last Tile
   stage view, and a reload of the stage mid-round); the rail round checks ghosts.
-  `npm run e2e -- --all` adds a second party with the other six new games, and
-  `--games a,b` plays just those. Besides `--lan`, `--shots DIR`, `--phone WxH`,
-  `--port`. Needs a global Playwright; do not add Playwright to `package.json`.
+  `npm run e2e -- --all` adds a second party with the other six new games and a
+  third with `fuse`, `crossfire`, `power`, and `--games a,b` plays just those
+  (`--games fuse,crossfire,power` is the third party alone). Besides `--lan`,
+  `--shots DIR`, `--phone WxH`, `--port`. Needs a global Playwright; do not add
+  Playwright to `package.json`. The third party's checks (`scripts/e2e-wave2.mjs`)
+  run the games' own `logic.ts` (`scripts/game-logic.mjs`: Node strips the
+  types) over the relayed stream; its scripted players behave by the seed's
+  roles (gunner or dodger, team A or B), not by the phone.
 - `npm run dev:web` then `/dev-games.html?game=tiles&players=3&split=1&stage=1`:
   several players' copies of a game side by side, joined by an in-page relay
   (no server needed). This is how to develop games that use the game channel.
@@ -81,6 +86,8 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.
   The stage shows `survival` rounds with OUT labels; `custom` (a game with its
   own stage view) shows the race bars while the view loads or if it has none.
+  A stage view may return `status()`: the text the stage's header shows in
+  place of the race count.
 - The game channel (phones talking through the server, `docs/minigames.md`)
   has its rules in `src/shared/gamerelay.ts`, used by the Director and by the
   dev page's relay, so they cannot drift. Its client end is
@@ -88,11 +95,15 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   in the kit; a stage view is `src/minigames/<id>/stage.ts` plus an entry in
   `src/minigames/stage-views.ts`. The stage bundle must not import a game
   statically (`test/stage/imports.test.ts` checks), and a stage view may use
-  only its `StageContext`, so it draws the same after a reload.
+  only its `StageContext`, so it draws the same after a reload. The channel
+  gives messages held before the first listener to that listener only, so the
+  stage hands a view's handlers the replay through `viewMessages`; a phone's
+  kit game gets the shared game clock from `ctx.now()` when it starts late.
 - The e2e test (`scripts/e2e.mjs`, players in `scripts/e2e-bots.mjs`) knows
   every game: its expected score text and a scripted player that reads the
   game's debug object (`window.__tiles`, `__beam`, `__rail`, `__dbg`,
-  `__mazeDebug`, `__vaultDebug`). A new game, or a change to a game's rules,
+  `__mazeDebug`, `__vaultDebug`, `__fuse`, `__crossfire[playerId]`, `__power`;
+  on the stage `__stageView`, `__fuseStage`, `__powerStage`). A new game, or a change to a game's rules,
   score text or debug object, means updating both scripts and `scripts/bots.mjs`.
 
 ## Not yet verified
@@ -100,11 +111,17 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - One full party has been played on one Android phone through the tunnel.
   Nothing else has run on real devices: no iPhone, no real TV, no room full
   of people.
-- The eight canvas games (`tiles`, `beam`, `rail`, `slide`, `stack`, `maze`,
-  `vault`, `charge`) have been played only in headless Chromium, by scripted
-  players that dispatch pointer events (`npm run e2e -- --all`). Nobody has
-  played them with a finger on a real phone: real multi-touch, drag feel,
-  difficulty, and how the arena sits under a notch or home bar are untested.
+- The eleven canvas games (`tiles`, `beam`, `rail`, `slide`, `stack`, `maze`,
+  `vault`, `charge`, `fuse`, `crossfire`, `power`) have been played only in
+  headless Chromium, by scripted players that dispatch pointer events
+  (`npm run e2e -- --all`), and the last three also by bots. Nobody has played
+  them with a finger on a real phone: real multi-touch, drag feel, difficulty,
+  and how the arena sits under a notch or home bar are untested. For `fuse`,
+  `crossfire` and `power` that includes whether they are any good: the numbers
+  (hold time, strike radius and cooldown, tap pace, the 20-tap lead) are the
+  builders' starting points and have never met a person, and Crossfire with a
+  crowd of dodgers has been seen only with 12 bots. Reloading a phone or the
+  stage in the middle of a round was tried with scripted players only.
 - The game channel, ghosts and the Last Tile stage view have run only against a
   local server in headless Chromium (and the in-page relay): no real network
   latency or jitter between phones, so the 150 ms ghost delay and the 50 ms
