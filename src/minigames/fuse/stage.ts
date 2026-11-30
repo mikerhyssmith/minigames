@@ -31,12 +31,12 @@ export interface StageLayout {
 export function stageLayout(n: number, w: number, h: number): StageLayout {
   const u = Math.min(w / 1180, h / 530);
   const rxMax = w * 0.41;
-  let R = Math.min(60 * u, 0.3 * (ellipsePerimeter(rxMax, h * 0.33) / Math.max(1, n)));
+  let R = Math.min((n <= 3 ? 54 : 60) * u, 0.3 * (ellipsePerimeter(rxMax, h * 0.33) / Math.max(1, n)));
   R = Math.max(20 * u, R);
   const nameSize = Math.max(16 * u, Math.min(30 * u, R * 0.55));
   // The name block (name and held time) sits outside the ring, above or below the avatar.
   const block = nameSize * (n <= 6 ? 2.3 : 1.6);
-  const ry = Math.max(40, h / 2 - R - block - 6 * u);
+  const ry = Math.max(40, h / 2 - R - block - 10 * u);
   const ring: Ring = { cx: w / 2, cy: h / 2, rx: rxMax, ry };
   const points = ringPoints(n, n === 2 ? Math.PI : -Math.PI / 2, ring);
   // Free space for the "bombs left" readout: between the avatars near the vertical axis.

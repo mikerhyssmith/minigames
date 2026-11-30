@@ -66,7 +66,7 @@ export function bombAnchor(pt: Pt, ring: Ring, R: number, bombR: number, flatten
     dy = Math.sign(ring.cy - pt.y) * 0.25;
   }
   const d = Math.hypot(dx, dy) || 1;
-  const off = R + bombR * 0.7;
+  const off = R + bombR * 0.85;
   return { x: pt.x + (dx / d) * off, y: pt.y + (dy / d) * off };
 }
 

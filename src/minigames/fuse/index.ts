@@ -53,6 +53,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     const bombR = R * 0.74;
     const nameSize = n <= 6 ? 15 : 12;
     const titleSize = n <= 8 ? 40 : 34;
+    const boomSize = n <= 4 ? 54 : n <= 8 ? 40 : 34;
     const nameMax = n <= 6 ? 9 : 7;
 
     let committed = createFuse(ctx.seed, ids); // what the stream says so far; only messages move it
@@ -250,8 +251,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           c.save();
           c.translate(RING.cx, midY - 10);
           c.scale(pop, pop);
-          drawText(c, 'BOOM', 3, 4, { size: 54, colour: rgba('#000000', 0.45) });
-          drawText(c, 'BOOM', 0, 0, { size: 54, colour: lastBlast.victim === me ? PALETTE.bad : PALETTE.yellow });
+          drawText(c, 'BOOM', 3, 4, { size: boomSize, colour: rgba('#000000', 0.45) });
+          drawText(c, 'BOOM', 0, 0, { size: boomSize, colour: lastBlast.victim === me ? PALETTE.bad : PALETTE.yellow });
           c.restore();
           drawText(c, lastBlast.victim === me ? 'You are hit' : `${who} is hit`, RING.cx, midY + 30, { size: 20, colour: PALETTE.text });
         } else if (s.live) {
