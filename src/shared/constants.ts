@@ -15,6 +15,12 @@ export const STANDINGS_MS = 8000;
 export const PROGRESS_BROADCAST_MS = 200;
 export const EMOTE_MIN_INTERVAL_MS = 300;
 
+// The game channel (docs/minigames.md, "The game channel").
+export const GAME_MAX_BYTES = 200;      // serialised size of one message's data
+export const GAME_RATE_PER_S = 15;      // per player: refill rate and bucket size of the token bucket
+export const GAME_FLUSH_MS = 50;        // the relay batches what arrived and sends it this often
+export const GAME_LOG_MAX = 4000;       // normal messages kept per round for late joiners and reloads
+
 // Index 0 = first place. Anyone further down who submitted a result gets 1.
 export const PLACEMENT_POINTS = [10, 7, 5, 3, 2];
 export const PARTICIPATION_POINTS = 1;

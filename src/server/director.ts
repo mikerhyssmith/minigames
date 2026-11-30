@@ -13,6 +13,7 @@ import {
   STANDINGS_MS,
   revealDurationMs,
 } from '../shared/constants';
+import { GameRelay, itemsFor, type RelayEntry } from '../shared/gamerelay';
 import { MINIGAMES } from '../minigames/meta';
 import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
 
@@ -61,12 +62,20 @@ export class Director {
   private progressTimer: unknown = null;
   private beatTimer: unknown = null;
   private nextPlayerNumber = 1;
+  private relay: GameRelay;
 
   // History of the current party, for awards and the finale.
   private winnersByRound: string[][] = [];
   private lastStandings: ReturnType<typeof computeStandings> = [];
 
-  constructor(private deps: DirectorDeps) {}
+  constructor(private deps: DirectorDeps) {
+    this.relay = new GameRelay({
+      now: () => deps.now(),
+      setTimer: (fn, ms) => deps.setTimer(fn, ms),
+      clearTimer: (h) => deps.clearTimer(h),
+      flush: (entries) => this.sendGameBatch(entries),
+    });
+  }
 
   get code(): string {
     return this.deps.code;
@@ -115,6 +124,7 @@ export class Director {
   dispose(): void {
     this.clearBeatTimer();
     this.clearProgressTimer();
+    this.relay.reset();
     for (const p of this.players) this.clearRemoveTimer(p);
   }
 
@@ -150,6 +160,9 @@ export class Director {
       case 'result':
         this.handleResult(player, msg.round, msg.score);
         break;
+      case 'game':
+        this.handleGame(player, msg.round, msg.data, msg.volatile === true);
+        break;
     }
   }
 
@@ -158,6 +171,7 @@ export class Director {
       conn.role = 'stage';
       this.deps.send(connId, { type: 'welcome', role: 'stage', playerId: null, state: this.state(), serverNow: this.deps.now() });
       this.broadcastState();
+      this.replayGame(connId, null);
       return;
     }
 
@@ -195,6 +209,7 @@ export class Director {
     conn.playerId = player.id;
     this.deps.send(connId, { type: 'welcome', role: 'player', playerId: player.id, state: this.state(), serverNow: this.deps.now() });
     this.broadcastState();
+    this.replayGame(connId, player.id);
   }
 
   private handleEmote(player: Player): void {
@@ -219,6 +234,39 @@ export class Director {
     this.submitted.set(player.id, Math.max(-MAX_SCORE_MAGNITUDE, Math.min(MAX_SCORE_MAGNITUDE, score)));
     this.broadcastState();
     this.endRoundIfComplete();
+  }
+
+  // ---- game channel ------------------------------------------------------
+
+  private handleGame(player: Player, round: number, data: unknown, volatile: boolean): void {
+    const beat = this.beat;
+    if (beat.kind !== 'live' || beat.round !== round || !this.roundPlayers.includes(player.id)) return;
+    this.relay.submit(player.id, data, volatile);
+  }
+
+  // Every stage gets the whole batch; a round player gets it without their own volatile messages.
+  private sendGameBatch(entries: RelayEntry[]): void {
+    if (this.beat.kind !== 'live') return;
+    const round = this.beat.round;
+    let forStages: ServerMessage | null = null;
+    for (const [id, conn] of this.conns) {
+      if (conn.role === 'stage') {
+        forStages ??= { type: 'game', round, items: itemsFor(entries, null) };
+        this.deps.send(id, forStages);
+      } else if (conn.role === 'player' && conn.playerId && this.roundPlayers.includes(conn.playerId)) {
+        const items = itemsFor(entries, conn.playerId);
+        if (items.length > 0) this.deps.send(id, { type: 'game', round, items });
+      }
+    }
+  }
+
+  // A round player or stage that connects during live gets the round so far, in one message.
+  private replayGame(connId: string, playerId: string | null): void {
+    const beat = this.beat;
+    if (beat.kind !== 'live') return;
+    if (playerId !== null && !this.roundPlayers.includes(playerId)) return;
+    const items = this.relay.kept;
+    if (items.length > 0) this.deps.send(connId, { type: 'game', round: beat.round, items: [...items] });
   }
 
   // ---- show flow ---------------------------------------------------------
@@ -283,6 +331,7 @@ export class Director {
       endsAt,
     };
     this.lastProgressSentAt = -Infinity;
+    this.relay.reset();
     this.afterBeatChange(Math.max(0, endsAt - this.deps.now()), () => this.endRound());
   }
 
@@ -297,6 +346,8 @@ export class Director {
   private endRound(): void {
     const live = this.beat as Extract<Beat, { kind: 'live' }>;
     this.clearProgressTimer();
+    this.relay.flush(); // the last messages of the round still reach everyone
+    this.relay.reset();
     const direction = MINIGAMES[live.game]!.scoring;
     const entries = this.players
       .filter((p) => this.roundPlayers.includes(p.id))
@@ -556,6 +607,11 @@ function parseMessage(raw: string): ClientMessage {
     case 'result':
       if (isNum(m.round) && isNum(m.score)) return { type: 'result', round: m.round, score: m.score };
       throw new BadMessage('Bad result.');
+    case 'game':
+      if (isNum(m.round) && 'data' in m && (m.volatile === undefined || typeof m.volatile === 'boolean')) {
+        return { type: 'game', round: m.round, data: m.data, ...(m.volatile ? { volatile: true } : {}) };
+      }
+      throw new BadMessage('Bad game message.');
     default:
       throw new BadMessage('Unknown message type.');
   }

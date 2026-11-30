@@ -66,7 +66,18 @@ export type ClientMessage =
   | { type: 'emote' }                                   // player; rate-limited by the server
   | { type: 'progress'; round: number; value: number }  // 0..1 during live
   | { type: 'result'; round: number; score: number }
-  | { type: 'again' };                                  // host only, finale only: back to lobby, scores reset
+  | { type: 'again' }                                   // host only, finale only: back to lobby, scores reset
+  // Game channel, live only, round players only. data is any JSON value up to GAME_MAX_BYTES serialised.
+  // volatile: goes to everyone but the sender and is not kept (positions).
+  | { type: 'game'; round: number; data: unknown; volatile?: boolean };
+
+// One message of the game channel as the server relays it. `at` is the
+// server's receive time (epoch ms) and never goes backwards.
+export interface GameItem {
+  from: string;   // player id
+  at: number;
+  data: unknown;
+}
 
 export type ServerMessage =
   | { type: 'welcome'; role: Role; playerId: string | null; state: RoomState; serverNow: number }
@@ -74,4 +85,7 @@ export type ServerMessage =
   | { type: 'sync'; t0: number; t1: number }
   | { type: 'progress'; round: number; values: Record<string, number> } // stage only, at most 5 per second
   | { type: 'emote'; playerId: string }                 // stage only
+  // Game channel batch, in arrival order, flushed every GAME_FLUSH_MS; also the replay to a round
+  // player or stage that connects during live. Round players and stages only.
+  | { type: 'game'; round: number; items: GameItem[] }
   | { type: 'error'; code: ErrorCode; message: string };
