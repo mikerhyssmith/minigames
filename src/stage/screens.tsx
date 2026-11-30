@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import type { GameChannel } from '../client/gamechannel';
 import { MINIGAMES, formatScore } from '../minigames/meta';
+import type { StageViewInstance } from '../minigames/types';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import {
   AWARDS_AT, AWARD_GAP_MS, COUNT_AT, COUNT_MS, FINALE_AWARDS_AT, GO_FLASH_MS, MOVE_AT, awardsShown, clamp01,
@@ -9,7 +10,7 @@ import {
   joinUrl,
 } from './helpers';
 import { useNow } from './ticker';
-import { StageView, hasStageView, type StageViewStatus } from './stageview';
+import { StageView, hasStageView, viewStatusText, type StageViewStatus } from './stageview';
 
 type BeatOf<K extends Beat['kind']> = Extract<Beat, { kind: K }>;
 
@@ -116,6 +117,7 @@ export function Countdown({ beat }: { beat: BeatOf<'countdown'> }) {
 export function Live({ state, beat, progress, channel }: { state: RoomState; beat: BeatOf<'live'>; progress: Record<string, number>; channel: GameChannel | null }) {
   const now = useNow();
   const [viewStatus, setViewStatus] = useState<StageViewStatus>('loading');
+  const viewInstance = useRef<StageViewInstance | null>(null); // the mounted stage view, asked for its header text
   const hasView = hasStageView(beat.game);
   const showBars = !hasView || viewStatus !== 'ready';
   const roundPlayers = useMemo(
@@ -139,7 +141,7 @@ export function Live({ state, beat, progress, channel }: { state: RoomState; bea
     <div class="screen live" style={`--row:calc(var(--u) * ${rowSize(lanes.length, 35, 3.0, 6.5)})`}>
       <div class="live-head">
         <div class="live-title"><span class="live-icon">{meta?.icon}</span> {meta?.title}</div>
-        <div class="live-count">{survival ? `${lanes.length - out} still in` : `${done} of ${lanes.length} finished`}</div>
+        <div class="live-count">{(viewStatus === 'ready' ? viewStatusText(viewInstance.current) : '') || (survival ? `${lanes.length - out} still in` : `${done} of ${lanes.length} finished`)}</div>
         <div class={secs <= 3 ? 'live-time hot' : 'live-time'}>{secs > 0 ? secs : '…'}</div>
       </div>
       <div class="bar-track timer"><div class={left < 0.25 ? 'bar-fill hot' : 'bar-fill'} style={`transform:scaleX(${left})`} /></div>
@@ -155,6 +157,7 @@ export function Live({ state, beat, progress, channel }: { state: RoomState; bea
           channel={channel}
           status={viewStatus}
           onStatus={setViewStatus}
+          instance={viewInstance}
         />
       )}
       {showBars && <div class="lanes">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import {
-  K, WIN_DIFF, applyMessage, finalWinner, initPower, leader, maxPlausibleCount, powerScore, splitTeams, stepMarker,
+  K, WIN_DIFF, applyMessage, finalWinner, initPower, leadSize, leader, maxPlausibleCount, powerScore, powerStatus, splitTeams, stepMarker,
   teamMean, teamShare, type Marker, type PowerState,
 } from '../../src/minigames/power/logic';
 
@@ -231,5 +231,41 @@ describe('power marker ease', () => {
     const n: Marker = { pos: 0, vel: 0 };
     for (let i = 0; i < 200; i++) stepMarker(n, -0.3, 16);
     expect(n.pos).toBeCloseTo(-0.3, 2);
+  });
+});
+
+describe('power stage header', () => {
+  const two = (): PowerState => initPower(5, ids(2));
+  const [a, b] = (() => {
+    const t = splitTeams(5, ids(2));
+    return [t.a[0]!, t.b[0]!];
+  })();
+
+  it('says Level before anyone has tapped, and for equal counts', () => {
+    expect(powerStatus(two(), 1000, DUR)).toBe('Level');
+    expect(powerStatus(feed(two(), [a, 1000, 5], [b, 1100, 5]), 2000, DUR)).toBe('Level');
+  });
+
+  it('names the leader and the lead in mean taps', () => {
+    expect(powerStatus(feed(two(), [a, 1000, 4], [b, 1100, 2]), 2000, DUR)).toBe('Teal +2');
+    expect(powerStatus(feed(two(), [a, 1000, 2], [b, 1100, 5]), 2000, DUR)).toBe('Pink +3');
+  });
+
+  it('never shows +0 for a team that leads', () => {
+    const s = feed(initPower(5, ids(4)), [splitTeams(5, ids(4)).a[0]!, 500, 1]);
+    expect(leader(s)).toBe('a');
+    expect(leadSize(s)).toBe(1);
+    expect(powerStatus(s, 600, DUR)).toBe('Teal +1');
+  });
+
+  it('gives the verdict when the meter reaches an end, even before time-up', () => {
+    const s = feed(two(), [b, 3000, 20]);
+    expect(s.winner).toBe('b');
+    expect(powerStatus(s, 3100, DUR)).toBe('Pink wins!');
+  });
+
+  it('gives the verdict at time-up: the leader wins, a level meter is a draw', () => {
+    expect(powerStatus(feed(two(), [a, 1000, 6], [b, 1100, 2]), DUR, DUR)).toBe('Teal wins!');
+    expect(powerStatus(feed(two(), [a, 1000, 6], [b, 1100, 6]), DUR, DUR)).toBe('Draw');
   });
 });

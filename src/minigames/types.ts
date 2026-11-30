@@ -46,6 +46,11 @@ export interface StageContext {
 
 export interface StageViewInstance {
   destroy(): void;
+  // Optional: a short text for the stage's header, shown in place of the race count
+  // ("3 of 5 finished") while this view is up. The stage calls it every frame as it
+  // renders the header, so it must be cheap and must come from the same state as the picture.
+  // An empty string (or a throw) falls back to the count.
+  status?(): string;
 }
 
 export interface StageViewModule {

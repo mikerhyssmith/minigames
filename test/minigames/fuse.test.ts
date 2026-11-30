@@ -6,7 +6,7 @@ import { stageViews } from '../../src/minigames/stage-views';
 import {
   BOMB_COUNT, FIRST_BOMB_MS, FUSE_TOTAL_MS, GLOW_MS, LAST_EXPLOSION_MS, MAX_FUSE_MS, MIN_FUSE_MS, MIN_HOLD_MS,
   MIN_SPREAD_MS, RESPAWN_MS,
-  advance, applyMessage, bombsLeft, buildTimeline, createFuse, fuseLengths, glowOf, holdReady, holdSoFar,
+  advance, applyMessage, bombsLeft, bombsText, buildTimeline, createFuse, fuseLengths, glowOf, holdReady, holdSoFar,
   hitsOfScore, holdSecondsOfScore, parseThrow, replay, scoreFor, scoreOf, startingHolder,
   type FuseMessage, type FuseState,
 } from '../../src/minigames/fuse/logic';
@@ -430,5 +430,16 @@ describe('fuse score', () => {
     expect(formatScore('fuse', 0)).toBe('No hits, held 0.0s');
     expect(formatScore('fuse', 50000 + 3900)).toBe('5 hits, held 39.0s');
     expect(formatScore('fuse', 10005)).toBe('1 hit, held 0.1s');
+  });
+});
+
+describe('fuse stage header', () => {
+  it('counts the bombs left as they go off', () => {
+    const tl = buildTimeline(7);
+    const s0 = createFuse(7, ['a', 'b', 'c']);
+    expect(bombsText(advance(s0, 0))).toBe('5 bombs left');
+    expect(bombsText(advance(s0, tl.explodeAt[0]!))).toBe('4 bombs left');
+    expect(bombsText(advance(s0, tl.explodeAt[3]!))).toBe('1 bomb left');
+    expect(bombsText(advance(s0, tl.explodeAt[4]!))).toBe('0 bombs left');
   });
 });

@@ -31,6 +31,10 @@ export interface ArenaStageOptions {
   outTag?: string;
   // For a game with no fall: the roster just lists the players.
   roster?: boolean;
+  // Players with a role instead of IN or OUT (the gunner in Crossfire): player id -> the tag's
+  // label (and colour). Their row sits at the top, wears the tag, and is never marked OUT or won.
+  // The avatar of such a player is drawn as usual if the game sends ghost messages for them.
+  roles?: Record<string, { label: string; colour?: string }>;
 }
 
 export const OUT_SINK_MS = 450;
@@ -38,7 +42,7 @@ export const OUT_SINK_MS = 450;
 // What the debug handle (window.__stageView, for the e2e test) reports.
 export interface StageViewDebug {
   avatars(): { id: string; x: number; y: number; out: boolean; shown: boolean }[];
-  roster(): { id: string; name: string; out: boolean }[];
+  roster(): { id: string; name: string; out: boolean; role: string | null }[];
   messages(): number;
 }
 
@@ -151,16 +155,21 @@ export function mountArenaStage(container: HTMLElement, ctx: StageContext, opts:
   function updateRoster(): void {
     const t = shown();
     const timeUp = ctx.now() >= ctx.durationMs;
-    const out = players.filter((p) => isOut(p.id, t)).sort((a, b) => outs.get(b.id)! - outs.get(a.id)!);
-    const live = players.filter((p) => !isOut(p.id, t));
-    const ordered = opts.roster === false ? players : [...live, ...out];
-    const key = ordered.map((p) => `${p.id}${isOut(p.id, t) ? 'o' : timeUp ? 'w' : 'i'}`).join();
+    const roleOf = (id: string) => opts.roles?.[id];
+    const isRole = (id: string): boolean => roleOf(id) !== undefined;
+    const roled = players.filter((p) => isRole(p.id));
+    const out = players.filter((p) => !isRole(p.id) && isOut(p.id, t)).sort((a, b) => outs.get(b.id)! - outs.get(a.id)!);
+    const live = players.filter((p) => !isRole(p.id) && !isOut(p.id, t));
+    const ordered = opts.roster === false ? players : [...roled, ...live, ...out];
+    const key = ordered.map((p) => `${p.id}${isRole(p.id) ? 'r' : isOut(p.id, t) ? 'o' : timeUp ? 'w' : 'i'}`).join();
     if (key === rosterKey) return;
     rosterKey = key;
     list.innerHTML = '';
     for (const p of ordered) {
-      const o = isOut(p.id, t);
-      const li = el('li', o ? 'as-row out' : timeUp ? 'as-row in won' : 'as-row in');
+      const role = roleOf(p.id);
+      const o = !role && isOut(p.id, t);
+      const li = el('li', role ? 'as-row role' : o ? 'as-row out' : timeUp ? 'as-row in won' : 'as-row in');
+      if (role?.colour) li.style.setProperty('--role', role.colour);
       li.dataset.player = p.id;
       li.style.setProperty('--c', p.colour);
       const dot = el('span', 'as-dot');
@@ -170,7 +179,7 @@ export function mountArenaStage(container: HTMLElement, ctx: StageContext, opts:
       li.append(dot, name);
       if (opts.roster !== false) {
         const tag = el('span', 'as-tag');
-        tag.textContent = o ? 'OUT' : 'IN';
+        tag.textContent = role ? role.label : o ? 'OUT' : 'IN';
         li.appendChild(tag);
       }
       list.appendChild(li);
@@ -194,7 +203,7 @@ export function mountArenaStage(container: HTMLElement, ctx: StageContext, opts:
         const pose = book.pose(p.id, ctx.now());
         return { id: p.id, x: pose?.x ?? NaN, y: pose?.y ?? NaN, out: isOut(p.id, t), shown: pose !== null };
       }),
-    roster: () => players.map((p) => ({ id: p.id, name: p.name, out: isOut(p.id, shown()) })),
+    roster: () => players.map((p) => ({ id: p.id, name: p.name, out: !opts.roles?.[p.id] && isOut(p.id, shown()), role: opts.roles?.[p.id]?.label ?? null })),
     messages: () => received,
   };
 

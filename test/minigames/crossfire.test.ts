@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import {
-  AVATAR_R, COOLDOWN_MS, FLOOR, MAX_SPEED, PLAY, SILENT_MS, STRIKE_R, WARN_MS,
-  addDrag, allCountedOut, applyMessage, assignRoles, gunnerScore, isHit, judgeTime, nearFloor, newRound, outShare,
+  AVATAR_R, FLOOR, MAX_SPEED, PLAY, SILENT_MS, STRIKE_R, WARN_MS,
+  addDrag, allCountedOut, applyMessage, assignRoles, cooldownMs, dodgersInText, gunnerScore, isHit, judgeTime, nearFloor, newRound, outShare,
   parseStrike, replay, startMover, startPositions, stepMover, survivalOf, survivedMs, warnProgress,
   type Msg, type Round,
 } from '../../src/minigames/crossfire/logic';
@@ -145,9 +145,25 @@ describe('crossfire strikes', () => {
   it('applies the cooldown at the boundary: 549 ms is too soon, 550 ms counts', () => {
     const r = forceGunner(mk());
     expect(applyMessage(r, strike(gun, 1000), D).kind).toBe('strike');
-    expect(applyMessage(r, strike(gun, 1000 + COOLDOWN_MS - 1), D).kind).toBe('rejected');
-    expect(applyMessage(r, strike(gun, 1000 + COOLDOWN_MS), D).kind).toBe('strike');
+    expect(applyMessage(r, strike(gun, 1000 + 549), D).kind).toBe('rejected');
+    expect(applyMessage(r, strike(gun, 1000 + 550), D).kind).toBe('strike');
     expect(r.strikes.map((s) => s.at)).toEqual([1000, 1550]);
+  });
+
+  it('shortens the cooldown with the number of dodgers: 550 up to 4, 420 for 5 to 7, 320 from 8', () => {
+    expect([1, 2, 3, 4].map(cooldownMs)).toEqual([550, 550, 550, 550]);
+    expect([5, 6, 7].map(cooldownMs)).toEqual([420, 420, 420]);
+    expect([8, 9, 11].map(cooldownMs)).toEqual([320, 320, 320]);
+  });
+
+  it('applies the rule with the cooldown of the round it is in', () => {
+    for (const [dodgers, cd] of [[4, 550], [5, 420], [7, 420], [8, 320], [11, 320]] as const) {
+      const r = newRound(1, players(dodgers + 1));
+      const g = r.gunnerId;
+      expect(applyMessage(r, strike(g, 2000), D).kind).toBe('strike');
+      expect(applyMessage(r, strike(g, 2000 + cd - 1), D).kind).toBe('rejected');
+      expect(applyMessage(r, strike(g, 2000 + cd), D).kind).toBe('strike');
+    }
   });
 
   it('measures the cooldown from the last counted strike, not from a rejected one', () => {
@@ -391,5 +407,14 @@ describe('crossfire geometry helpers', () => {
     expect(FLOOR.h).toBe(420);
     expect(FLOOR.x + FLOOR.w).toBeLessThanOrEqual(360);
     expect(FLOOR.y + FLOOR.h).toBeLessThanOrEqual(640);
+  });
+});
+
+describe('crossfire stage header', () => {
+  it('counts the dodgers still in, with a fall counting from its timestamp', () => {
+    expect(dodgersInText(3, [], 5000)).toBe('3 dodgers in');
+    expect(dodgersInText(3, [4000, 9000], 5000)).toBe('2 dodgers in');
+    expect(dodgersInText(3, [4000, 9000], 9000)).toBe('1 dodger in');
+    expect(dodgersInText(1, [100], 100)).toBe('0 dodgers in');
   });
 });

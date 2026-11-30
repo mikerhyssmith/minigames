@@ -11,7 +11,7 @@ import {
   ringPoints, shortName, type Pt, type Ring,
 } from './draw';
 import {
-  BOMB_COUNT, advance, applyMessage, bombsLeft, createFuse, glowOf, holdSoFar, type FuseState,
+  BOMB_COUNT, advance, applyMessage, bombsLeft, bombsText, createFuse, glowOf, holdSoFar, type FuseState,
 } from './logic';
 
 const STAGE_FLIGHT_MS = 320; // a little slower than on the phones, so a room can follow it
@@ -205,6 +205,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   frame();
 
   return {
+    // The header's count, from the same state as the picture.
+    status: () => bombsText(advance(committed, ctx.now())),
     destroy() {
       dead = true;
       cancelAnimationFrame(raf);

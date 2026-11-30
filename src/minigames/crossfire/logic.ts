@@ -21,7 +21,13 @@ export const MAX_BACKLOG = 60;    // how far the finger may run ahead of the ava
 
 export const STRIKE_R = 75;       // warning circle radius, u
 export const WARN_MS = 800;       // from the strike message's `at` to the detonation
-export const COOLDOWN_MS = 550;   // a strike counts only this long after the previous counted one
+// A strike counts only this long after the previous counted one. One gunner
+// cannot threaten a crowd at the pace that suits two or three dodgers, so the
+// cooldown shortens as the dodgers grow in number. The one place the rule lives:
+// the reducer, the gunner's cooldown bar and the tests all call it.
+export function cooldownMs(dodgers: number): number {
+  return dodgers <= 4 ? 550 : dodgers <= 7 ? 420 : 320;
+}
 export const SILENT_MS = 1500;    // a dodger not heard for this long at the end has gone silent (the kit's ghost silence)
 
 export const STRIKE_TAG = 's';
@@ -171,14 +177,14 @@ export type Applied =
   | { kind: 'none' };
 
 // Applies one message of the stream, in order. A strike counts only from the
-// gunner and only if at least COOLDOWN_MS after the previous counted one (a
+// gunner and only if at least cooldownMs(dodgers) after the previous counted one (a
 // rejected strike does not restart the cooldown). A dodger is "heard" by any
 // message; ['o', ms] marks it out (the first one only).
 export function applyMessage(r: Round, m: Msg, durationMs: number): Applied {
   if (m.from === r.gunnerId) {
     const p = parseStrike(m.data);
     if (!p) return { kind: 'none' };
-    if (r.lastStrikeAt !== null && m.at - r.lastStrikeAt < COOLDOWN_MS) return { kind: 'rejected' };
+    if (r.lastStrikeAt !== null && m.at - r.lastStrikeAt < cooldownMs(r.dodgerIds.length)) return { kind: 'rejected' };
     r.lastStrikeAt = m.at;
     const strike: Strike = { x: p.x, y: p.y, at: m.at, detonateAt: m.at + WARN_MS };
     r.strikes.push(strike);
@@ -233,3 +239,9 @@ export function allCountedOut(r: Round): boolean {
 
 // Share of all dodgers who are out, for the gunner's progress.
 export const outShare = (r: Round): number => (r.dodgerIds.length === 0 ? 0 : r.out.size / r.dodgerIds.length);
+
+// The stage header's text: dodgers still in at game time t, given when each fall was stamped.
+export function dodgersInText(dodgers: number, outAts: readonly number[], t: number): string {
+  const n = dodgers - outAts.filter((at) => t >= at).length;
+  return `${n} dodger${n === 1 ? '' : 's'} in`;
+}

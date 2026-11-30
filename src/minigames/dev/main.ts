@@ -9,7 +9,7 @@ import { createDevRelay, type DevRelay } from './relay';
 
 // Dev-only page: /dev-games.html?game=masher&seed=123[&countdown=3][&bare=1][&players=4]
 //   bare=1     hides the controls and fills the viewport with the game.
-//   players=N  (1..8) how many fake players the game gets; you are the first.
+//   players=N  (1..12) how many fake players the game gets; you are the first.
 // Split screen, for games that talk to each other (docs: README, "Game channel"):
 //   split=1    one copy of the game per player, side by side, joined by an in-page
 //              relay that follows the room server's channel rules.
@@ -37,13 +37,13 @@ const bare = params.get('bare') === '1';
 const split = params.get('split') === '1';
 const withStage = params.get('stage') === '1';
 const lagMs = Math.max(0, Number(params.get('lag') ?? 0) || 0);
-const FAKE_NAMES = ['Ava', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus', 'Hana'];
+const FAKE_NAMES = ['Ava', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivy', 'Jon', 'Kit', 'Lea'];
 const FAKE_PLAYERS: MinigamePlayer[] = FAKE_NAMES.map((name, i) => ({
   id: `p${i + 1}`,
   name,
   colour: PLAYER_COLOURS[i]!,
 }));
-const playerCount = Math.min(8, Math.max(1, Math.round(Number(params.get('players') ?? 1)) || 1));
+const playerCount = Math.min(12, Math.max(1, Math.round(Number(params.get('players') ?? 1)) || 1));
 const players = FAKE_PLAYERS.slice(0, playerCount);
 
 const app = document.getElementById('dev-app')!;
@@ -223,7 +223,8 @@ async function run(): Promise<void> {
     if (split) {
       const stats = window.setInterval(() => {
         const st = relay?.stats();
-        if (st) setInfo(`${meta.icon} ${meta.title} &middot; relay: ${st.accepted} accepted, ${st.dropped} dropped${lagMs ? ` &middot; lag ${lagMs} ms` : ''}`);
+        const header = stageView?.status?.(); // what the stage's header would say
+        if (st) setInfo(`${meta.icon} ${meta.title} &middot; relay: ${st.accepted} accepted, ${st.dropped} dropped${lagMs ? ` &middot; lag ${lagMs} ms` : ''}${header ? ` &middot; stage header: ${header}` : ''}`);
         if (w.__state === 'done') window.clearInterval(stats);
       }, 500);
       timers.push(stats);

@@ -204,6 +204,11 @@ export function replay(seed: number, ids: readonly string[], stream: readonly Fu
 // ---- reading a state
 
 export const bombsLeft = (s: FuseState): number => BOMB_COUNT - s.explosions.length;
+// The stage header's text.
+export const bombsText = (s: FuseState): string => {
+  const n = bombsLeft(s);
+  return `${n} bomb${n === 1 ? '' : 's'} left`;
+};
 export const explodeAtOf = (s: FuseState): number => (s.live ? s.tl.explodeAt[s.bomb]! : -1);
 
 // 0..1 over the last GLOW_MS of the live fuse, 0 when not glowing.

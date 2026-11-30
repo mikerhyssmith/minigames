@@ -1,8 +1,0 @@
-/* Crossfire's roster: the gunner's row sits on top and wears a GUNNER tag instead of IN or OUT. */
-.as-roster .as-row.cf-gunner { order: -1; }
-.as-roster .as-row.cf-gunner .as-tag {
-  min-width: 0; padding: 0.08em 0.55em; letter-spacing: 0.05em;
-  color: #fff; background: var(--bad, #ff5a5f); border-color: var(--bad, #ff5a5f); animation: none;
-}
-.as-roster .as-row.cf-gunner .as-name, .as-roster .as-row.cf-gunner .as-dot { filter: none; }
-.as-roster .as-row.cf-gunner { opacity: 1; }

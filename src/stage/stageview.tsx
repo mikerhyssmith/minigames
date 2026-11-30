@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { GameChannel } from '../client/gamechannel';
 import { stageViews } from '../minigames/stage-views';
-import type { MinigamePlayer, StageViewModule } from '../minigames/types';
+import type { MinigamePlayer, StageViewInstance, StageViewModule } from '../minigames/types';
 import { serverTime } from './ticker';
 
 export type StageViewStatus = 'loading' | 'ready' | 'failed';
@@ -34,6 +34,8 @@ interface Props {
   channel: GameChannel | null;
   status: StageViewStatus;
   onStatus(status: StageViewStatus): void;
+  // Filled with the mounted view (null while there is none), so the header can ask it for its status().
+  instance: { current: StageViewInstance | null };
 }
 
 // Hosts a game's stage view in the area below the live header. The container is
@@ -46,7 +48,7 @@ export function StageView(p: Props) {
 
   useEffect(() => {
     let dead = false;
-    let instance: { destroy(): void } | null = null;
+    let instance: StageViewInstance | null = null;
     loadStageView(p.game).then(
       (mod) => {
         if (dead || !box.current) return;
@@ -59,6 +61,7 @@ export function StageView(p: Props) {
           now: () => serverTime() - goAt,
           onMessage: (h) => channel.onMessage(h),
         });
+        latest.current.instance.current = instance;
         latest.current.onStatus('ready');
       },
       (err) => {
@@ -68,6 +71,7 @@ export function StageView(p: Props) {
     );
     return () => {
       dead = true;
+      latest.current.instance.current = null;
       try {
         instance?.destroy();
       } catch (err) {
@@ -77,4 +81,14 @@ export function StageView(p: Props) {
   }, [p.game, p.round]);
 
   return <div class={p.status === 'ready' ? 'stage-view ready' : 'stage-view'} ref={box} />;
+}
+
+// The header text a mounted view asks for, or '' (no view, no status(), nothing to say, or it threw).
+export function viewStatusText(instance: StageViewInstance | null): string {
+  try {
+    return instance?.status?.() ?? '';
+  } catch (err) {
+    console.error(err);
+    return '';
+  }
 }

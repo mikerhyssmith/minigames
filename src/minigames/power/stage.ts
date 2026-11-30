@@ -7,7 +7,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { PALETTE, FONT, drawAvatar, drawText, fillRoundRect, rgba } from '../kit';
 import { TEAM_COLOUR, TEAM_NAME, drawMeter } from './draw';
-import { applyMessage, finalWinner, initPower, leader, stepMarker, teamMean, type Marker, type PowerState, type Team } from './logic';
+import { applyMessage, finalWinner, initPower, leadSize, leader, powerStatus, stepMarker, teamMean, type Marker, type PowerState, type Team } from './logic';
 
 declare global {
   interface Window {
@@ -145,9 +145,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       drawText(g, head, 0, 0, { size: 76, colour });
       g.restore();
     } else {
-      const lead = meanA - meanB;
       const who = leader(state);
-      const text = who ? `${TEAM_NAME[who]} +${Math.abs(lead).toFixed(0)}` : 'LEVEL';
+      const text = who ? `${TEAM_NAME[who]} +${leadSize(state)}` : 'LEVEL';
       drawText(g, text, W / 2, 54, { size: 44, colour: who ? TEAM_COLOUR[who] : PALETTE.textDim });
     }
 
@@ -202,6 +201,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   window.__powerStage = { state: () => state, shown: () => marker.pos };
 
   return {
+    // The header's text: the lead, "Level", or the verdict.
+    status: () => powerStatus(state, ctx.now(), ctx.durationMs),
     destroy() {
       dead = true;
       cancelAnimationFrame(raf);

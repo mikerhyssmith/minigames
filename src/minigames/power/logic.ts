@@ -16,6 +16,9 @@ export const TAP_CAP = 999;
 
 export type Team = 'a' | 'b';
 
+// The teams' names as the stage's header says them; drawing shows them in capitals.
+export const TEAM_LABEL: Record<Team, string> = { a: 'Teal', b: 'Pink' };
+
 export interface Teams {
   a: string[];
   b: string[];
@@ -150,4 +153,20 @@ export function stepMarker(m: Marker, target: number, dtMs: number): void {
     if (m.pos < -1) { m.pos = -1; m.vel = Math.max(0, m.vel); }
     left -= h;
   }
+}
+
+// How far ahead the leader is, in mean taps, as a whole number that is never 0 for a team that leads.
+export function leadSize(state: PowerState): number {
+  return Math.max(1, Math.round(Math.abs(teamMean(state, 'a') - teamMean(state, 'b'))));
+}
+
+// The stage header's text: the lead ("Pink +2"), "Level", and once the round is decided
+// (the meter reached an end, or time is up) the verdict ("Teal wins!", "Draw").
+export function powerStatus(state: PowerState, nowMs: number, durationMs: number): string {
+  if (state.winner !== null || nowMs >= durationMs) {
+    const w = finalWinner(state);
+    return w ? `${TEAM_LABEL[w]} wins!` : 'Draw';
+  }
+  const who = leader(state);
+  return who ? `${TEAM_LABEL[who]} +${leadSize(state)}` : 'Level';
 }

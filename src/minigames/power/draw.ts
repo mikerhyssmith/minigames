@@ -2,11 +2,11 @@
 // the meter itself, a rope-striped track with a knob that rides on it.
 
 import { PALETTE, darken, drawText, lighten, rgba, roundRectPath } from '../kit';
-import type { Team } from './logic';
+import { TEAM_LABEL, type Team } from './logic';
 
 // Fixed for every phone and the stage, and separate from the players' own colours.
 export const TEAM_COLOUR: Record<Team, string> = { a: PALETTE.teal, b: PALETTE.pink };
-export const TEAM_NAME: Record<Team, string> = { a: 'TEAL', b: 'PINK' };
+export const TEAM_NAME: Record<Team, string> = { a: TEAM_LABEL.a.toUpperCase(), b: TEAM_LABEL.b.toUpperCase() };
 
 export interface MeterOpts {
   x0: number;          // track left

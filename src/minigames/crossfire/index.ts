@@ -11,8 +11,8 @@ import {
 } from '../kit';
 import { BURST_MS, drawBurst, drawFloor, drawStrike } from './draw';
 import {
-  AVATAR_R, COOLDOWN_MS, FLOOR, OUT_TAG, STRIKE_TAG,
-  addDrag, allCountedOut, applyMessage, gunnerScore, isHit, judgeTime, nearFloor, newRound, outShare,
+  AVATAR_R, FLOOR, OUT_TAG, STRIKE_TAG,
+  addDrag, allCountedOut, applyMessage, cooldownMs, gunnerScore, isHit, judgeTime, nearFloor, newRound, outShare,
   startMover, startPositions, stepMover, survivedMs,
   type Mover, type Round, type Strike,
 } from './logic';
@@ -65,9 +65,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     let denied = -Infinity;          // gunner: a tap that came too soon (wall-clock ms)
     let finishedEarly = false;
 
-    // The gunner may strike again COOLDOWN_MS after the last counted strike (from the
-    // stream), or after my own last message, whichever is later.
-    const readyAt = (): number => Math.max(round.lastStrikeAt === null ? -Infinity : round.lastStrikeAt + COOLDOWN_MS, sentAt + COOLDOWN_MS);
+    // The gunner may strike again one cooldown after the last counted strike (from the
+    // stream), or after my own last message, whichever is later. The cooldown depends on
+    // the number of dodgers (logic.ts).
+    const cooldown = cooldownMs(round.dodgerIds.length);
+    const readyAt = (): number => Math.max(round.lastStrikeAt === null ? -Infinity : round.lastStrikeAt + cooldown, sentAt + cooldown);
 
     if (isGunner) {
       kit.input({
@@ -255,8 +257,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       drawHud(c, 'CROSSFIRE', formatScore('crossfire', gunnerScore(round, D, f.t)));
       // Cooldown: fills while reloading, glows when a strike can be called.
       const ready = f.phase !== 'playing' ? f.phase === 'ready' : f.t >= readyAt();
-      const last = readyAt() - COOLDOWN_MS;
-      const frac = f.phase === 'playing' ? clamp01((f.t - last) / COOLDOWN_MS) : 1;
+      const last = readyAt() - cooldown;
+      const frac = f.phase === 'playing' ? clamp01((f.t - last) / cooldown) : 1;
       const shake = now - denied < 220 ? Math.sin(now / 24) * 3 : 0;
       if (f.phase !== 'over') {
         c.save();
