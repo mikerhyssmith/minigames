@@ -295,6 +295,15 @@ describe('crossfire gunner score', () => {
     expect(survivalOf(r2, r2.dodgerIds[0]!, D)).toBe(D - SILENT_MS - 1);
   });
 
+  it('counts a quiet dodger as in during the round, for the live figure', () => {
+    const r = setup(2);
+    const a = r.dodgerIds[0]!;
+    heard(r, [a], 1000);
+    expect(gunnerScore(r, D, 2000)).toBe(0); // 1 s of quiet is not silence yet
+    expect(gunnerScore(r, D, 1000 + SILENT_MS)).toBe(0);
+    expect(gunnerScore(r, D, 1000 + SILENT_MS + 1)).toBe(D - 1000); // past the window: until last heard
+  });
+
   it('leaves out a dodger never heard from, and scores 0 if nobody was', () => {
     const r = setup(3);
     const [a] = r.dodgerIds as [string, string];

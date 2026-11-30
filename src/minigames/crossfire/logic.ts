@@ -204,12 +204,13 @@ export function replay(seed: number, players: readonly { id: string }[], stream:
 
 // How long one dodger survived, as the gunner counts it: the ms in their
 // ['o'], else the whole round, unless they went silent (nothing heard from
-// them for SILENT_MS at the end), in which case until last heard.
-export function survivalOf(r: Round, id: string, durationMs: number): number {
+// them for SILENT_MS before `now`, which is the end of the round unless the
+// phone wants a live figure), in which case until last heard.
+export function survivalOf(r: Round, id: string, durationMs: number, now: number = durationMs): number {
   const o = r.out.get(id);
   if (o !== undefined) return o;
   const last = r.heard.get(id);
-  if (last !== undefined && durationMs - last > SILENT_MS) return Math.min(durationMs, Math.max(0, last));
+  if (last !== undefined && now - last > SILENT_MS) return Math.min(durationMs, Math.max(0, last));
   return durationMs;
 }
 
@@ -217,10 +218,10 @@ export function survivalOf(r: Round, id: string, durationMs: number): number {
 export const countedDodgers = (r: Round): string[] => r.dodgerIds.filter((id) => r.heard.has(id));
 
 // Gunner: duration minus the mean survival of the counted dodgers; 0 if none were ever heard.
-export function gunnerScore(r: Round, durationMs: number): number {
+export function gunnerScore(r: Round, durationMs: number, now: number = durationMs): number {
   const ids = countedDodgers(r);
   if (ids.length === 0) return 0;
-  const mean = ids.reduce((s, id) => s + survivalOf(r, id, durationMs), 0) / ids.length;
+  const mean = ids.reduce((s, id) => s + survivalOf(r, id, durationMs, now), 0) / ids.length;
   return Math.round(durationMs - mean);
 }
 

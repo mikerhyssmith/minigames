@@ -163,7 +163,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         const intro = f.phase === 'ready' ? 1 : clamp01(1 - (f.t - 600) / 1400);
         if (intro > 0 && f.phase !== 'over') {
           drawText(c, isGunner ? 'GUNNER' : 'DODGE', 180, FLOOR.y + FLOOR.h / 2, {
-            size: isGunner ? 84 : 64, colour: rgba(accent, 0.2 * intro),
+            size: isGunner ? 62 : 62, colour: rgba(accent, 0.2 * intro),
           });
         }
 
@@ -252,7 +252,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     }
 
     function drawGunnerHud(c: CanvasRenderingContext2D, f: Frame, now: number): void {
-      drawHud(c, 'CROSSFIRE', formatScore('crossfire', gunnerScore(round, D)));
+      drawHud(c, 'CROSSFIRE', formatScore('crossfire', gunnerScore(round, D, f.t)));
       // Cooldown: fills while reloading, glows when a strike can be called.
       const ready = f.phase !== 'playing' ? f.phase === 'ready' : f.t >= readyAt();
       const last = readyAt() - COOLDOWN_MS;
