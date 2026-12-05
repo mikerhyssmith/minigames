@@ -20,6 +20,7 @@ export const SKIER: CharacterDef = {
     keys: { w: 'snow', W: 'white', v: 'snowShade', k: 'ink', o: 'orange', Y: 'yellow', g: 'gold', s: 'skin1', d: 'skin1d', m: 'skin1d' },
   },
   skin: 'skin1',
+  mount: 'skis',
   build: 'bulky',
   torso: { along: [[0, 'teamMid']], pattern: 'zip', patternColour: 'teamDark' },
   upperArm: { along: [[0, 'teamMid']] },

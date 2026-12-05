@@ -19,6 +19,7 @@ export const HOOPS: CharacterDef = {
     ],
     keys: { h: 'hairBlack', B: 'teamMid', s: 'skin4', d: 'skin4d', m: 'skin4d', k: 'ink' },
   },
+  headExtra: { bitmap: { rows: ['..hhhh..', '.hhhhhh.', 'hhhhhhhh'], keys: { h: 'hairBlack' } }, dx: 1, dy: -3 },
   skin: 'skin4',
   build: 'slim',
   tall: 2,

@@ -6,13 +6,13 @@ export const SWIMMER: CharacterDef = {
   id: 'swimmer',
   head: {
     rows: [
-      '..BBBBBB..',
+      '...BBBB...',
+      '..BAABBB..',
       '.BAABBBBB.',
-      '.BAABBBBBB',
       '.BBBBBBBBC',
       '.CCCCCCCC.',
-      '.CCYwYYYs.',
-      '.dssssssss',
+      '.CYYYYYYY.',
+      '.CYwYYYYY.',
       '..ssssmss.',
       '..dsssss..',
       '...dddd...',

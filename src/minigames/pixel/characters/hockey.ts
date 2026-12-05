@@ -17,7 +17,7 @@ export const HOCKEY: CharacterDef = {
       '..dsssbsb.',
       '...bbbbb..',
     ],
-    keys: { h: 'charcoal', H: 'steel', b: 'silver', s: 'skin2', d: 'skin2d', k: 'ink' },
+    keys: { h: 'teamMid', H: 'teamLight', b: 'silver', s: 'skin2', d: 'skin2d', k: 'ink' },
   },
   skin: 'skin2',
   build: 'bulky',

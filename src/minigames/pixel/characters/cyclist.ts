@@ -25,6 +25,7 @@ export const CYCLIST: CharacterDef = {
     dy: 2,
   },
   skin: 'skin4',
+  mount: 'bike',
   build: 'slim',
   torso: { along: [[0, 'teamMid']], pattern: 'sideStripe', patternColour: 'snow' },
   upperArm: { along: [[0, 'teamMid']] },
