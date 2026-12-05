@@ -8,12 +8,12 @@
 
 import type { MinigamePlayer } from '../types';
 import {
-  PAL, PX_W, bar, circle, dither, drawCharacter, drawGestureHint, line, panel, rect, shadow, teamRamp, text, textWidth,
+  PAL, PX_W, bar, circle, dither, drawCharacter, drawGestureHint, line, panel, rect, shadow, tag, teamRamp, text, textWidth,
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   ARROWS, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_BASE, SWAY_CALM_MS, SWAY_MAX, WIND_PUSH,
-  arrowAt, deadline, swayAmplitude, swayAt, windOf, windowStart,
+  arrowAt, deadline, sightAt, startOf, swayAmplitude, windOf, windowStart,
   type ArcherAnim, type ArcheryState, type LandedArrow, type Label, type Round,
 } from './logic';
 
@@ -74,12 +74,14 @@ function mark(c: C, x: number, y: number, colour: string, kind: 'mine' | 'mineOl
     for (const [dx, dy] of [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]] as const) rect(c, x + dx, y + dy, 1, 1, ramp.mid);
     return;
   }
-  rect(c, x - 2, y - 2, 5, 5, PAL.ink);
   if (kind === 'mineOld') {
+    rect(c, x - 2, y - 2, 5, 5, PAL.ink);
     rect(c, x - 1, y - 1, 3, 3, ramp.mid);
     return;
   }
-  rect(c, x - 1, y - 1, 3, 3, ramp.mid);
+  // a rival's arrow of this end: 4 x 4 in their colour with an ink outline (6 x 6 overall)
+  rect(c, x - 3, y - 3, 6, 6, PAL.ink);
+  rect(c, x - 2, y - 2, 4, 4, ramp.mid);
 }
 
 const marker = (c: C, x: number, y: number, colour: string): void => {
@@ -93,6 +95,11 @@ function drawScene(c: C, late: boolean): void {
   const sky = late ? PAL.night : PAL.indigo;
   rect(c, 0, 30, PX_W, 170, sky);
   dither(c, 0, 30, PX_W, 4, PAL.night, sky);
+  if (late) {
+    // a darker step for the last two arrows: dusk, with the strong wind
+    rect(c, 0, 30, PX_W, 12, PAL.ink);
+    dither(c, 0, 42, PX_W, 6, PAL.ink, sky);
+  }
   rect(c, 0, 200, PX_W, 120, PAL.grassD);
   dither(c, 0, 200, PX_W, 4, sky, PAL.grassD);
   for (let y = 214; y < 300; y += 22) rect(c, 0, y, PX_W, 8, PAL.grass);
@@ -145,7 +152,7 @@ function drawFlag(c: C, wind: number, t: number): void {
   const dir = wind > 0 ? 1 : -1;
   const len = Math.min(15, 5 + 2 * s);
   for (let i = 0; i < len; i++) {
-    const flutter = Math.floor(t / 140 + i / 3) % 2;
+    const flutter = s >= 4 ? 0 : Math.floor(t / 140 + i / 3) % 2; // the cloth snaps straight in a strong wind
     const h = Math.max(3, 8 - Math.floor((i * 4) / len));
     const x = dir > 0 ? WIND_X + 2 + i : WIND_X - 1 - i;
     rect(c, x, 37 + flutter, 1, h, i % 6 < 3 ? PAL.orange : PAL.snow);
@@ -181,6 +188,53 @@ function drawLabel(c: C, l: Label, now: number): void {
   const x = l.x >= 0 ? 180 - w - 1 : 1;
   panel(c, x, top, w, 21, { raised: true });
   text(c, l.text, x + 3, top + 3, { scale: 2, colour });
+}
+
+// ---------------------------------------------------------------- the start point
+// Before the press: a pulsing ring where the sight will come up and a dotted line towards the gold.
+function drawStartGuide(c: C, xf: Xf, st: { x: number; y: number }, t: number): void {
+  const sx = FX(xf, st.x);
+  const sy = FY(xf, st.y);
+  const gx = xf.cx;
+  const gy = xf.cy;
+  const d = Math.hypot(gx - sx, gy - sy) || 1;
+  for (let r = 6; r < d - 4; r += 4) rect(c, Math.round(sx + ((gx - sx) * r) / d), Math.round(sy + ((gy - sy) * r) / d), 1, 1, PAL.ink);
+  for (let r = 6; r < d - 4; r += 8) rect(c, Math.round(sx + ((gx - sx) * r) / d), Math.round(sy + ((gy - sy) * r) / d), 1, 1, PAL.white);
+  const pulse = Math.floor(t / 300) % 2;
+  circle(c, sx, sy, 6 + pulse, PAL.ink, false);
+  circle(c, sx, sy, 5 + pulse, PAL.white, false);
+  circle(c, sx, sy, 4 + pulse, PAL.ink, false);
+  const w = textWidth('START') + 4;
+  const tx = clamp(sx - Math.round(w / 2), 1, PX_W - w - 1);
+  const ty = sy + 10 > 180 ? sy - 19 : sy + 9;
+  tag(c, tx, ty, 'START', PAL.white);
+}
+
+// ---------------------------------------------------------------- rivals' newest arrows
+interface RivalNote { x: number; y: number; landAt: number; age: number; ring: number; player: MinigamePlayer }
+const NOTE_MS = 1500;
+
+// The newest arrow of each rival gets its initial beside it; for 1.5 s after it lands, a tag with the ring ("M 9").
+// Where two would overlap only the later one is drawn.
+function drawNotes(c: C, notes: RivalNote[]): void {
+  type Box = { x: number; y: number; w: number; h: number; n: RivalNote; label: string | null };
+  const boxes: Box[] = [];
+  for (const n of notes.slice().sort((a, b) => a.landAt - b.landAt)) {
+    const showTag = n.age >= 0 && n.age < NOTE_MS;
+    const label = showTag ? `${initial(n.player)} ${n.ring > 0 ? n.ring : 'MISS'}` : null;
+    const w = label ? textWidth(label) + 4 : 5;
+    const h = label ? 9 : 7;
+    const x = n.x > 120 ? n.x - 5 - w : n.x + 5;
+    boxes.push({ x, y: n.y - Math.floor(h / 2), w, h, n, label });
+  }
+  boxes.forEach((b, i) => {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const o = boxes[j]!;
+      if (b.x < o.x + o.w + 1 && o.x < b.x + b.w + 1 && b.y < o.y + o.h + 1 && o.y < b.y + b.h + 1) return;
+    }
+    if (b.label) tag(c, b.x, b.y, b.label, teamRamp(b.n.player.colour).mid);
+    else text(c, initial(b.n.player), b.x, b.y, { colour: teamRamp(b.n.player.colour).light, shadow: true });
+  });
 }
 
 // ---------------------------------------------------------------- the sight
@@ -325,7 +379,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawScene(c, k >= ARROWS - 2);
   drawStand(c);
   drawFace(c, xf, true);
-  const sign = 'INSIDE DOTS BEATS PAR';
+  const sign = 'DOTS = PAR, 7 AN ARROW';
   panel(c, Math.round((PX_W - textWidth(sign) - 8) / 2), 187, textWidth(sign) + 8, 13);
   text(c, sign, 90, 190, { align: 'center', colour: PAL.mist });
   drawFlag(c, wind, v.clock);
@@ -335,6 +389,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   for (const r of v.marks) {
     for (const a of r.arrows) if (a.x !== null && a.y !== null && a.arrow - 1 !== cur) mark(c, FX(xf, a.x), FY(xf, a.y), r.player.colour, 'rivalOld');
   }
+  const notes: RivalNote[] = [];
   for (const r of v.marks) {
     for (const a of r.arrows) {
       if (a.x === null || a.y === null || a.arrow - 1 !== cur) continue;
@@ -343,8 +398,10 @@ export function drawPhone(c: C, v: PhoneView): void {
       mark(c, x, y, r.player.colour, 'rival');
       const age = v.now - a.landAt;
       if (age >= 0 && age < 300) circle(c, x, y, 4 + Math.floor(age / 100), PAL.snow, false);
+      notes.push({ x, y, landAt: a.landAt, age, ring: a.ring, player: r.player });
     }
   }
+  drawNotes(c, notes);
   const px = (u: number, ax: 'x' | 'y'): number => (ax === 'x' ? FX(xf, u) : FY(xf, u));
   const myShots = s.shots.map((sh, i) => ({ sh, i })).filter((e) => e.sh && e.sh.landed && e.sh.x !== null);
   for (const e of myShots) {
@@ -374,13 +431,13 @@ export function drawPhone(c: C, v: PhoneView): void {
     rect(c, Math.round(ax + dx * 3), Math.round(ay + dy * 3), 1, 1, PAL.yellow);
   }
 
-  // the sight, while drawing
+  // where the sight will come up (before the press), and the sight itself, while drawing
+  if (playing && !s.draw && !s.shots[k] && v.t >= windowStart(k)) drawStartGuide(c, xf, startOf(s.round, k), v.clock);
   if (playing && s.draw) {
     const held = v.now - s.draw.pressT;
-    const sw = { x: s.draw.offset.x, y: s.draw.offset.y };
-    const sway = swayAt(s.round, s.draw.k, held);
-    const sx = clamp(FX(xf, sw.x + sway.x), 4, 175);
-    const sy = clamp(FY(xf, sw.y + sway.y), 66, 190);
+    const p = sightAt(s.round, s.draw.k, held, s.draw.offset);
+    const sx = clamp(FX(xf, p.x), 4, 175);
+    const sy = clamp(FY(xf, p.y), 66, 190);
     drawSight(c, sx, sy, held >= FULL_DRAW_MS, v.clock);
     drawDrift(c, sx, sy, windOf(s.round, s.draw.k));
   }
@@ -422,10 +479,9 @@ export function drawPhone(c: C, v: PhoneView): void {
   text(c, `ARROW ${Math.min(ARROWS, k + 1)} OF ${ARROWS}`, 4, 33, { colour: PAL.white, shadow: true });
   drawWindPanel(c, wind);
 
-  // teaching and prompts, all beside or below the face (T5)
-  if (v.hint) {
-    drawGestureHint(c, 'hold-drag-release', 100, 224, v.clock, 'HOLD, AIM, LET GO');
-  }
+  // teaching and prompts, all beside or below the face (T5). Rows: 187 par sign, 203 prompt, 217 and 231 the
+  // teaching panels (left), the hint hand on the right below them.
+  if (v.hint) drawGestureHint(c, 'hold-drag-release', 130, 258, v.clock, 'HOLD, AIM, LET GO', 1);
   const pr = promptFor(v);
   if (pr) {
     const w = textWidth(pr.text) + 8;
@@ -433,17 +489,25 @@ export function drawPhone(c: C, v: PhoneView): void {
     panel(c, x, 203, w, 13);
     text(c, pr.text, x + 4, 206, { colour: pr.colour });
   }
-  if (playing && k === 1 && !s.shots[1] && !s.draw) {
-    const w = textWidth('AIM OFF FOR THE WIND') + 8;
-    panel(c, Math.round((PX_W - w) / 2), 220, w, 13, { raised: true });
-    text(c, 'AIM OFF FOR THE WIND', Math.round((PX_W - w) / 2) + 4, 223, { colour: PAL.yellow });
+  if (v.phase === 'ready' || (playing && k === 0)) {
+    const msg = 'GOLD 9-10  RED 7-8';
+    panel(c, 2, 217, textWidth(msg) + 8, 13);
+    text(c, msg, 6, 220, { colour: PAL.yellow });
   }
-  if (playing && k === ARROWS - 1 && v.t - windowStart(ARROWS - 1) < 2000) callout(c, 90, 222, 'LAST ARROW', PAL.yellow);
+  if (playing && k === 1 && !s.shots[1]) {
+    const m1 = 'AIM OFF FOR THE WIND';
+    const m2 = 'YELLOW LINE = WIND';
+    panel(c, 2, 217, textWidth(m1) + 8, 13, { raised: true });
+    text(c, m1, 6, 220, { colour: PAL.yellow });
+    panel(c, 2, 231, textWidth(m2) + 8, 13);
+    text(c, m2, 6, 234, { colour: PAL.yellow });
+  }
+  if (playing && k === ARROWS - 1 && v.t - windowStart(ARROWS - 1) < 2000) callout(c, 90, 217, 'LAST ARROW', PAL.yellow);
 
   if (playing || v.phase === 'over') for (const l of s.labels) drawLabel(c, l, v.now);
 
   if (v.phase === 'over' && s.shots.every((x) => x && x.landed) && v.overMs > 0) {
-    callout(c, 90, 222, `${s.points} PTS`, PAL.yellow, 2);
+    callout(c, 90, 217, `${s.points} PTS`, PAL.yellow, 2);
   }
 }
 
@@ -462,8 +526,10 @@ function drawDrawMeter(c: C, held: number): void {
     colour = PAL.yellow;
   } else if (held < SWAY_CALM_MS) {
     frac = 1;
-    word = 'STEADY';
-    colour = PAL.good;
+    // from 2.0 s the arm is about to tire: flash the warning at 2 Hz until TIRING takes over at 2.5 s
+    const warn = held >= SWAY_CALM_MS - 500 && Math.floor(held / 250) % 2 === 0;
+    word = warn ? 'LET GO SOON' : 'STEADY';
+    colour = warn ? PAL.orange : PAL.good;
   } else {
     const amp = swayAmplitude(held);
     frac = clamp(1 - (amp - SWAY_BASE) / (SWAY_MAX - SWAY_BASE), 0, 1);
@@ -539,17 +605,22 @@ export function drawStageWorld(c: C, v: StageView): void {
       mark(c, FX(SX, r.x), FY(SX, r.y), a.player.colour, 'rivalOld');
     }
   }
+  const cur: Array<{ x: number; y: number; landAt: number; a: StageArcher }> = [];
   for (const a of v.archers) {
     for (const r of a.arrows) {
       if (r.x === null || r.y === null || r.landAt > v.t || r.arrow - 1 !== k) continue;
-      const x = FX(SX, r.x);
-      const y = FY(SX, r.y);
-      const ramp = teamRamp(a.player.colour);
-      rect(c, x - 3, y - 4, 7, 9, PAL.ink);
-      rect(c, x - 2, y - 3, 5, 7, ramp.mid);
-      text(c, initial(a.player), x - 2, y - 3, { colour: PAL.ink });
+      cur.push({ x: FX(SX, r.x), y: FY(SX, r.y), landAt: r.landAt, a });
     }
   }
+  cur.sort((p, q) => p.landAt - q.landAt);  // the later arrow is drawn over the earlier
+  cur.forEach((m, i) => {
+    const ramp = teamRamp(m.a.player.colour);
+    rect(c, m.x - 3, m.y - 4, 7, 9, PAL.ink);
+    rect(c, m.x - 2, m.y - 3, 5, 7, ramp.mid);
+    // an initial that a later arrow's box touches is left out: only the later one's is drawn
+    const covered = cur.slice(i + 1).some((o) => Math.abs(o.x - m.x) < 8 && Math.abs(o.y - m.y) < 10);
+    if (!covered) text(c, initial(m.a.player), m.x - 2, m.y - 3, { colour: PAL.ink });
+  });
   // the shooting line: every archer, and their arrows in the air
   v.archers.forEach((a, i) => {
     const x = stageSlot(i, n);

@@ -36,11 +36,14 @@ export const arrowAt = (t: number): number => Math.min(ARROWS - 1, Math.max(0, M
 // ---------------------------------------------------------------- the shot
 export const AIM_MAX = 100;         // the thumb's offset from the centre is capped at this, u
 export const WEAK_DROP = 40;        // an arrow let go before full draw lands this far low
-export const WIND_PUSH = 5;         // u of drift per point of wind (tuned up from the design's 4: see the skill test)
-export const SWAY_BASE = 40;        // sway amplitude for the first SWAY_CALM_MS held (the design said 14; tuned up, see the skill test)
+export const WIND_PUSH = 5;         // u of drift per point of wind
+export const SWAY_BASE = 14;        // sway amplitude for the first SWAY_CALM_MS held
 export const SWAY_CALM_MS = 2500;
-export const SWAY_GROW = 12;        // u per second after that (fatigue)
-export const SWAY_MAX = 80;
+export const SWAY_GROW = 8;         // u per second after that (fatigue)
+export const SWAY_MAX = 40;
+export const START_MIN = 60;        // the sight comes up this far from the centre (u) ...
+export const START_MAX = 90;        // ... to this far
+export const START_FIRST = 70;      // arrow 1: straight below the centre
 export const STEP_MS = 1000 / 60;   // the kit's fixed step (test/minigames/archery.test.ts checks)
 
 export interface Point {
@@ -58,6 +61,7 @@ interface Axis {
 }
 
 export interface Round {
+  start: Point[];                         // where the sight comes up at the press, relative to the centre
   wind: number[];                         // signed points per arrow, + is blowing right; arrow 1 is 0
   sway: Array<{ x: Axis; y: Axis }>;
 }
@@ -92,9 +96,18 @@ export function buildRound(seed: number): Round {
       sway.push({ x: axis(), y: axis() });
     }
   }
-  return { wind, sway };
+  // Where the sight comes up: 60 to 90 u from the centre at a seeded angle (arrow 1: 70 u straight below). These
+  // draws come after the wind and the sway, so those are the same as before.
+  const start: Point[] = [{ x: 0, y: START_FIRST }];
+  for (let k = 1; k < ARROWS; k++) {
+    const d = START_MIN + rng.next() * (START_MAX - START_MIN);
+    const a = rng.next() * Math.PI * 2;
+    start.push({ x: Math.round(Math.cos(a) * d), y: Math.round(Math.sin(a) * d) });
+  }
+  return { start, wind, sway };
 }
 
+export const startOf = (round: Round, k: number): Point => round.start[Math.min(ARROWS - 1, Math.max(0, k))]!;
 export const windOf = (round: Round, k: number): number => round.wind[Math.min(ARROWS - 1, Math.max(0, k))]!;
 
 // How far the sight wanders at `held` ms after the press: calm at first, then tiring.
@@ -115,9 +128,11 @@ export function swayAt(round: Round, k: number, heldMs: number): Point {
 }
 
 // Where the sight is on the face (relative to the centre) for a thumb offset.
+// Exactly the start point plus the thumb offset plus the sway at that instant: nothing eased or carried.
 export function sightAt(round: Round, k: number, heldMs: number, offset: Point): Point {
   const s = swayAt(round, k, heldMs);
-  return { x: offset.x + s.x, y: offset.y + s.y };
+  const st = startOf(round, k);
+  return { x: st.x + offset.x + s.x, y: st.y + offset.y + s.y };
 }
 
 // Where the arrow lands, whole units from the centre: the sight at the release, pushed by the wind, and dropped by
@@ -229,12 +244,16 @@ export function pressDown(s: ArcheryState, t: number): ArcheryEvent[] {
 export function addDrag(s: ArcheryState, dx: number, dy: number): void {
   if (!s.draw) return;
   const o = s.draw.offset;
+  const st = startOf(s.round, s.draw.k);
   o.x += dx;
   o.y += dy;
-  const len = Math.hypot(o.x, o.y);
+  // the aim point (start plus thumb) stays within AIM_MAX of the centre
+  const bx = st.x + o.x;
+  const by = st.y + o.y;
+  const len = Math.hypot(bx, by);
   if (len > AIM_MAX) {
-    o.x *= AIM_MAX / len;
-    o.y *= AIM_MAX / len;
+    o.x = (bx * AIM_MAX) / len - st.x;
+    o.y = (by * AIM_MAX) / len - st.y;
   }
   s.inputAt = s.t;
 }
