@@ -378,7 +378,7 @@ export function Reveal({ state, beat }: { state: RoomState; beat: BeatOf<'reveal
               {!shown && <PixelText class="slot-place" text={String(r.place)} scale={ts} colour={PAL.slate} />}
               {shown && (
                 <div class={win ? 'row winner' : 'row'} style={`--c:${teamRamp(p.colour).mid}`}>
-                  <Cell w={10 * ts}><PixelText class="place" text={String(r.place)} scale={ts} colour={PAL.yellow} shadow /></Cell>
+                  <Cell w={13 * ts}><PixelText class="place" text={String(r.place)} scale={ts} colour={PAL.yellow} shadow /></Cell>
                   <Head p={p} scale={big ? 2 : 1} />
                   {win && <PixelText class="crown" text={CROWN} scale={ts} colour={PAL.yellow} />}
                   <Cell grow><PixelText class="row-name" text={short(p.name, 12)} scale={ts} colour={PAL.white} shadow /></Cell>
@@ -460,7 +460,7 @@ export function Standings({ state, beat, roundPoints, emotes }: { state: RoomSta
             const hop = em && now - em.at < 900 && now >= em.at ? em.n : 0;
             return (
               <div class={s.rank === 1 ? 'row lead' : 'row'} key={s.playerId} style={`top:${px(y)};--c:${teamRamp(p.colour).mid};opacity:${t < i * 60 ? 0 : 1}`}>
-                <Cell w={10 * ts}><PixelText class="place" text={String(rank)} scale={ts} colour={PAL.yellow} shadow /></Cell>
+                <Cell w={13 * ts}><PixelText class="place" text={String(rank)} scale={ts} colour={PAL.yellow} shadow /></Cell>
                 <Head p={p} scale={big ? 2 : 1} hop={hop} />
                 <Cell grow><PixelText class="row-name" text={short(p.name, 12)} scale={ts} colour={PAL.white} shadow /></Cell>
                 <Cell w={18 * ts} right><PixelText class="row-total" text={String(total)} scale={ts} colour={PAL.yellow} shadow /></Cell>
