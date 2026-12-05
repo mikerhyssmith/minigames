@@ -111,7 +111,8 @@ on the stage, 3x to 6x for countdown numbers and the room code.
   (`@fontsource/press-start-2p`, OFL-1.1, a dev dependency bundled by Vite,
   latin subset only, about 10 KB woff2), at a font size that is a multiple of
   8 CSS px so its pixels are whole. No runtime CDN, no other font.
-- Text sits on a solid background or gets a 1 px `ink` shadow below it.
+- Text sits on a solid background or gets an `ink` shadow below it, offset by
+  the text scale (1 px at 1x, 2 px at 2x, k px at kx).
   Headlines are `white` or `yellow`; dim text is `mist`.
 - 1x text is 30 characters across the phone arena. Write short.
 
@@ -119,8 +120,10 @@ on the stage, 3x to 6x for countdown numbers and the room code.
 
 All in the kit (canvas) and mirrored in CSS for the shell (`--px` based):
 
-- **Panel**: `navy` fill, `indigo` 1 px bevel, `ink` outline, cut corners.
-  Raised variant in `indigo`.
+- **Panel**: `navy` fill, `ink` outline, cut corners, and a 1 px bevel all
+  round inside the outline so it reads on `night`: top and left in `slate`,
+  bottom and right in `indigo`. Raised variant: `indigo` fill, bottom and right
+  bevel in `navy`.
 - **Button**: like a panel in `yellow` (main action) or `indigo` (secondary),
   `ink` text, 2 px bottom edge that shrinks to 0 when pressed (the button
   moves down 2 px).
