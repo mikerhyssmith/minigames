@@ -201,7 +201,23 @@ helpers in section 5 do most of the shared work.
   finished attempt, tagged `'r'`: `['r', attempt, value, ...extras]`. The
   phone's rival strip, the rival marks and the stage leaderboard all come from
   these (R4). Race games send ghosts (R3) and a normal `['f', ms]` when they
-  finish. Every message stays well under 200 bytes and 15 a second.
+  finish. Every message stays well under 200 bytes and 15 a second (the
+  server allows 40 a second and closes the socket over 2048 characters).
+  Normal messages go out at once; ghosts are batched every 50 ms and shown
+  150 ms late, extrapolated up to 100 ms past the newest sample, so a rival's
+  ghost is dropped a little after their result arrives (Curling:
+  `m.at + GHOST_DELAY_MS + 60`).
+- **A phone that reloads keeps what it has done.** An attempt game rebuilds
+  its finished attempts from its own `'r'` messages in the channel's replay
+  (they hold everything the result needs), so catching up never re-sends
+  them or sends a lower total. A race game cannot rebuild a race in progress
+  from its results; it rebuilds finished races where it has them, and
+  otherwise carries on from the catch-up.
+- **Score range.** Every sports game declares `scoreRange` in its meta: the
+  lowest and highest score an honest phone can report, from the rules, not
+  the skill tests. The server clamps results into it (the only server-side
+  guard on self-reported scores). The bounds are generous: an honest score
+  must never be clamped.
 - **Scores encode the ranking.** Where the score shown to a person is a count
   (saves, home runs, tries), the integer is `count * 10000 + tie-break`, and
   `formatScore` shows the count and the readable part of the tie-break (as
@@ -346,15 +362,34 @@ right half to carve right; no touch means tuck (skis straight, speeding up).
 One pointer: the side is decided by where the press started. This is a
 steering lean, not a position drag: the skier has momentum.
 
-**What the player sees.** The slope from above and behind; your skier fixed
-at y 470 in tuck or lean pose; the course scrolls down. Gates are pairs of
-poles, red and blue alternating, with the gap shaded; the next gate glows
-and has a small arrow over its gap. Netting at both edges. Left and right
+**What the player sees.** The slope in plan, from above (a fixed
+orthographic camera; the course scrolls up the screen as you go down it).
+Your skier sits at y 470 and is drawn **in side view**, not from behind (the
+back-view skier failed the art team's test; `docs/art.md`). The figure faces
+the way it is travelling across the slope (`facing: 'right'` while lateral
+speed is above +30 u/s, `'left'` below -30 u/s, otherwise the last facing),
+so its skis lie across the fall line, as a real skier's do at every turn.
+Poses: `skiPushOff` at the start, `skiTuck` while no finger is down,
+`skiLeanLeft` (sitting back on the edges) while carving, `fall` into the
+nets, `cheer` at the finish (on skis). What makes the side-on figure read on
+a plan view is the path behind it: two 1 px ski tracks in `mist` trail from
+the boots back up the screen for the last 0.8 s, so the zig-zag line the
+skier is carving is always drawn. Gates are pairs of poles, red and blue
+alternating, with the gap shaded; the next gate glows and has a small arrow
+over its gap. Netting at both edges, drawn in one dark tone. Left and right
 halves are marked `HOLD` with turn arrows during the ready state and until
-your first turn. Rivals: ghost skiers on the same course at their distance
-(on screen when close, as an edge marker with initial and gap in seconds
-when not). A par ghost (S5) skis the par line. A progress rail down the
-right edge shows every skier as a dot.
+your first turn. Rivals: dithered side-view ghosts (`ghost: true`, the same
+facing rule from their pose code) of the six nearest skiers on the course at
+their distance, with tracks in their `mid`; the others as 3 x 3 markers; any
+rival off screen as an edge marker with initial and gap in seconds. A par
+ghost (S5) skis the par line. A progress rail down the right edge shows
+every skier as a dot.
+
+*Considered and rejected:* a side camera with the course running across the
+screen (the side view would then be exact), because on a portrait phone it
+leaves about 1 s of course visible ahead, and steering towards and away from
+the camera would need holds at the top and bottom of the screen, out of
+reach of one thumb.
 
 **How a round unfolds.** A 1 s push-off from the start gate at go (the
 skier accelerates by itself; holding steers already). 36 gates; the first
@@ -382,22 +417,26 @@ finisher ranks above every non-finisher). Ties: ms resolution.
 tucking between gates; taking the tight line rather than the safe wide one.
 A newcomer turns late, carves too long and misses two or three gates.
 
-**Stage.** A leader cam: the stretch of course around the leader with every
-skier in it as their character, gates, a finish clock; a course strip below
+**Stage.** A leader cam: the stretch of course around the leader, in the
+phone's plan view, with every skier in it as their character in side view
+(the phone's facing rule, with their tracks), gates, a finish clock; a course strip below
 with every skier as a dot; the leaderboard with gaps (`+0.84`). A missed gate
 flashes `+2` over that skier.
 
 **Channel.** Kit ghosts: `['g', x, d]` with x in arena units and d the
 distance down the course in whole units, eight a second (as Rail Rush), plus
-the pose code (R3). Normal `['x', gate]` on a missed gate and `['f', ms]` at
-the finish.
+the pose code (R3): 0 tuck facing right, 1 tuck facing left, 2 carve facing
+right, 3 carve facing left, 4 push-off, 5 fallen, 6 finished (cheer). Normal
+`['x', gate]` on a missed gate and `['f', ms]` at the finish.
 
-**One player and twelve.** Solo: the par ghost (par 34 s). Twelve: rivals at
-`far`, name tags only for the three nearest, initials for the rest.
+**One player and twelve.** Solo: the par ghost (par 34 s). Twelve: the six
+nearest as dithered ghosts, name tags on the three nearest, markers for the
+rest.
 
-**Art.** Your skier from behind at `normal` (back `skiPushOff`, `skiTuck`,
-`skiLeanLeft`/`Right`, `skiFall` into the nets). Rival skiers solid at `far`
-with name tags, the par skier a `far` figure in `mist` labelled `PAR`. Snow is
+**Art.** Your skier in side view at `normal` (`skiPushOff`, `skiTuck`,
+`skiLeanLeft`, `fall`, `cheer`, facing as above; never `scale` or rotation).
+Rival skiers dithered side-view ghosts as above; the par skier the generic
+opponent (`'npc'`) at `normal`, dithered, labelled `PAR` in `mist`. Snow is
 flat white with sparse dither; gates are the strongest contrast on screen
 (red and blue poles, the gap shaded).
 
@@ -838,10 +877,11 @@ generic opponent. Which game needs what:
 
 - **Side only** (buildable now): Curling (characters in the side-view
   delivery cam under the sheet), Archery, Keirin, 100 Metres (side-view lanes
-  on the phone and the stage), and the stages of Breakaway and 100 Metres.
-- **Back view of the player's character**: Slalom (tuck and lean from
-  behind), Home Run Derby (the batter from behind), Breakaway (the runner),
-  Penalty Save (the keeper).
+  on the phone and the stage), Slalom (a side-view skier on a plan-view
+  course: the back-view skier failed the art team's test), and the stages of
+  Breakaway and 100 Metres.
+- **Back view of the player's character**: Breakaway (the runner), Penalty
+  Save (the keeper). Home Run Derby's batter stands side-on (side view).
 - **Front-view opponent** (one generic character in the charcoal kit, not
   twelve): Breakaway's defenders running at you and tackling, Derby's
   pitcher, Penalty Save's taker.
@@ -1081,8 +1121,8 @@ a meta number) asks me, and I make the edit.
 | --- | --- | --- |
 | A | Curling | Lowest design risk (it is Slide plus), side view only, and the pathfinder: the first game in pixel mode, the first use of the characters, the results messages, the rival strip, the sports stage helper and the critic loop. I review its code before wave B copies the patterns. |
 | B | Archery, 100 Metres, Keirin (in parallel) | Side view, released. Between them the other patterns: marks on a shared target (Archery), a lane race with ghosts and a synchronised start (100 Metres), a ghost race with a throttle (Keirin). |
-| C | Home Run Derby, Penalty Save (in parallel) | Released (side-view batter, back-view keeper and dives, front-view taker and pitcher). |
-| D | Breakaway, Slalom (in parallel) | Breakaway is the most complex simulation, so it comes with every pattern settled. Slalom waits for the art team's hand-drawn back-view skier; its builder may start on the course, gates and physics, and if the skier does not pass review, I redesign Slalom for a side-view skier. |
+| C | Home Run Derby, Penalty Save, Slalom (in parallel) | Released (side-view batter, back-view keeper and dives, front-view taker and pitcher; Slalom's side-view skier on the plan-view course, redesigned after the back-view skier failed). |
+| D | Breakaway | The most complex simulation, so it comes with every pattern settled. |
 
 At most three builders at once: they share the machine for typecheck,
 tests, builds and e2e runs. The critic for a game runs as soon as its builder

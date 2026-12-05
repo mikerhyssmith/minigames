@@ -181,6 +181,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'Hold to sweep: goes further.',
     gesture: 'pull-release',
     par: 180,
+    scoreRange: [0, 400], // four stones, 0 to 100 each
     parked: true,
   },
   skiing: {
@@ -237,6 +238,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'Aim off for the wind.',
     gesture: 'hold-drag-release',
     par: 42000,
+    scoreRange: [0, 60720], // 60 ring points * 1000 + 6 arrows * 120 closeness
     parked: true,
   },
   baseball: {
@@ -265,6 +267,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'Pacer gone? Sprint!',
     gesture: 'hold-modulate',
     par: 40000,
+    scoreRange: [25000, 53600], // 480 m at the 19 m/s top speed; DNF 44000 + 20 * 480
     parked: true,
   },
   sprint: {
@@ -279,6 +282,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'On the beat, not faster.',
     gesture: 'tap-rhythm',
     par: 30000,
+    scoreRange: [21000, 78000], // three races of at least 7 s; at most 10500 + 150 * 100 (+500) each
     parked: true,
   },
 };
