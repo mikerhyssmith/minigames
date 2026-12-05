@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RESORT_MS, settleOrder } from '../../src/minigames/kit/sports-stage';
+import { RESORT_MS, placeLabel, settleOrder } from '../../src/minigames/kit/sports-stage';
 import {
   ResultBook, ordinal, rankRows, rivalStripText, type ResultSpec, type RivalRow,
 } from '../../src/minigames/kit/sports';
@@ -85,6 +85,15 @@ const row = (id: string, name: string, score: number | null, text = score === nu
   id, name, colour: '#00c2a8', score, text,
 });
 
+describe('placeLabel', () => {
+  it('marks a shared place while there is room for the mark', () => {
+    expect(placeLabel(1, true)).toBe('=1');
+    expect(placeLabel(1, false)).toBe('1');
+    expect(placeLabel(9, true)).toBe('=9');
+    expect(placeLabel(10, true)).toBe('10');
+  });
+});
+
 describe('rankRows', () => {
   const rows = [row('a', 'Mum', 10), row('b', 'Dad', null), row('c', 'Kid', 30), row('d', 'Nan', 30), row('e', 'Pop', 20)];
   it('higher wins, shared places, null last in the given order', () => {
@@ -92,6 +101,17 @@ describe('rankRows', () => {
   });
   it('lower wins', () => {
     expect(rankRows(rows, 'lower-wins').map((r) => [r.id, r.place])).toEqual([['a', 1], ['e', 2], ['c', 3], ['d', 3], ['b', null]]);
+  });
+  it('marks the rows that share a place, and no others', () => {
+    expect(rankRows(rows, 'higher-wins').map((r) => [r.id, r.tied ?? false])).toEqual([['c', true], ['d', true], ['e', false], ['a', false], ['b', false]]);
+  });
+  it('scores within tieWithin of the first of a group share its place', () => {
+    const times = [row('a', 'Mum', 30040), row('b', 'Dad', 30000), row('c', 'Kid', 30090), row('d', 'Nan', 30130), row('e', 'Pop', null)];
+    // 30000 and 30040 tie; 30090 is 90 from the first of that group, so it starts the next, which 30130 joins
+    expect(rankRows(times, 'lower-wins', 50).map((r) => [r.id, r.place, r.tied ?? false])).toEqual([
+      ['b', 1, true], ['a', 1, true], ['c', 3, true], ['d', 3, true], ['e', null, false],
+    ]);
+    expect(rankRows(times, 'lower-wins').map((r) => r.place)).toEqual([1, 2, 3, 4, null]);
   });
   it('does not change its input', () => {
     const copy = JSON.stringify(rows);

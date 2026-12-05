@@ -33,11 +33,20 @@ export function settleOrder(prev: BoardOrder | null, want: string[], now: number
   return prev;
 }
 
+// How a place reads in the board's two-character column: "=1" when it is shared. From 10th down
+// there is no room for the mark, and the same number on two rows says it.
+export function placeLabel(place: number, shared: boolean): string {
+  return shared && place < 10 ? `=${place}` : String(place);
+}
+
 export interface SportsStageOptions {
   world: { w: number; h: number };
   drawWorld(c: CanvasRenderingContext2D, t: number): void; // t = ms since go (ctx.now()); draw in px
   rows(): RivalRow[];
   direction: Direction;
+  // Scores this close share a place, written "=1" on the board (default 0: equal scores only).
+  // Give the precision the score text shows: 50 for times in ms shown to a tenth.
+  tieWithin?: number;
   status?(): string;
   banner?(): string | null;
 }
@@ -90,7 +99,7 @@ export function mountSportsStage(
   // Where each row was last drawn, for the stepped move: id -> { slot (target), from slot, since }.
   const moves = new Map<string, { slot: number; from: number; since: number }>();
 
-  const ranked = (): RankedRow[] => rankRows(opts.rows(), opts.direction);
+  const ranked = (): RankedRow[] => rankRows(opts.rows(), opts.direction, opts.tieWithin ?? 0);
 
   const px = createPixelCanvas(host, STAGE_W, STAGE_H);
   const c = px.c;
@@ -107,6 +116,9 @@ export function mountSportsStage(
     // text stays live), so the places always read 1, 2, 3 down the board.
     if (order.ids.every((id, i) => id === top12[i]!.id)) heldPlaces = new Map(top12.map((r) => [r.id, r.place]));
     const shown = order.ids.map((id) => ({ ...byId.get(id)!, place: heldPlaces.get(id) ?? byId.get(id)!.place }));
+    // A shared place reads "=1". Worked out from what is shown, so it is right while an order is held.
+    const sharers = new Map<number, number>();
+    for (const r of shown) if (r.score !== null && r.place !== null) sharers.set(r.place, (sharers.get(r.place) ?? 0) + 1);
     const pitch = Math.min(16, Math.floor((boardH - 6) / Math.max(1, shown.length)));
     const rowH = pitch - 1;
     const innerX = boardX + 2;
@@ -139,7 +151,7 @@ export function mountSportsStage(
       const lead = has && r.place === 1;
       rect(c, innerX, y, innerW, rowH, lead ? PAL.indigo : PAL.navy);
       const dim = !has;
-      const place = has && r.place !== null ? String(r.place) : '-';
+      const place = has && r.place !== null ? placeLabel(r.place, (sharers.get(r.place) ?? 0) > 1) : '-';
       text(c, place, innerX + 2 + placeW - textWidth(place), y + Math.floor((rowH - 7) / 2), { colour: lead ? PAL.yellow : dim ? PAL.slate : PAL.white });
       head(c, innerX + 2 + placeW + 4 + 1, y + Math.floor((rowH - 10) / 2), r, dim);
       const textX = innerX + 2 + placeW + 4 + 12 + 2;

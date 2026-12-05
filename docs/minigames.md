@@ -488,7 +488,10 @@ leader on `indigo`; no result dimmed; a row that changes place moves in three
 whole-px steps). `status()` is passed through to the stage header; `banner()`
 draws `FINAL STONE` and the like at 2x over the world. While mounted,
 `window.__sportsStage = { rows(), status() }`. The returned instance also has
-`rows()`. When the view is taken down (the reveal), the board's last rows are
+`rows()`. Rows with the same score share a place, written `=1`; pass
+`tieWithin` (score units) when the score text shows less than the score holds
+(50 for times in ms shown to a tenth), so two rows that read the same are not
+ranked apart. When the view is taken down (the reveal), the board's last rows are
 left in `window.__sportsStageLast` (`[{ id, score }]`), and the e2e test
 compares those with the server's results.
 

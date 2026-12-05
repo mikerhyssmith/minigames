@@ -38,19 +38,29 @@ export interface StandingRow {
 
 // Ranks `items` best first by `score` (null last, in the given order). Ties share
 // the place of the first of them (1, 1, 3). Stable: equal scores keep their order.
-function rank<T>(items: T[], score: (t: T) => number | null, direction: Direction): { item: T; place: number | null }[] {
+// `tieWithin`: scores no further than this from the first of a group count as tied with it (0:
+// only equal scores), for a board that shows less precision than the score has.
+function rank<T>(items: T[], score: (t: T) => number | null, direction: Direction, tieWithin = 0): { item: T; place: number | null; tied: boolean }[] {
   const sign = direction === 'higher-wins' ? -1 : 1;
   const scored = items.map((item, i) => ({ item, i, s: score(item) }));
   const have = scored.filter((x): x is { item: T; i: number; s: number } => x.s !== null && Number.isFinite(x.s));
   const none = scored.filter((x) => x.s === null || !Number.isFinite(x.s));
   have.sort((a, b) => sign * (a.s - b.s) || a.i - b.i);
-  const out: { item: T; place: number | null }[] = [];
+  const out: { item: T; place: number | null; tied: boolean }[] = [];
   let place = 0;
+  let first = 0; // the score of the first row of the group
   have.forEach((x, k) => {
-    if (k === 0 || x.s !== have[k - 1]!.s) place = k + 1;
-    out.push({ item: x.item, place });
+    if (k === 0 || Math.abs(x.s - first) > tieWithin) {
+      place = k + 1;
+      first = x.s;
+    }
+    out.push({ item: x.item, place, tied: false });
   });
-  for (const x of none) out.push({ item: x.item, place: null });
+  for (let k = 0; k < out.length; k++) {
+    const p = out[k]!.place;
+    out[k]!.tied = (k > 0 && out[k - 1]!.place === p) || (k + 1 < out.length && out[k + 1]!.place === p);
+  }
+  for (const x of none) out.push({ item: x.item, place: null, tied: false });
   return out;
 }
 
@@ -101,11 +111,13 @@ export interface RivalRow {
   tentative?: boolean;  // a projection, not a result yet: the stage board draws its text in mist
 }
 
-export type RankedRow = RivalRow & { place: number | null };
+// tied: the place is shared with another row (the stage board writes it "=1").
+export type RankedRow = RivalRow & { place: number | null; tied?: boolean };
 
 // The rows best first by `direction` with their places; no score last, in the given order.
-export function rankRows(rows: RivalRow[], direction: Direction): RankedRow[] {
-  return rank(rows, (r) => r.score, direction).map(({ item, place }) => ({ ...item, place }));
+// tieWithin (score units, default 0): how close two scores are to share a place.
+export function rankRows(rows: RivalRow[], direction: Direction, tieWithin = 0): RankedRow[] {
+  return rank(rows, (r) => r.score, direction, tieWithin).map(({ item, place, tied }) => (tied ? { ...item, place, tied } : { ...item, place }));
 }
 
 // 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st, 22nd ...
