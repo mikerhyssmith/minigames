@@ -12,8 +12,8 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  ARROWS, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_BASE, SWAY_CALM_MS, SWAY_MAX, WIND_PUSH,
-  arrowAt, deadline, sightAt, startOf, swayAmplitude, windOf, windowStart,
+  ARROWS, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_BASE, X_R, SWAY_CALM_MS, SWAY_MAX, WIND_PUSH,
+  arrowAt, deadline, ringRadius, sightAt, startOf, swayAmplitude, windOf, windowStart,
   type ArcherAnim, type ArcheryState, type LandedArrow, type Label, type Round,
 } from './logic';
 
@@ -37,7 +37,8 @@ const RR = (xf: Xf, u: number): number => Math.round(u * xf.k);
 
 // The standard colours, outside in: white (1, 2), black (3, 4), blue (5, 6), red (7, 8), gold (9, 10), and the X.
 const RINGS: Array<[number, string]> = [
-  [120, PAL.snow], [96, PAL.charcoal], [72, PAL.blue], [48, PAL.bad], [24, PAL.yellow], [6, PAL.gold],
+  [ringRadius(1), PAL.snow], [ringRadius(3), PAL.charcoal], [ringRadius(5), PAL.blue], [ringRadius(7), PAL.bad],
+  [ringRadius(9), PAL.yellow], [X_R, PAL.gold],
 ];
 
 function dottedRing(c: C, cx: number, cy: number, r: number, colour: string): void {
@@ -53,7 +54,7 @@ function dottedRing(c: C, cx: number, cy: number, r: number, colour: string): vo
 export function drawFace(c: C, xf: Xf, pace: boolean): void {
   const cx = xf.cx;
   const cy = xf.cy;
-  circle(c, cx, cy, RR(xf, 120) + 1, PAL.ink);
+  circle(c, cx, cy, RR(xf, ringRadius(1)) + 1, PAL.ink);
   for (const [r, colour] of RINGS) circle(c, cx, cy, Math.max(2, RR(xf, r)), colour);
   if (pace) dottedRing(c, cx, cy, RR(xf, PAR_RING_R), PAL.snow);
 }

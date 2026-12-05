@@ -16,8 +16,9 @@ import type { PlayerResult, ResultSpec } from '../kit/sports';
 export const CENTRE = { x: 180, y: 250 };
 export const FACE_R = 120;          // ten rings of 12 u
 export const RING_W = 12;
-export const X_R = 6;               // the X ring inside the 10
-export const PAR_RING_R = 48;       // the pace ring: an arrow inside it is worth 7 or more, 7 an arrow is the par of 42
+export const TEN_R = 8;              // the 10 ring is 8 u wide (the tuning lever); the rings outside it are 12 u wide
+export const X_R = 4;               // the X ring inside the 10
+export const PAR_RING_R = 44;       // the pace ring: an arrow inside it is worth 7 or more, 7 an arrow is the par of 42
 export const PAR_SCORE = 42000;     // meta.par (test/minigames/archery.test.ts checks they agree)
 
 // ---------------------------------------------------------------- the schedule (game time, ms)
@@ -144,11 +145,13 @@ export function impactOf(round: Round, k: number, heldMs: number, offset: Point)
 }
 
 // ---------------------------------------------------------------- scoring
-// 10 inside 12 u of the centre down to 1 inside 120 u, 0 outside. Strictly inside: a line is the lower ring.
+// 10 inside 8 u of the centre, then rings 12 u wide out to 1 inside 116 u, 0 outside. Strictly inside: a line is the
+// lower ring.
+export const ringRadius = (ring: number): number => (ring >= 10 ? TEN_R : RING_W * (11 - ring) - (RING_W - TEN_R));
 export function ringOf(x: number, y: number): number {
   const d2 = x * x + y * y;
   for (let ring = 10; ring >= 1; ring--) {
-    const r = RING_W * (11 - ring);
+    const r = ringRadius(ring);
     if (d2 < r * r) return ring;
   }
   return 0;
