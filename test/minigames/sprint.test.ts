@@ -29,7 +29,7 @@ function play(seed: number, policy: Policy, seedRng = seed, until = 43000): { s:
       target = policy(s, rng);
     }
     const t1 = ((s.steps + 1) * 1000) / 60;
-    while (target !== null && target <= t1) {
+    for (let guard = 0; target !== null && target <= t1 && guard < 4; guard++) {
       events.push(...press(s, Math.max(target, s.clock)));
       key = ''; // the state changed: ask again
       const k2 = `${s.k}/${s.race.mode}/${s.race.due}/${s.race.falseStart}`;
@@ -212,9 +212,9 @@ describe('strides', () => {
   it('race 1 takes a press 70 ms off the beat; races 2 and 3 do not', () => {
     const one = atGun(3, 0);
     press(one, one.sched[0]!.gun + 100);
-    expect(press(one, one.race.due! + 70)[0]!.kind).toBe('hit');
+    expect(press(one, one.race.due! + 70).at(-1)!.kind).toBe('hit');
     const two = started();
-    expect(press(two.s, two.s.race.due! + 70)[0]!.kind).toBe('stumble');
+    expect(press(two.s, two.s.race.due! + 70).at(-1)!.kind).toBe('stumble');
   });
 
   it('a press outside any window is a stumble: speed x 0.85, the beat stays due', () => {
@@ -301,7 +301,7 @@ describe('a race', () => {
   it('the total is the sum of the three race times, score() the same, and a false start counts in the time', () => {
     const { s } = play(11, runner(190, 10));
     expect(s.times.every((v) => v !== null)).toBe(true);
-    expect(s.total).toBe(s.times.reduce((n, v) => n + v!, 0));
+    expect(s.total).toBe(s.times.reduce<number>((n, v) => n + (v ?? 0), 0));
     expect(score(s)).toBe(s.total);
     expect(s.phase).toBe('done');
   });
@@ -344,7 +344,8 @@ describe('skill', () => {
     expect(strongBeatsWeak / 40).toBeGreaterThanOrEqual(0.9);
     expect(median(strong)).toBeGreaterThanOrEqual(allPerfect - 1);
     // the par that these suggest: a decent newcomer is about the weak median
-    expect(median(weaks)).toBeLessThan(3 * CUTOFF_MS);
+    expect(median(weaks)).toBeLessThan(3 * 11500);
+    expect(median(weaks)).toBeGreaterThan(median(strong) + 3000);
     // the last race is worth more than 0.3 s between a perfect and a merely good runner
     const finalGap = (jitter: number): number => play(3, runner(180, jitter), 3).s.times[2]!;
     const raceGood = play(3, (s) => {
@@ -389,7 +390,7 @@ describe('results on the channel', () => {
       const { s, events } = play(9, policy);
       const fin = events.filter((e): e is Extract<SprintEvent, { kind: 'finish' }> => e.kind === 'finish');
       expect(fin.map((e) => e.race)).toEqual([0, 1, 2]);
-      expect(fin.reduce((n, e) => n + e.ms, 0)).toBe(s.total);
+      expect(fin.reduce<number>((n, e) => n + e.ms, 0)).toBe(s.total);
     }
   });
 });
@@ -436,8 +437,9 @@ describe('a phone that reloads keeps what it has done', () => {
     expect(s.race.mode).toBe('done');
     expect(s.race.timeMs).toBe(9100);
     expect(s.times[0]).toBe(9100);
-    expect(runnerView(s, 10000, false).pose).toBe(POSE.cheer);
-    expect(runnerView(s, 10000, true).pose).toBe(POSE.slump);
+    const after = s.race.finishAt! + 2000;
+    expect(runnerView(s, after, false).pose).toBe(POSE.cheer);
+    expect(runnerView(s, after, true).pose).toBe(POSE.slump);
   });
 
   it('a reload after the last race keeps the round over and the score', () => {

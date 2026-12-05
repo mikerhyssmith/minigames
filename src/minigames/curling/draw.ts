@@ -84,17 +84,15 @@ function dottedRing(c: C, cx: number, cy: number, r: number, colour: string): vo
 
 // The par: a dotted ring round the button. A stone inside it beats the par pace of 45 points a stone. `BEAT PAR`
 // stands on the ice to the left of the house, clear of every ring (two lines where the sheet is narrow).
-export function drawPar(c: C, xf: Xf, stacked = true): void {
+export function drawPar(c: C, xf: Xf): void {
   const cx = X(xf, BUTTON.x);
   const cy = Y(xf, BUTTON.y);
   dottedRing(c, cx, cy, R(xf, PAR_RADIUS), PAL.ink);
-  const left = X(xf, SHEET_L) + 2;
-  if (stacked) {
-    text(c, 'BEAT', left, cy - 9, { colour: PAL.white, shadow: true });
-    text(c, 'PAR', left, cy - 1, { colour: PAL.white, shadow: true });
-  } else {
-    text(c, 'BEAT PAR', left, cy - 4, { colour: PAL.white, shadow: true });
-  }
+  // two lines on a small panel, its right edge short of the outer ring at that height
+  const left = X(xf, SHEET_L) + 1;
+  panel(c, left, cy - 10, textWidth('BEAT') + 4, 19);
+  text(c, 'BEAT', left + 2, cy - 8, { colour: PAL.white });
+  text(c, 'PAR', left + 2, cy, { colour: PAL.white });
 }
 
 // The hack: two small dark blocks with an ink outline, one each side of the centre line.
@@ -301,8 +299,10 @@ function drawCurl(c: C, s: CurlingState): void {
     line(c, tx + shadowX, ty + shadowY, tx - 4 * side + shadowX, ty - 3 + shadowY, colour);
     line(c, tx + shadowX, ty + shadowY, tx - 4 * side + shadowX, ty + 4 + shadowY, colour);
   }
-  const word = side > 0 ? 'CURLS RIGHT' : 'CURLS LEFT';
-  text(c, word, 28, SHEET_BOTTOM - 10, { colour: PAL.white, shadow: true });
+  // two short lines at the left, so the hint's hand beside the stone never covers them
+  panel(c, 26, SHEET_BOTTOM - 22, textWidth('RIGHT') + 4, 19);
+  text(c, 'CURLS', 28, SHEET_BOTTOM - 20, { colour: PAL.white });
+  text(c, side > 0 ? 'RIGHT' : 'LEFT', 28, SHEET_BOTTOM - 12, { colour: PAL.white });
 }
 
 function drawPips(c: C, s: CurlingState, t: number): void {
@@ -412,8 +412,10 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawSheet(c, PHONE_XF, 0, SHEET_TOP, PX_W, SHEET_BOTTOM + 2);
   drawHack(c, PHONE_XF);
   drawPar(c, PHONE_XF);
-  // the hog line's name, on the ice just above it at the left
-  text(c, 'HOG', X(PHONE_XF, SHEET_L) + 2, Y(PHONE_XF, HOG_Y) - 9, { colour: PAL.white, shadow: true });
+  // the hog line's name, on a small panel just under it at the left
+  const hogX = X(PHONE_XF, SHEET_L) + 1;
+  panel(c, hogX, Y(PHONE_XF, HOG_Y) + 3, textWidth('HOG') + 4, 11);
+  text(c, 'HOG', hogX + 2, Y(PHONE_XF, HOG_Y) + 5, { colour: PAL.white });
 
   // every stone on the sheet: the guards in neutral granite, the player's in their colour
   const sorted = [...s.bodies].sort((a, b) => b.y - a.y);
@@ -468,7 +470,9 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // the words for what just happened, then (in the result) the countdown to the next stone
   const marks = v.rivals.flatMap((r) => (r.best ? [r.best] : []));
-  const boxes = playing || v.phase === 'over' ? drawLabels(c, s, v.t, marks) : [];
+  // After stone 4 the kit ends the game, its clock stops and only the wall time since then (overMs) still runs.
+  const now = v.phase === 'over' ? s.t + v.overMs : v.t;
+  const boxes = playing || v.phase === 'over' ? drawLabels(c, s, now, marks) : [];
   if (playing && s.phase === 'result' && s.k < STONES - 1) {
     const secs = Math.max(1, Math.ceil((windowEnd(s.k) - s.t) / 1000));
     const text1 = `NEXT STONE IN ${secs}`;
@@ -479,7 +483,7 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // The end card: in the empty ice, once stone 4's words have had their time.
   if (s.phase === 'done') {
-    const since = v.t - s.resultAt + (v.phase === 'over' ? v.overMs : 0);
+    const since = now - s.resultAt;
     if (since >= LAST_LABEL_MS) callout(c, 90, CARD_TOP, `${s.total} pts`, PAL.yellow, 3);
   }
 }
@@ -537,7 +541,7 @@ export function drawStageWorld(c: C, v: StageView): void {
   const h = STAGE_WORLD.h;
   const xf = STAGE_XF;
   drawSheet(c, xf, 0, 0, w, h);
-  drawPar(c, xf, false);
+  drawPar(c, xf);
   if (v.guard) drawStone(c, xf, v.round.guard.x, v.round.guard.y, PAL.steel);
   if (v.guard2) drawStone(c, xf, v.guard2.x, v.guard2.y, PAL.steel);
   // the stones at rest: the least recent first, so the newest is on top; within a player, the best last

@@ -1,80 +1,489 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { MINIGAMES, formatScore } from '../../src/minigames/meta';
+import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
+import { ResultBook, rankRows } from '../../src/minigames/kit/sports';
+import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  ACCEL, BELL_M, DURATION_MS, RACE_M, ZONE_FAR, ZONE_NEAR, STEP_MS, V_MAX,
-  buildPacer, createState, dnfScore, gapNow, pacerPosAt, pacerSpeedAt, reachNow, setHolding, step, tellAt,
-  type CyclingState,
+  ACCEL, BELL_M, DECEL, DECEL_DRAFT, DURATION_MS, GAIN_DRAFT, GAIN_EASE, DRAIN_OUT, DRAIN_SPRINT, GRACE_MS, LAP_M, PAR_MS, RACE_M,
+  START_GAP, STEP_MS, TOUCH_GAP, TOUCH_MS, V_MAX, ZONE_FAR, ZONE_NEAR,
+  applyOwnResult, buildPacer, createState, dnfScore, gapNow, gapText, liveScore, pacerPosAt, pacerSpeedAt, parseResult, poseCode,
+  reachDistance, reachNow, resultMessage, resultSpec, ride, setHolding, step, tellAt,
+  type Core, type CyclingState, type Mode,
 } from '../../src/minigames/cycling/logic';
 
 type Policy = (s: CyclingState) => boolean;
 
-function run(seed: number, policy: Policy, stopAfterFinish = true): CyclingState {
+function run(seed: number, policy: Policy): CyclingState {
   const s = createState(seed);
   for (let i = 0; i < 2700 && !s.finished; i++) {
     setHolding(s, policy(s), s.t);
     step(s);
   }
-  void stopAfterFinish;
   return s;
 }
 
-const strong: Policy = (s) => {
-  if (s.actTwo) {
-    const r = reachNow(s);
-    if (r.at > bestReach) bestReach = r.at;
-    return r.green || r.at < bestReach - 1; // launch at the flag, or when waiting stops helping
+const runSteps = (s: CyclingState, n: number, hold: boolean): void => {
+  for (let i = 0; i < n && !s.finished; i++) {
+    setHolding(s, hold, s.t);
+    step(s);
   }
-  const target = 1.5;
-  const tellSeen = tellAt(s.pacer, s.t + 300) && s.t + 300 >= 0; // reacts 300 ms after the puff
-  const vp = tellSeen ? pacerSpeedAt(s.pacer, s.t + 600) : pacerSpeedAt(s.pacer, s.t);
-  const gap = gapNow(s);
-  return gap + (vp - s.speed) * 0.6 > target;
 };
-const weak = (s: CyclingState): boolean => {
-  if (s.actTwo) return true;
-  const gap = gapNow(s);
-  if (gap > 2) weakHold = true;
-  else if (gap < 1) weakHold = false;
-  return weakHold;
-};
-let weakHold = false;
-let bestReach = 0;
-const idle: Policy = () => false;
+
+// ---------------------------------------------------------------- the three riders of the skill test
+// Strong: feathers to sit mid-zone, reacts to the tell 300 ms after the puff, launches when the reach flag is green
+// (or when waiting stops helping).
+function strongPolicy(): Policy {
+  let best = 0;
+  return (s) => {
+    if (s.actTwo) {
+      const r = reachNow(s);
+      if (r.at > best) best = r.at;
+      return r.green || r.at < best - 1;
+    }
+    const seen = tellAt(s.pacer, s.t + 300);
+    const vp = seen ? pacerSpeedAt(s.pacer, s.t + 600) : pacerSpeedAt(s.pacer, s.t);
+    return gapNow(s) + (vp - s.speed) * 0.6 > 1.5;
+  };
+}
+// Weak: holds whenever it is more than 2 m back, eases when closer than 1 m, sprints from the bell.
+function weakPolicy(): Policy {
+  let hold = false;
+  return (s) => {
+    if (s.actTwo) return true;
+    const g = gapNow(s);
+    if (g > 2) hold = true;
+    else if (g < 1) hold = false;
+    return hold;
+  };
+}
+const idlePolicy: Policy = () => false;
 
 const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
+const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
-describe('tune', () => {
-  it('prints', () => {
-    const S: number[] = [], W: number[] = [], I: number[] = [];
-    let swin = 0;
-    for (let seed = 1; seed <= 40; seed++) {
-      weakHold = false; bestReach = 0;
-      const a = run(seed, strong).score!;
-      weakHold = false;
-      const b = run(seed, weak).score!;
-      S.push(a); W.push(b); I.push(run(seed, idle).score!);
-      if (a < b) swin++;
+// The fastest a rider can go: sit right behind the pacer, then launch at the best moment.
+function fastest(seed: number): number {
+  let best = Infinity;
+  for (let delay = 0; delay <= 7000; delay += 100) {
+    const s = createState(seed);
+    let launched = false;
+    for (let i = 0; i < 2700 && !s.finished; i++) {
+      let hold: boolean;
+      if (s.actTwo) {
+        if (!launched && s.t - (s.bellAt ?? 0) >= delay) launched = true;
+        hold = launched;
+      } else {
+        const vp = pacerSpeedAt(s.pacer, s.t + 600);
+        hold = gapNow(s) + (vp - s.speed) * 0.6 > 0.9;
+      }
+      setHolding(s, hold, s.t);
+      step(s);
     }
-    console.log('bell', buildPacer(1).bellMs, buildPacer(2).bellMs, buildPacer(3).bellMs);
-    console.log('strong', median(S), 'weak', median(W), 'idle', median(I), 'strong wins', swin);
-    console.log(S.join(','));
-    console.log(W.join(','));
-    expect(true).toBe(true);
-    void ACCEL; void BELL_M; void DURATION_MS; void RACE_M; void ZONE_FAR; void ZONE_NEAR; void STEP_MS; void V_MAX; void dnfScore; void pacerPosAt;
+    if (s.score !== null) best = Math.min(best, s.score);
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- constants and meta
+describe('keirin and the rest of the build', () => {
+  it('uses the kit step, the meta par, duration and score range', () => {
+    expect(STEP_MS).toBeCloseTo(KIT_STEP_MS, 9);
+    expect(PAR_MS).toBe(MINIGAMES['cycling']!.par);
+    expect(DURATION_MS).toBe(MINIGAMES['cycling']!.durationMs);
+    expect(RACE_M).toBe(3 * LAP_M);
+    expect(formatScore('cycling', 35210)).toBe('35.21s');
+    expect(formatScore('cycling', dnfScore(300))).toBe('Did not finish');
+  });
+
+  it('every score the rules allow is inside the meta score range', () => {
+    const [lo, hi] = MINIGAMES['cycling']!.scoreRange!;
+    // the slowest: no ride at all; the fastest: the best launch from the best seat behind the pacer
+    expect(dnfScore(0)).toBeLessThanOrEqual(hi);
+    expect(dnfScore(0)).toBe(DURATION_MS + 20 * RACE_M);
+    for (const seed of [1, 2, 3, 4, 5]) {
+      expect(fastest(seed)).toBeGreaterThanOrEqual(lo);
+      expect(run(seed, idlePolicy).score!).toBeLessThanOrEqual(hi);
+      expect(run(seed, idlePolicy).score!).toBeGreaterThanOrEqual(lo);
+    }
+    // even a rider who could not be stopped at top speed from the start could not beat the lower bound
+    expect(RACE_M / V_MAX * 1000).toBeGreaterThanOrEqual(lo);
   });
 });
 
-describe('diag', () => {
-  it('bad seeds', () => {
-    for (const seed of [4, 8, 12]) {
-      const s = createState(seed);
-      let touches = 0;
-      for (let i = 0; i < 2700 && !s.finished; i++) {
-        setHolding(s, strong(s), s.t);
-        const ev = step(s);
-        if (ev.some((e) => e.kind === 'touch')) touches++;
-        if (s.actTwo && s.bellAt !== null && Math.abs(s.t - s.bellAt) < 10) console.log(seed, 'bell', s.pos.toFixed(1), s.speed.toFixed(1), s.stamina.toFixed(0), 'touches', touches);
-        if (i % 300 === 0) console.log(seed, (s.t/1000).toFixed(1), s.pos.toFixed(0), s.speed.toFixed(1), s.stamina.toFixed(0), gapNow(s).toFixed(1), s.holding, reachNow(s).at.toFixed(0));
-      }
+// ---------------------------------------------------------------- the pacer and the bell
+describe('the pacer and the bell', () => {
+  it('is the same for the same seed and depends on nothing else', () => {
+    expect(buildPacer(5).bellMs).toBe(buildPacer(5).bellMs);
+    expect(buildPacer(5).surges).toEqual(buildPacer(5).surges);
+    expect(buildPacer(5).surges).not.toEqual(buildPacer(6).surges);
+  });
+
+  it('rings the bell at about 25 s, when the pacer completes its second lap', () => {
+    for (const seed of SEEDS) {
+      const p = buildPacer(seed);
+      expect(p.bellMs).toBeGreaterThan(24000);
+      expect(p.bellMs).toBeLessThan(29000);
+      expect(pacerPosAt(p, p.bellMs)).toBeGreaterThanOrEqual(BELL_M);
+      expect(pacerPosAt(p, p.bellMs - 100)).toBeLessThan(BELL_M);
     }
+    expect(BELL_M).toBe(2 * LAP_M);
+  });
+
+  it('rises from 9 m/s, with the first surge fixed, gentle and late (nothing can hurt in the first 2 s)', () => {
+    for (const seed of SEEDS) {
+      const p = buildPacer(seed);
+      expect(p.speed[0]).toBe(9);
+      expect(p.surges[0]).toEqual({ at: 5000, delta: 1 });
+      for (let t = 0; t < 4800; t += 100) expect(Math.abs(pacerSpeedAt(p, t + 100) - pacerSpeedAt(p, t))).toBeLessThan(0.3);
+      let off = 0;
+      for (const sg of p.surges) {
+        off += sg.delta;
+        expect(Math.abs(off)).toBeLessThanOrEqual(1.5 + 1e-9);
+      }
+      // surges and eases come every 3 to 5 s
+      for (let i = 2; i < p.surges.length; i++) {
+        const gap = p.surges[i]!.at - p.surges[i - 1]!.at;
+        expect(gap).toBeGreaterThanOrEqual(3000);
+        expect(gap).toBeLessThanOrEqual(5000);
+      }
+      expect(Math.max(...p.speed)).toBeLessThan(16);
+    }
+  });
+
+  it('shows the tell 600 ms before every surge (and not before an ease)', () => {
+    const p = buildPacer(3);
+    const surge = p.surges.find((s) => s.delta > 0)!;
+    expect(tellAt(p, surge.at - 650)).toBe(false);
+    expect(tellAt(p, surge.at - 590)).toBe(true);
+    expect(tellAt(p, surge.at)).toBe(true);
+    const ease = p.surges.find((s) => s.delta < 0)!;
+    const others = p.surges.filter((s) => s.delta > 0 && Math.abs(s.at - ease.at) < 1000);
+    if (others.length === 0) expect(tellAt(p, ease.at - 300)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------- the rider
+describe('the rider', () => {
+  const act1 = (pacerPos: number, pacerSpeed = 10): Mode => ({ act2: false, pacerPos, pacerSpeed, grace: false });
+  const core = (over: Partial<Core> = {}): Core => ({ pos: 0, speed: 10, stamina: 50, touchedMs: 0, legs: false, ...over });
+
+  it('starts 3 m behind the pacer, at its speed, with a full bar', () => {
+    const s = createState(1);
+    expect(gapNow(s)).toBe(START_GAP);
+    expect(s.speed).toBe(buildPacer(1).speed[0]);
+    expect(s.stamina).toBe(100);
+  });
+
+  it('accelerates at 3.0 m/s^2 holding, up to 19 m/s, and decelerates at 0.8 easing (0.55 in the slipstream)', () => {
+    const c = core({ speed: 10, stamina: 100 });
+    for (let i = 0; i < 60; i++) ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    expect(c.speed).toBeCloseTo(10 + ACCEL, 1);
+    for (let i = 0; i < 180; i++) ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    expect(c.speed).toBe(V_MAX);
+    const e = core({ speed: 15, stamina: 100 });
+    for (let i = 0; i < 60; i++) ride(e, false, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    expect(e.speed).toBeCloseTo(15 - DECEL, 1);
+    const d = core({ pos: 7, speed: 15, stamina: 100 });
+    ride(d, false, act1(9.5)); // 2.5 m back: in the zone
+    expect(d.speed).toBeCloseTo(15 - DECEL_DRAFT / 60, 5);
+  });
+
+  it('the zone is 0.5 to 2.5 m behind the pacer: stamina refills there at 8/s', () => {
+    for (const [gap, inside] of [[0.4, false], [0.5, true], [1.5, true], [2.5, true], [2.6, false]] as const) {
+      const c = core({ pos: 100 - gap, speed: 10, stamina: 50 });
+      ride(c, false, act1(100));
+      expect(c.stamina - 50 > 0.1).toBe(inside);
+    }
+    const c = core({ pos: 98.5, stamina: 50 });
+    for (let i = 0; i < 30; i++) ride({ ...c }, false, act1(100));
+    const z = core({ pos: 98.5, speed: 0, stamina: 50 });
+    for (let i = 0; i < 60; i++) ride(z, false, act1(100.0 + 0));
+    expect(GAIN_DRAFT).toBe(8);
+  });
+
+  it('stamina: +2/s easing out of the zone, -10/s holding out of it, -14/s holding in the sprint', () => {
+    const rate = (holding: boolean, mode: Mode, pos: number): number => {
+      const c = core({ pos, speed: 12, stamina: 50 });
+      for (let i = 0; i < 60; i++) ride(c, holding, mode);
+      return c.stamina - 50;
+    };
+    expect(rate(false, act1(1000), 0)).toBeCloseTo(GAIN_EASE, 1);
+    expect(rate(true, act1(1000), 0)).toBeCloseTo(-DRAIN_OUT, 1);
+    expect(rate(true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false }, 0)).toBeCloseTo(-DRAIN_SPRINT, 1);
+    expect(rate(false, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false }, 0)).toBeCloseTo(GAIN_EASE, 1);
+  });
+
+  it('overlapping wheels (under 0.3 m) is TOUCHED WHEELS: 2 m/s lost and no power for 800 ms', () => {
+    const s = createState(1);
+    s.t = GRACE_MS + 1000;
+    s.step = Math.round(s.t / STEP_MS);
+    s.pos = pacerPosAt(s.pacer, s.t) - 0.35;
+    s.speed = 14;
+    runSteps(s, 1, true);
+    expect(s.touchedMs).toBeGreaterThan(TOUCH_MS - 40);
+    expect(s.speed).toBeLessThanOrEqual(buildPacer(1).speed[s.step]! - 1.9);
+    expect(s.labels.some((l) => l.text === 'TOUCHED WHEELS')).toBe(true);
+    expect(gapNow(s)).toBeGreaterThanOrEqual(TOUCH_GAP - 1e-6);
+    const v0 = s.speed;
+    runSteps(s, 30, true); // holding changes nothing for 0.5 s
+    expect(s.speed).toBeLessThan(v0);
+    runSteps(s, 60, true);
+    expect(s.touchedMs).toBe(0);
+  });
+
+  it('you cannot pass the pacer in act one: holding for ever stays behind it', () => {
+    const s = run(2, () => true);
+    // (it ends up touching and bouncing off, never in front of the pacer's back wheel before the bell)
+    const s2 = createState(2);
+    for (let i = 0; i < 1400; i++) {
+      setHolding(s2, true, s2.t);
+      step(s2);
+      expect(gapNow(s2)).toBeGreaterThanOrEqual(TOUCH_GAP - 1e-6);
+    }
+    expect(s.finished).toBe(true);
+  });
+
+  it('nothing costs anything in the first two seconds, even holding into the pacer', () => {
+    const s = createState(4);
+    for (let i = 0; i < 118; i++) {
+      setHolding(s, true, s.t);
+      step(s);
+    }
+    expect(s.labels.length).toBe(0);
+    expect(s.touchedMs).toBe(0);
+  });
+
+  it('on an empty bar holding gives 40% of the power and the rider fades toward 9 m/s (LEGS GONE)', () => {
+    const c = core({ speed: 19, stamina: 0 });
+    const r = ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    expect(r.legsGone).toBe(true);
+    for (let i = 0; i < 600; i++) ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    expect(c.speed).toBeLessThan(11);
+    const slow = core({ speed: 5, stamina: 0 });
+    ride(slow, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    expect(slow.speed - 5).toBeCloseTo((ACCEL * 0.4) / 60, 5);
+  });
+});
+
+// ---------------------------------------------------------------- the reach marker
+describe('the reach marker', () => {
+  it('equals the distance a simulated full hold covers before the legs go', () => {
+    for (const seed of [1, 7, 12]) {
+      const s = createState(seed);
+      let bestSpeed = 0;
+      for (let i = 0; i < 2700 && !s.actTwo; i++) {
+        setHolding(s, gapNow(s) > 1.5, s.t);
+        step(s);
+        bestSpeed = Math.max(bestSpeed, s.speed);
+      }
+      expect(s.actTwo).toBe(true);
+      const predicted = reachDistance(s);
+      const sim = createState(seed);
+      Object.assign(sim, { ...s, pacer: s.pacer, labels: [] });
+      const start = sim.pos;
+      let n = 0;
+      while (sim.stamina > 0 && n++ < 1500) {
+        setHolding(sim, true, sim.t);
+        sim.step++;
+        sim.t = sim.step * STEP_MS;
+        ride(sim, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+      }
+      expect(sim.pos - start).toBeCloseTo(predicted, 6);
+      expect(predicted).toBeGreaterThan(90);
+      expect(predicted).toBeLessThan(150);
+    }
+  });
+
+  it('is shorter the less stamina there is, and green exactly when it reaches the line', () => {
+    const base: Core = { pos: 340, speed: 13, stamina: 100, touchedMs: 0, legs: false };
+    const half = reachDistance({ ...base, stamina: 50 });
+    expect(half).toBeLessThan(reachDistance(base));
+    const s = createState(1);
+    Object.assign(s, { pos: 380, speed: 13, stamina: 100, actTwo: true });
+    const r = reachNow(s);
+    expect(r.green).toBe(r.at >= RACE_M);
+    Object.assign(s, { pos: 330 });
+    expect(reachNow(s).green).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------- finishing
+describe('the finish and did-not-finish', () => {
+  it('the finish time is the moment the front wheel crosses 480 m, and it is the score', () => {
+    const s = run(3, strongPolicy());
+    expect(s.finished).toBe(true);
+    expect(s.pos).toBe(RACE_M);
+    expect(s.score).toBeGreaterThan(30000);
+    expect(s.score).toBeLessThan(DURATION_MS);
+    expect(Math.abs(s.score! - s.finishedAt)).toBeLessThanOrEqual(STEP_MS);
+    expect(poseCode(s)).toBe(2);
+  });
+
+  it('not finished at 44 s scores 44000 + 20 per metre left', () => {
+    const s = run(3, idlePolicy);
+    expect(s.finished).toBe(true);
+    expect(s.t).toBeCloseTo(DURATION_MS, 3);
+    expect(s.score).toBe(Math.round(DURATION_MS + 20 * (RACE_M - s.pos)));
+    expect(dnfScore(380)).toBe(44000 + 2000);
+    expect(s.score!).toBeGreaterThan(DURATION_MS);
+  });
+});
+
+// ---------------------------------------------------------------- the skill test
+describe('skill: 40 seeds', () => {
+  const strong = SEEDS.map((seed) => run(seed, strongPolicy()).score!);
+  const weak = SEEDS.map((seed) => run(seed, weakPolicy()).score!);
+  const idle = SEEDS.map((seed) => run(seed, idlePolicy).score!);
+  const quickest = SEEDS.map((seed) => fastest(seed));
+
+  it('prints the medians and the par they suggest', () => {
+    const line = `keirin: strong median ${median(strong)}, weak median ${median(weak)} (suggested par), idle median ${median(idle)}, fastest possible median ${median(quickest)}, meta par ${PAR_MS}`;
+    console.log(line);
+    expect(median(weak)).toBeGreaterThan(median(strong));
+  });
+
+  it('strong beats weak in at least 90% of seeds, and weak beats idle in all', () => {
+    const wins = SEEDS.filter((_, i) => strong[i]! < weak[i]!).length;
+    expect(wins / SEEDS.length).toBeGreaterThanOrEqual(0.9);
+    SEEDS.forEach((_, i) => expect(weak[i]!).toBeLessThan(idle[i]!));
+    expect(Math.min(...idle)).toBeGreaterThan(DURATION_MS);
+    expect(Math.max(...strong)).toBeLessThan(DURATION_MS);
+    expect(Math.max(...weak)).toBeLessThan(DURATION_MS);
+  });
+
+  it('the strong median is a real margin above the fastest possible time (and the fastest is faster)', () => {
+    const margin = median(strong) - median(quickest);
+    console.log(`keirin: strong median is ${margin} ms above the fastest possible`);
+    expect(margin).toBeGreaterThan(250);
+    expect(margin).toBeLessThan(3000);
+    SEEDS.forEach((_, i) => expect(quickest[i]!).toBeLessThanOrEqual(strong[i]! + 1));
+  });
+
+  it('a good race is about 35 to 38 s, and a sensible par sits between the strong and weak medians', () => {
+    expect(median(strong)).toBeGreaterThan(34000);
+    expect(median(strong)).toBeLessThan(38000);
+    expect(PAR_MS).toBeGreaterThanOrEqual(median(weak));
+    expect(PAR_MS).toBeLessThanOrEqual(median(weak) + 2500);
+  });
+
+  it('act two can change a 1 s gap from the bell, either way', () => {
+    // From the same bell position a rider who launches well wins about a second or more over one who launches
+    // at the wrong time, and the wrong time can be too early or too late.
+    const from = (seed: number, delayMs: number): number => {
+      const s = createState(seed);
+      let hold = weakPolicy();
+      for (let i = 0; i < 2700 && !s.finished; i++) {
+        const h = s.actTwo ? s.t - (s.bellAt ?? 0) >= delayMs : hold(s);
+        setHolding(s, h, s.t);
+        step(s);
+      }
+      return s.score!;
+    };
+    let early = 0;
+    let late = 0;
+    for (const seed of SEEDS.slice(0, 12)) {
+      const times = [0, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6500].map((d) => from(seed, d));
+      const best = Math.min(...times);
+      if (times[0]! - best >= 1000) early++;
+      if (times[times.length - 1]! - best >= 1000) late++;
+    }
+    console.log(`keirin: of 12 seeds, launching at the bell loses 1 s or more in ${early}, launching 6.5 s after it in ${late}`);
+    expect(early).toBeGreaterThanOrEqual(6);
+    expect(late).toBeGreaterThanOrEqual(6);
+  });
+
+  it('the last lap decides the race: the time lost or won after the bell dwarfs the first 25 s', () => {
+    const strongAfter = SEEDS.map((seed) => strong[seed - 1]! - buildPacer(seed).bellMs);
+    const weakAfter = SEEDS.map((seed) => weak[seed - 1]! - buildPacer(seed).bellMs);
+    expect(median(weakAfter) - median(strongAfter)).toBeGreaterThan(1000);
+  });
+});
+
+// ---------------------------------------------------------------- the channel
+const me: MinigamePlayer = { id: 'p1', name: 'Ava', colour: '#ff5a5f', character: 'cyclist' };
+const you: MinigamePlayer = { id: 'p2', name: 'Ben', colour: '#4d8dff', character: 'cyclist' };
+const msg = (from: string, at: number, data: unknown): GameMessage => ({ from, at, data });
+
+describe('results on the channel', () => {
+  it('the message is small and parses back', () => {
+    const m = resultMessage(35210.4);
+    expect(JSON.stringify(m).length).toBeLessThan(200);
+    expect(parseResult(m)).toBe(35210);
+    expect(parseResult(['g', 0, 100, 1])).toBeNull();
+    expect(parseResult(['f', 'x'])).toBeNull();
+  });
+
+  it('a result book folds finishes (first one stands) into lower-wins scores with short text', () => {
+    const book = new ResultBook([me, you], resultSpec);
+    book.push(msg('p1', 36000, ['f', 36210]));
+    book.push(msg('p2', 44100, ['f', 45000]));
+    book.push(msg('p1', 44200, ['f', 30000]));
+    expect(book.get('p1')).toMatchObject({ score: 36210, text: '36.2' });
+    expect(book.get('p2')).toMatchObject({ score: 45000, text: 'DNF' });
+    expect(book.standings().map((r) => r.player.id)).toEqual(['p1', 'p2']);
+  });
+
+  it('a rider on the road ranks by distance, below any finisher', () => {
+    expect(liveScore(300)).toBeLessThan(liveScore(200));
+    expect(liveScore(1)).toBeGreaterThan(DURATION_MS * 5);
+    const ranked = rankRows(
+      [
+        { id: 'a', name: 'A', colour: '#fff', score: liveScore(300), text: '300m' },
+        { id: 'b', name: 'B', colour: '#fff', score: 36000, text: '36.0' },
+        { id: 'c', name: 'C', colour: '#fff', score: liveScore(310), text: '310m' },
+      ],
+      'lower-wins',
+    );
+    expect(ranked.map((r) => r.id)).toEqual(['b', 'c', 'a']);
+    expect(gapText(liveScore(300) - liveScore(310))).toBe('10m');
+    expect(gapText(liveScore(300) - liveScore(300.4))).toBe('0.4m');
+    expect(gapText(1500)).toBe('1.5s');
+    expect(gapText(liveScore(100) - 36000)).toBe('LINE');
+  });
+});
+
+// ---------------------------------------------------------------- a reload
+describe('a phone that reloads', () => {
+  it('after finishing, its own replayed result gives the same score and sends nothing more', () => {
+    const played = run(9, strongPolicy());
+    const replay = [msg('p1', played.score!, resultMessage(played.score!))];
+    const book = new ResultBook([me, you], resultSpec);
+    for (const m of replay) book.push(m);
+    const fresh = createState(9);
+    applyOwnResult(fresh, book.get('p1')!.score);
+    expect(fresh.finished).toBe(true);
+    expect(fresh.score).toBe(played.score);
+    expect(fresh.pos).toBe(RACE_M);
+    // a further step does nothing and reports nothing
+    expect(step(fresh)).toEqual([]);
+    // the same for a did-not-finish result
+    const dnf = createState(9);
+    applyOwnResult(dnf, dnfScore(100));
+    expect(dnf.score).toBe(dnfScore(100));
+    expect(dnf.pos).toBeCloseTo(100, 6);
+    expect(step(dnf)).toEqual([]);
+  });
+
+  it('mid-race with no result, the race carries on from the catch-up (nothing is rebuilt), and still finishes or times out', () => {
+    // the phone starts late: its steps are run at once with no input, then play carries on
+    const s = createState(5);
+    runSteps(s, 1200, false); // 20 s of catch-up, nobody holding
+    expect(s.finished).toBe(false);
+    runSteps(s, 3000, true);
+    expect(s.finished).toBe(true);
+    expect(s.score!).toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------- the files
+describe('wiring', () => {
+  it('the stage view is registered and the stage bundle does not import the game', () => {
+    const src = readFileSync(new URL('../../src/minigames/stage-views.ts', import.meta.url), 'utf8');
+    expect(src).toMatch(/cycling: \(\) => import\('\.\/cycling\/stage'\)/);
+  });
+
+  it('ZONE constants are the brief\'s', () => {
+    expect([ZONE_NEAR, ZONE_FAR, TOUCH_GAP]).toEqual([0.5, 2.5, 0.3]);
   });
 });

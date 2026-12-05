@@ -362,14 +362,17 @@ export const resultSpec: ResultSpec = {
 
 // ---------------------------------------------------------------- the race order while it runs
 // Before anyone finishes the strip and the board rank by distance; a finish time ranks above any distance. A
-// distance d maps to LIVE_BASE - d * 10000 (so a gap between two riders on the road is a multiple of 10000 per
-// metre, far from any gap between finish times, which are under 30000).
-export const LIVE_BASE = 10_000_000;
-export const liveScore = (metres: number): number => LIVE_BASE - Math.round(metres * 10000);
+// distance d maps to LIVE_BASE - d * 1e6 (so a gap between two riders on the road is a million per metre, far from any
+// gap between finish times, which are under 30000, and from the gap between a finish time and a rider on the road).
+export const LIVE_BASE = 1_000_000_000;
+export const liveScore = (metres: number): number => LIVE_BASE - Math.round(metres * 1_000_000);
 export const liveText = (metres: number): string => `${Math.max(0, Math.floor(metres))}m`;
 
 export function gapText(diff: number): string {
-  if (diff >= 1_000_000) return 'LINE'; // a finish time against a rider still on the road
-  if (diff >= 60000) return `${Math.max(1, Math.round(diff / 10000))}m`;
+  if (diff >= 50_000_000) return 'LINE'; // a finish time against a rider still on the road
+  if (diff >= 60000) {
+    const m = diff / 1_000_000;
+    return m < 10 ? `${m.toFixed(1)}m` : `${Math.round(m)}m`;
+  }
   return `${(diff / 1000).toFixed(1)}s`;
 }

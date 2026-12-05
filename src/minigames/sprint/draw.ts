@@ -38,7 +38,7 @@ export interface Lanes {
 // Up to twelve rivals and the par runner: the back lanes close up, your lane stays full size.
 export function lanesFor(rivals: number): Lanes {
   const n = rivals + 1;
-  const spacing = clamp(Math.floor(64 / n), 4, 16);
+  const spacing = clamp(Math.floor(76 / n), 4, 22);
   const topFeet = FEET_Y - n * spacing;
   return { n, spacing, topFeet, trackTop: topFeet - spacing + LANE_LINE };
 }
@@ -82,8 +82,15 @@ function drawStands(c: C, l: Lanes, myD: number, final: boolean): void {
   // the final is run under the lights: a brighter crowd and floodlit tiers
   rect(c, 0, top, PX_W, bottom - top, final ? PAL.indigo : PAL.navy);
   for (let y = top + 3; y < bottom; y += 6) rect(c, 0, y, PX_W, 1, final ? PAL.slate : PAL.indigo);
-  // floodlight posts, drifting by a quarter of the camera
+  // the crowd: sparse dots in the tiers, drifting with the far scenery
   const off = Math.floor(myD * PX_PER_M * 0.25);
+  for (let y = top + 5; y < bottom - 1; y += 6) {
+    for (let x = 0; x < PX_W; x += 3) {
+      const h = ((x + off) * 31 + y * 17) % 11;
+      if (h < 3) rect(c, x, y, 2, 2, h === 0 ? PAL.lavender : h === 1 ? PAL.pink : PAL.slate);
+    }
+  }
+  // floodlight posts, drifting by a quarter of the camera
   for (let i = -1; i < 6; i++) {
     const x = (((i * 40 - off) % 240) + 240) % 240 - 20;
     rect(c, x, top, 2, bottom - top, PAL.night);

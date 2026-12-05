@@ -375,7 +375,8 @@ export function releaseFinger(s: CurlingState, at = s.t): void {
 // ---------------------------------------------------------------- the round
 export const LABEL_SOLID_MS = 1100;  // a label is solid this long, then blinks out (stone 4's does not blink)
 export const LABEL_MS = 1500;
-export const LAST_LABEL_MS = 1300;   // stone 4's labels end here, and the end card takes their place
+export const LAST_LABEL_MS = 1000;   // stone 4's labels are solid this long, then end, and the end card takes their place
+// (the kit stops drawing 1.2 s after the game ends, which it does at stone 4's result: the card must be up by then)
 export const LABEL_H_U = 42;         // a 2x label is 21 px, 42 u, tall
 export const SWEEP_EARLY_MS = 1000;
 
@@ -573,7 +574,7 @@ export function restoreFromResult(s: CurlingState, r: ParsedResult): void {
   s.everThrown = true;
   s.sweptEver = true;
   s.outcomes = s.outcomes.map((_, i) => (i <= k ? 'rest' : null));
-  s.resultAt = windowEnd(k);
+  s.resultAt = k === STONES - 1 ? 0 : windowEnd(k); // (after the last stone the frozen clock never reaches windowEnd)
 }
 
 // The leaderboard and strip: a player's score is the total of their latest result, shown as the number alone.

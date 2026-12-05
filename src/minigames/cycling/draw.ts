@@ -81,6 +81,14 @@ const marker = (c: C, x: number, y: number, colour: string): void => {
   rect(c, x - 1, y - 1, 3, 3, teamRamp(colour).mid);
 };
 
+// A little triangle (the font has no angle brackets): 5 px tall, 3 wide, pointing left or right.
+function triangle(c: C, x: number, y: number, dir: 1 | -1, colour: string): void {
+  const col = (i: number): number => (dir === 1 ? x + 2 - i : x + i);
+  rect(c, col(0), y + 2, 1, 1, colour);
+  rect(c, col(1), y + 1, 1, 3, colour);
+  rect(c, col(2), y, 1, 5, colour);
+}
+
 // ---------------------------------------------------------------- the venue
 function drawVenue(c: C, me: number): void {
   rect(c, 0, 30, PX_W, 26, PAL.night);                 // the stands, a flat dark band
@@ -223,10 +231,12 @@ function drawRivals(c: C, v: PhoneView, me: number): void {
     const w = textWidth(parLabel) + 4;
     tag(c, clamp(parX - Math.round(w / 2), 1, PX_W - w - 1), ROW_FEET[parRow] - 24, parLabel, PAL.steel);
   } else if (parX > PX_W) {
-    const w = textWidth('PAR >') + 4;
-    tag(c, PX_W - w - 1, ROW_FEET[parRow] - 14, 'PAR >', PAL.steel);
+    const w = textWidth('PAR') + 10;
+    tag(c, PX_W - w - 1, ROW_FEET[parRow] - 14, 'PAR   ', PAL.steel);
+    triangle(c, PX_W - 9, ROW_FEET[parRow] - 12, 1, PAL.white);
   } else {
-    tag(c, 1, ROW_FEET[parRow] - 14, '< PAR', PAL.steel);
+    tag(c, 1, ROW_FEET[parRow] - 14, '   PAR', PAL.steel);
+    triangle(c, 3, ROW_FEET[parRow] - 12, -1, PAL.white);
   }
   // rivals, far rows first so the near row overlaps them
   const order = v.rivals.slice().sort((a, b) => b.row - a.row);
@@ -255,7 +265,8 @@ function drawRivals(c: C, v: PhoneView, me: number): void {
       const ramp = teamRamp(r.player.colour);
       rect(c, ex, y - 12, w, 9, ramp.dark);
       rect(c, ex, y - 4, w, 1, ramp.mid);
-      text(c, `${left ? '<' : ''}${initial(r.player)}${left ? '' : '>'}`, ex + (left ? 1 : 2), y - 11, { colour: PAL.white });
+      text(c, initial(r.player), ex + (left ? 5 : 1), y - 11, { colour: PAL.white });
+      triangle(c, left ? ex + 1 : ex + w - 4, y - 10, left ? -1 : 1, PAL.white);
     }
   }
   void named;

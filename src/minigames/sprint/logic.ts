@@ -58,15 +58,15 @@ export function raceAt(t: number): number {
 // A tap is a stride. The period between beats falls linearly with speed: PERIOD_STILL at a standstill, PERIOD_TOP at
 // TOP_SPEED. Distances and times are tuned in test/minigames/sprint.test.ts: all perfect about 8.0 s, all good about
 // 9.0 s, a weak player about 10 s.
-export const TOP_SPEED = 15;          // m/s: perfect strides push towards this (docs/sports.md says 12, which cannot give an 8 s race)
+export const TOP_SPEED = 14;          // m/s: perfect strides push towards this (docs/sports.md says 12, which cannot give an 8 s race)
 export const GOOD_SPEED = 12;         // good strides push towards this (so a run of good strides is the brief's top 12 m/s)
 export const START_SPEED = 3;             // m/s the instant the runner leaves the blocks
 export const PERIOD_STILL = 520;
 export const PERIOD_TOP = 260;
 export const WINDOW_GOOD = [80, 60, 60] as const; // a press within this of the beat is a hit (race 1 is the forgiving one)
 export const WINDOW_PERFECT = 25;
-export const PUSH_PERFECT = 0.3;      // a perfect hit moves the speed this fraction of the way to TOP_SPEED
-export const PUSH_GOOD = 0.9;         // a good hit, this fraction of the way to GOOD_SPEED (never slows you down)
+export const PUSH_PERFECT = 0.1;      // a perfect hit does everything a good one does, then moves the speed this fraction of the way to TOP_SPEED
+export const PUSH_GOOD = 1;           // a hit takes the speed up to GOOD_SPEED (never slows you down)
 export const MISS_DECAY = 0.88;       // a beat with no press: speed x this
 export const STUMBLE_FACTOR = 0.85;   // a press outside the window: speed x this
 export const STUMBLE_MS = 380;        // the stumble pose (cosmetic)
@@ -355,8 +355,8 @@ export function press(s: SprintState, at: number): SprintEvent[] {
   const err = when - r.due!;
   if (Math.abs(err) <= beatWindow(r.k)) {
     const perfect = Math.abs(err) <= WINDOW_PERFECT;
+    if (r.v < GOOD_SPEED) r.v += PUSH_GOOD * (GOOD_SPEED - r.v);
     if (perfect) r.v += PUSH_PERFECT * (TOP_SPEED - r.v);
-    else if (r.v < GOOD_SPEED) r.v += PUSH_GOOD * (GOOD_SPEED - r.v);
     r.lastBeat = r.due;
     r.due = r.due! + periodAt(r.v);
     r.strides++;
