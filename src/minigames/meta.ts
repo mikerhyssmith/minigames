@@ -9,6 +9,9 @@ export interface MinigameMeta {
   // with players marked OUT (survival), or the game's own stage view (custom).
   live: 'race' | 'survival' | 'custom';
   minPlayers: number;  // only picked when at least this many players are connected
+  // Optional: the lowest and highest score an honest phone can report. The server clamps results into
+  // it, so a modified phone cannot claim an impossible score (docs/netcode.md, "Security").
+  scoreRange?: readonly [number, number];
 }
 
 export const MINIGAMES: Record<string, MinigameMeta> = {

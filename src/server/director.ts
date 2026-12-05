@@ -28,10 +28,19 @@ export interface DirectorDeps {
   // A player connection that has sent nothing for this long is treated as gone (a phone that vanished
   // without closing its socket). Clients ping every 5 s. Off when not given (the unit tests' default).
   silentPlayerMs?: number;
+  // A connection that has not said hello within this long is closed. Off when not given.
+  helloTimeoutMs?: number;
 }
 
 export const LOBBY_REMOVE_AFTER_MS = 15_000;
 const MAX_SCORE_MAGNITUDE = 1e6;
+// Limits on what one connection may send (docs/netcode.md, "Security"). The largest honest message is
+// a hello or a game message, a few hundred bytes; honest traffic peaks around 25 messages a second
+// (15 game, 4 progress, the opening burst of pings).
+export const MAX_MESSAGE_CHARS = 2048;
+export const CONN_RATE_PER_S = 40;     // token bucket refill...
+export const CONN_BURST = 80;          // ...and size
+const RESULT_EARLY_SLACK_MS = 250;     // a result stamped before go (minus clock slack) is impossible
 
 interface Player {
   id: string;
@@ -47,7 +56,9 @@ interface Player {
 interface Conn {
   role: 'stage' | 'player' | null;
   playerId: string | null;
+  openedAt: number;
   lastHeard: number;
+  tokens: number; // rate limit bucket
 }
 
 class BadMessage extends Error {}
@@ -93,7 +104,8 @@ export class Director {
   // ---- inbound ----------------------------------------------------------
 
   onConnect(connId: string): void {
-    this.conns.set(connId, { role: null, playerId: null, lastHeard: this.deps.now() });
+    const now = this.deps.now();
+    this.conns.set(connId, { role: null, playerId: null, openedAt: now, lastHeard: now, tokens: CONN_BURST });
     this.armSweep();
   }
 
@@ -117,7 +129,17 @@ export class Director {
   onMessage(connId: string, raw: string): void {
     const conn = this.conns.get(connId);
     if (!conn) return;
-    conn.lastHeard = this.deps.now();
+    const now = this.deps.now();
+    conn.tokens = Math.min(CONN_BURST, conn.tokens + (Math.max(0, now - conn.lastHeard) * CONN_RATE_PER_S) / 1000);
+    conn.lastHeard = now;
+    if (raw.length > MAX_MESSAGE_CHARS) {
+      // No honest client sends this: close rather than parse it.
+      this.onDisconnect(connId);
+      this.deps.close(connId);
+      return;
+    }
+    if (conn.tokens < 1) return; // over the rate: dropped without a reply, so flooding gets nothing back
+    conn.tokens -= 1;
     try {
       const msg = parseMessage(raw);
       this.handle(connId, conn, msg);
@@ -139,20 +161,25 @@ export class Director {
 
   // A phone whose socket died without a close (it left the wifi, its battery died) would otherwise
   // hold its seat, and the host's role, until the platform noticed, which can take minutes.
+  // A connection that never says hello is closed too, so idle sockets cannot pile up in a room.
   private armSweep(): void {
-    const limit = this.deps.silentPlayerMs;
-    if (!limit || this.sweepTimer || this.conns.size === 0) return;
+    const silent = this.deps.silentPlayerMs ?? Infinity;
+    const hello = this.deps.helloTimeoutMs ?? Infinity;
+    const every = Math.min(silent, hello) / 3;
+    if (!Number.isFinite(every) || this.sweepTimer || this.conns.size === 0) return;
     this.sweepTimer = this.deps.setTimer(() => {
       this.sweepTimer = null;
       const now = this.deps.now();
       for (const [id, conn] of [...this.conns]) {
-        if (conn.role === 'player' && now - conn.lastHeard > limit) {
+        const gone =
+          (conn.role === 'player' && now - conn.lastHeard > silent) || (conn.role === null && now - conn.openedAt > hello);
+        if (gone) {
           this.onDisconnect(id);
           this.deps.close(id);
         }
       }
       this.armSweep();
-    }, limit / 3);
+    }, every);
   }
 
   // ---- message handling --------------------------------------------------
@@ -254,11 +281,17 @@ export class Director {
     this.scheduleProgressBroadcast();
   }
 
+  // Scores come from the phones, so a modified phone can lie. What is checked here needs no game rules:
+  // a result cannot come before go; scores are whole numbers (docs/minigames.md); and a game that
+  // declares a scoreRange in its meta gets its scores clamped into it.
   private handleResult(player: Player, round: number, score: number): void {
     const beat = this.beat;
     if (beat.kind !== 'live' || beat.round !== round || !this.roundPlayers.includes(player.id)) return;
     if (this.submitted.has(player.id)) return;
-    this.submitted.set(player.id, Math.max(-MAX_SCORE_MAGNITUDE, Math.min(MAX_SCORE_MAGNITUDE, score)));
+    if (this.deps.now() < beat.goAt - RESULT_EARLY_SLACK_MS) return;
+    const range = MINIGAMES[beat.game]?.scoreRange;
+    const [lo, hi] = range ?? [-MAX_SCORE_MAGNITUDE, MAX_SCORE_MAGNITUDE];
+    this.submitted.set(player.id, Math.round(Math.max(lo, Math.min(hi, score))));
     this.broadcastState();
     this.endRoundIfComplete();
   }
@@ -585,8 +618,10 @@ export class Director {
   }
 }
 
+// Control and format characters (zero-width spaces, bidi overrides) are removed, so a name cannot
+// pass for another player's or turn the text around it backwards.
 function cleanName(raw: string): string {
-  return raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH).trim();
+  return raw.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH).trim();
 }
 
 function isNum(v: unknown): v is number {

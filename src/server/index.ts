@@ -1,15 +1,39 @@
 import type { ServerMessage } from '../shared/protocol';
 import { Director } from './director';
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '../shared/constants';
+import { CODE_RE, allow, clientAddress, originAllowed } from './gate';
+// Only handlers and Durable Object classes may be exported from this module (workerd treats every
+// export as an entrypoint), so the request checks live in ./gate.
 
 export interface Env {
   ROOM: DurableObjectNamespace;
   ASSETS: Fetcher;
 }
 
+// The same answer a Room gives for a code it does not hold, so the phone shows "That room doesn't
+// exist" instead of retrying; no Durable Object is touched.
+function noSuchRoom(request: Request): Response {
+  if (request.headers.get('Upgrade') !== 'websocket') return new Response('no such room', { status: 404 });
+  const pair = new WebSocketPair();
+  const server = pair[1];
+  server.accept();
+  const err: ServerMessage = { type: 'error', code: 'room-not-found', message: 'No such room.' };
+  server.send(JSON.stringify(err));
+  server.close(1008, 'room-not-found');
+  return new Response(null, { status: 101, webSocket: pair[0] });
+}
+
 function randomCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LENGTH));
-  return Array.from(bytes, (b) => ROOM_CODE_ALPHABET[b % ROOM_CODE_ALPHABET.length]).join('');
+  // Rejection sampling: 256 is not a multiple of the alphabet, and b % 20 would favour 16 letters.
+  const n = ROOM_CODE_ALPHABET.length;
+  const limit = 256 - (256 % n);
+  let code = '';
+  while (code.length < ROOM_CODE_LENGTH) {
+    for (const b of crypto.getRandomValues(new Uint8Array(ROOM_CODE_LENGTH * 2))) {
+      if (b < limit && code.length < ROOM_CODE_LENGTH) code += ROOM_CODE_ALPHABET[b % n];
+    }
+  }
+  return code;
 }
 
 export default {
@@ -17,6 +41,8 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === 'POST' && url.pathname === '/api/rooms') {
+      if (!originAllowed(request)) return new Response('forbidden', { status: 403 });
+      if (!allow('create', clientAddress(request))) return new Response('too many rooms, wait a minute', { status: 429 });
       for (let i = 0; i < 20; i++) {
         const code = randomCode();
         const stub = env.ROOM.get(env.ROOM.idFromName(code));
@@ -30,6 +56,9 @@ export default {
     const m = /^\/api\/rooms\/([A-Za-z]+)\/ws$/.exec(url.pathname);
     if (m) {
       const code = m[1]!.toUpperCase();
+      if (!CODE_RE.test(code)) return noSuchRoom(request);
+      if (!originAllowed(request)) return new Response('forbidden', { status: 403 });
+      if (!allow('connect', clientAddress(request))) return new Response('too many connections, wait a minute', { status: 429 });
       const stub = env.ROOM.get(env.ROOM.idFromName(code));
       return stub.fetch(request);
     }
@@ -40,6 +69,9 @@ export default {
 
 const IDLE_RESET_MS = 10 * 60 * 1000;
 const SILENT_PLAYER_MS = 45_000; // a player socket silent this long is closed (clients ping every 5 s)
+const HELLO_TIMEOUT_MS = 10_000;  // a socket that has not said hello by then is closed
+// Sockets one room holds at once: 12 players, stages, and slack for sockets on their way out.
+const MAX_ROOM_SOCKETS = 32;
 
 // Thin adapter: sockets and timers in, Director calls out. State lives in memory,
 // so a restarted object loses its party but keeps the room code reserved.
@@ -63,6 +95,7 @@ export class Room implements DurableObject {
       clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
       random: () => Math.random(),
       silentPlayerMs: SILENT_PLAYER_MS,
+      helloTimeoutMs: HELLO_TIMEOUT_MS,
       send: (id, msg) => {
         try {
           this.sockets.get(id)?.send(JSON.stringify(msg));
@@ -125,6 +158,11 @@ export class Room implements DurableObject {
       const err: ServerMessage = { type: 'error', code: 'room-not-found', message: 'No such room.' };
       server.send(JSON.stringify(err));
       server.close(1008, 'room-not-found');
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (this.sockets.size >= MAX_ROOM_SOCKETS) {
+      server.close(1013, 'room busy');
       return new Response(null, { status: 101, webSocket: client });
     }
 

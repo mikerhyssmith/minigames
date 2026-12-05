@@ -250,3 +250,93 @@ batch), ghost lag 151 ms (all of it the 150 ms interpolation delay).
   recovered; the replay and `GameChannel`'s de-duplication make that harmless
   in a round. A phone whose browser freezes its timers in the background for
   over 45 s is marked away by the server and comes back when it wakes.
+
+## Security
+
+### Threat model
+
+The game is a family party: the people in the room are trusted to the level
+of "might cheat for fun", and the room code is the invitation. The attackers
+worth designing for:
+
+- **Someone in the room with a phone**, who can read the page's code, open the
+  devtools, or run a modified client: they hold the room code and their own
+  token, see everything the server broadcasts, and can send any message.
+- **Someone on the internet** who knows the address (a quick tunnel's URL is
+  public while it runs; a deploy's is permanent): no code, no token. They can
+  guess codes, flood the Worker, and point a browser at the room from another
+  site.
+- **A hostile web page** that a player visits in the same browser.
+
+What is worth protecting: that a party can be played to the end (availability
+of a room), that nobody can take another player's seat or speak as them, that
+scores are not trivially forged, the free-tier quota of the deployment, and
+that a stranger cannot sit in on a family's party unnoticed.
+
+### Findings and fixes
+
+Severity is for this product (a free party game, no accounts, no personal data
+beyond a first name), not for a bank.
+
+| # | severity | finding | status |
+|---|---|---|---|
+| 1 | high | **No inbound size limit before parsing.** A message was `JSON.parse`d whole (a WebSocket message can be 1 MiB) before any check; the game channel's 200-byte limit applied after. One phone could pin the room's single thread. | Fixed: a message over 2048 characters closes the connection unparsed (`MAX_MESSAGE_CHARS`). |
+| 2 | high | **No per-connection rate limit outside the game channel.** `sync`, `progress`, malformed messages (each answered with an `error`) were unlimited: a flood was amplified back and ate the room's CPU. | Fixed: a token bucket per connection, 40 messages/s with a burst of 80 (honest peak is about 25); over the rate a message is dropped with no reply. |
+| 3 | medium | **Unbounded connections per room**, and a socket that never said hello stayed forever. Anyone with the code could open thousands of stage sockets, each sent every state broadcast and every game batch. | Fixed: at most 32 sockets per room (12 players, stages, slack); a socket with no hello in 10 s is closed. |
+| 4 | medium | **Half-open player sockets** held a seat, and the host's Start button, until the platform noticed (iteration 4). | Fixed: a player socket silent for 45 s is treated as gone (clients ping every 5 s). |
+| 5 | medium | **Room codes can be enumerated**: 20^4 = 160,000 codes, and every guess, even malformed, woke a Durable Object (a request and a storage read on the free tier's daily quota). Room creation was unlimited (a DO and a storage write each). | Reduced: malformed codes (wrong length or letters) are answered by the Worker without touching a DO; best-effort per-address limits in the Worker's memory, 120 socket opens and 20 room creations per minute (`src/server/gate.ts`). A whole family behind one home address stays far below them. Accepted: in-memory limits are per isolate, so a distributed attacker gets more. The real wall is Cloudflare's Rate Limiting binding or a WAF rule on a custom domain; neither is on by default here because their availability on the free plan could not be checked from this container. |
+| 6 | medium | **Cross-site use**: any web page could open a room socket or create rooms from a visitor's browser (no Origin check). | Fixed: a request with an `Origin` from another site is refused (403). Same host, and `localhost` / `127.0.0.1` for the Vite proxy, are allowed; requests with no `Origin` (scripts, bots) are allowed, because Origin is a browser control, not authentication. |
+| 7 | medium | **Weak player tokens**: the phone made its token with `Math.random`, which is not a cryptographic generator. The token is the only proof of a seat. | Fixed: `crypto.getRandomValues` (128 bits). Existing stored tokens are kept. |
+| 8 | low | **Look-alike names**: zero-width and bidi-override characters were allowed, so a player could appear as "Ann" twice or reverse the text around their name on the stage. | Fixed: control and format characters are stripped before the uniqueness check. |
+| 9 | low | **Forged scores**: a phone can report any score up to ±1e6, fractional, at any time in live. | Reduced: a result that arrives before go (less 250 ms of clock slack) is ignored; scores are rounded to whole numbers; a game may declare `scoreRange: [min, max]` in its meta and the server clamps into it. Accepted: see below. |
+| 10 | low | Room codes were drawn with `byte % 20`, so 16 of the 20 letters were slightly more likely. | Fixed: rejection sampling. |
+
+Checked and found sound:
+
+- **Seat takeover**: tokens are never sent to anyone (state carries ids,
+  names, colours); a seat is taken only by presenting its token. Player ids
+  (`p1`, `p2`) are public and give nothing.
+- **Spoofing on the game channel**: `from` and `at` are set by the server from
+  the connection, never from the message. A message can still *claim* things
+  in its data (a Fuse throw names a target), and each game's `logic.ts` judges
+  it by the sender's state at `at` (only the holder can throw, a count above
+  20 taps a second does not count), so a forged claim is a rule violation the
+  logic already rejects, not an impersonation.
+- **A hostile stage**: a stage can only listen. It sees what the stage screen
+  shows anyway, plus the raw game stream (positions, throws); no tokens. It is
+  now subject to the socket cap and the hello timeout.
+- **Resource bounds in the Durable Object**: players are capped at 12, the
+  game log at 4000 messages per round, pending relay messages by each player's
+  15/s game bucket, timers by players and beats, and now sockets at 32.
+- **Message shapes**: every inbound message is validated by `parseMessage`
+  (types, finite numbers, known game ids via `Object.hasOwn`); errors carry
+  fixed text and never echo input.
+- **Rendering**: names reach the DOM as text (Preact, `textContent`), never as
+  HTML.
+
+### Accepted risks
+
+- **The room code is the only key.** Anyone who has it (a guest's guest, a
+  screenshot of the TV) can join while there are free seats, and nobody can
+  kick them. For a living room this is the right trade (scan and play); a host
+  "lock room" and "remove player" button would close it and needs the phone
+  shell, which another team owns.
+- **Scores are self-reported.** The server does not know the games' rules and
+  should not have to. What would be proportionate next, per game kind:
+  - every game: declare `scoreRange` in its meta (the game team owns the
+    metas; the mechanism and its test are in place, no game declares one yet);
+  - a race scored by time (lower wins): a finish time cannot be less than the
+    time since go at which it arrived, minus clock slack; the server has `at`
+    and `goAt` for that check, but only the game knows whether its score is a
+    time;
+  - games that talk to each other: the outcome is a pure function of the
+    relayed stream, so the server *could* replay `logic.ts` over the log and
+    compare. It would mean the server importing every game's rules, which the
+    design deliberately avoids; the cheaper equivalent is that every phone
+    already computes everyone's outcome from the same stream, so a lie is
+    visible to the other phones (and could be shown on the reveal).
+- **Distributed abuse of the Worker** beyond the per-isolate limits, and
+  quota exhaustion on the free plan by someone determined. The mitigations are
+  account-level (rate limiting rules) and outside this repository.
+- **A stranger watching**: a stage socket with the code sees the party. Same
+  remedy as the first point.
