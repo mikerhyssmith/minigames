@@ -49,7 +49,7 @@ const HIPC: XY = [16, 20];
 
 // ---------------------------------------------------------------- back view
 
-const bIdle = (dy: number, props?: PropPlacement[]): Pose => fp({ chest: [16, 11 + dy], hip: [16, 19], rh: [20, 19], lh: [12, 19], rf: [19, G], lf: [13, G], props });
+const bIdle = (dy: number, props: PropPlacement[] = [rest()]): Pose => fp({ chest: [16, 11 + dy], hip: [16, 19], rh: [20, 19], lh: [12, 19], rf: [19, G], lf: [13, G], props });
 
 function backRun(carry: boolean): Pose[] {
   const out: Pose[] = [];
@@ -63,23 +63,24 @@ function backRun(carry: boolean): Pose[] {
       chest: [16, 11 + bob], hip: [16, 19 + bob],
       rh: carry ? [21, 17 + bob] : [21, Math.round(19 - 5 * sr)], lh: carry ? [12, 19] : [11, Math.round(19 + 5 * sr)],
       rf: [19, G - liftR], lf: [13, G - liftL], kneeR: [0.5, -0.5], kneeL: [-0.5, -0.5],
-      props: carry ? [rest()] : undefined,
+      props: [rest()],
     }));
   }
   return out;
 }
 
-const bCheerA = fp({ chest: [16, 11], hip: [16, 19], rh: [23, 3], lh: [9, 3], rf: [19, G], lf: [13, G], elbowR: [1, 0], elbowL: [-1, 0] });
-const bCheerB = fp({ chest: [16, 9], hip: [16, 17], rh: [24, 1], lh: [8, 1], rf: [19, G - 3], lf: [13, G - 2], elbowR: [1, 0], elbowL: [-1, 0] });
+const RAISED = (): PropPlacement => ({ kind: 'own', hand: 'front', dir: 12 });
+const bCheerA = fp({ chest: [16, 11], hip: [16, 19], rh: [23, 3], lh: [9, 3], rf: [19, G], lf: [13, G], elbowR: [1, 0], elbowL: [-1, 0], props: [RAISED()] });
+const bCheerB = fp({ chest: [16, 9], hip: [16, 17], rh: [24, 1], lh: [8, 1], rf: [19, G - 3], lf: [13, G - 2], elbowR: [1, 0], elbowL: [-1, 0], props: [RAISED()] });
 const bSlump0 = fp({ chest: [16, 12], hip: [16, 19], head: [16, 7], rh: [19, 20], lh: [13, 20], rf: [19, G], lf: [13, G] });
 const bSlump1 = fp({ chest: [16, 14], hip: [16, 20], head: [16, 11], rh: [18, 24], lh: [14, 24], rf: [19, G], lf: [13, G], elbowR: [1, 0.2], elbowL: [-1, 0.2] });
 
 const bStand: Pose = fp({ chest: [16, 12], hip: [16, 20], head: [16, 7], rh: [19, 3], lh: [13, 3], rf: [17, G], lf: [15, G], elbowR: [0.3, 0], elbowL: [-0.3, 0], props: [gloves()] });
-const bLying = (dx = 0): Pose => rotatePose(bIdle(0), 90, HIPC, [dx, 8]);
+const bLying = (dx = 0): Pose => rotatePose(bIdle(0, []), 90, HIPC, [dx, 8]);
 
 const bFall = anim([
   fp({ chest: [16, 12], hip: [16, 19], head: [16, 8], rh: [24, 8], lh: [8, 8], rf: [20, G - 1], lf: [13, G], elbowR: [1, 0], elbowL: [-1, 0] }),
-  rotatePose(bIdle(0), 40, HIPC, [2, 2]),
+  rotatePose(bIdle(0, []), 40, HIPC, [2, 2]),
   bLying(),
 ], [120, 140, 900], false);
 
@@ -97,14 +98,14 @@ const sidestep = (dir: 1 | -1): Anim => anim([
 ], [110, 150], false);
 const bTackled = anim([
   fp({ chest: [14, 12], hip: [16, 19], head: [13, 7], rh: [22, 11], lh: [9, 14], rf: [19, G], lf: [13, G - 1], elbowR: [1, 0], elbowL: [-1, 0] }),
-  rotatePose(bIdle(0), 55, HIPC, [1, 2]),
+  rotatePose(bIdle(0, []), 55, HIPC, [1, 2]),
   bLying(),
 ], [120, 140, 900], false);
 const bGetUp = anim([
   bLying(),
   rotatePose(fp({ chest: [16, 12], hip: [16, 19], rh: [19, 21], lh: [13, 21], rf: [19, G], lf: [13, G] }), 60, HIPC, [1, 6]),
   fp({ chest: [16, 15], hip: [16, 22], head: [16, 10], rh: [20, 24], lh: [12, 24], rf: [21, G], lf: [11, G] }),
-  bIdle(0),
+  bIdle(0, []),
 ], [200, 160, 160, 200], false);
 const bTryDive = anim([
   fp({ chest: [16, 13], hip: [16, 20], head: [16, 8], rh: [20, 4], lh: [12, 4], rf: [19, G], lf: [13, G - 3], props: [{ kind: 'own', hand: 'front', dir: 12, at: [16, 1] }] }),
@@ -180,7 +181,7 @@ const fDefend = fp({ chest: [16, 13], hip: [16, 21], head: [16, 8], rh: [24, 17]
 const fTackle = anim([
   fp({ chest: [18, 15], hip: [16, 21], head: [19, 10], rh: [25, 19], lh: [9, 17], rf: [21, G], lf: [11, G - 1], elbowR: [1, 0.4], elbowL: [-1, 0.4] }),
   rotatePose(fp({ chest: [16, 12], hip: [16, 20], rh: [24, 5], lh: [8, 5], rf: [17, G], lf: [15, G], elbowR: [1, 0], elbowL: [-1, 0] }), -80, HIPC, [-2, 8]),
-  rotatePose(bIdle(0), -90, HIPC, [-2, 8]),
+  rotatePose(bIdle(0, []), -90, HIPC, [-2, 8]),
 ], [110, 200, 900], false);
 const fKickRun = anim([
   fp({ chest: [16, 12], hip: [16, 20], rh: [21, 17], lh: [11, 20], rf: [19, G - 5], lf: [13, G], kneeR: [0.5, -0.5] }),

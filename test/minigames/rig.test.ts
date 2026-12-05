@@ -241,3 +241,15 @@ describe('gloves against handAt', () => {
     expect(rasterProp({ kind: 'gloves' }).px.filter(Boolean).length).toBeGreaterThan(10);
   });
 });
+
+describe('own props in back view', () => {
+  it('draws the game tool beside the body for every tool character', () => {
+    const tools: [typeof CHARACTER_IDS[number], string][] = [['hockey', 'hockeyStick'], ['curler', 'broom'], ['tennis', 'racket'], ['archer', 'bow'], ['batter', 'bat'], ['skier', 'skiPoles']];
+    for (const [id, kind] of tools) {
+      const a = resolveAnim('idle', id, 'back').frames[0]!;
+      const withTool = rasterise(getCharacterDef(id), a, '#ff5a5f', { view: 'back' }).px.filter(Boolean).length;
+      const without = rasterise(getCharacterDef(id), a, '#ff5a5f', { view: 'back', prop: 'none' }).px.filter(Boolean).length;
+      expect(withTool, `${id} ${kind}`).toBeGreaterThan(without);
+    }
+  });
+});

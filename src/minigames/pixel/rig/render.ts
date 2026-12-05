@@ -11,7 +11,7 @@ import { ALPHA, PAL, teamRamp, type PalName, type TeamRamp } from '../palette';
 import type { CharacterId } from '../../../shared/characters';
 import { getCharacterDef } from '../characters';
 import {
-  BIKE, FRAME, GROUND_ANKLE, arm as solveArm, flatHipDx, flatShoulderDx, hipJoint, mirrorPose, pedalFeet, shoulder,
+  BIKE, FLAT_TORSO, FRAME, GROUND_ANKLE, solve, arm as solveArm, flatHipDx, flatShoulderDx, hipJoint, mirrorPose, pedalFeet, shoulder,
 } from './geometry';
 import { ANIMS } from './poses';
 import { BACK, FRONT, SIDE_EXTRA } from './poses-extra';
@@ -725,18 +725,36 @@ export const REST: Partial<Record<PropKind, Rest>> = {
 
 // Poses with rest props: the carrying arm(s) go to the kind's hand position and the prop is
 // placed by its rest placement. Kinds without a rest (a stone, an arrow) are not drawn.
-export function applyRest(pose: Pose, own: PropKind, override: PropKind | undefined): Pose {
+// The same, seen from behind (and, mirrored, from the front): a stick or racket by the body, a broom
+// beside it, the bow in the left hand out to the side, the bat on the shoulder. Kinds not listed here
+// use REST (the ball under the arm looks the same from behind).
+const REST_FLAT: Partial<Record<PropKind, Rest>> = {
+  hockeyStick: { hand: 'front', front: [5, 9], dir: 5 }, // held low, the blade out to the left of the legs
+  broom: { hand: 'front', front: [5, 5], dir: 4 },
+  skiPoles: { hand: 'both', front: [5, 9], back: [-5, 9], dir: 3 },
+  baseball: { hand: 'front', front: [5, 8], dir: 0 },
+  tennisBall: { hand: 'front', front: [5, 8], dir: 0 },
+  bat: { hand: 'front', front: [5, 2], dir: 13 },
+  racket: { hand: 'front', front: [5, 8], dir: 4 },
+  bow: { hand: 'back', back: [-6, 6], dir: 8 },
+};
+
+export function applyRest(pose: Pose, own: PropKind, override: PropKind | undefined, flat = false): Pose {
   if (!pose.props?.some((p) => p.rest)) return pose;
   let { armFront, armBack } = pose;
   const props: PropPlacement[] = [];
   for (const pl of pose.props) {
     if (!pl.rest) { props.push(pl); continue; }
     const kind = resolveProp(pl.kind, own, override);
-    const r = REST[kind];
+    const r = (flat ? REST_FLAT[kind] : undefined) ?? REST[kind];
     if (!r) continue;
     const [cx, cy] = pose.chest;
-    if (r.front && (r.hand === 'front' || r.hand === 'both')) armFront = solveArm(pose.chest, [cx + r.front[0], cy + r.front[1]], [-0.3, 1]);
-    if (r.back && (r.hand === 'back' || r.hand === 'both')) armBack = solveArm(pose.chest, [cx + r.back[0], cy + r.back[1]], [-0.3, 1]);
+    const dx = flatShoulderDx(FLAT_TORSO);
+    const arm = (right: boolean, to: XY): Limb => (flat && r === REST_FLAT[kind]
+      ? solve([cx + (right ? dx : -dx), cy + 1], to, 4, 4, right ? [1, 0.6] : [-1, 0.6])
+      : solveArm(pose.chest, to, [-0.3, 1]));
+    if (r.front && (r.hand === 'front' || r.hand === 'both')) armFront = arm(true, [cx + r.front[0], cy + r.front[1]]);
+    if (r.back && (r.hand === 'back' || r.hand === 'both')) armBack = arm(false, [cx + r.back[0], cy + r.back[1]]);
     props.push({ kind, hand: r.hand, dir: r.dir, ...(r.layer ? { layer: r.layer } : {}) });
   }
   return { ...pose, armFront, armBack, props };
@@ -747,7 +765,7 @@ export function applyRest(pose: Pose, own: PropKind, override: PropKind | undefi
 export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: RasterOptions = {}): Raster {
   const view = opts.view ?? 'side';
   const flat = view !== 'side';
-  const pose = applyTall(applyRest(pose0, def.prop, opts.prop), def.tall ?? 0);
+  const pose = applyTall(applyRest(pose0, def.prop, opts.prop, flat), def.tall ?? 0);
   const ramp = teamRamp(colour);
   const ctx: Ctx = { r: new Raster(BUF, BUF), col: makeColourer(ramp), ox: PAD, oy: PAD, silhouette: !!opts.silhouette };
   const w = limbWidth(def);
