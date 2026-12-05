@@ -39,26 +39,48 @@ export function renderScene(el: HTMLElement, kind: string): void {
     }
     drawCharacter(c, W / 2, H - 20, { character: 'rugby', colour: '#ff5a5f', anim: 'carryRun', t, view: 'back' });
   } else {
-    // penalty save: goal mouth near the bottom, keeper's back to us, taker far away
-    c.fillStyle = '#34994f';
-    c.fillRect(0, 0, W, H / 2);
-    c.fillStyle = '#e8f0e8';
-    c.fillRect(W / 2 - 40, 60, 80, 1);
-    c.fillRect(W / 2 - 40, 60, 1, 22);
-    c.fillRect(W / 2 + 39, 60, 1, 22);
-    c.fillRect(W / 2 - 40, 82, 80, 1);
-    // 11 ghost keepers in the same goal
+    // penalty save: the camera is behind your keeper, who stands on the goal line inside the frame
+    const gw = Math.min(150, W - 8);
+    const gh = 65;
+    const gx = Math.floor((W - gw) / 2);
+    const line = Math.round(H * 0.8) - 30;            // the goal line, where the keeper stands
+    const gy = line - gh + 6;       // the crossbar
+    for (let y = 0; y < H; y += 24) { c.fillStyle = (y / 24) % 2 ? '#2a8447' : '#34994f'; c.fillRect(0, y, W, 12); }
+    // the net behind the keeper: a 2 px grid on a darker field
+    c.fillStyle = '#1c5c33';
+    c.fillRect(gx, gy, gw, line - gy + 2);
+    c.fillStyle = '#2b7a4a';
+    for (let x = gx; x < gx + gw; x += 4) c.fillRect(x, gy, 1, line - gy + 2);
+    for (let y = gy; y < line + 2; y += 4) c.fillRect(gx, y, gw, 1);
+    // posts and bar: snow with an ink outline
+    c.fillStyle = PAL.ink;
+    c.fillRect(gx - 1, gy - 1, gw + 2, 4);
+    c.fillRect(gx - 1, gy - 1, 4, line - gy + 3);
+    c.fillRect(gx + gw - 3, gy - 1, 4, line - gy + 3);
+    c.fillStyle = PAL.snow;
+    c.fillRect(gx, gy, gw, 2);
+    c.fillRect(gx, gy, 2, line - gy + 2);
+    c.fillRect(gx + gw - 2, gy, 2, line - gy + 2);
+    // the goal line
+    c.fillStyle = PAL.snow;
+    c.fillRect(0, line + 2, W, 1);
+    // ghost keepers, dithered, mid-dive: low, mid and high, to both sides
+    const dives = ['keeperDiveLow', 'keeperDiveMid', 'keeperDiveHigh'] as const;
     for (let i = 0; i < 11; i++) {
       const ch = CHARACTERS[(i + 2) % 12]!;
-      drawCharacter(c, W / 2 - 50 + i * 10, H - 24 - (i % 3) * 3, { character: ch.id, colour: TEAM[i % 12]!, anim: 'keeperSet', t: i * 70, view: 'back', ghost: 'crowd' });
+      const left = i % 2 === 0;
+      drawCharacter(c, gx + 14 + Math.round((i * (gw - 28)) / 10), line - (i % 3) * 2, {
+        character: ch.id, colour: TEAM[i % 12]!, anim: dives[i % 3]!, t: 250, view: 'back', facing: left ? 'right' : 'left', ghost: 'crowd',
+      });
     }
-    drawCharacter(c, W / 2, H - 20, { character: 'footballer', colour: '#ff5a5f', anim: 'keeperSet', t, view: 'back' });
-    drawCharacter(c, W / 2, 70, { character: 'npc', colour: '#222a35', anim: 'kickRunUp', t, view: 'front', size: 'far' });
-    // the ball, stepped by distance: far, mid, near
-    drawProp(c, W / 2, 96, { kind: 'football', size: 3, shadow: 97 });
-    drawProp(c, W / 2 - 30, 120, { kind: 'football', size: 5, shadow: 122 });
-    drawProp(c, W / 2 + 30, 150, { kind: 'football', size: 7, shadow: 153 });
-    drawProp(c, W / 2 + 60, 185, { kind: 'football', size: 9, shadow: 190 });
+    // your keeper, normal size, set on the line
+    drawCharacter(c, W / 2, line, { character: 'footballer', colour: '#ff5a5f', anim: 'keeperSet', t, view: 'back' });
+    // the taker, far, behind the spot; the ball on the spot
+    const spot = gy - 34;
+    c.fillStyle = PAL.snow;
+    c.fillRect(W / 2 - 1, spot + 3, 3, 1);
+    drawCharacter(c, W / 2 - 6, spot - 3, { character: 'npc', colour: '#222a35', anim: 'kickRunUp', t, view: 'front', size: 'far' });
+    drawProp(c, W / 2, spot, { kind: 'football', size: 3, shadow: spot + 2 });
   }
   void PAL;
 }
