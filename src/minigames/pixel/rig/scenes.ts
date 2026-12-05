@@ -62,10 +62,18 @@ export function renderScene(el: HTMLElement, kind: string): void {
     for (let y = 0; y < H; y += 24) { c.fillStyle = (y / 24) % 2 ? '#2a8447' : '#34994f'; c.fillRect(0, y, W, 12); }
     c.fillStyle = '#e8f0e8';
     c.fillRect(0, 40, W, 1);
-    // 11 crowd ghosts, behind the hero, in two loose rows
+    // six ghost runners (ghost: true), the other five rivals as 3 x 3 team-colour markers
     for (let i = 0; i < 11; i++) {
-      const ch = CHARACTERS[(i + 1) % 12]!;
-      drawCharacter(c, 20 + ((i * 37) % (W - 40)), H - 60 - (i % 3) * 26 + (i % 2) * 8, { character: ch.id, colour: TEAM[(i + 3) % 12]!, anim: 'run', t: i * 90, view: 'back', ghost: 'crowd' });
+      const x = 20 + ((i * 37) % (W - 40));
+      const y = H - 60 - (i % 3) * 26 + (i % 2) * 8;
+      if (i < 6) {
+        drawCharacter(c, x, y, { character: CHARACTERS[(i + 1) % 12]!.id, colour: TEAM[(i + 3) % 12]!, anim: 'run', t: i * 90, view: 'back', ghost: true });
+      } else {
+        c.fillStyle = PAL.ink;
+        c.fillRect(x - 2, y - 14, 5, 5);
+        c.fillStyle = TEAM[(i + 3) % 12]!;
+        c.fillRect(x - 1, y - 13, 3, 3);
+      }
     }
     // 6 defenders facing us
     for (let i = 0; i < 6; i++) {
