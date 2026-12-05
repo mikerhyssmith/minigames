@@ -230,11 +230,13 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     void MISS_MS;
   }
 
-  const debug = { standings: () => view.rows().map((r) => ({ id: r.id, score: r.score })), status };
+  // After the view is gone the last standings stay readable (the stage's tests sample them just after time-up).
+  let last: Array<{ id: string; score: number | null }> | null = null;
+  const debug = { standings: () => last ?? view.rows().map((r) => ({ id: r.id, score: r.score })), status };
   window.__skiingStage = debug;
   return {
     destroy() {
-      // Left in place on purpose: the standings stay readable after the view goes (the book keeps the final results).
+      last = view.rows().map((r) => ({ id: r.id, score: r.score }));
       view.destroy();
     },
     status,

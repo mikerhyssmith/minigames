@@ -22,6 +22,7 @@ const FIGURES = 5;             // rival figures at once (and the par skier makes
 const TRAIL_MS = 800;
 const NOTE_MS = 3000;          // LET GO = TUCK = FASTER
 const FINAL_MS = 2000;
+const FINISH_HOLD_MS = 700;    // the finish card is shown this long before the result is handed in (the stage sees it first)
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
@@ -44,6 +45,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let tuckAt = -1;
       let finalAt = -1;
       let lastNext = 0;
+      let handIn: { at: number; score: number } | null = null;
 
       kit.input({
         // The side is decided where the press started; letting go (or the browser cancelling) tucks.
@@ -147,6 +149,13 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             kit.finish(ownResult);
             return;
           }
+          if (handIn && t >= handIn.at) {
+            kit.progress(1);
+            kit.finish(handIn.score);
+            handIn = null;
+            return;
+          }
+          if (handIn) return;
           const events = step(s);
           if (!s.finished) kit.ghosts.publish(s.x, s.d, poseCode(s));
           for (const e of events) {
@@ -163,7 +172,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
                 kit.send(resultMessage(e.score));
               }
               kit.progress(Math.min(1, s.d / FINISH_D));
-              kit.finish(e.score);
+              if (e.kind === 'finish') handIn = { at: t + FINISH_HOLD_MS, score: e.score };
+              else kit.finish(e.score);
             }
           }
           if (s.next !== lastNext) {
