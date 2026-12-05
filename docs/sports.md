@@ -820,8 +820,8 @@ One 100 m is too short for a round, so it is three races (a heat, a semi and
 a final) on a shared schedule, timed in total: a false start in the heat can
 still be won back in the final.
 
-**Intro card.** Title `100 Metres`. Instruction: `Tap on the gun, then tap on
-the beat, every stride.` How: `Three races, lowest total wins. On the beat, not faster.`
+**Intro card.** Title `100 Metres`. Instruction: `Tap on the gun, then on
+the beat. Lowest total over three races wins.` How: `On the beat, not faster.`
 Gesture icon: tap-rhythm.
 
 **Control.** Press anywhere, judged at the touch. The first press after the

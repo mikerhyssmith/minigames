@@ -418,7 +418,7 @@ function drawPanels(c: C, v: PhoneView): void {
     bc = TONE[v.note.tone];
   } else if (ready) {
     // teach the three indicators before they matter, one at a time
-    const lessons = ['GREEN ZONE: DRAFT, LEGS REFILL', 'LEGS BAR: EMPTY = SLOW', 'REACH FLAG: WHERE A SPRINT ENDS', 'RACE STARTS AT GO'];
+    const lessons = ['GREEN ZONE: DRAFT = REFILL', 'LEGS BAR: EMPTY = SLOW', 'REACH FLAG: SPRINT ENDS HERE', 'RACE STARTS AT GO'];
     b = lessons[Math.floor(v.clock / 800) % lessons.length];
   }
   else if (playing && !s.finished && left <= 3000) {
