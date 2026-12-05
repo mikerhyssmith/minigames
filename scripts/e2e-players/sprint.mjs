@@ -38,7 +38,16 @@ export async function play({ role }) {
     return;
   }
 
-  const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+  // The poor player is the unit test's weak newcomer with a seeded draw (mulberry32), so it scores the same on every run.
+  let seed = 0x5eed1234;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const gauss = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
   const tap = async () => {
     const x = 180, y = 520;
     T.down(1, x, y);
@@ -76,7 +85,7 @@ export async function play({ role }) {
         if (dbg().state.race.due === r.due) await tap();
       } else {
         // poor: a newcomer, presses three beats in four, off the beat by up to ~60 ms
-        if (Math.random() < 0.75) {
+        if (rnd() < 0.75) {
           await at(r.due + Math.round(gauss() * 60));
           if (dbg().state.k === s.k && dbg().state.race.mode === 'run') await tap();
         }

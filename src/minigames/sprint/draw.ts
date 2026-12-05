@@ -251,7 +251,7 @@ function drawMeter(c: C, v: PhoneView): void {
   rect(c, ZONE_X - pw, by + 1, pw * 2, bh - 2, PAL.good);
   rect(c, ZONE_X, by + 1, 1, bh - 2, PAL.white);
   // the window, in words that say what it asks (race 2 and 3 are tighter, and say so for the first seconds)
-  const tighter = s.k > 0 && v.phase === 'playing' && t - s.sched[s.k]!.start < 4500;
+  const tighter = s.k > 0 && v.phase === 'playing' && t - s.sched[s.k]!.start < 7000;
   const newBeat = running && r.newBeat;
   const smaller = s.k === RACES - 1 ? 'FINAL: SMALLER WINDOW' : 'SMALLER WINDOW';
   const info = ready || !s.strideEver ? 'TAP WHEN THE MARK' : newBeat ? 'NEW BEAT' : tighter ? smaller : 'ON THE BEAT';
@@ -308,7 +308,7 @@ function drawMeter(c: C, v: PhoneView): void {
     else if (r.mode === 'wait' && t < s.sched[s.k]!.gun) { word = t < s.sched[s.k]!.set ? 'GET READY' : 'WAIT FOR THE GUN'; col = PAL.white; }
     else if (r.mode === 'wait') word = 'TAP NOW!';
   }
-  if (v.hint && !(v.phase === 'playing' && r.mode === 'wait' && !r.falseStart && t < s.sched[s.k]!.gun)) { word = 'TAP ON THE BEAT'; col = PAL.yellow; }
+  if (v.hint && !ready && !(v.phase === 'playing' && r.mode === 'wait' && !r.falseStart && t < s.sched[s.k]!.gun)) { word = 'TAP ON THE BEAT'; col = PAL.yellow; }
   if (word) text(c, word, BAR_X, METER_TOP + 62, { align: 'left', colour: col, shadow: true });
 }
 
@@ -468,7 +468,8 @@ export function drawPhone(c: C, v: PhoneView): void {
       : PAL.slate;
     rect(c, x + 1, y + 1, 8, 4, fill);
   }
-  text(c, `RACE ${s.k + 1} OF ${RACES}`, 42, 22, { colour: PAL.mist });
+  const cutoffWarn = v.phase !== 'ready' && r.mode === 'run' && sched.cutoff - s.t <= 3000 && sched.cutoff - s.t > 0;
+  if (!cutoffWarn) text(c, `RACE ${s.k + 1} OF ${RACES}`, 42, 22, { colour: PAL.mist }); // the cut-off words need the room
   if (v.phase !== 'ready') {
     const sinceGun = s.t - sched.gun;
     const left = sched.cutoff - s.t;

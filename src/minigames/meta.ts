@@ -268,7 +268,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Bell lap: sprint on green.',
     gesture: 'hold-modulate',
-    par: 40000,
+    par: 40800,
     scoreRange: [25000, 53600], // 480 m at the 19 m/s top speed; DNF 44000 + 20 * 480
     parked: true,
   },
