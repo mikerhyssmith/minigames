@@ -760,7 +760,7 @@ describe('a phone that reloads', () => {
     expect(step(dnf)).toEqual([]);
   });
 
-  it('mid-race with no 'p' to rebuild from (a reload before the first), the race carries on from the idle catch-up and still finishes or times out', () => {
+  it("mid-race with no 'p' to rebuild from (a reload before the first), the race carries on from the idle catch-up and still finishes or times out", () => {
     // the phone starts late: its steps are run at once with no input, then play carries on
     const s = createState(5);
     runSteps(s, 1200, false); // 20 s of catch-up, nobody holding
