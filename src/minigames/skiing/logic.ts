@@ -24,7 +24,7 @@ export const GAP = 100;            // every later gate
 export const FIXED_GATES = 4;
 export const FINAL_GATE = 29;      // FINAL GATES: the leader reaching this gate (the last eight)
 export const OFFSET_MIN = 40;      // gate centre = 180 +- (OFFSET_MIN to OFFSET_MAX), alternating sides
-export const OFFSET_MAX = 90;
+export const OFFSET_MAX = 84;
 const FIXED_CENTRES = [210, 140, 225, 125]; // gates 1 to 4 (offsets 30, 40, 45, 55: they alternate)
 
 export const DURATION_MS = 45000;  // meta.durationMs (test/minigames/skiing.test.ts checks)
@@ -145,7 +145,7 @@ export function advance(c: Core, hold: Hold, gates: Gate[], out?: StepEvent[]): 
     c.onNet = false;
   }
   // the gates between the last step and this one (at the sideways position where the line was crossed)
-  while (c.next < GATES && gates[c.next]!.d <= c.d) {
+  while (c.next < GATES && c.next < gates.length && gates[c.next]!.d <= c.d) {
     const g = gates[c.next]!;
     const f = c.d > d0 ? (g.d - d0) / (c.d - d0) : 1;
     const xg = x0 + (c.x - x0) * f;
@@ -297,15 +297,16 @@ export function applyOwnResult(s: SkiState, score: number): void {
 }
 
 // ---------------------------------------------------------------- warnings (the model, looked ahead)
-// Where the skier will be on the line of gate `idx` if it holds `hold` from now on (null: it never gets there in 3 s).
-export function xAtGate(c: Core, hold: Hold, gates: Gate[], idx: number): number | null {
+// Where the skier will be on the line of gate `idx` if it holds `hold` for `steps` steps and then lets go (null: it
+// never gets there in 3 s). `steps` defaults to holding all the way.
+export function xAtGate(c: Core, hold: Hold, gates: Gate[], idx: number, steps = 1e9): number | null {
   const sim = copyCore(c);
   const g = gates[idx];
   if (!g) return null;
   for (let i = 0; i < 180; i++) {
     const d0 = sim.d;
     const x0 = sim.x;
-    advance(sim, hold, gates);
+    advance(sim, i < steps ? hold : 0, gates);
     if (sim.d >= g.d) {
       const f = sim.d > d0 ? (g.d - d0) / (sim.d - d0) : 1;
       return x0 + (sim.x - x0) * f;
@@ -314,8 +315,8 @@ export function xAtGate(c: Core, hold: Hold, gates: Gate[], idx: number): number
   return null;
 }
 
-// TURN NOW: carrying on as it is, the skier misses the next gate, and holding towards it from now would still make
-// it (with a little room). Returns the side to turn to, or 0.
+// TURN NOW: carrying on as it is, the skier misses the next gate, and holding towards it for some while and then
+// letting go would still make it (with a little room). Returns the side to turn to, or 0.
 export const WARN_MARGIN = 6;
 export function turnNow(s: Core, gates: Gate[], hold: Hold): Hold {
   const g = gates[s.next];
@@ -324,20 +325,22 @@ export function turnNow(s: Core, gates: Gate[], hold: Hold): Hold {
   const keep = xAtGate(s, hold, gates, s.next);
   if (keep === null || Math.abs(keep - g.cx) <= half) return 0;
   const way: Hold = keep < g.cx ? 1 : -1; // the way the skier has to move
-  const turn = xAtGate(s, way, gates, s.next);
-  if (turn !== null && Math.abs(turn - g.cx) <= half - WARN_MARGIN) return way;
+  for (let k = 2; k <= 90; k += 2) {
+    const turn = xAtGate(s, way, gates, s.next, k);
+    if (turn !== null && Math.abs(turn - g.cx) <= half - WARN_MARGIN) return way;
+  }
   return 0;
 }
 
 // NETS!: heading for the nets at speed, carrying on as it is (looks 0.6 s ahead); the side of the net, or 0.
-export function netsAhead(s: Core, hold: Hold): 1 | -1 | 0 {
+export function netsAhead(s: Core, gates: Gate[], hold: Hold): 1 | -1 | 0 {
   if (s.onNet || Math.abs(s.vx) < 90 && hold === 0 && Math.abs(s.vx) < 40) return 0;
   const sim = copyCore(s);
   for (let i = 0; i < 36; i++) {
     const side = sim.vx > 0 ? 1 : -1;
     const nx = sim.x + sim.vx * DT;
     if ((side === 1 && nx >= NET_R) || (side === -1 && nx <= NET_L)) return Math.abs(s.vx) >= 90 ? side : 0;
-    advance(sim, hold, [], undefined);
+    advance(sim, hold, gates);
     if (sim.onNet) return Math.abs(s.vx) >= 90 ? (sim.x >= NET_R ? 1 : -1) : 0;
   }
   return 0;
@@ -480,8 +483,9 @@ export interface StrongOpts {
 }
 export const STRONG: StrongOpts = { margin: 14, horizon: 2, plans: [2, 8, 16, 28] };
 
-// Rolls a plan out: hold `first` for `n` steps, then the coast policy, until the skier has crossed gate
-// next + horizon; the cost is the game time that takes plus 2 s a miss (and a heavy price for the nets).
+// Rolls a plan out: hold `first` for `n` steps (n = 0: the simple coast policy from the start), then the coast policy,
+// until the skier has crossed gate next + horizon. The cost is the game time that takes plus 2 s a miss (and a heavy
+// price for the nets). `pending` is what the skier has already decided and not yet applied (its reaction time).
 function rollout(c: Core, gates: Gate[], first: Hold, n: number, o: StrongOpts, pending: ReadonlyArray<Hold>): number {
   const sim = copyCore(c);
   const goal = Math.min(GATES, c.next + o.horizon);
@@ -490,24 +494,24 @@ function rollout(c: Core, gates: Gate[], first: Hold, n: number, o: StrongOpts, 
     const h = i < n ? first : coastPolicy(sim, gates, o.margin);
     advance(sim, h, gates);
   }
-  // time to the same distance in every plan: use the clock at the goal gate, plus what the misses cost
   return sim.step * STEP_MS + MISS_MS * (sim.missed - c.missed) + (sim.onNet ? 400 : 0) + (sim.next < goal ? 5000 : 0);
 }
 
-// The strong skier: looks at the next gates, tries "hold left / right / let go for n steps, then ski the gate the
-// simple way", and does the first step of the cheapest plan. It starts a turn early because the plan that starts
-// early gets to the next gate sooner. `pending` is what it has already decided and has not yet been applied
-// (its reaction time), which the plans start from.
+// The strong skier: looks at the next gates, tries "ski the gate the simple way" and "hold left / right / let go for
+// n steps first, then the simple way", and does the first step of the cheapest. It starts a turn early because the
+// plan that starts early gets to the next gate sooner.
 export function strongPolicy(c: Core, gates: Gate[], o: StrongOpts = STRONG, pending: ReadonlyArray<Hold> = []): Hold {
-  let best: Hold = 0;
-  let bestCost = Infinity;
-  const options: Array<[Hold, number]> = [[0, 1]];
-  for (const n of o.plans) for (const h of [-1, 0, 1] as const) options.push([h, n]);
-  for (const [h, n] of options) {
-    const cost = rollout(c, gates, h, n, o, pending) + (h === 0 && n === 1 ? 0 : 0.001 * n);
-    if (cost < bestCost - 1e-9) {
-      bestCost = cost;
-      best = h;
+  const sim = copyCore(c);
+  for (const h of pending) advance(sim, h, gates);
+  let best: Hold = coastPolicy(sim, gates, o.margin);
+  let bestCost = rollout(c, gates, 0, 0, o, pending);
+  for (const n of o.plans) {
+    for (const h of [-1, 0, 1] as const) {
+      const cost = rollout(c, gates, h, n, o, pending) + 0.001 * n; // ties go to the simple way
+      if (cost < bestCost - 1e-9) {
+        bestCost = cost;
+        best = h;
+      }
     }
   }
   return best;
@@ -515,8 +519,8 @@ export function strongPolicy(c: Core, gates: Gate[], o: StrongOpts = STRONG, pen
 
 // The weak skier: steers for the centre of the next gate only when it is within 450 u of it, holds until it is lined
 // up (it only allows for half of its own momentum, so it over-carves), and sees the world 300 ms late (withReaction).
-export const WEAK_SIGHT = 200;         // u: it starts steering for a gate this close
-export const WEAK_LINED = 26;       // u from the centre inside which it lets go
+export const WEAK_SIGHT = 450;         // u: it starts steering for a gate this close
+export const WEAK_LINED = 30;       // u from the centre inside which it lets go
 export const WEAK_MOMENTUM = 0.4;   // the share of its coasting distance it allows for
 export const WEAK_LEAD = 0.3;       // s of its own sideways speed it allows for (the reaction time it knows it has)
 export function weakPolicy(c: Core, gates: Gate[]): Hold {

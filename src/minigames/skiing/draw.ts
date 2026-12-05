@@ -3,7 +3,7 @@
 // of the state and the game clock.
 //
 // Layout (px on the 180 x 320 buffer; 1 px across = 2 u, 1 px down the course = 5 u):
-//   HUD and rival strip 0-29 | the slope 30-319, the skier's skis on row 130: 500 u of course behind it, 950 u ahead
+//   HUD and rival strip 0-29 | the slope 30-319, the skier's skis on row 110: 400 u of course behind it, 1050 u ahead
 //   (three gates, so the next two can be planned) | the rail down the right edge, over the nets.
 
 import type { MinigamePlayer } from '../types';
@@ -18,7 +18,7 @@ import {
 
 type C = CanvasRenderingContext2D;
 
-export const SKIER_Y = 130;          // px: the skier's skis (feet)
+export const SKIER_Y = 110;          // px: the skier's skis (feet)
 export const PX_PER_D = 0.2;         // px down the screen per u down the course
 export const PX_PER_X = 0.5;         // px across per u
 export const TOP = 30;               // the slope starts under the HUD and the strip
@@ -142,26 +142,27 @@ export type GateState = 'next' | 'future' | 'passed' | 'missed';
 export function drawGate(c: C, g: Gate, xl: number, xr: number, y: number, state: GateState, clock: number, big = true): void {
   const pole = g.n % 2 === 1 ? PAL.bad : PAL.blue;
   const dark = g.n % 2 === 1 ? '#9c2f33' : '#2f5db0';
-  const h = big ? 10 : 7;
+  const h = big ? 12 : 8;
   const flag = g.n % 2 === 1 ? PAL.white : PAL.yellow;
-  const gapCol = state === 'missed' ? PAL.bad : state === 'passed' ? PAL.good : state === 'next' ? PAL.yellow : PAL.iceD;
-  if (xr - xl > 4) {
-    if (state === 'future') dither(c, xl + 2, y - 1, xr - xl - 3, 3, PAL.snow, gapCol);
-    else if (state === 'next') rect(c, xl + 2, y - 1, xr - xl - 3, 3, gapCol);
-    else dither(c, xl + 2, y - 1, xr - xl - 3, 3, PAL.snow, gapCol);
+  const gapCol = state === 'missed' ? PAL.bad : state === 'passed' ? PAL.good : state === 'next' ? PAL.yellow : PAL.waterD;
+  if (xr - xl > 6) {
+    const w = xr - xl - 4;
+    rect(c, xl + 3, y - 2, w, 5, PAL.ink);
+    if (state === 'next' || state === 'missed') rect(c, xl + 3, y - 1, w, 3, gapCol);
+    else dither(c, xl + 3, y - 1, w, 3, PAL.snow, gapCol);
   }
   for (const [px, flagDir] of [[xl, 1], [xr, -1]] as const) {
-    rect(c, px - 1, y - h, 4, h + 1, PAL.ink);
-    rect(c, px, y - h + 1, 2, h - 1, state === 'passed' ? dark : pole);
-    rect(c, px + (flagDir === 1 ? 2 : -2), y - h, 2, 3, flag);
-    rect(c, px - 1, y + 1, 4, 1, PAL.ink);
+    rect(c, px - 2, y - h - 1, 5, h + 3, PAL.ink);
+    rect(c, px - 1, y - h, 3, h + 1, state === 'passed' ? dark : pole);
+    rect(c, px + (flagDir === 1 ? 2 : -4), y - h, 2, 4, PAL.ink);
+    rect(c, px + (flagDir === 1 ? 2 : -3), y - h + 1, 1, 2, flag);
   }
   if (state === 'next' && Math.floor(clock / 250) % 2 === 0) {
     // the glow: a yellow frame round the gate
-    rect(c, xl - 3, y - h - 2, xr - xl + 6, 1, PAL.yellow);
-    rect(c, xl - 3, y + 3, xr - xl + 6, 1, PAL.yellow);
-    rect(c, xl - 3, y - h - 2, 1, h + 6, PAL.yellow);
-    rect(c, xr + 3, y - h - 2, 1, h + 6, PAL.yellow);
+    rect(c, xl - 4, y - h - 3, xr - xl + 8, 1, PAL.yellow);
+    rect(c, xl - 4, y + 4, xr - xl + 8, 1, PAL.yellow);
+    rect(c, xl - 4, y - h - 3, 1, h + 8, PAL.yellow);
+    rect(c, xr + 4, y - h - 3, 1, h + 8, PAL.yellow);
   }
 }
 
@@ -189,12 +190,12 @@ function drawGates(c: C, s: SkiState, me: number, clock: number): void {
       text(c, '+2s', Math.round((xl + xr) / 2 - w / 2) + 2, y + 4, { colour: PAL.white });
     }
     if (st === 'next') {
-      triangleDown(c, Math.round((xl + xr) / 2), y - 17, PAL.yellow);
+      triangleDown(c, Math.round((xl + xr) / 2), y - 20, PAL.yellow);
       // the rule, on the gate itself (T6)
       const wTag = textWidth('MISS +2s') + 4;
       const room = PX_W - 12;
-      if (xr + 8 + wTag <= room) tag(c, xr + 8, y - 9, 'MISS +2s', PAL.orange);
-      else tag(c, xl - 8 - wTag, y - 9, 'MISS +2s', PAL.orange);
+      if (xr + 9 + wTag <= room) tag(c, xr + 9, y - 10, 'MISS +2s', PAL.orange);
+      else tag(c, xl - 9 - wTag, y - 10, 'MISS +2s', PAL.orange);
     }
   }
 }
@@ -364,19 +365,18 @@ function drawHud(c: C, v: PhoneView): void {
   text(c, missed, 176, 23, { align: 'right', colour: s.missed === 0 ? PAL.mist : PAL.bad });
 }
 
-// The HOLD halves, until the first turn: the two halves of the touch area, each with its arrow.
+// The two halves of the touch area, until the first turn: a dotted line down the middle and an arrow on each side (the
+// hint's own zones, lower down, carry the word HOLD).
 function drawHalves(c: C, clock: number): void {
   for (const side of [-1, 1] as const) {
-    const cx = side < 0 ? 45 : 135;
-    const y = 214;
+    const cx = side < 0 ? 28 : 152;
+    const y = 160;
     panel(c, cx - 22, y, 44, 15, { raised: true });
-    text(c, 'HOLD', cx, y + 4, { align: 'center', colour: PAL.white });
+    text(c, side < 0 ? 'LEFT' : 'RIGHT', cx + (side < 0 ? 4 : -4), y + 4, { align: 'center', colour: PAL.white });
     const wob = Math.floor(clock / 300) % 2;
-    triangleSide(c, side < 0 ? cx - 38 - wob : cx + 32 + wob, y + 7, side < 0 ? -1 : 1, PAL.yellow, 3);
-    rect(c, side < 0 ? cx - 34 : cx + 28, y + 6, 6, 3, PAL.yellow);
-    text(c, side < 0 ? 'LEFT' : 'RIGHT', cx, y + 17, { align: 'center', colour: PAL.mist, shadow: true });
+    triangleSide(c, side < 0 ? cx - 15 - wob : cx + 15 + wob, y + 7, side < 0 ? -1 : 1, PAL.yellow, 3);
   }
-  for (let y = 190; y < 310; y += 6) rect(c, 89, y, 2, 3, PAL.silver);
+  for (let y = 132; y < 244; y += 6) rect(c, 89, y, 2, 3, PAL.silver);
 }
 
 // ---------------------------------------------------------------- the whole phone screen
@@ -432,9 +432,9 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (playing && v.warn) {
     const w = textWidth(v.warn.text) + 6;
     const cx = v.warn.side < 0 ? 12 + w / 2 : 166 - w / 2;
-    note(c, cx, SKIER_Y + 7, v.warn.text, v.warn.text === 'NETS!' ? PAL.bad : PAL.yellow);
+    note(c, cx, SKIER_Y + 11, v.warn.text, v.warn.text === 'NETS!' ? PAL.bad : PAL.yellow);
   } else if (playing && v.tuckNote) {
-    note(c, 90, SKIER_Y + 7, 'LET GO = TUCK = FASTER', PAL.yellow);
+    note(c, 90, SKIER_Y + 11, 'LET GO = TUCK = FASTER', PAL.yellow);
   }
   if (playing && v.finalGates) callout(c, 90, TOP + 4, 'FINAL GATES', PAL.yellow);
   const now = v.phase === 'over' ? s.t + v.overMs : v.t;

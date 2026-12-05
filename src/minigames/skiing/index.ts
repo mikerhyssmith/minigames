@@ -173,7 +173,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           }
           if (!s.finished && t - warnAt >= 120) {
             warnAt = t;
-            const net = netsAhead(s, s.hold);
+            const net = netsAhead(s, s.gates, s.hold);
             const turn = net === 0 ? turnNow(s, s.gates, s.hold) : 0;
             warn = net !== 0 ? { text: 'NETS!', side: net } : turn !== 0 ? { text: 'TURN NOW', side: turn } : null;
           }
