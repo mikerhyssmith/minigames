@@ -29,7 +29,7 @@ one px, nothing sits between px, and nothing is scaled by a fraction of a px.
   fits. A 390 x 844 phone at DPR 3 gets 6 device px per px (2 CSS px); a
   320 x 568 phone at DPR 2 gets 3 device px per px (1.5 CSS px). The rest is
   letterbox in `night`.
-- Only if a whole-number scale would leave the arena under 85% of the size
+- Only if a whole-number scale would leave the arena under 80% of the size
   that fits does the copy use a fractional scale (still nearest-neighbour, so
   some px are one device pixel wider than others; never blurred).
 - DOM pieces (the shell, the stage) follow the same rule through `--px`, and
@@ -66,7 +66,10 @@ dirt, road, sky, wood). Every pixel is a `PAL` colour or a shade of a player's
 
 - **Characters and props** get a 1 px `ink` outline all round (added
   automatically by the rig, outside the silhouette). Inside, no outlines
-  between parts: colour changes do the work.
+  between parts: colour changes do the work. One exception: where a front
+  arm or leg crosses a body part of the same colour (a pink sleeve over a pink
+  jersey), the rig draws the limb's edge pixels in that colour's shadow tone,
+  so the limb never vanishes into the body.
 - **Scenery** has no outline. Edges read by value: a lighter top edge
   (1 px), a darker bottom edge.
 - **UI panels and buttons** have a 1 px `ink` outline, a 1 px `slate` top
@@ -211,14 +214,14 @@ quarter turns of the head; dives and falls are poses with rotated joints
 
 ### Sizes
 
-A figure is about 26 px tall in its 32 x 32 frame (52 logical units). Sizes
+A figure is about 30 px tall, feet to the top of the head, in its 32 x 32 frame (60 logical units; a `tall` character up to 32). Sizes
 are whole steps only; there is no continuous zoom of a character.
 
 | Size | Frame | Figure | Use |
 |---|---|---|---|
-| `far` | 16 x 16 | about 13 px (26 u) | far-off opponents, crowds of ghosts, 12 lanes |
-| `normal` | 32 x 32 | about 26 px | the player's own figure, near rivals |
-| `scale: 2` | 64 x 64 | about 52 px | stage close-ups, the winner, intro cards; never inside a phone game scene, where its 2 x 2 pixels would sit beside 1 px scenery |
+| `far` | 16 x 16 | about 15 px (30 u) | far-off opponents, crowds of ghosts, 12 lanes |
+| `normal` | 32 x 32 | about 30 px (60 u) | the player's own figure, near rivals |
+| `scale: 2` | 64 x 64 | about 60 px | stage close-ups, the winner, intro cards; never inside a phone game scene, where its 2 x 2 pixels would sit beside 1 px scenery |
 
 `far` is drawn from the same poses at half joint positions, 1 px limbs, a 6 x 6
 head icon: identity is colour and headgear, not detail. With the fixed
@@ -248,6 +251,14 @@ sports games.
 
 A game gives everyone the same tool by passing `prop` (`'bow'` in Archery);
 without it the character holds its own prop where the pose has a hand prop.
+
+A held prop that is not in use is carried the way its sport carries it,
+never pointed forward like a lance: in `run`, `carry`, `cheer`, `slump` and
+`idle` the renderer uses each prop's rest placement (bat on the shoulder,
+stick and broom low across the body in both hands, poles trailing, bow upright
+in the back hand, racket head down, balls under the arm or in the hand).
+The skier stands on skis and the cyclist sits on the bike in `idle`, `cheer`,
+`slump` and `wave`: without them neither reads as its sport.
 
 Two figures touching (a tackle) are two figures drawn overlapping (the
 defender's `tackleLunge` over the runner's `tackled`), never one combined

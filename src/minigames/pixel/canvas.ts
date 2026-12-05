@@ -16,7 +16,7 @@ export function toPx(logical: number): number {
 
 // A whole-number scale is used unless it would leave the arena under this
 // fraction of the size that fits; then the copy uses the fractional scale.
-export const WHOLE_SCALE_MIN = 0.85;
+export const WHOLE_SCALE_MIN = 0.8;
 
 export interface PixelLayout {
   scale: number;      // device pixels per art pixel (whole unless `whole` is false)

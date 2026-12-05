@@ -40,16 +40,17 @@ describe('grid', () => {
     expect(Number.isInteger(l.offY)).toBe(true);
   });
 
-  it('falls back to a fractional scale when whole would be under 85% of the fit', () => {
-    // fit = 5.4 (width 972), floor 5 = 92.6%: whole. fit 5.9 floor 5 = 84.7%: fractional.
+  it('falls back to a fractional scale when whole would be under 80% of the fit', () => {
+    // fit = 5.4 (width 972), floor 5 = 92.6%: whole. fit 1.9 floor 1 = 52.6%: fractional.
     expect(choosePixelScale(972, 2000, 180, 320).scale).toBe(5);
-    const l = choosePixelScale(1062, 2000, 180, 320);
+    const l = choosePixelScale(342, 2000, 180, 320);
     expect(l.whole).toBe(false);
-    expect(l.scale).toBeCloseTo(5.9, 5);
-    expect(l.destW).toBe(1062);
-    // 320 x 568 at DPR 2: fit 3.555, floor 3 is 84.4%, just under the line.
-    expect(choosePixelScale(640, 1136, 180, 320).whole).toBe(false);
-    // The 320 wide phone with 1.5 css px of room above and below the shell: whole 3.
+    expect(l.scale).toBeCloseTo(1.9, 5);
+    expect(l.destW).toBe(342);
+    // 320 x 568 at DPR 2: fit 3.555, floor 3 is 84.4%: whole.
+    expect(choosePixelScale(640, 1136, 180, 320).scale).toBe(3);
+    // fit 5.9 floor 5 = 84.7%: whole.
+    expect(choosePixelScale(1062, 2000, 180, 320).scale).toBe(5);
     expect(choosePixelScale(640, 980, 180, 320).scale).toBe(3);
   });
 
