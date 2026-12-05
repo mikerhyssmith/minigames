@@ -8,7 +8,7 @@ import {
   ACCEL, BELL_M, DECEL, DECEL_DRAFT, DURATION_MS, GAIN_DRAFT, GAIN_EASE, DRAIN_OUT, DRAIN_SPRINT, GRACE_MS, LAP_M, PAR_MS, RACE_M,
   START_GAP, STEP_MS, TOUCH_GAP, TOUCH_MS, V_MAX, ZONE_FAR, ZONE_NEAR,
   applyOwnResult, buildPacer, createState, dnfScore, gapNow, gapText, liveScore, projectMs, pacerPosAt, pacerSpeedAt, parseResult, poseCode,
-  reachDistance, reachNow, resultMessage, resultSpec, ride, setHolding, step, tellAt,
+  TELL_MS, reachDistance, reachNow, resultMessage, resultSpec, ride, setHolding, step, tellAt,
   type Core, type CyclingState, type Mode,
 } from '../../src/minigames/cycling/logic';
 
@@ -72,6 +72,8 @@ function weakPolicy(): Policy {
 }
 const idlePolicy: Policy = () => false;
 const holdAllPolicy: Policy = () => true;
+// press-release spam at hz presses a second (down for half of each period)
+const spamPolicy = (hz: number): Policy => (s) => Math.floor((s.t * hz * 2) / 1000) % 2 === 0;
 
 const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
@@ -404,6 +406,42 @@ describe('skill: 40 seeds', () => {
     expect(Math.min(...idle)).toBeGreaterThan(DURATION_MS);
     SEEDS.forEach((_, i) => expect(strong[i]!).toBeLessThan(holdAll[i]!));
     expect(median(holdAll) - median(strong)).toBeGreaterThan(5000);
+  });
+
+  it('degenerate inputs lose clearly to an honest weak player: hold all race, press-release spam at 5, 8 and 12 a second', () => {
+    const legsGone = SEEDS.map((seed) => {
+      const s = createState(seed);
+      let gone = false;
+      for (let i = 0; i < 2700 && !s.finished; i++) {
+        setHolding(s, true, s.t);
+        step(s);
+        if (s.legs) gone = true;
+      }
+      return gone;
+    });
+    const report = [`hold-all median ${median(holdAll)} (LEGS GONE in ${legsGone.filter(Boolean).length}/${SEEDS.length})`];
+    const weakMed = median(weak);
+    expect(legsGone.filter(Boolean).length / SEEDS.length).toBeGreaterThanOrEqual(0.9);
+    console.log('HA', median(holdAll), weakMed);
+    for (const hz of [5, 8, 12]) {
+      const sp = SEEDS.map((seed) => run(seed, spamPolicy(hz)).score!);
+      report.push(`spam ${hz}/s median ${median(sp)} (best ${Math.min(...sp)})`);
+      expect(median(sp)).toBeGreaterThan(weakMed + 1500);
+      expect(Math.min(...sp)).toBeGreaterThan(PAR_MS);
+    }
+    console.log(`keirin: weak median ${weakMed}; ${report.join('; ')}`);
+  });
+
+  it('the tell comes 600 ms before every surge, never shorter', () => {
+    expect(TELL_MS).toBe(600);
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const p = buildPacer(seed);
+      for (const sg of p.surges) {
+        if (sg.at >= p.bellMs || sg.delta <= 0) continue;
+        expect(tellAt(p, sg.at - TELL_MS)).toBe(true);
+        expect(tellAt(p, sg.at - 100)).toBe(true);
+      }
+    }
   });
 
   it('act two can change a 1 s gap from the bell, either way', () => {
