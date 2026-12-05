@@ -25,6 +25,9 @@ export interface DirectorDeps {
   send(connId: string, msg: ServerMessage): void;
   close(connId: string): void;
   random(): number;
+  // A player connection that has sent nothing for this long is treated as gone (a phone that vanished
+  // without closing its socket). Clients ping every 5 s. Off when not given (the unit tests' default).
+  silentPlayerMs?: number;
 }
 
 export const LOBBY_REMOVE_AFTER_MS = 15_000;
@@ -44,6 +47,7 @@ interface Player {
 interface Conn {
   role: 'stage' | 'player' | null;
   playerId: string | null;
+  lastHeard: number;
 }
 
 class BadMessage extends Error {}
@@ -63,6 +67,7 @@ export class Director {
   private beatTimer: unknown = null;
   private nextPlayerNumber = 1;
   private relay: GameRelay;
+  private sweepTimer: unknown = null;
 
   // History of the current party, for awards and the finale.
   private winnersByRound: string[][] = [];
@@ -88,7 +93,8 @@ export class Director {
   // ---- inbound ----------------------------------------------------------
 
   onConnect(connId: string): void {
-    this.conns.set(connId, { role: null, playerId: null });
+    this.conns.set(connId, { role: null, playerId: null, lastHeard: this.deps.now() });
+    this.armSweep();
   }
 
   onDisconnect(connId: string): void {
@@ -111,6 +117,7 @@ export class Director {
   onMessage(connId: string, raw: string): void {
     const conn = this.conns.get(connId);
     if (!conn) return;
+    conn.lastHeard = this.deps.now();
     try {
       const msg = parseMessage(raw);
       this.handle(connId, conn, msg);
@@ -122,10 +129,30 @@ export class Director {
 
   // Cancels every timer. The Director must not be used afterwards.
   dispose(): void {
+    if (this.sweepTimer) this.deps.clearTimer(this.sweepTimer);
+    this.sweepTimer = null;
     this.clearBeatTimer();
     this.clearProgressTimer();
     this.relay.reset();
     for (const p of this.players) this.clearRemoveTimer(p);
+  }
+
+  // A phone whose socket died without a close (it left the wifi, its battery died) would otherwise
+  // hold its seat, and the host's role, until the platform noticed, which can take minutes.
+  private armSweep(): void {
+    const limit = this.deps.silentPlayerMs;
+    if (!limit || this.sweepTimer || this.conns.size === 0) return;
+    this.sweepTimer = this.deps.setTimer(() => {
+      this.sweepTimer = null;
+      const now = this.deps.now();
+      for (const [id, conn] of [...this.conns]) {
+        if (conn.role === 'player' && now - conn.lastHeard > limit) {
+          this.onDisconnect(id);
+          this.deps.close(id);
+        }
+      }
+      this.armSweep();
+    }, limit / 3);
   }
 
   // ---- message handling --------------------------------------------------

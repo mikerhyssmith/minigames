@@ -19,6 +19,12 @@ const SYNC_EVERY_MS = 5000;
 const SYNC_WINDOW = 24;
 const BACKOFF_START_MS = 500;
 const BACKOFF_MAX_MS = 5000;
+// A socket can die without a close event (wifi drops out, the phone sleeps, a NAT forgets the
+// connection): it still says OPEN and nothing ever arrives. So every ping expects an answer: if nothing
+// at all comes back within DEAD_AFTER_MS, the socket is given up and a new one is opened. A socket
+// that has not opened within CONNECT_TIMEOUT_MS is given up the same way. (docs/netcode.md, iteration 4)
+const DEAD_AFTER_MS = 3000;
+const CONNECT_TIMEOUT_MS = 8000;
 
 // The clock offset estimate: server time minus local time, from the sync sample with the smallest
 // round trip among the last SYNC_WINDOW. Pure, so it is unit tested.
@@ -62,6 +68,8 @@ export function connectRoom(opts: {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let syncTimers: ReturnType<typeof setTimeout>[] = [];
   let resyncTimer: ReturnType<typeof setInterval> | null = null;
+  let deadTimer: ReturnType<typeof setTimeout> | null = null;
+  let retriedAtOnce = false; // the first retry after a socket that was open goes at once
 
   function setStatus(next: ConnectionStatus): void {
     if (status === next) return;
@@ -79,7 +87,47 @@ export function connectRoom(opts: {
   }
 
   function ping(socket: WebSocket): void {
-    if (socket.readyState === 1) rawSend(socket, { type: 'sync', t0: Date.now() });
+    if (socket.readyState !== 1) return;
+    rawSend(socket, { type: 'sync', t0: Date.now() });
+    expectAnswer(socket);
+  }
+
+  function expectAnswer(socket: WebSocket): void {
+    if (deadTimer) return;
+    deadTimer = setTimeout(() => {
+      deadTimer = null;
+      if (ws === socket) abandon(socket);
+    }, DEAD_AFTER_MS);
+  }
+
+  function clearDeadTimer(): void {
+    if (deadTimer) clearTimeout(deadTimer);
+    deadTimer = null;
+  }
+
+  // Gives up on a socket that is silent or never opened, as if it had closed.
+  function abandon(socket: WebSocket): void {
+    try {
+      socket.close();
+    } catch {
+      // nothing to close
+    }
+    lost(socket);
+  }
+
+  function lost(socket: WebSocket): void {
+    if (ws !== socket) return;
+    ws = null;
+    clearSyncTimers();
+    clearDeadTimer();
+    if (resyncTimer) clearInterval(resyncTimer);
+    resyncTimer = null;
+    if (stopped) {
+      setStatus('closed');
+      return;
+    }
+    setStatus('reconnecting');
+    scheduleReconnect();
   }
 
   function runSync(socket: WebSocket): void {
@@ -100,10 +148,13 @@ export function connectRoom(opts: {
     if (stopped) return;
     const socket = new WebSocket(opts.url);
     ws = socket;
+    expectOpen(socket);
 
     socket.onopen = () => {
       if (ws !== socket) return;
+      clearDeadTimer();
       backoff = BACKOFF_START_MS;
+      retriedAtOnce = false;
       setStatus('open');
       rawSend(socket, opts.hello);
       runSync(socket);
@@ -113,6 +164,7 @@ export function connectRoom(opts: {
 
     socket.onmessage = (ev) => {
       if (ws !== socket) return;
+      clearDeadTimer(); // anything at all shows the socket is alive
       let msg: ServerMessage;
       try {
         msg = JSON.parse(String(ev.data)) as ServerMessage;
@@ -132,31 +184,33 @@ export function connectRoom(opts: {
       opts.onMessage(msg);
     };
 
-    socket.onclose = () => {
-      if (ws !== socket) return;
-      ws = null;
-      clearSyncTimers();
-      if (resyncTimer) clearInterval(resyncTimer);
-      resyncTimer = null;
-      if (stopped) {
-        setStatus('closed');
-        return;
-      }
-      setStatus('reconnecting');
-      scheduleReconnect();
-    };
+    socket.onclose = () => lost(socket);
     socket.onerror = () => {
       // onclose follows and does the work
     };
   }
 
+  function expectOpen(socket: WebSocket): void {
+    clearDeadTimer();
+    deadTimer = setTimeout(() => {
+      deadTimer = null;
+      if (ws === socket && socket.readyState !== 1) abandon(socket);
+    }, CONNECT_TIMEOUT_MS);
+  }
+
   function scheduleReconnect(): void {
     if (reconnectTimer) clearTimeout(reconnectTimer);
+    let wait = backoff;
+    if (!retriedAtOnce) {
+      retriedAtOnce = true; // a blip: try again at once; the backoff starts if that fails too
+      wait = 0;
+    } else {
+      backoff = Math.min(BACKOFF_MAX_MS, backoff * 2);
+    }
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       connect();
-    }, backoff);
-    backoff = Math.min(BACKOFF_MAX_MS, backoff * 2);
+    }, wait);
   }
 
   function shutdown(): void {
@@ -164,6 +218,7 @@ export function connectRoom(opts: {
     if (reconnectTimer) clearTimeout(reconnectTimer);
     reconnectTimer = null;
     clearSyncTimers();
+    clearDeadTimer();
     if (resyncTimer) clearInterval(resyncTimer);
     resyncTimer = null;
     const socket = ws;
@@ -178,7 +233,11 @@ export function connectRoom(opts: {
 
   function onVisible(): void {
     if (stopped || document.visibilityState !== 'visible') return;
-    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    if (ws && ws.readyState === 1) {
+      ping(ws); // back from the background: make sure the socket still works
+      return;
+    }
+    if (ws && ws.readyState === 0) return;
     if (reconnectTimer) clearTimeout(reconnectTimer);
     reconnectTimer = null;
     backoff = BACKOFF_START_MS;

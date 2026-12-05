@@ -7,7 +7,8 @@
 //   node scripts/netbench.mjs --profile wifi        every link the same profile (see PROFILES)
 //   node scripts/netbench.mjs --players 6 --runs 3  fewer phones, three rounds pooled
 //   node scripts/netbench.mjs --lobby 45                 sit 45 s in the lobby first (clock sync has longer)
-//   node scripts/netbench.mjs --drop                one phone loses its socket mid-round
+//   node scripts/netbench.mjs --drop                one phone loses its socket mid-round (the close is seen)
+//   node scripts/netbench.mjs --blackhole           one phone's path dies silently mid-round (nothing is seen)
 //   node scripts/netbench.mjs --url http://127.0.0.1:8787   use a running server (no CPU figure)
 //   node scripts/netbench.mjs --json out.json       also write the raw summary
 //
@@ -44,7 +45,7 @@ const PROFILE = opt('--profile', 'mixed');
 const PLAYERS = Number(opt('--players', '12'));
 const RUNS = Number(opt('--runs', '1'));
 const GAME = opt('--game', 'tiles');
-const DROP = flag('--drop');
+const DROP = flag('--drop') ? 'drop' : flag('--blackhole') ? 'blackhole' : null;
 const JSON_OUT = opt('--json');
 const QUIET = flag('--quiet');
 const LOBBY_MS = Number(opt('--lobby', '1.5')) * 1000; // how long everyone sits in the lobby before the host starts
@@ -186,7 +187,7 @@ async function oneRound(base, run) {
   const t0 = Date.now();
   if (DROP) {
     await sleep(10000);
-    phones[phones.length - 1].send({ type: 'drop' });
+    phones[phones.length - 1].send({ type: DROP });
   }
   await sleep(Math.max(0, goAt + round.durationMs - 1000 - Date.now()));
   const cpu1 = workerdCpuMs();
@@ -261,7 +262,7 @@ function print(s) {
   L('start spread ms mean/max', `${f1(s.startSpreadMs.mean)} / ${f1(s.startSpreadMs.max)}`);
   L('start error |ms| p50/p95/max', `${f1(s.startErrMs.p50)} / ${f1(s.startErrMs.p95)} / ${f1(s.startErrMs.max)}`);
   L('join (socket to welcome) ms p50/max', `${f0(s.joinMs.p50)} / ${f0(s.joinMs.max)}`);
-  if (s.drop) L('dropped socket: welcome / ghosts ms', `${f0(s.drop.welcomeMs)} / ${f0(s.drop.ghostsMs)}`);
+  if (s.drop) L(`${DROP}: welcome / ghosts again ms`, `${Number.isFinite(s.drop.welcomeMs) ? f0(s.drop.welcomeMs) : 'never'} / ${Number.isFinite(s.drop.ghostsMs) ? f0(s.drop.ghostsMs) : 'never'}`);
   L('phone rx B/s mean/max', `${f0(s.phoneRxBps.mean)} / ${f0(s.phoneRxBps.max)}  (${f1(s.phoneRxMsgsPerS)} msg/s)`);
   L('phone tx B/s', f0(s.phoneTxBps));
   L('stage rx B/s', `${f0(s.stageRxBps)}  (${f1(s.stageRxMsgsPerS)} msg/s)`);

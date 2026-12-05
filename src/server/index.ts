@@ -39,6 +39,7 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 const IDLE_RESET_MS = 10 * 60 * 1000;
+const SILENT_PLAYER_MS = 45_000; // a player socket silent this long is closed (clients ping every 5 s)
 
 // Thin adapter: sockets and timers in, Director calls out. State lives in memory,
 // so a restarted object loses its party but keeps the room code reserved.
@@ -61,6 +62,7 @@ export class Room implements DurableObject {
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
       random: () => Math.random(),
+      silentPlayerMs: SILENT_PLAYER_MS,
       send: (id, msg) => {
         try {
           this.sockets.get(id)?.send(JSON.stringify(msg));
@@ -72,10 +74,11 @@ export class Room implements DurableObject {
         const ws = this.sockets.get(id);
         this.sockets.delete(id);
         try {
-          ws?.close(1000, 'replaced');
+          ws?.close(1000, 'closed by the room');
         } catch {
           // already closed
         }
+        if (this.director && this.director.connectionCount === 0) this.armIdleTimer();
       },
     });
     this.armIdleTimer();

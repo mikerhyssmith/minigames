@@ -214,3 +214,39 @@ batch), ghost lag 151 ms (all of it the 150 ms interpolation delay).
   every phone is 25 ms early, which is (up - down) / 2 and invisible to any
   ping-based sync. It is the same for every phone with the same kind of link,
   so it moves the start more than it spreads it.
+
+### 4. Recovering from a dead socket
+
+- **KPI**: time from a phone losing its path to the server to that phone being
+  back in the round (welcome again, rivals' ghosts again), `mixed`, the
+  dropped phone on a `bad` link. Why: phones lose their connection all the time
+  (wifi to mobile handover, a moment out of range, the screen locked), and the
+  worst kind is the silent one: the socket still says OPEN and nothing
+  arrives. Nothing in the client noticed that, so the phone sat on a frozen
+  screen until the browser's TCP gave up, which can take minutes.
+- **Baseline**: a socket whose close is seen (`--drop`): back in 1517 ms. A
+  socket that dies silently (`--blackhole`, new in the harness): **never**
+  within the round.
+- **Change** (`src/client/connection.ts`):
+  - Every ping expects an answer: if nothing at all arrives within 3 s of a
+    ping, the socket is given up and a new one opened. Pings go every 5 s (from
+    iteration 3), and at once when the page becomes visible again, so a phone
+    taken out of a pocket checks its socket straight away. A socket that has
+    not opened within 8 s is given up the same way.
+  - The first retry after losing an open socket goes at once; the backoff
+    (500 ms doubling to 5 s) starts only if that fails too.
+  - Server side (`Director`, `silentPlayerMs`, 45 s in the Worker): a player
+    socket that has sent nothing for 45 s is treated as disconnected and
+    closed. Before, a phone that vanished without a close kept its seat and,
+    if it was the host, kept the Start button from everyone else until the
+    platform noticed. Stages are not swept (they only listen; the e2e probe
+    never pings). `scripts/bots.mjs` now pings every 5 s like a phone.
+- **Result** (2 rounds each): silent death **never -> 5.5 s** (worst of 2;
+  up to 5 s to the next ping, 3 s to give up, then the reconnect); seen close
+  **1517 -> 921 ms**. Other numbers unchanged (ghost lag 203 ms p50, echo 105
+  ms p50).
+- **Cost**: nothing on the wire beyond the pings of iteration 3. A link that
+  answers nothing for 3 s after a ping is reconnected even if it would have
+  recovered; the replay and `GameChannel`'s de-duplication make that harmless
+  in a round. A phone whose browser freezes its timers in the background for
+  over 45 s is marked away by the server and comes back when it wakes.

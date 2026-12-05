@@ -408,6 +408,9 @@ class Conn {
         ws.onopen = () => {
           this.send(this.hello);
           for (let i = 0; i < 5; i++) setTimeout(() => this.send({ type: 'sync', t0: Date.now() }), i * 150);
+          // keep pinging like a phone: the room closes a player socket that is silent for 45 s
+          clearInterval(this.pinger);
+          this.pinger = setInterval(() => this.ws === ws && this.send({ type: 'sync', t0: Date.now() }), 5000);
         };
         ws.onmessage = (ev) => {
           const raw = String(ev.data);
@@ -439,6 +442,7 @@ class Conn {
 
   close() {
     this.closing = true;
+    clearInterval(this.pinger);
     this.ws.close();
   }
 

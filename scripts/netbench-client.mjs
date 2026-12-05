@@ -113,8 +113,9 @@ class LaggyWebSocket {
       }, Math.max(0, setup - 1)); // the local socket itself opened in ~1 ms
     ws.onmessage = (ev) => {
       const data = String(ev.data);
+      if (this.blackholed) return;
       this.down.deliver(() => {
-        if (this.dead) return;
+        if (this.dead || this.blackholed) return;
         if (counting) {
           counters.rxBytes += Buffer.byteLength(data);
           counters.rxMsgs++;
@@ -133,9 +134,15 @@ class LaggyWebSocket {
       counters.txBytes += Buffer.byteLength(data);
       counters.txMsgs++;
     }
+    if (this.blackholed) return;
     this.up.deliver(() => {
-      if (!this.dead && this.ws.readyState === 1) this.ws.send(data);
+      if (!this.dead && !this.blackholed && this.ws.readyState === 1) this.ws.send(data);
     });
+  }
+  // The path dies silently (wifi blip, NAT rebinding): nothing goes either way and nobody is told.
+  // A new socket works again.
+  blackhole() {
+    this.blackholed = true;
   }
   close() {
     this.readyState = 2;
@@ -279,6 +286,13 @@ function beginRound(b) {
   };
   if (playing) scheduleStart();
   else gameStart = null;
+  // A phone cut off from the server never sees the reveal: report anyway.
+  setTimeout(() => {
+    if (live && live.round === b.round && !live.reported) {
+      live.reported = true;
+      parentPort.postMessage({ type: 'metrics', m });
+    }
+  }, goAt + b.durationMs + 4000 - trueNow());
 
   let seq = 0;
   let nextProbe = goAt + 1000 + rand() * 500;
@@ -339,10 +353,11 @@ function stagePoses(book, now) {
 
 parentPort.on('message', (cmd) => {
   if (cmd.type === 'start') conn.send({ type: 'start', playlist: cmd.playlist });
-  if (cmd.type === 'drop') {
+  if (cmd.type === 'drop' || cmd.type === 'blackhole') {
     dropAt = trueNow();
-    m.drop = { welcomeMs: null, ghostsMs: null };
-    current?.drop();
+    m.drop = { kind: cmd.type, welcomeMs: null, ghostsMs: null };
+    if (cmd.type === 'drop') current?.drop();
+    else current?.blackhole();
   }
   if (cmd.type === 'stop') {
     conn.close();
