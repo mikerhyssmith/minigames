@@ -164,8 +164,8 @@ span.head.hop { animation: hop 0.9s steps(1, end); }
 .step-who { display: flex; gap: calc(var(--px) * 1); align-items: flex-end; justify-content: center; margin-bottom: calc(var(--px) * -1); }
 .step-person { display: flex; flex-direction: column; align-items: center; }
 .step-person .ntag { margin-bottom: calc(var(--px) * -2); position: relative; z-index: 3; }
-.step-block { display: flex; align-items: center; justify-content: center; min-width: calc(var(--px) * 56); background: #4a4680; border-top: calc(var(--px) * 1) solid #8a86b8; border-bottom: calc(var(--px) * 2) solid #0d0b1e; }
-.r1 .step-block { height: calc(var(--px) * 15); background: #ffd23f; border-top-color: #fff3b0; min-width: calc(var(--px) * 76); }
+.step-block { display: flex; align-items: center; justify-content: center; min-width: calc(var(--px) * 48); background: #4a4680; border-top: calc(var(--px) * 1) solid #8a86b8; border-bottom: calc(var(--px) * 2) solid #0d0b1e; }
+.r1 .step-block { height: calc(var(--px) * 15); background: #ffd23f; border-top-color: #fff3b0; min-width: calc(var(--px) * 62); }
 .r2 .step-block { height: calc(var(--px) * 13); }
 .r3 .step-block { height: calc(var(--px) * 12); background: #2f2b63; }
 .crowd { display: flex; justify-content: center; height: calc(var(--px) * 26); flex: none; align-items: flex-end; position: relative; z-index: 2; }
