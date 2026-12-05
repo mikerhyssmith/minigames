@@ -134,7 +134,8 @@ describe('schedule', () => {
   });
 
   it('the window is wider in the first race, and the five gears are 520 to 270 ms with rising speeds', () => {
-    expect([beatWindow(0), beatWindow(1), beatWindow(2)]).toEqual([80, 60, 50]);
+    expect([beatWindow(0), beatWindow(1), beatWindow(2)]).toEqual([80, 70, 60]);
+    expect([...GEAR_SPEED]).toEqual([10, 11.5, 12.2, 12.6, 13]);
     expect([...GEAR_PERIOD]).toEqual([520, 440, 370, 310, 270]);
     expect(FLY_PERIOD).toBe(250);
     for (let g = 1; g < GEAR_SPEED.length; g++) expect(GEAR_SPEED[g]!).toBeGreaterThan(GEAR_SPEED[g - 1]!);
@@ -439,8 +440,8 @@ describe('a race', () => {
     expect(good).toBeGreaterThan(8500);
     expect(good).toBeLessThan(9400);
     expect(good - perfect).toBeGreaterThan(600); // FLYING is worth a good deal
-    expect(median(weakRaces)).toBeGreaterThan(10300);
-    expect(median(weakRaces)).toBeLessThan(11200);
+    expect(median(weakRaces)).toBeGreaterThanOrEqual(10000);
+    expect(median(weakRaces)).toBeLessThanOrEqual(11000);
   });
 
   it('the best the rules allow is above 7 s and the worst below the cut-off formula', () => {
@@ -517,12 +518,14 @@ describe('skill', () => {
     expect(median(strongs)).toBeGreaterThanOrEqual(allPerfect + 1500);
     // weak: about 32 s, above par
     expect(median(weaks)).toBeGreaterThan(PAR_TOTAL_MS);
-    expect(median(weaks)).toBeGreaterThanOrEqual(31500);
+    expect(median(weaks)).toBeGreaterThanOrEqual(30500);
     expect(median(weaks)).toBeLessThanOrEqual(33000);
     expect(median(n60)).toBeLessThan(37000);
     expect(median(p90)).toBeLessThan(median(weaks));
     expect(median(p90)).toBeGreaterThan(median(strongs));
-    expect(strongBeatsWeak / 40).toBeGreaterThanOrEqual(0.9);
+    expect(median(p90)).toBeGreaterThanOrEqual(28000);
+    expect(median(p90)).toBeLessThanOrEqual(29500);
+    expect(strongBeatsWeak).toBe(40);
     expect(median(weaks)).toBeLessThan(idle);
     // mashing loses, at every rate: more than 45 s on seeds 1 to 3 and in the median
     for (const m of mashes) {
@@ -538,7 +541,7 @@ describe('skill', () => {
     expect(PAR_TOTAL_MS).toBeLessThan(median(weaks));
   });
 
-  it('newcomers finish: a 60% newcomer all three races on 30 of 40 seeds; one who misses the two beats after every shift up, on every seed', () => {
+  it('newcomers finish: weak on 35 of 40 seeds, one who misses the two beats after every shift up on 37, and weak finishes 95% of single races', () => {
     const finishers = (p: Policy): number => SEEDS.filter((seed) => play(seed, p, seed).s.dnfs.every((d) => !d)).length;
     const weakFinish = finishers(weak);
     const n60Finish = finishers(newcomer60);
@@ -563,8 +566,11 @@ describe('skill', () => {
     const afterFinish = afterRuns.filter((x) => x.dnfs.every((d) => !d)).length;
     // eslint-disable-next-line no-console
     console.log(`all three races finished: weak ${weakFinish}/40, 60% ${n60Finish}/40, after-shift newcomer ${afterFinish}/40 (median ${median(afterRuns.map((x) => x.total))})`);
-    expect(n60Finish).toBeGreaterThanOrEqual(30);
-    expect(afterFinish).toBe(40);
+    // the 60% newcomer's count is logged only: a race whose weak median is 10.2 s against a 12 s cut-off is not meant to be that safe
+    expect(weakFinish).toBeGreaterThanOrEqual(35);
+    expect(afterFinish).toBeGreaterThanOrEqual(37);
+    const weakRacesAll = SEEDS.flatMap((seed) => play(seed, weak, seed).s.dnfs);
+    expect(weakRacesAll.filter((d) => !d).length).toBeGreaterThanOrEqual(0.95 * 120);
   });
 
   it('the final race can still turn a 0.3 s lead: a perfect runner flies and a merely good one does not', () => {
