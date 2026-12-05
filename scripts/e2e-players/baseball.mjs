@@ -43,27 +43,32 @@ export async function play({ role }) {
   const poorErr = [20, -45, 30, -12, 15, 40, -25, 55, -35, 18, -50, 28];
   const poorSees = [1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0];
   const fastball = (k) => (k < 2 ? 600 : Math.round(500 - (80 * (k - 2)) / 9));
-  // Taps are scheduled in performance.now() time: the game clock t() only moves when a frame runs, so the offset
-  // between the two is the smallest (now - t()) seen in the last second, the reading taken right after a frame (a
-  // window, not the whole round, because the synced game clock drifts a little against performance.now()). A tap
-  // is released the moment its time arrives, however late the last frame was.
-  const seen = [];
-  const sample = () => {
-    const now = performance.now();
-    seen.push([now, now - dbg().t()]);
-    while (seen.length > 1 && seen[0][0] < now - 1000) seen.shift();
-  };
-  const offsetNow = () => Math.min(...seen.map((x) => x[1]));
-  // The kit stamps a tap with its own clock, which the page's performance.now() only follows loosely (the first
-  // seconds are the worst). So each tap's lateness (judged time minus planned time) is measured from the swing the
-  // game recorded, and the next tap is moved earlier by it.
-  let bias = 0;
+  // The game clock window.__baseball.t() is continuous (the kit's session clock), so a tap is aimed at it directly:
+  // a coarse sleep until 150 ms before the planned time, then a MessageChannel loop (no timer clamp) that dispatches
+  // the pointerdown in the same task as the last check. The log has, per pitch, the planned game time, the game
+  // time at dispatch, the event's own stamp, and the t the game judged (the swing's touch).
+  let stamp = 0;
+  window.addEventListener('pointerdown', (e) => { stamp = e.timeStamp; }, true);
   const log = [];
   const seed = dbg().state.seed;
+  const tapAt = (target) => new Promise((resolve) => {
+    const ch = new MessageChannel();
+    let sent = null;
+    const poll = () => {
+      if (T.gone() || !dbg()) return resolve(null);
+      if (dbg().t() >= target) {
+        sent = { at: dbg().t(), perf: performance.now() };
+        T.down(1, 180, 450);
+        return resolve(sent);
+      }
+      ch.port2.postMessage(0);
+    };
+    ch.port1.onmessage = poll;
+    ch.port2.postMessage(0);
+  });
   const done = new Set();
   while (!T.gone() && Date.now() < deadline) {
     if (!dbg()) break; // the game has left the screen
-    sample();
     if (dbg().state.steps > 0 && dbg().state.swings.every((x) => x && x.resolved)) break;
     const p = dbg().pitch();
     if (!p) break;
@@ -74,17 +79,18 @@ export async function play({ role }) {
     const sees = role === 'good' || p.flight === fastball(p.k) || poorSees[p.k] === 1;
     const flight = sees ? p.flight : fastball(p.k);
     const aim = p.windupEnd + flight - SWING + (role === 'good' ? goodErr[p.k] : poorErr[p.k]);
-    const target = aim - bias;
-    while (!T.gone() && performance.now() - offsetNow() < target - 12) { sample(); await T.sleep(4); }
-    while (!T.gone() && performance.now() - offsetNow() < target) { sample(); await T.sleep(0); }
-    if (T.gone()) break;
+    while (!T.gone() && dbg() && dbg().t() < aim - 150) await T.sleep(5);
+    if (T.gone() || !dbg()) break;
     done.add(p.k);
-    T.down(1, 180, 450);
-    await T.sleep(30);
-    T.up(1, 180, 450);
+    const d = await tapAt(aim);
+    if (!d) break;
     const sw = dbg().state.swings[p.k];
-    if (sw && sw.touch !== null) bias = 0.5 * bias + 0.5 * Math.max(-60, Math.min(60, sw.touch - target));
-    log.push({ k: p.k + 1, planned: Math.round(aim), bias: Math.round(bias), landed: sw && sw.touch !== null ? Math.round(sw.touch) : null, kind: sw ? sw.kind : null });
+    await T.sleep(20);
+    T.up(1, 180, 450);
+    log.push({
+      k: p.k + 1, planned: Math.round(aim), dispatched: Math.round(d.at), stamp: Math.round(stamp * 10) / 10, perf: Math.round(d.perf * 10) / 10,
+      judged: sw && sw.touch !== null ? Math.round(sw.touch) : null, kind: sw ? sw.kind : null,
+    });
   }
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);
   return { log, seed };
