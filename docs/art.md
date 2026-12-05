@@ -39,7 +39,8 @@ one px, nothing sits between px, and nothing is scaled by a fraction of a px.
   `--px` steps (`steps()` timing), not smoothly.
 - Never: `filter: blur`, CSS gradients, `border-radius` on art, box shadows
   with blur, smooth canvas `arc`/`ellipse` (use the kit's `circle`), canvas
-  text with a system font, `globalAlpha` other than the two in `ALPHA`.
+  text with a system font, `globalAlpha` on art (the shadow ellipse is the one
+  exception).
 
 ## Palette
 
@@ -58,9 +59,14 @@ dirt, road, sky, wood). Every pixel is a `PAL` colour or a shade of a player's
   side of a body use the shadow tone automatically.
 - **No gradients.** Where a sky or water needs a change of tone, use bands, or
   a 2 x 2 checker dither between two `PAL` colours (`dither`).
-- Translucency only for ghosts (`ALPHA.ghost`; `ALPHA.crowd` when more than
-  six ghosts are on screen) and the shadow ellipse under a figure
-  (`ALPHA.shadow`).
+- **Ghosts are dithered, not translucent.** Alpha blending mixes a rival's
+  colour with the ground (a red kit over grass turns olive), so a pixel game
+  draws another player with `ghost: true`: every other pixel of the figure,
+  in a checkerboard fixed to the sprite (it does not shimmer as the figure
+  moves), in true colours. With more than six on screen, the rest use
+  `ghost: 'crowd'` (one pixel in four). The outline is dithered with the
+  figure. The only real translucency is the shadow ellipse (`ALPHA.shadow`);
+  `ALPHA.ghost` and `ALPHA.crowd` remain for the old logical-unit games.
 
 ## Outlines, shading, shape
 
@@ -204,6 +210,12 @@ behind or from the front; only the pose set and a few character parts change.
   head and torso, mirrored (a keeper diving to their left from behind dives
   to screen right from the front); the NPC adds its own action poses.
 
+Some actions are side-on to a camera behind the player, and are drawn in
+**side view** in a back-view game, because that is what the camera sees: the
+batter at the plate (Home Run Derby) stands side-on, and curling sweepers walk
+beside the stone. Back view is for figures facing away from the camera
+(running, skiing, the curling delivery, the keeper).
+
 The camera for back and front views is fixed and orthographic: figures stand
 upright on the ground at one size whatever their distance, and "slightly
 above" is shown by the ground, the shadows and the order figures overlap in
@@ -244,11 +256,11 @@ sports games.
 | Sprinting | `sprintMarks` +, `sprintSet`, `sprintStart`, `dip` +, `stumble` + | `run`, `dip`, `stumble` + | |
 | Rugby | `carryRun` + | `carryIdle`, `carryRun`, `sidestepLeft`/`Right` (plant), `tackled` (falls, then lies), `getUp`, `tryDive` (then lies) + | `defendSet`, `run`, `tackleLunge` (then lies) + |
 | Football | `kick` | `keeperSet`, `keeperDiveLow`, `keeperDiveMid`, `keeperDiveHigh` (to the left; mirrored for right), `keeperJump` (straight up), `keeperDown` (lying after a dive) + | NPC: `idle`, `kickRunUp`, `kick`. Players: the keeper poses, front-on + |
-| Baseball | `batStance` +, `batSwing`, `pitch`, `pitchWindup` + | `batStance`, `batSwing` + | `pitchWindup`, `pitch`; `catcherCrouch` (back view) + |
+| Baseball | `batStance` +, `batSwing`, `pitch`, `pitchWindup` + | (the batter is side view) | `pitchWindup`, `pitch`; `catcherCrouch` (back view) + |
 | Archery | `bowDraw`, `bowHold` (full-draw anchor), `bowRelease` (follow-through) | | |
 | Skiing | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff` + | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff`, `skiFall` + | |
 | Cycling | `pedal`, `pedalSprint` (out of the saddle) +, `bikeArmsUp` +, `bikeSlump` + | | |
-| Curling | `curlDeliver`, `sweep` | `curlDeliver`, `sweep` + | |
+| Curling | `curlDeliver`, `sweep` | `curlDeliver` + (sweeping is side view) | |
 | Other sports | `throw`, `serve`, `dribble`, `jumpShot`, `swim`, `skate` | | |
 | Signature | `wave` (the character's own) | | |
 
@@ -271,6 +283,10 @@ while the game moves the figure; `handAt(anim, frame, view)` gives the glove
 position in the frame so the game can put the gloves on the tapped point.
 Keeper poses wear gloves (`prop: 'gloves'`: 3 x 3 hands in `snow` with a
 team-colour cuff).
+
+The curling stone seen from above comes in 6, 8, 10 and 12 px across
+(`drawProp(c, x, y, { kind: 'curlingStone', view: 'top', size })`), the
+handle in the team colour, so a game can size it to its house.
 
 A ball coming at the camera grows in steps, never smoothly: the football has
 sprites 3, 5, 7 and 9 px across (`drawProp(c, x, y, { kind: 'football', size })`),
@@ -355,7 +371,7 @@ drawCharacter(c, x, y, {
   view?: 'side' | 'back' | 'front',  // default 'side'
   facing?: 'right' | 'left',
   prop?: PropKind,          // give everyone the game's tool
-  alpha?,                   // ALPHA.ghost for other players
+  ghost?: true | 'crowd',   // another player: checker dither (crowd: 1 pixel in 4)
   size?: 'far' | 'normal',  // default 'normal'
   scale?,                   // whole numbers only
 })                          // x, y = the figure's feet (bottom centre)
