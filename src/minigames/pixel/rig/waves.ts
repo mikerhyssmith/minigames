@@ -16,20 +16,17 @@ function loopAnim(frames: Pose[], ms: number | number[]): Anim {
 const free = (kind: PropPlacement['kind'], at: XY, dir = 0): PropPlacement => ({ kind, hand: 'front', dir, at });
 const fromAnim = (name: keyof typeof ANIMS, i: number): Pose => ANIMS[name].frames[i]!;
 
-// ---- swimmer: freestyle, leaning forward, both arms windmilling, head turning to breathe
+// ---- swimmer: freestyle, torso leaned about 45 degrees, arms reaching long and pulling through,
+// the head turning to breathe on one frame
 function swimmerWave(): Anim {
   const frames: Pose[] = [];
-  for (let k = 0; k < 8; k++) {
-    const a = -90 + 45 * k;
-    const hand = (deg: number): XY => {
-      const r = (deg * Math.PI) / 180;
-      return [Math.round(18 + 8 * Math.cos(r)), Math.round(13 + 8 * Math.sin(r))];
-    };
-    const hint = (deg: number): XY => [0, Math.sin((deg * Math.PI) / 180) >= 0.2 ? 1 : -1];
+  // hands for one arm over a cycle: reach over the head, catch, pull, push, exit, recover
+  const arc: XY[] = [[31, 5], [30, 12], [27, 20], [20, 22], [15, 14], [22, 4]];
+  for (let k = 0; k < 6; k++) {
     frames.push(pose({
-      chest: [18, 12], hip: [15, 19], head: [20, 7], headTurn: k % 4 === 3 ? 0 : 1,
-      hf: hand(a), hb: hand(a + 180), ff: [19, G], fb: [12, G],
-      elbowF: hint(a), elbowB: hint(a + 180), kneeF: [1, 0.2], kneeB: [1, 0.2],
+      chest: [22, 13], hip: [16, 19], head: [26, 9], headTurn: k === 4 ? 0 : 1,
+      hf: arc[k]!, hb: arc[(k + 3) % 6]!, ff: [20, G], fb: [12, G],
+      elbowF: [-0.5, -1], elbowB: [-0.5, -1], kneeF: [1, 0.2], kneeB: [1, 0.2],
     }));
   }
   return loopAnim(frames, 150);

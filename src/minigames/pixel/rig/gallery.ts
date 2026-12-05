@@ -2,7 +2,9 @@
 // every pose and animation, every keyframe laid out, plus a live row. Called by
 // dev-gallery.html; also takes ?scale=, ?char=, ?silhouette=1 and ?only=anim.
 
+import { h, render } from 'preact';
 import { CHARACTERS, type CharacterId } from '../../../shared/characters';
+import { CharacterSprite } from '../../../ui/character';
 import { PAL } from '../palette';
 import { CHARACTER_DEFS } from '../characters';
 import { animLength, drawCharacter, resolveAnim } from './render';
@@ -100,6 +102,13 @@ export function renderCharacterGallery(el: HTMLElement): void {
     (bar.querySelector('#g-sil') as HTMLInputElement).onchange = (e) => { silhouette = (e.target as HTMLInputElement).checked; build(); };
     (bar.querySelector('#g-who') as HTMLSelectElement).onchange = (e) => { who = (e.target as HTMLSelectElement).value; build(); };
     (bar.querySelector('#g-only') as HTMLSelectElement).onchange = (e) => { only = (e.target as HTMLSelectElement).value; build(); };
+
+    // the DOM component, once: every character as a <CharacterSprite> on the shared clock
+    const dom = document.createElement('div');
+    dom.id = 'g-sprites';
+    dom.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px';
+    render(h('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' }, CHARACTERS.map((ch, i) => h(CharacterSprite, { key: ch.id, character: ch.id, colour: TEAM_COLOURS[i % TEAM_COLOURS.length]!, anim: 'wave', scale: 2, now: () => performance.now() }))), dom);
+    el.append(dom);
 
     CHARACTERS.forEach((ch, i) => {
       if (who !== 'all' && who !== ch.id) return;

@@ -106,12 +106,12 @@ function runFrame(k: number, carry: boolean): Pose {
 const cheerA = pose({
   chest: [16, 11], hip: [16, 19], head: [16, 6],
   hf: [21, 3], hb: [11, 3], ff: [19, G], fb: [13, G],
-  elbowF: [1, 0], elbowB: [-1, 0], props: [rest()],
+  elbowF: [1, 0], elbowB: [-1, 0], props: [own('front', 12)],
 });
 const cheerB = pose({
   chest: [16, 9], hip: [16, 17], head: [16, 4],
   hf: [22, 1], hb: [10, 1], ff: [18, G - 3], fb: [14, G - 2],
-  elbowF: [1, 0], elbowB: [-1, 0], kneeF: [1, 0.3], kneeB: [-1, 0.3], props: [rest()],
+  elbowF: [1, 0], elbowB: [-1, 0], kneeF: [1, 0.3], kneeB: [-1, 0.3], props: [own('front', 12)],
 });
 
 const slump0 = pose({
@@ -481,20 +481,15 @@ function sweepFrame(d: number, swing: number): Pose {
 
 // ---------------------------------------------------------------- water and ice
 
+// Freestyle along the body's line: each arm reaches long, enters, pulls through under the body,
+// and recovers back over it, never straight through the torso. The two arms are half a cycle apart.
+const SWIM_ARM: XY[] = [[31, 17], [30, 21], [25, 27], [15, 28], [11, 21], [19, 15]];
 function swimFrame(k: number): Pose {
-  // freestyle: each arm is a windmill around the shoulder, the two half a turn apart
-  const shoulderXY: XY = [21, 22];
-  const hand = (deg: number): XY => {
-    const r = (deg * Math.PI) / 180;
-    return [Math.round(shoulderXY[0] + 8 * Math.cos(r)), Math.round(shoulderXY[1] + 8 * Math.sin(r))];
-  };
-  const a = -90 + 60 * k;
-  const hint = (deg: number): XY => [0, Math.sin((deg * Math.PI) / 180) >= 0.2 ? 1 : -1];
   const kick = k % 2 === 0 ? 1 : -1;
   return pose({
-    chest: [21, 21], hip: [13, 21], head: [27, 20], headTurn: 1,
-    hf: hand(a), hb: hand(a + 180), ff: [3, 20 + kick], fb: [3, 22 - kick],
-    elbowF: hint(a), elbowB: hint(a + 180), kneeF: [0, 1], kneeB: [0, 1],
+    chest: [21, 22], hip: [13, 22], head: [27, 22], headTurn: k === 3 ? 0 : 1,
+    hf: SWIM_ARM[k % 6]!, hb: SWIM_ARM[(k + 3) % 6]!, ff: [3, 21 + kick], fb: [3, 23 - kick],
+    elbowF: [0, -1], elbowB: [0, -1], kneeF: [0, 1], kneeB: [0, 1],
   });
 }
 
