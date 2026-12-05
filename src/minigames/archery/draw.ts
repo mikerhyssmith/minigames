@@ -502,7 +502,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (v.hint) {
     // in the band above the archers: the hand at the right, its caption under it, nothing near the line
     drawGestureHint(c, 'hold-drag-release', 146, 242, v.clock, undefined, 1);
-    text(c, 'HOLD, AIM, LET GO', 130, 263, { align: 'center', colour: PAL.yellow, shadow: true });
+    text(c, 'HOLD, AIM, LET GO', 124, 263, { align: 'center', colour: PAL.yellow, shadow: true });
   }
   const pr = promptFor(v);
   if (pr) {
