@@ -238,12 +238,12 @@ function endFlying(r: RaceState, at: number, out: SprintEvent[]): void {
 
 // A miss or a stumble: FLYING is lost and the run of hits is gone. The gear drops only when this is the second failure
 // within FORGIVE_STRIDES strides: one slip is forgiven (a newcomer who slips now and then is not stuck in low gears).
-export const FORGIVE_STRIDES = 4;
+export const FORGIVE_STRIDES = 3;
 function shiftDown(_s: SprintState, r: RaceState, at: number, out: SprintEvent[]): void {
   endFlying(r, at, out);
   r.streak = 0;
   r.perfects = 0;
-  if (r.strides - r.failAt > FORGIVE_STRIDES) {
+  if (r.strides - r.failAt >= FORGIVE_STRIDES) {
     r.failAt = r.strides; // the first failure: forgiven
     return;
   }
