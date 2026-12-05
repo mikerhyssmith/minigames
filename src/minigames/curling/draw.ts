@@ -466,13 +466,17 @@ export function drawPhone(c: C, v: PhoneView): void {
     callout(c, 90, 256, 'HOLD TO SWEEP', PAL.yellow);
   }
   if (playing && s.k === STONES - 1 && s.t - windowStart(STONES - 1) < 2000 && s.phase === 'aim') callout(c, 90, 138, 'FINAL STONE', PAL.yellow);
-  if (playing && s.guard2At !== null && s.t - s.guard2At < GUARD_NOTICE_MS) note(c, 90, PROMPT_TOP - 14, 'SECOND GUARD', PAL.yellow);
 
   // the words for what just happened, then (in the result) the countdown to the next stone
   const marks = v.rivals.flatMap((r) => (r.best ? [r.best] : []));
   // After stone 4 the kit ends the game, its clock stops and only the wall time since then (overMs) still runs.
   const now = v.phase === 'over' ? s.t + v.overMs : v.t;
   const boxes = playing || v.phase === 'over' ? drawLabels(c, s, now, marks) : [];
+  if (playing && s.guard2At !== null && s.t - s.guard2At < GUARD_NOTICE_MS) {
+    const w = textWidth('SECOND GUARD') + 6;
+    const box = { x: clamp(Math.round(90 - w / 2), 1, PX_W - w - 1), y: PROMPT_TOP - 14, w, h: 11 };
+    if (!boxes.some((b) => intersects(b, box))) note(c, 90, box.y, 'SECOND GUARD', PAL.yellow);
+  }
   if (playing && s.phase === 'result' && s.k < STONES - 1) {
     const secs = Math.max(1, Math.ceil((windowEnd(s.k) - s.t) / 1000));
     const text1 = `NEXT STONE IN ${secs}`;

@@ -7,7 +7,7 @@ import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import { endCardBox, labelBoxes } from '../../src/minigames/curling/draw';
 import {
-  AIM_MS, BACK_Y, BUTTON, FRICTION, GUARD2_ID, GUARD_ID, LAST_LABEL_MS, SWEEP_EARLY_MS, placeCentreGuard, restoreFromResult, windowEnd, HACK, HOG_Y, HOUSE_REACH, HouseBook, MAX_PULL, MIN_PULL, PAR_RADIUS, PAR_SCORE,
+  AIM_MS, BACK_Y, BUTTON, FRICTION, GUARD2_ID, GUARD_ID, LAST_LABEL_MS, SWEEP_EARLY_MS, placeSecondGuard, restoreFromResult, windowEnd, HACK, HOG_Y, HOUSE_REACH, HouseBook, MAX_PULL, MIN_PULL, PAR_RADIUS, PAR_SCORE,
   POWER, SHEET_L, SHEET_R, STEP_MS, STONES, STONE_R, SWEEP_FRICTION, WINDOW_MS,
   addPull, aimDirection, buildRound, createState, curlOf, houseScore, isMoving, parseResult, predict, pressDown, releaseFinger,
   resultMessage, resultSpec, restBody, step, stepBodies, stoneAt, stoneValue, throwBody, windowStart,
@@ -711,7 +711,7 @@ describe('curling skill', () => {
         `(mean ${mean(weak.map((r) => r.total)).toFixed(0)}), idle median ${mi}; stone 4 is ${(last * 100).toFixed(0)}% of the strong total ` +
         `(strong per stone ${[0, 1, 2, 3].map((k) => mean(strong.map((r) => r.per[k]!)).toFixed(0)).join(', ')}; ` +
         `what each added to the house ${[0, 1, 2, 3].map((k) => mean(strong.map((r) => r.gain[k]!)).toFixed(0)).join(', ')}); ` +
-        `the weak median suggests a par of about ${mw}, meta's par is ${PAR_SCORE} (the strong median is ${((ms / 400) * 100).toFixed(0)}% of 400)`,
+        `strong beats weak in ${SEEDS.filter((_, i) => strong[i]!.total > weak[i]!.total).length}/${SEEDS.length} seeds, weak beats idle in ${SEEDS.filter((_, i) => weak[i]!.total > idle[i]!.total).length}/${SEEDS.length}; the weak median suggests a par of about ${mw}, meta's par is ${PAR_SCORE} (the strong median is ${((ms / 400) * 100).toFixed(0)}% of 400)`,
     );
     expect(mi).toBe(0);
   });
@@ -721,22 +721,18 @@ describe('curling skill', () => {
     expect(wins / SEEDS.length).toBeGreaterThanOrEqual(0.9);
   });
 
-  it('weak beats idle in at least 85% of seeds (the centre guard can leave a weak player with nothing)', () => {
-    const wins = SEEDS.filter((_, i) => weak[i]!.total > idle[i]!.total).length;
-    expect(wins / SEEDS.length).toBeGreaterThanOrEqual(0.85);
+  it('weak beats idle in every seed', () => {
+    SEEDS.forEach((seed, i) => expect(weak[i]!.total, `seed ${seed}`).toBeGreaterThan(idle[i]!.total));
   });
 
   it('the strong median is under 90% of 400, so there is always something left to win', () => {
     expect(median(strong.map((r) => r.total))).toBeLessThan(360);
   });
 
-  it('the last stone is still worth a fifth of what a strong player scores, to within the centre guard', () => {
-    // The brief asks for 20%. With the centre guard the strong player's stones 3 and 4 are worth about 45 each against
-    // 80 and 70 for stones 1 and 2, so stone 4 is 18 to 19% (see the printed line): this guards against it falling
-    // further, and the shortfall against 20% is reported, not hidden.
+  it('the last stone is worth at least 20% of what a strong player scores', () => {
     const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
-    expect(mean(strong.map((r) => r.per[3]!)) / mean(strong.map((r) => r.total))).toBeGreaterThanOrEqual(0.17);
-    // its maximum is a quarter of the round: a stone on the button is 100 of 400
+    expect(mean(strong.map((r) => r.per[3]!)) / mean(strong.map((r) => r.total))).toBeGreaterThanOrEqual(0.2);
+    // and its maximum is a quarter of the round: a stone on the button is 100 of 400
     expect(100 / 400).toBeGreaterThanOrEqual(0.2);
   });
 
@@ -755,8 +751,8 @@ describe('curling meta', () => {
   });
 });
 
-describe('curling centre guard', () => {
-  it('leaves the seeded values the side guard and curl had, and puts the centre guard at y 300 to 330, x 180 +- 6', () => {
+describe('curling second guard', () => {
+  it('leaves the seeded values the side guard and curl had, and puts the second guard at y 300 to 330, 45 to 60 u off centre, opposite the first guard', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const r = buildRound(seed);
       const rng = createRng(seed);
@@ -768,7 +764,9 @@ describe('curling centre guard', () => {
       for (let k = 1; k < STONES; k++) expect(r.curl[k]).toBe((rng.next() < 0.5 ? -1 : 1) * 14);
       expect(r.guard2.y).toBeGreaterThanOrEqual(300);
       expect(r.guard2.y).toBeLessThanOrEqual(330);
-      expect(Math.abs(r.guard2.x - 180)).toBeLessThanOrEqual(6);
+      expect(Math.abs(r.guard2.x - 180)).toBeGreaterThanOrEqual(45);
+      expect(Math.abs(r.guard2.x - 180)).toBeLessThanOrEqual(60);
+      expect(Math.sign(r.guard2.x - 180)).toBe(-side);
     }
   });
 
@@ -788,17 +786,26 @@ describe('curling centre guard', () => {
     expect(s.guard2At).toBe(windowStart(2));
   });
 
-  it('moves down the centre line in 4 u steps to the first free spot when a stone is in the way', () => {
+  it('moves out from the centre line in 4 u steps to the first free spot when a stone is in the way', () => {
     const round = buildRound(5);
-    const free = placeCentreGuard(round, []);
+    const free = placeSecondGuard(round, []);
     expect({ x: free.x, y: free.y }).toEqual(round.guard2);
-    const blocked = placeCentreGuard(round, [restBody(0, round.guard2.x, round.guard2.y)]);
-    expect(blocked.x).toBe(round.guard2.x);
-    expect(blocked.y).toBe(round.guard2.y + 24); // 24 u apart is the first free step (two stone radii)
-    const near = placeCentreGuard(round, [restBody(0, round.guard2.x + 10, round.guard2.y + 10)]);
-    expect((near.y - round.guard2.y) % 4).toBe(0);
-    expect(Math.hypot(near.x - (round.guard2.x + 10), near.y - (round.guard2.y + 10))).toBeGreaterThanOrEqual(24);
-    expect(Math.hypot(near.x - (round.guard2.x + 10), near.y - 4 - (round.guard2.y + 10))).toBeLessThan(24);
+    const out = Math.sign(round.guard2.x - BUTTON.x);
+    const blocked = placeSecondGuard(round, [restBody(0, round.guard2.x, round.guard2.y)]);
+    expect(blocked.y).toBe(round.guard2.y);
+    expect(blocked.x).toBe(round.guard2.x + out * 24); // 24 u apart is the first free step (two stone radii)
+    const px = round.guard2.x + 10;
+    const near = placeSecondGuard(round, [restBody(0, px, round.guard2.y + 10)]);
+    expect(Math.abs(near.x - round.guard2.x) % 4).toBe(0);
+    expect(Math.hypot(near.x - px, near.y - (round.guard2.y + 10))).toBeGreaterThanOrEqual(24);
+    expect(Math.abs(near.x - BUTTON.x)).toBeGreaterThanOrEqual(Math.abs(round.guard2.x - BUTTON.x));
+  });
+
+  it('leaves the straight line from the hack to the button open', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const g = buildRound(seed).guard2;
+      expect(Math.abs(g.x - BUTTON.x)).toBeGreaterThan(2 * STONE_R); // a stone going straight up the middle clears it
+    }
   });
 
   it('never scores, and a thrown stone moves it like the other guard', () => {
@@ -945,7 +952,7 @@ describe('curling reload', () => {
     expect(fresh.phase).toBe('aim');
     expect(fresh.total).toBe(s.total);
     expect(fresh.bodies.filter((b) => b.id >= 0).map((b) => [Math.round(b.x), Math.round(b.y)])).toEqual(kept);
-    expect(fresh.bodies.some((b) => b.id === GUARD2_ID)).toBe(true); // the centre guard joined as stone 3 opened
+    expect(fresh.bodies.some((b) => b.id === GUARD2_ID)).toBe(true); // the second guard joined as stone 3 opened
 
     // ... and if the player does nothing, stone 3 is the next result, with the total kept
     const later = runFor(fresh, AIM_MS);
