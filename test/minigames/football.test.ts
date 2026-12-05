@@ -90,8 +90,8 @@ describe('the schedule', () => {
       for (const p of buildRound(seed).slice(2)) {
         n++;
         if (p.hint === (p.x < KEEPER.x ? -1 : 1)) right++;
-        expect(p.lean).toBeGreaterThanOrEqual(14);
-        expect(p.lean).toBeLessThanOrEqual(22);
+        expect(p.lean).toBeGreaterThanOrEqual(18);
+        expect(p.lean).toBeLessThanOrEqual(28);
       }
     }
     expect(right / n).toBeGreaterThan(0.66);
@@ -387,7 +387,7 @@ describe('the channel', () => {
     expect(st[0]!.result).toMatchObject({ score: 40190, text: '4' });
     expect(st[2]!.place).toBeNull();
     expect(book.get('a')!.score).toBe(40160);
-    expect(gapText(190)).toBe('0.0');
+    expect(gapText(190)).toBe('0.1');
     expect(gapText(20000)).toBe('2');
     expect(gapText(5000)).toBe('0.5');
     expect(shotNumberAt(0)).toBe(1);

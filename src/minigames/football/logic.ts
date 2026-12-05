@@ -83,7 +83,7 @@ export interface ShotPlan {
   y: number;
   flight: number;     // ms from kick to the line
   hint: -1 | 1;       // which way the run-up leans (true seven times in ten)
-  lean: number;       // px the run-up starts away from the spot
+  lean: number;       // px the run-up starts away from the spot (18 to 28)
   bend: number;       // sideways swing (u) of the ball in the last 40% of its flight, 0 for a straight shot
 }
 
@@ -103,7 +103,7 @@ export function buildRound(seed: number): ShotPlan[] {
     const hintRoll = rng.next();
     const bendRoll = rng.next();
     const bendSize = rng.next();
-    const lean = 14 + rng.int(9);
+    const lean = 18 + rng.int(11);
     let x: number;
     let y: number;
     if (k < 2) {

@@ -184,12 +184,13 @@ function drawRunUp(c: C, plan: ShotPlan, k: number, now: number): void {
   if (now < S - TAKER_BACK_MS || now >= kickAt(k)) return;
   const a = takerStart(plan);
   const b = { x: SPOT_PX.x, y: SPOT_PX.y - 2 };
-  const n = 7;
+  const n = Math.max(6, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 3));
   for (let i = 0; i <= n; i++) {
+    if (i % 2 === 1) continue;
     const x = Math.round(a.x + ((b.x - a.x) * i) / n);
     const y = Math.round(a.y + ((b.y - a.y) * i) / n);
-    rect(c, x, y, 1, 1, PAL.ink);
-    if (i % 2 === 0) rect(c, x, y, 1, 1, PAL.mist);
+    rect(c, x - 1, y + 1, 3, 1, PAL.ink);
+    rect(c, x - 1, y, 2, 1, PAL.mist);
   }
 }
 
@@ -250,8 +251,7 @@ const marker = (c: C, x: number, y: number, colour: string): void => {
 
 // A tick or a cross, drawn in the font's icons on a small dark plate so it reads over the net or the grass.
 function mark(c: C, x: number, y: number, saved: boolean): void {
-  rect(c, x - 3, y - 1, 7, 9, PAL.ink);
-  text(c, saved ? ICON.tick : ICON.cross, x - 2, y, { colour: saved ? PAL.good : PAL.bad });
+  text(c, saved ? ICON.tick : ICON.cross, x - 2, y, { colour: saved ? PAL.good : PAL.bad, shadow: true });
 }
 
 // ---------------------------------------------------------------- words
@@ -313,7 +313,7 @@ export const windowOf = (t: number): number => Math.max(0, Math.min(SHOTS - 1, s
 // How a gap between two totals reads: in saves, to a tenth below one.
 export function gapText(diff: number): string {
   const v = diff / 10000;
-  return v < 1 ? v.toFixed(1) : String(Math.round(v));
+  return v < 1 ? Math.max(0.1, v).toFixed(1) : String(Math.round(v));
 }
 
 const PIP_W = 13;
@@ -355,7 +355,6 @@ function drawChips(c: C, rivals: RivalView[], now: number): void {
       const fresh = now - r.last.at < 1000;
       text(c, r.last.saved ? ICON.tick : ICON.cross, x0 + 16, y + 1, { colour: r.last.saved ? PAL.good : PAL.bad });
       if (fresh) rect(c, x0 + 16, y + 9, 5, 1, r.last.saved ? PAL.good : PAL.bad);
-      text(c, String(r.last.shot), x0 + 22, y + 1, { colour: PAL.slate });
     }
   });
 }
@@ -442,12 +441,16 @@ export function drawPhone(c: C, v: PhoneView): void {
   }
   drawTaker(c, pl, kk, tNow);
 
-  // marks for the rivals, over everything (a tick or a cross by their marker or keeper)
+  // marks for the rivals, over everything: a tick or a cross just above their marker, stacked where markers meet
+  const placed: number[] = [];
   for (const r of v.rivals) {
     if (!r.last || r.last.shot !== k + 1 || now - r.last.at >= 1000 || now - r.last.at < 0) continue;
     const dv = r.dive;
     if (!dv) continue;
-    mark(c, px(clamp(dv.x, GOAL.l, GOAL.r)) + (r.asFigure ? 0 : 0), r.asFigure ? px(clamp(dv.y, GOAL.top, GOAL.line)) - 4 : LINE_Y - 12, r.last.saved);
+    const mx = px(clamp(dv.x, GOAL.l, GOAL.r));
+    const stack = placed.filter((o) => Math.abs(o - mx) < 6).length;
+    placed.push(mx);
+    mark(c, mx, LINE_Y - 12 - stack * 8, r.last.saved);
   }
 
   // ---- words, rows and prompts
@@ -478,6 +481,8 @@ function drawKeeperAndTarget(c: C, look: Look, v: PhoneView, mine: Dive | null, 
     rect(c, x, y - 2, 1, 5, col);
   }
 }
+
+const playingNow = (v: PhoneView): boolean => v.phase === 'playing';
 
 function drawLabelAndNotes(c: C, v: PhoneView, now: number, k: number, tNow: number, demo: boolean, look: Look): void {
   const { s } = v;
@@ -540,7 +545,7 @@ function drawLabelAndNotes(c: C, v: PhoneView, now: number, k: number, tNow: num
   }
 
   // the gesture hand: it presses where the shadow ends, on the goal itself
-  if (v.hint) {
+  if (v.hint && !(k === SHOTS - 1 && playingNow(v) && now >= runStart(SHOTS - 1))) {
     let target: Point;
     if (demo || k < 2) {
       const pl = s.plans[demo ? 0 : k]!;
