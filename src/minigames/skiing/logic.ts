@@ -208,17 +208,26 @@ export interface SkiState extends Core {
   lastPressStep: number;
   gatesSincePress: number;  // gates passed since the last press (the hint comes back at two)
   missedGates: number[];    // 1-based, in order
-  labels: Label[];
+  labels: Label[];          // at most one: a new word replaces the old
+  flashes: Flash[];         // the last gates' verdicts, for the 0.4 s green or red flash
   trail: TrackPoint[];      // the last 0.8 s
+  netsSeen: boolean;        // the first net contact has been explained
 }
 
+export interface Flash {
+  gate: number;
+  ok: boolean;
+  at: number;               // game time, ms
+}
+export const FLASH_MS = 400;
+
 export const TRAIL_MS = 800;
-export const LABEL_KEEP_MS = 1500;
+export const LABEL_KEEP_MS = 800;
 
 export function createState(seed: number): SkiState {
   return {
     ...newCore(), seed, gates: buildCourse(seed), t: 0, hold: 0, facing: 'right', finished: false, crossed: false,
-    score: null, finishedAt: 0, everTurned: false, lastPressStep: 0, gatesSincePress: 0, missedGates: [], labels: [], trail: [],
+    score: null, finishedAt: 0, everTurned: false, lastPressStep: 0, gatesSincePress: 0, missedGates: [], labels: [], flashes: [], trail: [], netsSeen: false,
   };
 }
 
@@ -245,8 +254,7 @@ export type SkiEvent =
   | { kind: 'timeup'; score: number };
 
 function say(s: SkiState, text: string, tone: Tone, gate?: number): void {
-  s.labels.push(gate === undefined ? { text, tone, at: s.t } : { text, tone, at: s.t, gate });
-  if (s.labels.length > 4) s.labels.shift();
+  s.labels = [gate === undefined ? { text, tone, at: s.t } : { text, tone, at: s.t, gate }]; // one word at a time
 }
 
 // Advances one step (call setHold first). Returns what happened.
@@ -261,15 +269,16 @@ export function step(s: SkiState): SkiEvent[] {
   while (s.trail.length > 0 && s.t - s.trail[0]!.t > TRAIL_MS) s.trail.shift();
   for (const e of raw) {
     if (e.kind === 'pass') {
+      s.flashes.push({ gate: e.gate, ok: true, at: s.t });
       s.gatesSincePress++;
       events.push(e);
     } else if (e.kind === 'miss') {
       s.missedGates.push(e.gate);
+      s.flashes.push({ gate: e.gate, ok: false, at: s.t });
       s.gatesSincePress++;
       say(s, 'MISSED +2s', 'bad', e.gate);
       events.push(e);
     } else if (e.kind === 'net') {
-      say(s, 'NETS', 'bad');
       events.push(e);
     } else {
       s.crossed = true;
@@ -281,7 +290,8 @@ export function step(s: SkiState): SkiEvent[] {
       events.push({ kind: 'finish', ms: e.ms, score: s.score });
     }
   }
-  s.labels = s.labels.filter((l) => s.t - l.at <= LABEL_KEEP_MS);
+  s.labels = s.labels.filter((l) => l.text === 'FINISHED' || s.t - l.at <= LABEL_KEEP_MS);
+  s.flashes = s.flashes.filter((f) => s.t - f.at <= FLASH_MS);
   if (!s.finished && s.t >= DURATION_MS - 1e-6) {
     s.finished = true;
     s.hold = 0;
@@ -431,6 +441,22 @@ export function projectMs(nowMs: number, d: number, missed: number): number | nu
   return Math.round(nowMs + ((FINISH_D - Math.min(FINISH_D, d)) / PROJECT_SPEED) * 1000 + MISS_MS * missed);
 }
 
+// The stage board's score text, row by row (in the order the rows are given): the first row at the best score shows the
+// time, every other row its gap to it, whatever its place (a tie reads +0.00); a projection to a tenth, a result to a
+// hundredth; a did-not-finish says DNF; nobody known shows nothing.
+export function boardText(rows: ReadonlyArray<{ score: number | null; done: boolean }>): string[] {
+  const finishers = rows.filter((r) => r.score !== null && r.score < DNF_BASE);
+  const pool = finishers.length > 0 ? finishers : rows.filter((r) => r.score !== null);
+  const best = pool.length > 0 ? Math.min(...pool.map((r) => r.score!)) : 0;
+  const leader = rows.findIndex((r) => r.score !== null && r.score === best);
+  return rows.map((r, i) => {
+    if (r.score === null) return '';
+    if (r.done && r.score >= DNF_BASE) return 'DNF';
+    const dp = r.done ? 2 : 1;
+    return i === leader ? (r.score / 1000).toFixed(dp) : `+${(Math.max(0, r.score - best) / 1000).toFixed(dp)}`;
+  });
+}
+
 export function gapText(diffMs: number): string {
   return `${(Math.abs(diffMs) / 1000).toFixed(2)}s`;
 }
@@ -451,6 +477,14 @@ export function lineX(gates: Gate[], d: number): number {
   const b = gates[i + 1]!;
   const u = (d - a.d) / GATE_SPACING;
   return a.cx + (b.cx - a.cx) * (1 - Math.cos(Math.PI * u)) / 2;
+}
+// The par skier starts one lane to the side of you (PAR_LANE u away from the first gate) and joins its line by gate 1.
+export const PAR_LANE = 40;
+export function parX(gates: Gate[], d: number): number {
+  const first = gates[0]!;
+  const lane = -Math.sign(first.cx - START_X || 1) * PAR_LANE;
+  const k = Math.max(0, 1 - Math.max(0, d) / first.d);
+  return lineX(gates, d) + lane * k;
 }
 // The par skier's pose code from the line it skis.
 export function parCode(gates: Gate[], t: number): number {

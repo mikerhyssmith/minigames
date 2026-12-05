@@ -1,8 +1,8 @@
 // skiing: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // Slalom: hold the left or right half to carve, let go to tuck. 'good' skis like the skill test's strong skier: it asks the
 // game's own controller (window.__skiing.strong(): look at the next gates, start each turn early, tuck between them) what to
-// hold, and reacts about 100 ms late. 'poor' skis like the weak one: it steers for the centre of the next gate, holds
-// until it is lined up and sees everything 300 ms late. 'idle' never touches the screen (it tucks straight down the
+// hold, and reacts 100 game-ms late. 'poor' skis like the skill test's newcomer (the game's makeWeak(): 300 +- 80 ms to
+// notice each gate, aims at the centre with an error of 15 u, starts late). 'idle' never touches the screen (it tucks straight down the
 // middle and misses most gates; the phone still sends its result when it crosses the line).
 //
 // No `dnf` here: a skier who never turns still crosses the line (a finisher, with 2 s on the clock for every gate missed),
@@ -48,41 +48,33 @@ export async function play({ role }) {
     side = want;
   };
 
-  // what the player decided and when, so that it acts on it `lag` ms later
-  const lag = role === 'good' ? 100 : 300;
-  const queue = [];
+  // Everything is timed from the game's own clock (d.t(), ms), not from the wall clock, so a slow or busy page
+  // changes nothing about what the player decides: one decision per 1/60 s game step it sees, applied `lag` game ms later.
+  const STEP = 1000 / 60;
+  const lag = role === 'good' ? 100 : 0; // the poor player's reaction time is inside its own policy
+  const decisions = []; // { t, want } not yet applied
   let applied = 0;
-  const weak = (s, gates) => {
-    const g = gates[s.next];
-    if (!g || g.d - s.d > 450) return 0;
-    const stop = s.x + s.vx * 0.3 + 0.4 * ((s.vx * Math.abs(s.vx)) / 1000);
-    return stop < g.cx - 40 ? 1 : stop > g.cx + 40 ? -1 : 0;
-  };
+  let lastT = -1;
+  const person = role === 'poor' ? dbg().makeWeak() : null;
   while (!T.gone() && Date.now() < deadline) {
     const d = dbg();
     const s = d.state;
     if (s.finished) break;
-    const now = Date.now();
-    let want;
-    if (role === 'good') {
-      // what it has decided and not yet done, one entry per 1/60 s step of the wait ahead
-      const pending = [];
-      const n = Math.round(lag / (1000 / 60));
-      for (let k = 0; k < n; k++) {
-        const due = now + k * (1000 / 60) - lag;
-        let h = 0;
-        for (const q of queue) if (q.at <= due) h = q.want;
-        pending.push(h);
+    const t = d.t();
+    if (t >= lastT + STEP * 0.9) {
+      lastT = t;
+      let want;
+      if (person) want = person(s, s.gates);
+      else {
+        // what it has decided and not yet applied, one entry per step of the wait ahead (the controller plans round them)
+        const pending = decisions.map((q) => q.want);
+        want = d.strong({}, pending);
       }
-      want = d.strong({}, pending);
-    } else want = weak(s, d.state.gates);
-    queue.push({ at: now, want });
-    while (queue.length > 1 && queue[1].at <= now - lag) queue.shift();
-    if (queue[0].at <= now - lag || applied === 0) {
-      hold(queue[0].want);
-      applied++;
+      decisions.push({ t, want });
     }
-    await T.sleep(20);
+    while (decisions.length > 0 && decisions[0].t <= t - lag) applied = decisions.shift().want;
+    hold(applied);
+    await T.sleep(6);
   }
   hold(0);
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);

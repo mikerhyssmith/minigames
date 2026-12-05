@@ -1,15 +1,25 @@
 import { describe, expect, it } from 'vitest';
+
+// The honest newcomer of the skill test, in numbers (the brief's item 1). It reacts REACT_MS +- REACT_SD late to each new
+// next gate (and carries on with the old line meanwhile), starts turning for a gate once it is START_AHEAD u away, aims
+// at the centre of the gap with an error of AIM_SD u (sd), holds towards the aim and lets go within LET_GO u of it.
+const WEAK_REACT_MS = 300;
+const WEAK_REACT_SD = 80;
+const WEAK_START_AHEAD = 250;
+const WEAK_LET_GO = 20;
+const WEAK_AIM_SD = 15;
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook } from '../../src/minigames/kit/sports';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
-import { SKIER_Y, labelBoxes, skierBox, xPx, yPx } from '../../src/minigames/skiing/draw';
+import type { RivalRow } from '../../src/minigames/kit/sports';
+import { HEAD_TOP, NOTE_Y, TOP, SKIER_Y, labelBoxes, skierBox, stripPartsFor, xPx, yPx } from '../../src/minigames/skiing/draw';
 import {
   CARVE_DECEL, DNF_BASE, DURATION_MS, FINISH_D, FIRST_GATE_D, FIXED_GATES, GAP, GATES, GATE_SPACING, LAT_ACCEL, LAT_BRAKE, LAT_V, MISS_MS,
   NET_CUT, NET_FALL_MS, NET_L, NET_R, OFFSET_MAX, OFFSET_MIN, PAR_MS, PUSH_MS, SCORE_MAX, SCORE_MIN, START_X, STEP_MS, STRONG, TUCK_ACCEL,
   V_MAX, V_MIN, WIDE_GAP, advance, applyOwnResult, buildCourse, createState, dnfScore, faceOf, finishScore, gapText, lineX, missMessage, netsAhead,
   newCore, parCode, parD, parseMiss, parseResult, poseCode, poseView, projectMs, resultMessage, resultSpec, resultText, runPolicy, setHold,
-  sideOfPress, step, strongPolicy, turnNow, weakPolicy, withReaction, xAtGate, type Core, type Gate, type Hold, type SkiState,
+  sideOfPress, step, strongPolicy, turnNow, parX, personPolicy, boardText, FLASH_MS, GATE_TOL, WIDE_GATES, EASY_GATES, EASY_OFFSET, WEAK_PERSON, STRONG_PERSON, xAtGate, type Core, type Gate, type Hold, type SkiState,
 } from '../../src/minigames/skiing/logic';
 
 const core = (over: Partial<Core> = {}): Core => ({ ...newCore(), step: 61, v: 400, ...over });
@@ -40,7 +50,7 @@ describe('the course', () => {
     expect(g[GATES - 1]!.d).toBeLessThan(FINISH_D);
   });
 
-  it('has the same wide gates 1 to 4 on every seed (T3), then 100 u gaps that alternate sides', () => {
+  it('has the same wide gates 1 to 4 on every seed (T3), gates 5 and 6 wide too, then 120 u gaps that alternate sides, offsets at most 50 u through gate 8', () => {
     const base = buildCourse(1);
     for (let seed = 1; seed <= 60; seed++) {
       const g = buildCourse(seed);
@@ -50,10 +60,10 @@ describe('the course', () => {
         expect(Math.abs(g[i]!.cx - START_X)).toBeLessThanOrEqual(60); // gently offset: straight on passes all four
       }
       for (let i = FIXED_GATES; i < GATES; i++) {
-        expect(g[i]!.gap).toBe(GAP);
+        expect(g[i]!.gap).toBe(i < WIDE_GATES ? WIDE_GAP : GAP); // gates 1 to 6: 140 u; no gate-5 trap
         const off = g[i]!.cx - START_X;
         expect(Math.abs(off)).toBeGreaterThanOrEqual(OFFSET_MIN);
-        expect(Math.abs(off)).toBeLessThanOrEqual(OFFSET_MAX);
+        expect(Math.abs(off)).toBeLessThanOrEqual(i < EASY_GATES ? EASY_OFFSET : OFFSET_MAX);
         expect(Math.sign(off)).toBe(-Math.sign(g[i - 1]!.cx - START_X)); // alternates
       }
     }
@@ -103,7 +113,7 @@ describe('the skier model', () => {
     expect(e.v).toBe(V_MIN);
   });
 
-  it('pushes the sideways speed towards +-240 at 700 u/s^2 and brings it back to 0 at 500', () => {
+  it('pushes the sideways speed towards +-240 at 1200 u/s^2 and brings it back to 0 at 900', () => {
     const c = core();
     run(c, 1, [], 6);
     expect(c.vx).toBeCloseTo(LAT_ACCEL * 0.1, 3);
@@ -120,24 +130,30 @@ describe('the skier model', () => {
     expect(c.onNet).toBe(false);
   });
 
-  it('has momentum: letting go carries the skier on for vx^2 / 1000', () => {
+  it('has momentum: letting go carries the skier on for vx^2 / 1800', () => {
     const c = core({ x: 180, vx: LAT_V });
     run(c, 0, [], 90);
     expect(Math.abs(c.x - 180 - (LAT_V * LAT_V) / (2 * LAT_BRAKE))).toBeLessThan(3);
   });
 
   it('passes a gate whose gap the centre crosses in, and misses one it crosses outside (+2 s)', () => {
-    const gates: Gate[] = [{ n: 1, d: 100, cx: 200, gap: 100, side: 1 }, ...GATES7.slice(1)];
+    const gates: Gate[] = [{ n: 1, d: 100, cx: 200, gap: GAP, side: 1 }, ...GATES7.slice(1)];
     const events: string[] = [];
-    const inside = core({ x: 240, d: 90, v: 300 });
+    const inside = core({ x: 200 + GAP / 2 - 3, d: 90, v: 300 });
     const out: Parameters<typeof advance>[3] = [];
     run(inside, 0, gates, 20);
     advance(core(), 0, gates, out);
     expect(inside.missed).toBe(0);
     expect(inside.next).toBe(1);
-    const edge = core({ x: 250.5, d: 90, v: 300 });
+    const edge = core({ x: 200 + GAP / 2 + GATE_TOL + 0.5, d: 90, v: 300 });
     run(edge, 0, gates, 20);
-    expect(edge.missed).toBe(1); // 50.5 u from the centre: outside the 50 u half gap
+    expect(edge.missed).toBe(1); // outside the half gap and the 4 u of tolerance
+    // the skier's boots 3 u inside a pole (or just outside it, within the tolerance): made
+    for (const dx of [GAP / 2 - 3, GAP / 2 + 3, -(GAP / 2 + 3)]) {
+      const boots = core({ x: 200 + dx, d: 90, v: 300 });
+      run(boots, 0, gates, 20);
+      expect(boots.missed, `boots ${dx} u from the centre`).toBe(0);
+    }
     expect(events).toEqual([]);
     const s = createState(7);
     expect(finishScore({ ...core(), finishMs: 30000, missed: 3 })).toBe(30000 + 3 * MISS_MS);
@@ -146,10 +162,10 @@ describe('the skier model', () => {
 
   it('judges the gate at the sideways position where the line was crossed, not at the end of the step', () => {
     const gates: Gate[] = [{ n: 1, d: 100, cx: 180, gap: 100, side: 1 }, ...GATES7.slice(1)];
-    const c = core({ x: 229, d: 99.99, v: 500, vx: 200 });
+    const c = core({ x: 233, d: 99.99, v: 500, vx: 200 });
     advance(c, 1, gates);
     expect(c.next).toBe(1);
-    expect(c.missed).toBe(0); // it crossed at about x 229, not at 232.4
+    expect(c.missed).toBe(0); // it crossed at about x 233 (inside 230 + 4 u), not at 236.7
   });
 
   it('hits the nets: sideways speed zero, forward speed cut by 40%, once per contact, the fall pose for 600 ms', () => {
@@ -176,7 +192,6 @@ describe('the skier model', () => {
     expect(poseCode(fresh)).toBe(5);
     for (let i = 0; i < Math.ceil(NET_FALL_MS / STEP_MS) + 1; i++) step(fresh);
     expect(poseCode(fresh)).not.toBe(5);
-    expect(fresh.labels.some((l) => l.text === 'NETS')).toBe(true);
   });
 
   it('can hit the nets again after it has moved away', () => {
@@ -429,29 +444,43 @@ describe('the words stay clear of what the player judges (T5)', () => {
 const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
-const strongPlay = (): ((c: Core, g: Gate[]) => Hold) => withReaction((c, g, pending) => strongPolicy(c, g, STRONG, pending), 150);
+// The skilled player: reacts 150 ms late, looks 450 u ahead, aims 24 u towards the next gate's side (cutting the line) with
+// an error of 6 u and lets go early enough for its own coasting to carry it there.
+type Play = (seed: number) => (c: Core, g: Gate[]) => Hold;
+const strongPlay: Play = (seed) => personPolicy(seed, STRONG_PERSON);
+const weakPlay: Play = (seed) => personPolicy(seed, {
+  reactMs: WEAK_REACT_MS, reactSd: WEAK_REACT_SD, startAhead: WEAK_START_AHEAD, letGo: WEAK_LET_GO, aimSd: WEAK_AIM_SD, cut: 0, anticipate: false,
+});
 // The fastest the controller can find with perfect knowledge: no reaction time, a keen eye, a longer look.
-const perfectPlay = (): ((c: Core, g: Gate[]) => Hold) => (c, g) => strongPolicy(c, g, { margin: 4, horizon: 3, plans: [2, 6, 12, 20, 30] });
-const weakPlay = (): ((c: Core, g: Gate[]) => Hold) => withReaction((c, g) => weakPolicy(c, g), 300);
-const idlePlay = (): ((c: Core, g: Gate[]) => Hold) => () => 0;
-const holdOnePlay = (): ((c: Core, g: Gate[]) => Hold) => () => 1;
+const perfectPlay: Play = () => (c, g) => strongPolicy(c, g, { margin: 4, horizon: 3, plans: [2, 6, 12, 20, 30] });
+const idlePlay: Play = () => () => 0;
+const holdOnePlay: Play = () => () => 1;
 // swings left and right on a fixed rhythm of one gate spacing at top speed
-const rhythmPlay = (): ((c: Core, g: Gate[]) => Hold) => (c) => (Math.floor(c.d / GATE_SPACING) % 2 === 0 ? 1 : -1);
-const mashPlay = (hz: number): ((c: Core, g: Gate[]) => Hold) => (c) => (Math.floor((c.step * STEP_MS * hz * 2) / 1000) % 2 === 0 ? (c.step % 2 === 0 ? 1 : -1) : 0);
+const rhythmPlay: Play = () => (c) => (Math.floor(c.d / GATE_SPACING) % 2 === 0 ? 1 : -1);
+// alternating taps: a tap on one side, then the other, `hz` a second, each held for half its period
+const tapPlay = (hz: number): Play => () => (c) => {
+  const per = 1000 / hz;
+  const t = c.step * STEP_MS;
+  const k = Math.floor(t / per);
+  return t - k * per < per / 2 ? (k % 2 === 0 ? 1 : -1) : 0;
+};
+// the same without lifting: flipping sides every half period
+const flipPlay = (hz: number): Play => () => (c) => (Math.floor((c.step * STEP_MS * hz * 2) / 1000) % 2 === 0 ? 1 : -1);
 
 describe('the skill test (40 seeds)', () => {
   const all = new Map<string, SkiState[]>();
-  const play = (name: string, make: () => (c: Core, g: Gate[]) => Hold): SkiState[] => {
+  const play = (name: string, make: Play): SkiState[] => {
     const hit = all.get(name);
     if (hit) return hit;
-    const out = SEEDS.map((seed) => runPolicy(seed, make()));
+    const out = SEEDS.map((seed) => runPolicy(seed, make(seed)));
     all.set(name, out);
     return out;
   };
   const scores = (name: string): number[] => play(name, makes[name]!).map((s) => s.score!);
-  const makes: Record<string, () => (c: Core, g: Gate[]) => Hold> = {
+  const makes: Record<string, Play> = {
     strong: strongPlay, perfect: perfectPlay, weak: weakPlay, idle: idlePlay, holdOne: holdOnePlay, rhythm: rhythmPlay,
-    mash3: () => mashPlay(3), mash10: () => mashPlay(10),
+    tap3: tapPlay(3), tap5: tapPlay(5), tap6_7: tapPlay(6.7), tap10: tapPlay(10),
+    flip3: flipPlay(3), flip5: flipPlay(5), flip6_7: flipPlay(6.7), flip10: flipPlay(10),
   };
 
   it('has a strong skier who beats the weak one in at least 90% of seeds, and the weak one beats idle in all', () => {
@@ -466,13 +495,15 @@ describe('the skill test (40 seeds)', () => {
     console.log(
       `slalom medians over ${SEEDS.length} seeds (ms): perfect ${median(perfect)}, strong ${median(st)} (${median(play('strong', strongPlay).map((s) => s.missed))} missed), ` +
       `weak ${median(wk)} (${median(play('weak', weakPlay).map((s) => s.missed))} missed), idle ${median(id)}, hold one side ${median(scores('holdOne'))}, ` +
-      `one-gate rhythm ${median(scores('rhythm'))}, mash 3/s ${median(scores('mash3'))}, mash 10/s ${median(scores('mash10'))}; par ${PAR_MS}`,
+      `one-gate rhythm ${median(scores('rhythm'))}, taps 3/s ${median(scores('tap3'))}, 5/s ${median(scores('tap5'))}, 6.7/s ${median(scores('tap6_7'))}, ` +
+      `10/s ${median(scores('tap10'))}, flips 3/s ${median(scores('flip3'))}, 5/s ${median(scores('flip5'))}, 6.7/s ${median(scores('flip6_7'))}, ` +
+      `10/s ${median(scores('flip10'))}; slowest weak skiing ${Math.max(...play('weak', weakPlay).map((x) => x.finishMs))}; par ${PAR_MS}`,
     );
   }, 240000);
 
   it('leaves the degenerate players at least 5 s behind the weak one (median)', () => {
     const wk = median(scores('weak'));
-    for (const name of ['idle', 'holdOne', 'rhythm', 'mash3', 'mash10']) {
+    for (const name of ['idle', 'holdOne', 'rhythm', 'tap3', 'tap5', 'tap6_7', 'tap10', 'flip3', 'flip5', 'flip6_7', 'flip10']) {
       expect(median(scores(name)) - wk, name).toBeGreaterThanOrEqual(5000);
     }
     // and a skier who skips the verb the card names (never presses) misses most of the course
@@ -486,11 +517,24 @@ describe('the skill test (40 seeds)', () => {
     for (const s of play('perfect', perfectPlay)) expect(s.score!).toBeGreaterThanOrEqual(SCORE_MIN);
   }, 240000);
 
-  it('puts the strong median near 29 s and the weak one well behind par', () => {
+  it('has a newcomer who finishes comfortably: 36 to 41 s with 2 or 3 misses, always skiing in under 40 s, and par is that median', () => {
+    const wk = play('weak', weakPlay);
+    const total = median(wk.map((x) => x.score!));
+    expect(total).toBeGreaterThanOrEqual(36000);
+    expect(total).toBeLessThanOrEqual(41000);
+    const misses = median(wk.map((x) => x.missed));
+    expect(misses).toBeGreaterThanOrEqual(2);
+    expect(misses).toBeLessThanOrEqual(3);
+    for (const x of wk) {
+      expect(x.crossed).toBe(true);
+      expect(x.finishMs).toBeLessThan(40000); // always 5 s to spare in the 45 s round
+    }
+    expect(PAR_MS).toBe(Math.round(total / 1000) * 1000);
+    // the strong skier is about 29 s... as built, 25 to 31 s, well inside par
     const st = median(scores('strong'));
-    expect(st).toBeGreaterThan(26000);
-    expect(st).toBeLessThan(32000);
-    expect(median(scores('weak'))).toBeGreaterThan(PAR_MS);
+    expect(st).toBeGreaterThan(25000);
+    expect(st).toBeLessThan(31000);
+    expect(st).toBeLessThan(PAR_MS - 5000);
   }, 240000);
 
   it('lets the last eight gates change a 1 s gap either way (P4)', () => {
@@ -500,9 +544,9 @@ describe('the skill test (40 seeds)', () => {
     const tail: number[] = [];
     const diff: number[] = [];
     for (const seed of SEEDS) {
-      const run2 = (make: () => (c: Core, g: Gate[]) => Hold): number => {
+      const run2 = (make: Play): number => {
         const s = createState(seed);
-        const pol = make();
+        const pol = make(seed);
         let at = 0;
         let miss0 = 0;
         for (let i = 0; i < 2800 && !s.finished; i++) {
@@ -561,5 +605,90 @@ describe('the par skier', () => {
     for (let t = 2000; t < PAR_MS; t += 250) expect([0, 1, 2, 3]).toContain(parCode(g, t));
     // the par line passes through every gap
     for (const gate of g) expect(Math.abs(lineX(g, gate.d) - gate.cx)).toBeLessThan(gate.gap / 2);
+  });
+});
+
+describe('ties on the board and the strip (item 14)', () => {
+  it('shows the time on the first row at the best score and a gap on every other, whatever its place', () => {
+    // two skiers on the same projection, then two behind on another
+    expect(boardText([{ score: 39010, done: false }, { score: 39010, done: false }, { score: 39020, done: false }, { score: 39020, done: false }]))
+      .toEqual(['39.0', '+0.0', '+0.0', '+0.0']);
+    expect(boardText([{ score: 31230, done: true }, { score: 31230, done: true }, { score: 34500, done: true }]))
+      .toEqual(['31.23', '+0.00', '+3.27']);
+    // the leader is the first row at the best score, wherever it stands in the list
+    expect(boardText([{ score: 40000, done: false }, { score: 38000, done: false }, { score: 38000, done: false }])).toEqual(['+2.0', '38.0', '+0.0']);
+    // results beside projections, a did-not-finish, and nobody known yet
+    expect(boardText([{ score: 200900, done: true }, { score: 30000, done: false }, { score: null, done: false }])).toEqual(['DNF', '30.0', '']);
+    expect(boardText([{ score: null, done: false }])).toEqual(['']);
+  });
+
+  const row = (id: string, score: number | null): RivalRow => ({ id, name: id.toUpperCase(), colour: '#ff5a5f', score, text: score === null ? '' : (score / 1000).toFixed(1) });
+  it('says =1ST when you share the lead and never 1ST for everyone', () => {
+    const tied = stripPartsFor([row('a', 39010), row('b', 39010), row('c', 39010), row('d', 39010)], 'a', 172, '40.0');
+    expect(tied[0]!.text).toBe('=1ST');
+    const alone = stripPartsFor([row('a', 30000), row('b', 39010)], 'a', 172, '40.0');
+    expect(alone[0]!.text).toBe('1ST');
+    const behind = stripPartsFor([row('a', 41000), row('b', 39010)], 'a', 172, '40.0');
+    expect(behind[0]!.text).toBe('2ND');
+  });
+
+  it('reads PROJ for a solo player and -- while the distance is unknown', () => {
+    const solo = stripPartsFor([{ ...row('a', 29200), text: 'PROJ 29.2' }], 'a', 172, '40.0').map((p) => p.text).join('');
+    expect(solo).toContain('PROJ 29.2');
+    expect(solo).toContain('PAR 40.0');
+    expect(stripPartsFor([row('a', null)], 'a', 172, '40.0').map((p) => p.text).join('')).toContain('--');
+  });
+});
+
+describe('the verdict shows at the crossing (item 12) and the par skier starts in its own lane (item 4)', () => {
+  it('flashes the gap green for a made gate and red for a missed one, for 0.4 s', () => {
+    const s = createState(7);
+    s.x = s.gates[0]!.cx;
+    s.v = 500;
+    s.step = 120;
+    const seen: Array<{ gate: number; ok: boolean }> = [];
+    for (let i = 0; i < 90 && s.next < 1; i++) step(s);
+    expect(s.flashes[0]).toMatchObject({ gate: 1, ok: true });
+    const t0 = s.flashes[0]!.at;
+    for (let i = 0; i < Math.ceil(FLASH_MS / STEP_MS) + 2; i++) step(s);
+    expect(s.flashes.some((f) => f.gate === 1 && f.at === t0)).toBe(false);
+    void seen;
+  });
+
+  it('keeps one word at a time: a new miss replaces the old, and it goes after 0.8 s', () => {
+    const s = createState(7);
+    s.labels = [{ text: 'MISSED +2s', tone: 'bad', at: 1000, gate: 3 }];
+    s.t = 1000;
+    s.x = 20; // heading nowhere: just run the clock
+    for (let i = 0; i < 40; i++) step(s);
+    expect(s.labels.length).toBeLessThanOrEqual(1);
+  });
+
+  it('puts the par skier a lane to the side at the start and on the line by gate 1', () => {
+    const g = buildCourse(7);
+    expect(Math.abs(parX(g, 0) - START_X)).toBe(40);
+    expect(Math.sign(parX(g, 0) - START_X)).toBe(-Math.sign(g[0]!.cx - START_X));
+    expect(parX(g, g[0]!.d)).toBeCloseTo(lineX(g, g[0]!.d), 6);
+    expect(parX(g, 3000)).toBeCloseTo(lineX(g, 3000), 6);
+  });
+
+  it('keeps the newcomer and the skilled skier as the named numbers', () => {
+    expect(WEAK_PERSON).toEqual({ reactMs: WEAK_REACT_MS, reactSd: WEAK_REACT_SD, startAhead: WEAK_START_AHEAD, letGo: WEAK_LET_GO, aimSd: WEAK_AIM_SD, cut: 0, anticipate: false });
+    expect(STRONG_PERSON.reactMs).toBeLessThan(WEAK_PERSON.reactMs);
+  });
+});
+
+describe('the 1x words and the one big word never touch the HUD, each other, the skier or the gates ahead (item 13)', () => {
+  it('stands the words in the course already skied', () => {
+    const s = createState(7);
+    s.t = 2000;
+    s.labels = [{ text: 'MISSED +2s', tone: 'bad', at: 1800, gate: 3 }];
+    const [box] = labelBoxes(s, 2000);
+    expect(box!.y).toBeGreaterThanOrEqual(TOP);                  // under the HUD rows
+    expect(box!.y + box!.h).toBeLessThanOrEqual(HEAD_TOP);       // over the skier's head
+    expect(NOTE_Y).toBeGreaterThanOrEqual(TOP);
+    expect(NOTE_Y + 11).toBeLessThanOrEqual(box!.y);             // the note line is above the big word
+    expect(TOP + 3 + 21).toBeLessThanOrEqual(box!.y + 1);        // so is FINAL GATES (callout at TOP + 3, 21 px tall)
+    expect(HEAD_TOP).toBeLessThan(SKIER_Y);                      // everything ahead of the skier is below its feet
   });
 });

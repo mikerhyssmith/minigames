@@ -29,8 +29,8 @@ export function plan(durationMs, { rand, randInt }) {
     return { at: durationMs + randInt(0, 60), score: DNF_BASE + left + MISS_MS * missed, progress: 1 - left / FINISH_D };
   }
   const strong = r < 0.4;
-  const ms = strong ? randInt(25500, 30500) : randInt(30500, 42500);
-  const missed = strong ? randInt(0, 2) : randInt(1, 6);
+  const ms = strong ? randInt(23000, 27500) : randInt(30500, 39500);
+  const missed = strong ? randInt(0, 2) : randInt(1, 5);
   return { at: ms, score: ms + MISS_MS * missed, progress: 1 };
 }
 

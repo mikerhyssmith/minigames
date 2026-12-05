@@ -8,12 +8,12 @@
 
 import type { MinigamePlayer } from '../types';
 import {
-  PAL, PX_W, PX_H, circle, dither, drawCharacter, drawGestureHint, line, nameTag, panel, rect, shadow, tag, teamRamp, text, textWidth,
+  PAL, PX_W, PX_H, CELL_W, circle, dither, drawCharacter, drawGestureHint, line, nameTag, panel, rect, shadow, tag, teamRamp, text, textWidth,
 } from '../pixel';
-import { drawRivalStrip, type RivalRow } from '../kit';
+import { STRIP_H, rivalStripParts, type RivalRow } from '../kit';
 import {
-  FINISH_D, FINAL_GATE, GATES, MISS_MS, NET_FALL_MS, NET_L, NET_R, PAR_MS, STEP_MS, DNF_BASE, parCode, parD, lineX, poseView,
-  type Gate, type Label, type SkiState,
+  FINISH_D, FINAL_GATE, FLASH_MS, GATES, MISS_MS, NET_FALL_MS, NET_L, NET_R, PAR_MS, STEP_MS, DNF_BASE, parCode, parD, parX, poseView,
+  LABEL_KEEP_MS, type Gate, type Label, type SkiState,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -24,6 +24,7 @@ export const PX_PER_X = 0.5;         // px across per u
 export const TOP = 30;               // the slope starts under the HUD and the strip
 export const HEAD_TOP = SKIER_Y - 31;
 const LABEL_H = 21;
+export const NOTE_Y = TOP + 11;      // the 1x words (turn now, nets, tuck): in the course already skied, over the skier's head
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const initial = (p: { name: string }): string => (Array.from(p.name.trim())[0] ?? '?').toUpperCase();
 
@@ -54,6 +55,7 @@ export interface PhoneView {
   hint: boolean;           // the gesture hint and the HOLD halves are up
   warn: { text: string; side: 1 | -1 } | null; // TURN NOW / NETS!
   tuckNote: boolean;       // LET GO = TUCK = FASTER
+  netNote: boolean;        // NETS SLOW YOU (the first time)
   finalGates: boolean;     // FINAL GATES (2 s)
   par: boolean;
   parText: string;
@@ -175,7 +177,7 @@ function gateXs(g: Gate): [number, number] {
   return [xPx(g.cx - g.gap / 2), xPx(g.cx + g.gap / 2)];
 }
 
-function drawGates(c: C, s: SkiState, me: number, clock: number): void {
+function drawGates(c: C, s: SkiState, me: number, clock: number, now: number): void {
   for (let i = s.gates.length - 1; i >= 0; i--) {
     const g = s.gates[i]!;
     const y = yPx(g.d, me);
@@ -183,6 +185,12 @@ function drawGates(c: C, s: SkiState, me: number, clock: number): void {
     const [xl, xr] = gateXs(g);
     const st = gateState(s, g);
     drawGate(c, g, xl, xr, y, st, clock);
+    const fl = s.flashes.find((f) => f.gate === g.n && now - f.at >= 0 && now - f.at < FLASH_MS);
+    if (fl && xr - xl > 6) {
+      // the verdict, flashed in the gap for 0.4 s: green made, red missed
+      rect(c, xl + 3, y - 3, xr - xl - 4, 7, PAL.ink);
+      rect(c, xl + 4, y - 2, xr - xl - 6, 5, fl.ok ? PAL.good : PAL.bad);
+    }
     if (st === 'missed') {
       // the penalty stays on the gate that cost it
       const w = textWidth('+2s') + 4;
@@ -321,13 +329,12 @@ function drawRail(c: C, v: PhoneView): void {
 
 // ---------------------------------------------------------------- the words
 export interface LabelBox { label: Label; x: number; y: number; w: number; h: number }
-const LABEL_SOLID_MS = 1100;
 export const LAST_LABEL_MS = 1000;
 
 // Where the words for what just happened stand: in the empty snow above the skier's head, centred on the skier,
 // the newest lowest. Never over the skier, the gates ahead or the next gate (they are all below the skier's head).
 export function labelBoxes(s: SkiState, now: number, skierX = xPx(s.x)): LabelBox[] {
-  const live = s.labels.filter((l) => now - l.at >= 0 && now - l.at < (l.text === 'FINISHED' ? 99999 : 1500));
+  const live = s.labels.filter((l) => now - l.at >= 0 && now - l.at < (l.text === 'FINISHED' ? 99999 : LABEL_KEEP_MS));
   const out: LabelBox[] = [];
   live.forEach((l, i) => {
     const w = textWidth(l.text, 2) + 8;
@@ -341,14 +348,32 @@ export function labelBoxes(s: SkiState, now: number, skierX = xPx(s.x)): LabelBo
 function drawLabels(c: C, s: SkiState, now: number): LabelBox[] {
   const boxes = labelBoxes(s, now);
   for (const b of boxes) {
-    const age = now - b.label.at;
-    if (b.label.text !== 'FINISHED' && age > LABEL_SOLID_MS && Math.floor(age / 100) % 2 === 0) continue;
     callout(c, b.x + b.w / 2, b.y, b.label.text, TONE[b.label.tone]);
   }
   return boxes;
 }
 
 const fmt = (ms: number): string => (ms / 1000).toFixed(2);
+
+// The kit's strip, with `=1ST` when you share the lead (the kit says `1ST  TIED DAD`; everyone must not read `1ST`).
+export function stripPartsFor(rows: RivalRow[], meId: string, w: number, parText: string) {
+  const maxChars = Math.floor((w - 4 + 1) / CELL_W) - 1;
+  const parts = rivalStripParts(rows, meId, { direction: 'lower-wins', par: PAR_MS, parText, gapText: (d) => `${(d / 1000).toFixed(2)}s`, maxChars }).map((p) => ({ ...p }));
+  if (parts[0]?.kind === 'place' && parts[0].text === '1ST' && parts.some((p) => p.text === '  TIED ')) parts[0]!.text = '=1ST';
+  return parts;
+}
+
+function drawStrip(c: C, x: number, y: number, rows: RivalRow[], meId: string, w: number, parText: string): void {
+  const parts = stripPartsFor(rows, meId, w, parText);
+  panel(c, x, y, w, STRIP_H);
+  const total = parts.reduce((n, p) => n + p.text.length, 0);
+  let tx = Math.round(x + (w - (total === 0 ? 0 : total * CELL_W - 1)) / 2);
+  for (const p of parts) {
+    const colour = p.kind === 'name' ? teamRamp(p.colour ?? PAL.white).mid : p.kind === 'place' ? (p.text.endsWith('1ST') ? PAL.yellow : PAL.white) : p.kind === 'text' ? PAL.white : PAL.mist;
+    text(c, p.text, tx, y + 2, { colour });
+    tx += p.text.length * CELL_W;
+  }
+}
 
 function drawHud(c: C, v: PhoneView): void {
   const { s } = v;
@@ -358,7 +383,7 @@ function drawHud(c: C, v: PhoneView): void {
   const clock = fmt(v.phase === 'ready' ? 0 : s.finished ? (s.crossed ? s.score! - s.missed * MISS_MS : s.finishedAt) : shown);
   text(c, clock, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
   text(c, 'TIME', 176 - textWidth(clock) - 4, 2, { align: 'right', colour: PAL.mist });
-  drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'lower-wins', par: PAR_MS, parText: v.parText, gapText: (d) => `${(d / 1000).toFixed(2)}s`, w: 172 });
+  drawStrip(c, 4, 10, v.rows, v.me.id, 172, v.parText);
   const gate = `GATE ${Math.min(GATES, s.next + (s.next < GATES ? 1 : 0))}/${GATES}`;
   text(c, gate, 4, 23, { colour: PAL.white });
   const missed = s.missed === 0 ? 'MISSED 0' : `MISSED ${s.missed} = +${s.missed * 2}s`;
@@ -388,17 +413,17 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawNets(c, me, TOP, PX_H);
   drawStartAndFinish(c, me, v.phase === 'ready');
 
-  // tracks, behind everything that stands on the snow
+  // rivals' tracks, behind everything that stands on the snow
   for (const r of v.rivals) if (r.kind === 'figure' || r.kind === 'marker') drawTrail(c, r.trail, me, teamRamp(r.player.colour).mid);
-  drawTrail(c, s.trail, me, PAL.mist, { x: s.x, d: s.d });
 
-  drawGates(c, s, me, v.clock);
+  const now = v.phase === 'over' ? s.t + v.overMs : v.t;
+  drawGates(c, s, me, v.clock, now);
 
-  // par and rivals and you, the lowest on the screen last
+  // par and rivals, the lowest on the screen last; then your own tracks and your skier over all of them
   const figs: Array<{ y: number; draw: () => void }> = [];
   if (v.par) {
     const pd = parD(v.phase === 'ready' ? 0 : v.t);
-    const px = lineX(s.gates, pd);
+    const px = parX(s.gates, pd);
     const y = yPx(pd, me);
     if (y > TOP - 30 && y < PX_H + 4) {
       figs.push({
@@ -417,9 +442,10 @@ export function drawPhone(c: C, v: PhoneView): void {
     if (r.kind === 'edge') continue;
     figs.push({ y: yPx(r.d, me), draw: () => drawRival(c, r, me, nearest.includes(r), v.clock) });
   }
-  figs.push({ y: SKIER_Y, draw: () => drawMe(c, v) });
   figs.sort((a, b) => a.y - b.y);
   for (const f of figs) f.draw();
+  drawTrail(c, s.trail, me, PAL.mist, { x: s.x, d: s.d });
+  drawMe(c, v);
   drawEdges(c, v.rivals);
   drawRail(c, v);
   drawHud(c, v);
@@ -429,15 +455,14 @@ export function drawPhone(c: C, v: PhoneView): void {
     drawHalves(c, v.clock);
     drawGestureHint(c, 'hold-sides', 90, 262, v.clock, 'HOLD A SIDE TO TURN');
   }
-  if (playing && v.warn) {
+  // One line of 1x words at a time, over the skier's head (course already skied): never over the gates ahead or the HUD
+  if (playing && v.finalGates) callout(c, 90, TOP + 3, 'FINAL GATES', PAL.yellow);
+  else if (playing && v.warn) {
     const w = textWidth(v.warn.text) + 6;
     const cx = v.warn.side < 0 ? 12 + w / 2 : 166 - w / 2;
-    note(c, cx, SKIER_Y + 11, v.warn.text, v.warn.text === 'NETS!' ? PAL.bad : PAL.yellow);
-  } else if (playing && v.tuckNote) {
-    note(c, 90, SKIER_Y + 11, 'LET GO = TUCK = FASTER', PAL.yellow);
-  }
-  if (playing && v.finalGates) callout(c, 90, TOP + 4, 'FINAL GATES', PAL.yellow);
-  const now = v.phase === 'over' ? s.t + v.overMs : v.t;
+    note(c, cx, NOTE_Y, v.warn.text, v.warn.text === 'NETS!' ? PAL.bad : PAL.yellow);
+  } else if (playing && v.netNote) note(c, 90, NOTE_Y, 'NETS SLOW YOU', PAL.bad);
+  else if (playing && v.tuckNote) note(c, 90, NOTE_Y, 'LET GO = TUCK = FASTER', PAL.yellow);
   const boxes = playing || v.phase === 'over' ? drawLabels(c, s, now) : [];
   void boxes;
 

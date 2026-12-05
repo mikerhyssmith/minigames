@@ -8,7 +8,7 @@ import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow 
 import { PAL, drawCharacter, line, nameTag, panel, rect, shadow, teamRamp, text, textWidth } from '../pixel';
 import { SKIER_Y, drawGate, drawNets, drawSnow } from './draw';
 import {
-  DNF_BASE, FINAL_GATE, FINISH_D, GATES, MISS_MS, buildCourse, parseMiss, parseResult, poseView, projectMs, resultSpec,
+  DNF_BASE, boardText, FINAL_GATE, FINISH_D, GATES, MISS_MS, buildCourse, parseMiss, parseResult, poseView, projectMs, resultSpec,
 } from './logic';
 
 declare global {
@@ -85,13 +85,11 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       const ms = projectMs(Math.max(0, t), k.d, k.missed);
       return { k, score: ms, text: '', done: false };
     });
-    const best = Math.min(...scores.filter((x) => x.score !== null).map((x) => x.score!), Infinity);
-    return scores.map((x) => {
-      let txt = x.text;
-      if (x.score !== null && !x.done) txt = x.score === best ? `${fmt(x.score)}?` : `+${fmt(x.score - best)}?`;
-      else if (x.done && x.score !== null && x.score < DNF_BASE && x.score !== best) txt = `+${fmt(x.score - best)}`;
-      return { id: x.k.id, name: x.k.player.name, colour: x.k.player.colour, character: x.k.player.character, score: x.score, text: txt };
-    });
+    const texts = boardText(scores.map((x) => ({ score: x.score, done: x.done })));
+    return scores.map((x, i) => ({
+      id: x.k.id, name: x.k.player.name, colour: x.k.player.colour, character: x.k.player.character, score: x.score, text: texts[i]!,
+      ...(x.done ? {} : { tentative: true }),
+    }));
   };
 
   const leadOf = (rs: Skier[]): Skier | null => rs.reduce<Skier | null>((a, k) => (!a || k.d > a.d ? k : a), null);
@@ -230,13 +228,11 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     void MISS_MS;
   }
 
-  // After the view is gone the last standings stay readable (the stage's tests sample them just after time-up).
-  let last: Array<{ id: string; score: number | null }> | null = null;
-  const debug = { standings: () => last ?? view.rows().map((r) => ({ id: r.id, score: r.score })), status };
+  const debug = { standings: () => view.rows().map((r) => ({ id: r.id, score: r.score })), status };
   window.__skiingStage = debug;
   return {
     destroy() {
-      last = view.rows().map((r) => ({ id: r.id, score: r.score }));
+      if (window.__skiingStage === debug) delete window.__skiingStage;
       view.destroy();
     },
     status,

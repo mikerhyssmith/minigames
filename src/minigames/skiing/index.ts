@@ -6,9 +6,9 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { PX_H, TOP, drawPhone, yPx, type RivalView } from './draw';
 import {
-  FINAL_GATE, FINISH_D, GATES, PAR_MS, PROJECT_SPEED, STRONG, WEAK_SIGHT, applyOwnResult, createState, dnfScore, missMessage, netsAhead,
-  parseMiss, parseResult, poseCode, projectMs, resultMessage, resultSpec, resultText, setHold, sideOfPress, step, strongPolicy, turnNow,
-  weakPolicy, type Hold, type StrongOpts,
+  FINAL_GATE, FINISH_D, GATES, PAR_MS, PROJECT_SPEED, STRONG, WEAK_PERSON, STRONG_PERSON, applyOwnResult, createState, dnfScore, missMessage,
+  netsAhead, parseMiss, parseResult, personPolicy, poseCode, projectMs, resultMessage, resultSpec, resultText, setHold, sideOfPress, step,
+  strongPolicy, turnNow, type Hold, type StrongOpts,
 } from './logic';
 
 declare global {
@@ -17,7 +17,6 @@ declare global {
   }
 }
 
-const HINT_RETURN_GATES = 2;   // the hint comes back after this many gates without a press
 const FIGURES = 5;             // rival figures at once (and the par skier makes the art bible's six)
 const TRAIL_MS = 800;
 const NOTE_MS = 3000;          // LET GO = TUCK = FASTER
@@ -45,6 +44,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let tuckAt = -1;
       let finalAt = -1;
       let lastNext = 0;
+      let netsAt = -1;
       let handIn: { at: number; score: number } | null = null;
 
       kit.input({
@@ -79,17 +79,23 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       // time they are on for. Nobody whose distance is not known shows `--` and ranks last.
       const rows = (): RivalRow[] => {
         const now = kit.phase === 'playing' ? kit.t : 0;
-        const proj = (d: number | undefined, missed: number): { score: number | null; text: string } => {
+        const proj = (d: number | undefined, missed: number): { score: number | null; text: string; tentative: boolean } => {
           const ms = d === undefined ? null : projectMs(now, d, missed);
-          return ms === null ? { score: null, text: '' } : { score: ms, text: `${(ms / 1000).toFixed(1)}?` };
+          return ms === null ? { score: null, text: '', tentative: false } : { score: ms, text: (ms / 1000).toFixed(1), tentative: true };
         };
+        const alone = ctx.players.length <= 1;
         return ctx.players.map((player) => {
           const r = book.get(player.id);
-          let v: { score: number | null; text: string };
+          let v: { score: number | null; text: string; tentative?: boolean };
           if (r) v = { score: r.score, text: r.text };
-          else if (player.id === ctx.me.id) v = s.score !== null ? { score: s.score, text: resultText(s.score) } : proj(s.d, s.missed);
-          else v = proj(rivalState(player.id)?.d, misses.get(player.id) ?? 0);
-          return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: v.score, text: v.text };
+          else if (player.id === ctx.me.id) {
+            v = s.score !== null ? { score: s.score, text: resultText(s.score) } : proj(s.d, s.missed);
+            if (alone && v.score !== null && v.tentative) v.text = `PROJ ${v.text}`;
+          } else v = proj(rivalState(player.id)?.d, misses.get(player.id) ?? 0);
+          return {
+            id: player.id, name: player.name, colour: player.colour, character: player.character, score: v.score, text: v.text,
+            ...(v.tentative ? { tentative: true } : {}),
+          };
         });
       };
 
@@ -133,8 +139,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         gates: gateList,
         // The skill test's controllers on the live state (for the scripted players): the hold they want now.
         strong: (o?: Partial<StrongOpts>, pending?: Hold[]): Hold => strongPolicy(s, s.gates, { ...STRONG, ...o }, pending ?? []),
-        weak: (): Hold => weakPolicy(s, s.gates),
-        WEAK_SIGHT,
+        // The skill test's people on the live state: a newcomer and a practised skier, one policy per run (they keep their own
+        // reaction and aim). Call the policy once per game step.
+        makeWeak: (): ((c: unknown, g: unknown) => Hold) => personPolicy(ctx.seed, WEAK_PERSON) as never,
+        makeStrong: (): ((c: unknown, g: unknown) => Hold) => personPolicy(ctx.seed, STRONG_PERSON) as never,
         PAR_MS,
       };
       window.__skiing = debug;
@@ -166,6 +174,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               } catch {
                 // not supported
               }
+            } else if (e.kind === 'net') {
+              if (netsAt < 0) netsAt = t;
             } else if (e.kind === 'finish' || e.kind === 'timeup') {
               if (!sent) {
                 sent = true;
@@ -199,11 +209,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         draw(c, f) {
           const clock = ctx.now() + 10000; // runs in the countdown too
           const playing = f.phase === 'playing' && !s.finished;
-          const hint = f.phase === 'ready' || (playing && (!s.everTurned || (s.hold === 0 && s.gatesSincePress >= HINT_RETURN_GATES)));
+          const hint = f.phase === 'ready' || (playing && !s.everTurned); // the countdown, and until the first turn
           drawPhone(c, {
             s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(), hint,
             warn: playing ? warn : null,
             tuckNote: playing && tuckAt >= 0 && f.t - tuckAt < NOTE_MS,
+            netNote: playing && netsAt >= 0 && f.t - netsAt < NOTE_MS,
             finalGates: finalAt >= 0 && f.t - finalAt < FINAL_MS,
             par: true, parText: (PAR_MS / 1000).toFixed(1),
           });
