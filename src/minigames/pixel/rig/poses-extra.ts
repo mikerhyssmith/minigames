@@ -163,15 +163,13 @@ const bSkiFall = anim([
 ], [140, 900], false);
 
 // curling (back): the stone and broom are away from the camera, up the frame
-// the sliding lunge from behind: low, the trailing leg toward the camera (short, foreshortened, its sole
-// showing), the stone ahead of the throwing hand (up the screen), the broom held out to the side
+// the sliding lunge from behind: low, the sliding foot under the body, the trailing leg toward the camera
+// (short, foreshortened, its sole showing), the throwing arm forward up the screen, the broom held
+// horizontal out to the side. No stone: the game draws it on the ice at handAt.
 const bCurl = fp({
-  chest: [16, 20], hip: [16, 25], head: [16, 15], rh: [20, 13], lh: [8, 22], rf: [21, 30], lf: [12, 28],
+  chest: [16, 20], hip: [16, 25], head: [16, 15], rh: [19, 12], lh: [9, 23], rf: [21, 30], lf: [14, 28],
   elbowR: [0.3, 0], elbowL: [-1, 0.2], kneeR: [1, 0.4], kneeL: [-1, 0],
-  props: [
-    { kind: 'curlingStone', hand: 'front', dir: 0, at: [20, 8] },
-    { kind: 'broom', hand: 'back', dir: 11 },
-  ],
+  props: [{ kind: 'broom', hand: 'back', dir: 8 }],
 });
 const bSweep = (d: number, hx: number): Pose => fp({ chest: [16, 14], hip: [16, 21], head: [16, 9], rh: [17 + hx, 18], lh: [15 - hx, 17], rf: [20, G], lf: [12, G], kneeR: [1, 0], kneeL: [-1, 0], props: [{ kind: 'broom', hand: 'both', dir: d }] });
 
