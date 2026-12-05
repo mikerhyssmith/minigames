@@ -104,6 +104,9 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     return `Gate ${Math.min(GATES, passed + 1)} of ${GATES}`;
   };
 
+  type C = CanvasRenderingContext2D;
+  const sx = (x: number): number => Math.round(OX + x * KX);
+
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
     direction: resultSpec.direction,
@@ -127,9 +130,6 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       drawStrip(c, t, rs);
     },
   });
-
-  type C = CanvasRenderingContext2D;
-  const sx = (x: number): number => Math.round(OX + x * KX);
 
   function drawCam(c: C, t: number, rs: Skier[]): void {
     const lead = leadOf(rs);

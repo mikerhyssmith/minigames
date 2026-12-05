@@ -310,11 +310,12 @@ export function drawPhone(c: C, v: PhoneView): void {
   const wordsUp = [...s.swings].some((x) => x && x.resolved && v.now - x.resolveAt >= 0 && v.now - x.resolveAt <= WORDS_MS);
   if (playing || v.phase === 'over') for (const x of s.swings) if (x && x.resolved) drawWords(c, x, v.now);
   if (v.hint && !wordsUp) {
-    if (v.phase === 'ready') drawGestureHint(c, 'tap-timing', 126, 288, hintClock(v), 'TAP AS IT ARRIVES', 1);
-    else drawGestureHint(c, 'tap-timing', 126, 288, hintClock(v), 'TAP AS IT ARRIVES', 1);
+    // the caption says what to do now; the prompt line below stays out of its way
+    const waiting = playing && k >= 0 && v.t < releaseAt(k);
+    drawGestureHint(c, 'tap-timing', 126, 288, hintClock(v), waiting ? 'WAIT FOR THE PITCH' : 'TAP AS IT ARRIVES', 1);
   }
   const pr = prompt(v);
-  if (pr && pr.text && !(v.hint && pr.text === 'TAP AS IT ARRIVES' && !wordsUp)) text(c, pr.text, 90, 312, { align: 'center', colour: pr.colour, shadow: true });
+  if (pr && pr.text && !(v.hint && !wordsUp)) text(c, pr.text, 90, 312, { align: 'center', colour: pr.colour, shadow: true });
   if (playing && k === PITCHES - 1 && v.t - windupStart(k) < 1000) callout(c, 90, 140, 'LAST PITCH', PAL.yellow);
   void sw;
 

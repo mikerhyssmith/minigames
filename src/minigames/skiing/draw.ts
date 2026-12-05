@@ -427,7 +427,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   // teaching and warnings
   if (v.hint) {
     drawHalves(c, v.clock);
-    drawGestureHint(c, 'hold-sides', 90, 268, v.clock, 'HOLD A SIDE TO TURN');
+    drawGestureHint(c, 'hold-sides', 90, 262, v.clock, 'HOLD A SIDE TO TURN');
   }
   if (playing && v.warn) {
     const w = textWidth(v.warn.text) + 6;
