@@ -813,8 +813,12 @@ only on each rider's own last lap. Finish line, then your time.
 **Numbers.** Track lap 160 m; race 3 laps (480 m). Speeds in m/s: pacer 9
 rising to 12.5 with surges of +-1.5 every 3 to 5 s (the first at 5 s +- 1.5 s,
 all by seed), never easing faster than a drafting rider does, so letting go at
-the zone's leading edge never touches; holding accelerates at
-3.0 m/s^2 to 19 m/s; easing decelerates at 0.8 m/s^2 (0.55 in the draft).
+the zone's leading edge never touches; holding gives power that falls
+with speed (`ACCEL * (1 - v / 19)`) and drag grows with speed (less in the
+slipstream), so a steady share of holding settles at a speed that rises with
+it: about 11 m/s at 30% in the open, 19 only at a sustained full hold (fix 2;
+with a flat 3.0 m/s^2 up and 0.8 down, a blind 30% duty climbed to top speed
+and beat the careful riders).
 Slipstream zone: 0.5 to 2.5 m behind the pacer's wheel; overlap below 0.3 m.
 Stamina 0 to 100: +8/s easing in the zone, 0 holding in it, +2/s out of it
 and easing, -10/s holding
