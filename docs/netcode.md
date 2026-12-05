@@ -251,6 +251,104 @@ batch), ghost lag 151 ms (all of it the 150 ms interpolation delay).
   in a round. A phone whose browser freezes its timers in the background for
   over 45 s is marked away by the server and comes back when it wakes.
 
+### 5. A shorter ghost delay (rejected)
+
+- **KPI**: ghost lag p50 on phones, `mixed`, without frozen frames rising
+  above iteration 2's level. Why: with extrapolation catching late samples,
+  the fixed 150 ms interpolation delay is now the largest part of how stale a
+  rival looks; on `lan` it was all of it.
+- **Baseline**: 204 ms p50, 13.0 % frozen (re-measured after the security
+  changes, which moved nothing: echo 108 ms p50, 396 server messages/s).
+- **Tried** (`GHOST_DELAY_MS`, 2 rounds `mixed`, 1 round `wifi`):
+
+  | delay | mixed lag p50 / p95 | mixed frozen | stage lag p50 | wifi lag p50 | wifi frozen |
+  |---|---|---|---|---|---|
+  | 150 (kept) | 204 / 361 | 13.0 % | 199 | 181 | 0.1 % |
+  | 125 | 183 / 349 | 15.9 % | 171 | | |
+  | 100 | 159 / 341 | 23.4 % | 147 | 132 | 2.2 % |
+
+- **Decision: reverted.** 100 ms is 45 ms fresher, and on an all-wifi room it
+  costs almost nothing (2.2 % frozen), but on the mixed room it nearly
+  doubles the frozen frames, all on the phones with poor links, which is the
+  stutter iteration 2 removed. The constant also sets how far back the Last
+  Tile stage draws its board, so changing it moves a design decision of the
+  game team's.
+- **Next step, not taken**: a delay per ghost, between 100 and 150 ms, from
+  how late that ghost's samples have been arriving (a bounded jitter buffer).
+  It needs the receive time in `GhostBook.push`, and the stage views would
+  have to draw each avatar at its own delay against one board time. Worth it
+  only if real phones show the 150 ms as a problem.
+
+## Architecture decisions
+
+Taken:
+
+- **Normal messages are sent at once, volatile ones batched** (iteration 1):
+  measured against batching everything at 50 ms or 16 ms and against sending
+  everything at once.
+- **Extrapolate ghosts briefly instead of a longer or adaptive delay**
+  (iteration 2): an adaptive jitter buffer fixes freezes only by drawing
+  rivals up to 400 ms late; sender timestamps help a good link and hurt a bad
+  one.
+- **Clock sync keeps a window of samples and pings every 5 s** (iteration 3).
+- **Liveness by application ping** on both ends (iteration 4): browsers give
+  no access to WebSocket ping frames, and Workers do not expose them either.
+
+Rejected, with the evidence:
+
+- **A compact or binary encoding.** A phone receives about 7 KB/s in a 12
+  player arena round (31 messages/s), the stage 7.6 KB/s. JSON items cost
+  about 50 bytes each, of which the 13-digit `at` is a quarter; relative times
+  and short keys might save 30 to 40 %. That is under 3 KB/s per phone, about
+  0.4 MB over a whole party's live time: nothing on wifi or 4G, and a wire
+  format change that every consumer (the phone, the stage, the dev relay, the
+  bots, the e2e probe) would have to follow while two other teams are
+  changing them. Not worth it.
+- **Delta or quantised positions.** Positions are already whole arena units
+  (3 digits); a delta saves a byte or two in a 50-byte item. No.
+- **Sending volatile messages at once.** Measured twice: on its own (iteration
+  1: 1408 server messages/s against 400, workerd CPU 102 against 74 ms/s) and
+  with extrapolation (iteration 2: a 16 ms batch gave 12.4 % frozen against
+  13.5 % with 50 ms, for 60 % more messages). Ghosts are drawn 150 ms late on
+  purpose, so 25 ms of batching on average is cheap to hide.
+- **WebRTC data channels between phones.** What it could win: the relay leg.
+  On the `lan` profile, with no network delay at all, ghost lag is still 150
+  ms (the interpolation buffer that hides 8 Hz sampling), and on `wifi` it is
+  181 ms; so peer-to-peer could take at most the ~30 ms network share off a
+  ghost on good wifi. What it costs: a full mesh is 66 connections for 12
+  phones (11 per phone, each with its own DTLS and SCTP); signalling through
+  the Durable Object; phones on mobile data are mostly behind carrier-grade
+  NAT, where a direct path often fails without a TURN server (paid
+  infrastructure, which is ruled out); Chrome hides LAN addresses behind mDNS
+  names, which some home routers do not resolve; the stage would still need
+  everything from the server; and normal messages must go through the server
+  anyway, because the server's order and `at` are what make every phone agree.
+  For this audience the gain is a fraction of a frame of animation and the
+  risk is a game that works on one family's wifi and not the next. No.
+- **Durable Object WebSocket hibernation.** During a party the object is
+  never idle (timers, 30+ inbound messages a second in an arena round), so
+  hibernation saves nothing there, and it would mean persisting the Director's
+  state and moving its timers to alarms. Where it would matter is an idle
+  room with sockets open: a non-hibernating object is billed for wall-clock
+  time while any socket is open, 128 MB x 3600 s = 450 GB-s an hour against
+  the free plan's 13,000 GB-s a day, so a stage left open on the TV overnight
+  (12 h) uses about 40 % of a day's free quota. Accepted for now and recorded
+  as the main cost risk; the cheap fix is a server-side idle close (lobby or
+  finale with no player message for 30 minutes) with a new error code that the
+  stage treats as "stop" rather than "make a new room", which needs a protocol
+  addition and the stage's UI, so it is left to the stage's owners.
+- **Where the room lives.** Through `npm run party:tunnel` the Worker runs on
+  the laptop, so every message crosses the home uplink twice (phone, Cloudflare
+  edge, tunnel, laptop, and back). A deploy puts the Durable Object in a
+  Cloudflare data centre near whoever created the room (the stage, at home),
+  which should be both faster and steadier. This cannot be measured from here;
+  see below.
+- **Cold load.** The phone's first load is three requests, about 47 KB (18 KB
+  gzip: page code 18 KB, Preact 23 KB, CSS 6 KB), and each game is a lazy chunk
+  of 3 to 10 KB fetched at the intro beat. On a phone the cold time is round
+  trips (DNS, TCP, TLS, then the page and two assets), not bytes. Nothing to
+  win in the bundle.
+
 ## Security
 
 ### Threat model
@@ -340,3 +438,42 @@ Checked and found sound:
   account-level (rate limiting rules) and outside this repository.
 - **A stranger watching**: a stage socket with the code sees the party. Same
   remedy as the first point.
+
+## Summary
+
+| # | KPI (`mixed`, simulated) | baseline | result | change |
+|---|---|---|---|---|
+| 1 | echo to sender p50 | 132 ms | 105 ms | normal game messages sent at once |
+| 2 | ghost frozen frames | 44.1 % | 13.5 % (lag p50 233 -> 206 ms) | ghosts extrapolate up to 100 ms |
+| 3 | start error p95 after a 45 s lobby | 32 ms | 10 ms (spread 48 -> 20 ms) | clock samples kept, ping every 5 s |
+| 4 | back in the round after a silent socket death | never | 5.5 s (seen close 1517 -> 921 ms) | ping watchdog, immediate retry, server sweep |
+| 5 | ghost lag p50 | 204 ms | rejected (159 ms at 23 % frozen) | shorter ghost delay, reverted |
+
+## What only a real network can answer, and how to measure it
+
+Everything above is a model. On real devices:
+
+- **Latency and jitter of the real path.** Add a hidden debug overlay (or use
+  the `sync` replies already flowing) to log each phone's round trips to the
+  room over a party: the min, median and p95 RTT and their spread over time
+  are exactly the numbers the profiles above invent. Do it once through the
+  tunnel and once on a deploy, on home wifi and on 4G, with 4 to 12 phones.
+- **Relay and echo latency.** Send the harness's probe (`['b', seq, sentAt]`)
+  from real phones in a test round and log `serverNow() - sentAt` at every
+  receiver; clocks are synced to ~10 ms, so one-way figures are meaningful.
+- **Clock sync and start spread.** The e2e test's check (each phone's start
+  against `goAt`) works on real phones too: log `serverNow()` at the kit's
+  start and send it with the result. A slow-uplink phone will be early by
+  half its asymmetry; that is the number to look at.
+- **Ghost smoothness.** Screen-record two phones side by side with a third
+  moving; count frames where a ghost stops while its owner moves. Or log, on
+  each phone, how often `GhostBook.pose` extrapolates and for how long.
+- **Dead sockets.** Lock a phone for 30 s, 2 min and 10 min in the lobby and
+  mid-round; walk out of wifi range and back; switch wifi off so it goes to
+  4G. Time until it is back on the room screen. Check that a phone frozen in
+  the background for over 45 s comes back cleanly.
+- **Cost.** On a deploy, the Cloudflare dashboard shows Durable Object
+  requests and GB-s per day: play one party and leave a stage open for an
+  hour, and read both.
+- **Abuse limits.** From one home address, have 12 phones reconnect at once
+  (toggle the router) and check none is turned away by the per-address limit.
