@@ -857,19 +857,25 @@ the gun. Race 1 is the forgiving one: the stride window is wider (+-80 ms).
 Race 3 is announced `FINAL`.
 
 **Stride model (one rule: gears).** The runner is in one of five gears,
-each a fixed stride period and a target speed: 520, 440, 370, 310, 270 ms;
-about 5, 7.5, 9.5, 11, 12 m/s (tuned). The speed eases towards the gear's
-target stride by stride, so the drive from the blocks is gradual. Three
-hits in a row (good or perfect) shift up one gear; a miss or a stumble
-shifts down one. The beat holds steady within a gear, so a rhythm player
+each a fixed stride period and a target speed: 520, 440, 370, 310, 270 ms
+(the target speeds are tuning values, never shown; as built 6.5 to 14.6
+m/s, and FLYING 20.5). The speed eases towards the gear's target stride by
+stride, so the drive from the blocks is gradual. Three hits in a row (good
+or perfect) shift up one gear. A miss or a stumble costs speed and resets
+the run of hits, but shifts down a gear only when it is the second failure
+within four strides: one slip is forgiven, a newcomer is not stuck in low
+gears (with a down-shift on every failure, a player who presses 70% of the
+beats ran 43 s, nearly as slow as mashing). The run of perfects for FLYING
+counts through the shifts. The beat holds steady within a gear, so a rhythm player
 can lock on, and the drive takes about the first 40 to 50 m (`GEAR 3` and
 so on shown on the meter). In top gear, six perfects in a row is `FLYING`:
 target 14 m/s, period 250 ms, lost on the first stride that is not
 perfect. A press within 25 ms of the beat is perfect, within 60 ms good
 (80 ms in race 1). No press in a window: a miss, speed times 0.88. A press
 outside the window or a second press in it: a stumble, speed times 0.85.
-Targets: all perfect about 8.0 s; a strong player (±35 ms) 8.5 to 8.8 s;
-all good about 9.2 s; a weak one 10.5 to 11 s; mashing at any rate from 5
+Targets: all perfect about 7.9 s; a strong player (±35 ms) 8.5 to 8.8 s;
+all good about 8.9 s; a weak one (presses three beats in four, ±60 ms) 10.5
+to 11 s; mashing at any rate from 5
 to 17 taps a second slower than 12 s. Par stays 10 s a race (30 000), a
 target a decent newcomer reaches once the rhythm clicks. Cut-off 10.5 s
 after the gun.
