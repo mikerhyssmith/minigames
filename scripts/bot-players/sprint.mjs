@@ -2,7 +2,7 @@
 // A bot runs three races on the shared schedule (src/minigames/sprint/logic.ts: windows at 500 + 14000 k, set 1500 in,
 // the gun 800 to 1500 after set, seeded). It says where it is while it runs (['g', lane, decimetres, pose], volatile)
 // and, at each line, ['f', race, ms, total], the message the phones fold into their strips. Race times are
-// the bot's own habit: a strong one runs 8.6 to 9.8 s a race, a weak one 9.8 to 11.2 s; one in twenty does not finish
+// the bot's own habit: a strong one runs 8.3 to 9.4 s a race, a weak one 9.8 to 11.4 s; one in twenty does not finish
 // (the cut-off, 10.5 s plus 150 ms a metre left). Self-contained: the constants mirror logic.ts.
 
 const RACES = 3;
@@ -39,7 +39,7 @@ export function guns(seed) {
 
 export function plan(durationMs, { rand, randInt }) {
   const strong = rand() < 0.5;
-  const score = (strong ? randInt(8600, 9800) : randInt(9800, 11200)) * 3;
+  const score = (strong ? randInt(8300, 9400) : randInt(9800, 11400)) * 3;
   // The bot hands its result in itself, after the last line; this is only the fallback.
   return { at: durationMs - 200, score, progress: 1 };
 }

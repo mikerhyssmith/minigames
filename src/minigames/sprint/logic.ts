@@ -596,9 +596,10 @@ export function liveScore(finishedTotal: number, sinceGunMs: number, dist: numbe
 // A race in progress as it looks now: the time so far plus the distance left at the pace of the last second. The same
 // estimate is made for you and for every rival (from their ghosts), so the strip and the stage can order them. `null`
 // until there is a pace to go on.
+export const PROJECT_FROM_M = 15;
 export function projectRace(sinceGunMs: number, dist: number, pace: number | null): number | null {
-  if (sinceGunMs <= 0 || pace === null || pace < 0.5) return null;
   if (dist >= TRACK_M) return Math.round(sinceGunMs);
+  if (sinceGunMs <= 0 || pace === null || pace < 0.5 || dist < PROJECT_FROM_M) return null; // too early to say
   return Math.round(sinceGunMs + ((TRACK_M - dist) / pace) * 1000);
 }
 

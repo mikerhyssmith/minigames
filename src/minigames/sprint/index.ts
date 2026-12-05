@@ -6,8 +6,8 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
 import { drawPhone, screenX, type Fig } from './draw';
 import {
-  RACES, POSE, RaceBook, TRACK_M, createState, finishMessage, liveScore, parDistance, parseFinish, press, restore, resultSpec,
-  runnerView, score, step, FALSE_TAG, type PoseCode,
+  RACES, POSE, PAR_RACE_MS, PaceTracker, RaceBook, TRACK_M, createState, finishMessage, parDistance, parseFinish, press, projectRace,
+  restore, resultSpec, runnerView, score, step, FALSE_TAG, type PoseCode,
 } from './logic';
 
 declare global {
@@ -19,6 +19,7 @@ declare global {
 const FIGURES_SHOWN = 6;   // at most this many rivals drawn as far figures; the rest are markers
 const END_HOLD_MS = 1500;  // the last race's result stays up this long before the round ends
 const HINT_AGAIN_MS = 2000;
+const HINT_STRIDES = 3;    // the hand goes away once you have taken this many strides
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
@@ -76,27 +77,70 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       };
       const myView = (t: number) => runnerView(s, t, mineBetter());
 
-      // The rows of the rival strip: what each player's total is now, a race in progress as it looks at the moment.
-      const finishedBefore = (id: string, k: number): number => {
+      // The strip compares like with like. During a race it is this race: your projected time against the rivals'
+      // (from their ghosts) and the par race, nothing before the gun. Between races and at the end it is the totals
+      // of the races run, against the par for those races. A rival with nothing to show yet is `--` and ranks last.
+      const paces = new Map<string, PaceTracker>();
+      let paceRace = -1;
+      const paceOf = (id: string): PaceTracker => {
+        let p = paces.get(id);
+        if (!p) paces.set(id, (p = new PaceTracker()));
+        return p;
+      };
+      const finishedTotal = (id: string, upto: number): number | null => {
         let n = 0;
-        for (let i = 0; i < k; i++) n += id === ctx.me.id ? (s.times[i] ?? 0) : (races.time(id, i) ?? 0);
+        for (let i = 0; i < upto; i++) {
+          const ms = id === ctx.me.id ? s.times[i] : races.time(id, i);
+          if (ms === null || ms === undefined) return null;
+          n += ms;
+        }
         return n;
       };
-      const rows = (t: number): RivalRow[] =>
-        ctx.players.map((p) => {
-          const k = s.k;
-          const gun = s.sched[k]!.gun;
-          const poseOf = p.id === ctx.me.id ? null : seen.get(p.id);
-          const over = p.id === ctx.me.id ? s.times[k] !== null : races.time(p.id, k) !== null;
-          let sc: number | null;
-          if (over) sc = finishedBefore(p.id, k + 1);
-          else if (t < gun) sc = k > 0 ? finishedBefore(p.id, k) : null;
-          else sc = liveScore(finishedBefore(p.id, k), t - gun, p.id === ctx.me.id ? s.race.dist : (poseOf?.d ?? 0));
-          return {
-            id: p.id, name: p.name, colour: p.colour, character: p.character, score: sc,
-            text: sc === null ? '' : (sc / 1000).toFixed(1),
-          };
+      const raceMode = (t: number): boolean => {
+        const sc = s.sched[s.k]!;
+        if (t < sc.gun) return false;
+        if (s.race.mode === 'done') return s.k < RACES - 1 && t < (s.race.finishAt ?? 0) + 2500 ? true : s.k === RACES - 1 && s.phase !== 'done';
+        return true;
+      };
+      let strip = { title: '100 METRES', par: PAR_RACE_MS };
+      const rows = (t: number): RivalRow[] => {
+        const k = s.k;
+        const sc = s.sched[k]!;
+        if (paceRace !== k) {
+          paceRace = k;
+          paces.clear();
+        }
+        const inRace = raceMode(t);
+        // the totals are over the races whose results are in
+        const upto = s.race.mode === 'done' ? k + 1 : k;
+        strip = inRace ? { title: 'PROJ RACE TIMES', par: PAR_RACE_MS } : { title: upto === 0 ? '100 METRES' : upto === RACES ? 'FINAL TOTALS' : 'TOTALS', par: Math.max(1, upto) * PAR_RACE_MS };
+        return ctx.players.map((p) => {
+          const mine = p.id === ctx.me.id;
+          let sc2: number | null = null;
+          let text = '';
+          if (inRace) {
+            const done = mine ? s.times[k] : races.time(p.id, k);
+            if (done !== null && done !== undefined) {
+              sc2 = done;
+              text = mine && rivalPlayers.length === 0 ? `TIME ${(done / 1000).toFixed(1)}` : (done / 1000).toFixed(1);
+            } else {
+              const d = mine ? s.race.dist : seen.get(p.id)?.d ?? 0;
+              const proj = projectRace(t - sc.gun, d, paceOf(p.id).pace());
+              if (proj !== null) {
+                sc2 = proj;
+                text = mine && rivalPlayers.length === 0 ? `PROJ ${(proj / 1000).toFixed(1)}` : (proj / 1000).toFixed(1);
+              }
+            }
+          } else {
+            const tot = upto === 0 ? null : finishedTotal(p.id, upto);
+            if (tot !== null) {
+              sc2 = tot;
+              text = (tot / 1000).toFixed(1);
+            }
+          }
+          return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: sc2, text };
         });
+      };
 
       // Everyone in the lanes behind yours: the par runner next to you, then the rivals in player order.
       const figs = (t: number, myD: number): Fig[] => {
@@ -166,15 +210,20 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const mePose = myView(f.t);
           const myD = f.phase === 'ready' ? 0 : mePose.dist;
           lastFigs = figs(f.t, myD);
+          if (f.phase === 'playing') {
+            paceOf(ctx.me.id).sample(f.t, s.race.mode === 'done' ? TRACK_M : s.race.dist);
+            for (const fg of lastFigs) if (fg.player) paceOf(fg.player.id).sample(f.t, fg.d);
+          }
           const sched = s.sched[s.k]!;
           // The hand stays until your first stride, and comes back if nothing has happened 2 s after a gun.
           const hint =
             f.phase === 'ready' ||
             (f.phase === 'playing' && s.race.mode !== 'done' &&
-              (!s.strideEver || (s.race.mode === 'wait' && !s.race.falseStart && f.t > sched.gun + HINT_AGAIN_MS)));
+              (s.strideCount < HINT_STRIDES || (s.race.mode === 'wait' && !s.race.falseStart && f.t > sched.gun + HINT_AGAIN_MS)));
+          const rowsNow = f.phase === 'ready' ? ctx.players.map((p) => ({ id: p.id, name: p.name, colour: p.colour, character: p.character, score: null, text: '' })) : rows(f.t);
           drawPhone(c, {
-            s, t: f.t, now: ctx.now(), clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(f.t), figs: lastFigs, myD, mePose,
-            hint, nLanes: rivalPlayers.length + 1, parText: '30s',
+            s, t: f.t, now: ctx.now(), clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rowsNow, figs: lastFigs, myD, mePose,
+            hint, nLanes: rivalPlayers.length + 1, hudTitle: f.phase === 'ready' ? '100 METRES' : strip.title, stripPar: strip.par,
           });
         },
 
