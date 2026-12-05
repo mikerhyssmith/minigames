@@ -1106,6 +1106,12 @@ export function rasterProp(o: DrawPropOptions): Raster {
   const k = o.kind;
   if (k === 'football' || k === 'basketball' || k === 'rugbyBall' || k === 'baseball' || k === 'tennisBall') {
     ballSized(ctx, k, 0, 0, o.size, o.dir ?? 0);
+  } else if (k === 'gloves') {
+    // a pair, hands up: each a 3 x 3 snow glove with a team-colour cuff below it
+    for (const gx of [-3, 2]) {
+      for (let i = 0; i < 3; i++) put(ctx, gx + i, 2, ctx.col('teamMid'));
+      for (let j = -1; j <= 1; j++) for (let i = 0; i < 3; i++) put(ctx, gx + i, j, ctx.col(i === 2 && j === 1 ? 'snowShade' : 'snow'));
+    }
   } else if (k === 'trackBike' || k === 'derny') {
     // drawn in frame coordinates: frame bottom (y = 30) on the anchor, centre line x = 16 on the anchor
     ctx.ox = PROP_BUF / 2 - 16;

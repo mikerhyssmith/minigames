@@ -182,8 +182,8 @@ describe('views, far size, handAt', () => {
   });
   it('the three dives end in different places', async () => {
     const { resolveAnim: ra } = await import('../../src/minigames/pixel/rig/render');
-    const hold = (n: AnimName) => ra(n, 'footballer', 'back').frames[2]!.hip[1];
-    expect(new Set([hold('keeperDiveLow'), hold('keeperDiveMid')]).size).toBe(2);
+    const hold = (n: AnimName) => ra(n, 'footballer', 'back').frames[1]!.armFront[1][1];
+    expect(new Set([hold('keeperDiveLow'), hold('keeperDiveMid'), hold('keeperDiveHigh')]).size).toBe(3);
   });
   it('handAt mirrors x in the front view', async () => {
     const { handAt } = await import('../../src/minigames/pixel/rig/render');
@@ -211,5 +211,33 @@ describe('ghost dither', () => {
     expect(quarter / n).toBeGreaterThan(0.15);
     expect(quarter / n).toBeLessThan(0.35);
     r.dithered(true).px.forEach((c, i) => { if (c) expect(c).toBe(r.px[i]); });
+  });
+});
+
+describe('gloves against handAt', () => {
+  it('draws the glove pixels within 2 px of handAt, for every dive pose', async () => {
+    const { handAt } = await import('../../src/minigames/pixel/rig/render');
+    const { PAL } = await import('../../src/minigames/pixel/palette');
+    const def = getCharacterDef('footballer');
+    for (const view of ['back', 'front'] as const) {
+      for (const name of ['keeperSet', 'keeperDiveLow', 'keeperDiveMid', 'keeperDiveHigh', 'keeperJump', 'keeperDown'] as AnimName[]) {
+        const a = resolveAnim(name, 'footballer', view);
+        a.frames.forEach((p, fi) => {
+          const r = rasterise(def, p, '#ff5a5f', { view, prop: 'gloves' });
+          const snow: [number, number][] = [];
+          r.px.forEach((c, i) => { if (c === PAL.snow) snow.push([i % r.w, Math.floor(i / r.w)]); });
+          expect(snow.length).toBeGreaterThan(0);
+          const h = handAt(name, fi, view, 'footballer');
+          for (const hand of [h.front, h.back]) {
+            const d = Math.min(...snow.map(([x, y]) => Math.max(Math.abs(x - 16 - hand[0] + 0.5 - 0.5 + 0), Math.abs(y - 16 - hand[1]))));
+            expect(d).toBeLessThanOrEqual(2);
+          }
+        });
+      }
+    }
+  });
+  it('drawProp gloves draws something', async () => {
+    const { rasterProp } = await import('../../src/minigames/pixel/rig/render');
+    expect(rasterProp({ kind: 'gloves' }).px.filter(Boolean).length).toBeGreaterThan(10);
   });
 });

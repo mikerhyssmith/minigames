@@ -114,20 +114,25 @@ const bTryDive = anim([
 
 // football keeper: gloves up, set wide; dives to screen left (mirror for right)
 const bKeeperSet = fp({ chest: [16, 13], hip: [16, 21], head: [16, 8], rh: [23, 14], lh: [9, 14], rf: [22, G], lf: [10, G], elbowR: [1, 0.6], elbowL: [-1, 0.6], kneeR: [1, 0], kneeL: [-1, 0], props: [gloves()] });
-function dive(take: number, reach: number, shift: [number, number], hold: number): Anim {
-  // take-off, then a held reach that differs per height, then the landing
+// One straight, full-stretch body: gloves lead past the head, the body is straight, the near leg
+// straight and the far leg bent a little. Every dive is this pose rotated about the hip.
+const STRETCH = fp({
+  chest: [16, 15], hip: [16, 22], head: [16, 12], rh: [18, 8], lh: [14, 8],
+  rf: [17, 32], lf: [14, 31], elbowR: [0.2, 0], elbowL: [-0.2, 0], kneeR: [0.1, 0], kneeL: [-1, 0.2], props: [gloves()],
+});
+const DIVE_PIVOT: XY = [16, 22];
+// deg: how far the body is turned from upright toward screen left (90 minus its elevation above the ground)
+function dive(deg: number, shift: XY, hold = 900): Anim {
   return anim([
-    rotatePose(bStand, take, HIPC, [-1, 1]),
-    rotatePose(bStand, reach, HIPC, shift),
-    rotatePose(bStand, reach, HIPC, [shift[0] - 1, shift[1]]),
-    rotatePose(bStand, -90, HIPC, [-3, 8]),
-  ], [90, 220, hold, 700], false);
+    rotatePose(STRETCH, -Math.round(deg / 3), DIVE_PIVOT, [-1, 1]), // take-off
+    rotatePose(STRETCH, -deg, DIVE_PIVOT, shift),                   // the stretch
+  ], [100, hold], false);
 }
 const keeperJump = anim([
-  fp({ chest: [16, 14], hip: [16, 21], head: [16, 9], rh: [21, 12], lh: [11, 12], rf: [20, G], lf: [12, G], props: [gloves()] }),
-  fp({ chest: [16, 7], hip: [16, 15], head: [16, 2], rh: [19, -3], lh: [13, -3], rf: [18, 23], lf: [14, 23], elbowR: [0.3, 0], elbowL: [-0.3, 0], props: [gloves()] }),
-], [90, 400], false);
-const keeperDown = anim([rotatePose(bStand, -90, HIPC, [-3, 8])], 500, true);
+  fp({ chest: [16, 14], hip: [16, 22], head: [16, 10], rh: [20, 15], lh: [12, 15], rf: [20, G], lf: [12, G], kneeR: [1, 0], kneeL: [-1, 0], props: [gloves()] }),
+  rotatePose(STRETCH, 0, DIVE_PIVOT, [0, -5]),
+], [90, 600], false);
+const keeperDown = anim([rotatePose(STRETCH, -88, DIVE_PIVOT, [0, 5])], 500, true);
 
 // baseball (back): at the plate, bat up over the shoulder, then through
 const bBatStance = anim([
@@ -240,9 +245,9 @@ export const BACK: Partial<Record<AnimName, Anim>> = {
   getUp: bGetUp,
   tryDive: bTryDive,
   keeperSet: anim([bKeeperSet], 500, true),
-  keeperDiveLow: dive(-50, -88, [-3, 8], 300),
-  keeperDiveMid: dive(-40, -90, [-3, -3], 400),
-  keeperDiveHigh: dive(-20, -28, [-1, -3], 400),
+  keeperDiveLow: dive(80, [0, 5]),
+  keeperDiveMid: dive(60, [-1, -1]),
+  keeperDiveHigh: dive(30, [-1, -4]),
   keeperJump,
   keeperDown,
   batStance: bBatStance,
