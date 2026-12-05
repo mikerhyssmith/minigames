@@ -1,16 +1,14 @@
 // curling: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// A stub: it scores 0 for everyone and the generic sports checks are skipped. The game's builder
-// replaces `play` (and drops `stub`) so the checks run: see README, "End-to-end test".
+// Four stones on a shared 11 s schedule. 'good' throws each stone at the pull that the game's own `predict` says
+// is best (with a late sweep); 'poor' throws straight at the button but short (a stone that stops in the house,
+// not at the button); 'idle' never touches the screen (and the phone still sends one result per stone).
 
-// The same shape as an entry of GAMES in scripts/e2e.mjs, plus `sports` (the debug object on the
-// phone and the stage's object: rivals(), standings(), status()) and optionally `stub`.
 export const game = {
   ms: 45000,
   dir: 'higher',
-  mid: 8000,
-  order: [['good', 'poor', 'idle']],
+  mid: 14000,
+  order: [['good'], ['poor'], ['idle']],
   sports: { debug: '__curling', stage: '__curlingStage' },
-  stub: true,
 };
 
 // Mirrors formatScore in src/minigames/meta.ts.
@@ -21,4 +19,86 @@ export function scoreText(score) {
 // Runs INSIDE the phone page (serialised by Playwright: self-contained, no imports). role is
 // 'good', 'poor' or 'idle'. Touch helpers: window.__e2eTouch. Resolve when the game is over, or
 // with { error } to fail the test.
-export async function play({ role }) {}
+export async function play({ role }) {
+  const T = window.__e2eTouch;
+  const dbg = () => window.__curling;
+  const SWEEP_FROM = 900; // ms after the throw; the sweep then holds until the stone has stopped
+  const deadline = Date.now() + 60000;
+
+  while (!T.started()) await T.sleep(50);
+  while (!dbg()) {
+    if (Date.now() > deadline) return { error: 'curling: no debug object' };
+    await T.sleep(50);
+  }
+  if (role === 'idle') {
+    while (!T.gone() && Date.now() < deadline) await T.sleep(250);
+    return;
+  }
+
+  // Which pull to throw for this stone.
+  const choose = () => {
+    const s = dbg().state;
+    let best = null;
+    if (role === 'good') {
+      for (let len = 40; len <= 130; len += 6) {
+        for (let deg = -40; deg <= 40; deg += 4) {
+          const a = (deg * Math.PI) / 180;
+          const pull = { x: Math.round(len * Math.sin(a)), y: Math.round(len * Math.cos(a)) };
+          const r = dbg().predict(pull, SWEEP_FROM);
+          if (!best || r.total > best.total) best = { pull, total: r.total, sweep: true };
+        }
+      }
+    } else {
+      // Straight down the middle, stopping about a quarter of the way into the house.
+      for (let len = 40; len <= 130; len += 2) {
+        const pull = { x: 0, y: len };
+        const r = dbg().predict(pull);
+        const gap = Math.abs(r.value - 30);
+        if (r.value > 0 && (!best || gap < best.gap)) best = { pull, gap, total: r.total, sweep: false };
+      }
+    }
+    void s;
+    return best ?? { pull: { x: 0, y: 80 }, sweep: false };
+  };
+
+  let handled = -1;
+  while (!T.gone() && Date.now() < deadline) {
+    const s = dbg().state;
+    if (s.phase === 'done') break;
+    if (s.phase === 'aim' && s.k !== handled && !s.pulling) {
+      handled = s.k;
+      const { pull, sweep } = choose();
+      let x = 180, y = 380;
+      T.down(1, x, y);
+      await T.sleep(60);
+      const n = 8;
+      for (let i = 1; i <= n; i++) {
+        T.move(1, x + (pull.x * i) / n, y + (pull.y * i) / n);
+        await T.sleep(20);
+      }
+      await T.sleep(120);
+      T.up(1, x + pull.x, y + pull.y);
+      // Wait for the launch, then sweep from SWEEP_FROM until it stops.
+      let launchedAt = null;
+      while (!T.gone() && Date.now() < deadline) {
+        const ph = dbg().state.phase;
+        if (ph === 'travel') {
+          launchedAt = Date.now();
+          break;
+        }
+        if (ph !== 'aim') break;
+        await T.sleep(20);
+      }
+      if (sweep && launchedAt !== null) {
+        await T.sleep(Math.max(0, SWEEP_FROM - (Date.now() - launchedAt)));
+        if (dbg().state.phase === 'travel') {
+          T.down(2, 180, 450);
+          while (!T.gone() && dbg().state.phase === 'travel') await T.sleep(20);
+          T.up(2, 180, 450);
+        }
+      }
+    }
+    await T.sleep(40);
+  }
+  while (!T.gone() && Date.now() < deadline) await T.sleep(250);
+}
