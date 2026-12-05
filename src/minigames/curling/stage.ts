@@ -6,7 +6,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld } from './draw';
-import { BUTTON, HOUSE_REACH, HouseBook, STONES, STONE_R, buildRound, resultSpec, stoneAt, windowStart, type Point } from './logic';
+import { BUTTON, HOUSE_REACH, HouseBook, STONES, buildRound, resultSpec, stoneAt, windowStart, type Point } from './logic';
 
 declare global {
   interface Window {
@@ -77,23 +77,14 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       }
       // The leader's every stone, and the best stone of everyone else: twelve players stay readable.
       const leader = rows().reduce<RivalRow | null>((a, r) => (r.score !== null && (!a || r.score > (a.score ?? -1)) ? r : a), null);
-      const reported: Point[] = [];
       const players = ctx.players.map((player) => {
         const pose = movingSince.has(player.id) ? ghosts.pose(player.id, t) : null;
         const all = houses.stones(player.id);
-        reported.push(...all);
         const stones = leader && leader.id === player.id ? all : bestOf(all);
-        return { player, stones, at: houses.updatedAt(player.id), moving: pose ? { x: pose.x, y: pose.y } : null };
+        return { player, stones, leader: !!leader && leader.id === player.id, at: houses.updatedAt(player.id), moving: pose ? { x: pose.x, y: pose.y } : null };
       });
-      // The phones may have moved the guards: the side guard is where the seed says until stone 3 opens; the
-      // second guard is drawn from then on only if no reported stone is near it (a phone may have moved it).
-      const g2 = round.guard2;
-      const g2Free = !reported.some((p) => Math.hypot(p.x - g2.x, p.y - g2.y) < 4 * STONE_R);
-      drawStageWorld(c, {
-        t, round, players,
-        guard: t < windowStart(2),
-        guard2: t >= windowStart(2) && g2Free ? g2 : null,
-      });
+      // Both guards are pictures at their seeded places (a phone may have moved its own); the second joins with stone 3.
+      drawStageWorld(c, { t, round, players, guard: true, guard2: t >= windowStart(2) ? round.guard2 : null });
     },
   });
 

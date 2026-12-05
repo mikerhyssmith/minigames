@@ -282,13 +282,13 @@ export type Tone = 'good' | 'warn' | 'bad';
 export interface Label {
   text: string;
   tone: Tone;
-  x: number;
-  y: number;       // where it happened (u); used when row is null
+  x: number;       // where it happened (u): the label is centred on it, clamped to the sheet
   at: number;
-  // A label near the house goes in a row of open ice just below it (0 first, the next under it), so it never
-  // covers a stone; row null keeps it at x, y.
-  row: number | null;
+  // Every label stands in the open ice between the hog line and the hack (y 400 to 470 u), row 0 first and the next
+  // row under it, so it never covers the house or a guard.
+  row: number;
   last: boolean;   // stone 4's: stays solid a little longer, then the end card takes over
+  ring: Point | null; // the stone this label names: it blinks a ring while the label shows
 }
 
 export interface CurlingState {
@@ -315,6 +315,7 @@ export interface CurlingState {
   guard2At: number | null; // game time the second guard joined (announced once)
   sweptEver: boolean;      // the player has swept at least once (the sweep prompt goes away)
   sweptEarly: boolean;     // swept within 1 s of the throw, on this stone
+  aimPressed: boolean;     // the finger has gone down in this stone's aim (FINAL STONE goes at the first press)
 }
 
 export type CurlingEvent =
@@ -330,7 +331,7 @@ export function createState(seed: number): CurlingState {
     launchedAt: 0, resultAt: 0, inputAt: 0, everThrown: false, total: 0,
     points: Array<number | null>(STONES).fill(null),
     outcomes: Array<Outcome | null>(STONES).fill(null),
-    labels: [], guard2At: null, sweptEver: false, sweptEarly: false,
+    labels: [], guard2At: null, sweptEver: false, sweptEarly: false, aimPressed: false,
   };
 }
 
@@ -343,6 +344,7 @@ export const curlSide = (s: CurlingState, k = s.k): 'left' | 'right' => (curlOf(
 export function pressDown(s: CurlingState): void {
   if (s.phase === 'aim') {
     s.pulling = true;
+    s.aimPressed = true;
     s.pull = { x: 0, y: 0 };
     s.releasedAt = null;
     s.inputAt = s.t;
@@ -379,28 +381,23 @@ export const LABEL_SOLID_MS = 1100;  // a label is solid this long, then blinks 
 export const LABEL_MS = 1500;
 export const LAST_LABEL_MS = 1000;   // stone 4's labels are solid this long, then end, and the end card takes their place
 // (the kit stops drawing 1.2 s after the game ends, which it does at stone 4's result: the card must be up by then)
-export const LABEL_H_U = 42;         // a 2x label is 21 px, 42 u, tall
 export const SWEEP_EARLY_MS = 1000;
 
 export const labelLife = (l: Label): number => (l.last ? LAST_LABEL_MS : LABEL_MS);
 
-// A word on the sheet. Near the house it goes in the next free row below it; elsewhere it stays where it happened.
-function label(s: CurlingState, text: string, tone: Tone, x: number, y: number, inRow = false): void {
+// A word on the sheet, in the next free row of the band below the hog line.
+function label(s: CurlingState, text: string, tone: Tone, x: number, ring: Point | null = null): void {
   const lx = Math.round(Math.min(SHEET_R - 40, Math.max(SHEET_L + 40, x)));
-  const top = y - 18;
-  const nearHouse = inRow || (top + LABEL_H_U > BACK_Y && top < HOUSE_LABEL_TOP + LABEL_H_U);
-  const alive = s.labels.filter((l) => l.row !== null && s.t - l.at < labelLife(l)).length;
-  s.labels.push({ text, tone, x: lx, y: Math.round(y), at: s.t, row: nearHouse ? alive : null, last: s.k === STONES - 1 });
+  const alive = s.labels.filter((l) => s.t - l.at < labelLife(l)).length;
+  s.labels.push({ text, tone, x: lx, at: s.t, row: alive, last: s.k === STONES - 1, ring: ring ? { x: Math.round(ring.x), y: Math.round(ring.y) } : null });
   if (s.labels.length > 8) s.labels.shift();
 }
-
-export const HOUSE_LABEL_TOP = 262;  // u: the open ice just below the house, where the labels go
 
 const toneOf = (value: number): Tone => (value >= 50 ? 'good' : value > 0 ? 'warn' : 'bad');
 
 function removedLabel(s: CurlingState, r: Removed): void {
   // Where it left the sheet, kept inside it so the word can be read.
-  label(s, 'OUT', 'bad', r.x, Math.max(BACK_Y + 20, Math.min(HACK.y, r.y)));
+  label(s, 'OUT', 'bad', r.x);
 }
 
 // What became of the thrown stone, once everything on the sheet is still. Removes it on a hog.
@@ -422,12 +419,13 @@ function resolve(s: CurlingState, outcome: Outcome, value: number, at: Point): C
   s.sweeping = false;
   s.pulling = false;
   s.resultAt = s.t;
-  if (outcome === 'rest') label(s, `+${value}`, toneOf(value), at.x, 0, true);
-  else if (outcome === 'hog') label(s, 'HOG', 'bad', at.x, at.y - 22);
-  else if (outcome === 'slow') label(s, 'TOO SLOW', 'bad', HACK.x, HACK.y - 56);
-  // Every change to the house is said in words: the stone's own value above, anything else here.
-  const delta = s.total - before;
-  if (delta !== value) label(s, `HOUSE ${delta >= 0 ? '+' : '-'}${Math.abs(delta)}`, delta >= 0 ? 'good' : 'bad', at.x, 0, true);
+  if (outcome === 'rest') label(s, `+${value}`, toneOf(value), at.x, at);
+  else if (outcome === 'hog') label(s, 'HOG', 'bad', at.x);
+  else if (outcome === 'slow') label(s, 'TOO SLOW', 'bad', HACK.x);
+  // Every change to the house is said in words: this stone's own value above, and what happened to your other
+  // stones here (a raise, a knock-out), so the two lines add up to the change in the HUD total.
+  const others = s.total - before - value;
+  if (others !== 0) label(s, `OTHERS ${others > 0 ? '+' : '-'}${Math.abs(others)}`, others > 0 ? 'good' : 'bad', at.x);
   s.phase = s.k === STONES - 1 ? 'done' : 'result';
   return { kind: 'result', k: s.k, outcome, value };
 }
@@ -486,6 +484,7 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
   if (s.t + EPS >= windowEnd(s.k)) {
     s.k++;
     s.phase = 'aim';
+    s.aimPressed = false;
     if (s.k === GUARD2_WINDOW) {
       s.bodies.push(placeSecondGuard(s.round, s.bodies));
       s.guard2At = s.t;

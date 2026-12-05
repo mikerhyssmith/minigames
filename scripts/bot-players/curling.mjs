@@ -22,8 +22,7 @@ function lcg(seed) {
   return () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
 
-// Four stones whose values sum to about `score`, each at a whole-pixel place in the house (below the button, as
-// thrown stones stop short of it more often than past it).
+// Four stones whose values sum to about `score`, each at a whole-pixel place in the house, at any angle round the button.
 function placeStones(score, seed) {
   const rand = lcg(seed);
   const weights = [0, 0, 0, 0].map(() => 0.7 + rand() * 0.6);
@@ -31,7 +30,7 @@ function placeStones(score, seed) {
   return weights.map((w, i) => {
     const v = Math.max(0, Math.min(98, Math.round((score * w) / sum)));
     const d = HOUSE_REACH * (1 - v / 100);
-    const a = Math.PI * (0.15 + 0.7 * rand()) * (i % 2 ? 1 : -1) + Math.PI / 2; // mostly below the button
+    const a = rand() * Math.PI * 2; // anywhere round the button, as real stones land
     return { x: Math.round(BUTTON.x + d * Math.cos(a)), y: Math.round(BUTTON.y + d * Math.sin(a)) };
   });
 }

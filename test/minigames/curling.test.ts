@@ -5,7 +5,7 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
-import { endCardBox, labelBoxes } from '../../src/minigames/curling/draw';
+import { BAND_TOP, endCardBox, labelBoxes } from '../../src/minigames/curling/draw';
 import {
   AIM_MS, BACK_Y, BUTTON, FRICTION, GUARD2_ID, GUARD_ID, LAST_LABEL_MS, SWEEP_EARLY_MS, placeSecondGuard, restoreFromResult, windowEnd, HACK, HOG_Y, HOUSE_REACH, HouseBook, MAX_PULL, MIN_PULL, PAR_RADIUS, PAR_SCORE,
   POWER, SHEET_L, SHEET_R, STEP_MS, STONES, STONE_R, SWEEP_FRICTION, WINDOW_MS,
@@ -824,10 +824,14 @@ describe('curling second guard', () => {
 });
 
 describe('curling words on the sheet', () => {
-  const house = (s: CurlingState): Body[] => s.bodies.filter((b) => b.id >= 0 && Math.hypot(b.x - BUTTON.x, b.y - BUTTON.y) <= HOUSE_REACH);
   const px = (u: number): number => Math.round(u * 0.5);
+  const everyBody = (s: CurlingState): Body[] => s.bodies.filter((b) => !isMoving(b));
+  const othersOf = (s: CurlingState): number | null => {
+    const l = s.labels.find((x) => x.text.startsWith('OTHERS') && x.at === s.t);
+    return l ? Number(l.text.slice(7).replace('+', '')) : null;
+  };
 
-  it('no label ever covers a stone at rest in the house, over seeds 1 to 5 and three kinds of play', () => {
+  it('no label ever covers a stone or a guard at rest, over seeds 1 to 5 and two kinds of play', () => {
     for (const skill of ['strong', 'weak'] as const) {
       for (let seed = 1; seed <= 5; seed++) {
         let checked = 0;
@@ -835,23 +839,32 @@ describe('curling words on the sheet', () => {
           onStep(s) {
             const boxes = labelBoxes(s, s.t);
             if (boxes.length === 0) return;
-            for (const b of house(s)) {
-              if (isMoving(b)) continue;
+            for (const b of everyBody(s)) {
               const r = { x: px(b.x) - 6, y: px(b.y) - 6, w: 12, h: 12 };
               for (const l of boxes) {
                 const hit = l.x < r.x + r.w && r.x < l.x + l.w && l.y < r.y + r.h && r.y < l.y + l.h;
-                expect(hit, `${skill} seed ${seed} t=${s.t.toFixed(0)}: "${l.label.text}" covers a stone at ${b.x.toFixed(0)},${b.y.toFixed(0)}`).toBe(false);
+                expect(hit, `${skill} seed ${seed} t=${s.t.toFixed(0)}: "${l.label.text}" covers a body at ${b.x.toFixed(0)},${b.y.toFixed(0)}`).toBe(false);
                 checked++;
               }
             }
           },
         });
-        expect(checked, `${skill} seed ${seed} had a label and a stone to check`).toBeGreaterThan(0);
+        expect(checked, `${skill} seed ${seed} had a label and a body to check`).toBeGreaterThan(0);
       }
     }
   });
 
-  it('a label starts at the very step of its outcome, and the HUD total never moves without one', () => {
+  it('every label sits in the band between the hog line and the hack, below the guards and the house', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      playSeed(seed, seed % 2 ? 'strong' : 'weak', {
+        onStep(s) {
+          for (const l of labelBoxes(s, s.t)) expect(l.y, `seed ${seed}: "${l.label.text}"`).toBeGreaterThanOrEqual(BAND_TOP);
+        },
+      });
+    }
+  });
+
+  it('a label starts at the very step of its outcome; stone value plus OTHERS is the HUD change', () => {
     for (let seed = 1; seed <= 8; seed++) {
       playSeed(seed, seed % 2 ? 'strong' : 'weak', {
         onResult(s, before) {
@@ -859,17 +872,26 @@ describe('curling words on the sheet', () => {
           expect(now.length, `seed ${seed} stone ${s.k + 1}: an outcome with no word`).toBeGreaterThan(0);
           const delta = s.total - before;
           const value = s.points[s.k] ?? 0;
-          if (delta !== value) {
-            const word = `HOUSE ${delta >= 0 ? '+' : '-'}${Math.abs(delta)}`;
-            expect(now.map((l) => l.text), `seed ${seed} stone ${s.k + 1}`).toContain(word);
-          }
-          if (delta !== 0) expect(now.some((l) => /^(\+\d|HOUSE)/.test(l.text)), `seed ${seed}: the total moved by ${delta} unsaid`).toBe(true);
+          expect(value + (othersOf(s) ?? 0), `seed ${seed} stone ${s.k + 1}`).toBe(delta);
+          if (delta !== 0) expect(now.some((l) => /^(\+\d|OTHERS)/.test(l.text)), `seed ${seed}: the total moved by ${delta} unsaid`).toBe(true);
         },
       });
     }
   });
 
-  it('raising or knocking out your own stone says HOUSE +n / -n under the stone label, and OUT where it left', () => {
+  it('a stone that names a body rings it; the ring is that stone', () => {
+    const s = createState(2);
+    s.k = 0;
+    s.phase = 'aim';
+    throwStone(s, pullOf(pullForRange(HACK.y - 176)));
+    const l = s.labels.find((x) => /^\+\d/.test(x.text));
+    if (l) {
+      expect(l.ring).not.toBeNull();
+      expect(s.bodies.some((b) => Math.abs(b.x - l.ring!.x) <= 1 && Math.abs(b.y - l.ring!.y) <= 1)).toBe(true);
+    }
+  });
+
+  it('knocking out your own stone says OUT and OTHERS -n; value plus OTHERS is the change', () => {
     const s = createState(2);
     s.bodies.push(restBody(0, 180, 130)); // stone 1, in the house, worth something
     const worth = houseScore([{ x: 180, y: 130 }]);
@@ -882,27 +904,62 @@ describe('curling words on the sheet', () => {
     throwStone(s, pullOf(pullForRange(HACK.y - 100)));
     const words = s.labels.map((l) => l.text);
     expect(words).toContain('OUT');
-    const delta = s.total - worth; // the thrown stone's value, less the stone it sent off the sheet
-    const word = `HOUSE ${delta >= 0 ? '+' : '-'}${Math.abs(delta)}`;
-    expect(words).toContain(word);
-    const house = s.labels.find((l) => l.text === word)!;
-    expect(house.tone).toBe(delta >= 0 ? 'good' : 'bad');
-    const top = s.labels.find((l) => /^\+\d/.test(l.text));
-    if (top) expect(house.row).toBeGreaterThan(top.row!);
+    const delta = s.total - worth;
+    const others = othersOf(s)!;
+    expect(others).toBeLessThan(0);
+    expect(words).toContain(`OTHERS -${-others}`);
+    expect(s.labels.find((l) => l.text.startsWith('OTHERS'))!.tone).toBe('bad');
+    expect((s.points[1] ?? 0) + others).toBe(delta);
   });
 
-  it('the end card sits in empty ice between the house and the hog line and only after stone 4\'s words have ended', () => {
+  it('promoting an earlier stone says OTHERS +n; value plus OTHERS is the change', () => {
+    let found = 0;
+    for (let y0 = 120; y0 <= 250 && !found; y0 += 10) {
+      for (let range = 140; range <= 330 && !found; range += 6) {
+        for (const dx of [-14, -6, 0, 6, 14]) {
+          const s = createState(2);
+          s.bodies.push(restBody(0, 180 + dx * 3, y0 + 30));
+          s.total = houseScore([{ x: 180 + dx * 3, y: y0 + 30 }]);
+          const before = s.total;
+          s.k = 1;
+          s.round.curl[1] = 0;
+          s.phase = 'aim';
+          s.steps = Math.round((windowStart(1) / 1000) * 60);
+          s.t = windowStart(1);
+          throwStone(s, pullOf(pullForRange(HACK.y - range)));
+          const others = othersOf(s);
+          if (others !== null && others > 0 && !s.labels.some((l) => l.text === 'OUT')) {
+            expect(s.labels.find((l) => l.text.startsWith('OTHERS'))!.tone).toBe('good');
+            expect((s.points[1] ?? 0) + others).toBe(s.total - before);
+            found++;
+            break;
+          }
+        }
+      }
+    }
+    expect(found, 'a promotion was found by search').toBe(1);
+  });
+
+  it('the end card sits in the band, clear of the guards and the house, only after stone 4\'s words have ended', () => {
     const card = endCardBox(274);
-    const cy = Math.round(BUTTON.y * 0.5);
-    // clear of the outer ring (radius 36 px round the button) and of the hog line
-    expect(card.y).toBeGreaterThan(cy + 36);
-    expect(card.y + card.h).toBeLessThan(Math.round(HOG_Y * 0.5));
-    // stone 4's labels are gone by LAST_LABEL_MS, and solid (no blinking) until then
+    expect(card.y).toBeGreaterThanOrEqual(BAND_TOP);
+    expect(card.y).toBeGreaterThan(Math.round(BUTTON.y * 0.5) + 36);
+    expect(card.y + card.h).toBeLessThanOrEqual(Math.round(HACK.y * 0.5));
     const r = playSeed(3, 'strong');
     const last = r.s.labels.filter((l) => l.last);
     expect(last.length).toBeGreaterThan(0);
     expect(labelBoxes(r.s, r.s.resultAt + LAST_LABEL_MS - 1).length).toBeGreaterThan(0);
     expect(labelBoxes(r.s, r.s.resultAt + LAST_LABEL_MS).filter((b) => b.label.last)).toHaveLength(0);
+  });
+
+  it('aimPressed is set at the first press of a stone and cleared when the next window opens', () => {
+    const s = createState(2);
+    s.phase = 'aim';
+    expect(s.aimPressed).toBe(false);
+    throwStone(s, pullOf(pullForRange(HACK.y - 150)));
+    expect(s.aimPressed).toBe(true);
+    for (let i = 0; i < 4000 && s.phase !== 'aim'; i++) step(s);
+    if (s.phase === 'aim') expect(s.aimPressed).toBe(false);
   });
 });
 
