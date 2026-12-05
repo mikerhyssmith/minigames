@@ -84,8 +84,9 @@ function fastest(seed: number): number {
   for (let delay = 0; delay <= 7000; delay += 100) {
     const s = createState(seed);
     let launched = false;
+    let hold = false;
     for (let i = 0; i < 2700 && !s.finished; i++) {
-      let hold: boolean;
+      if (i % 6 !== 0) { setHolding(s, hold, s.t); step(s); continue; } // decides ten times a second
       if (s.actTwo) {
         if (!launched && s.t - (s.bellAt ?? 0) >= delay) launched = true;
         hold = launched;
@@ -400,7 +401,7 @@ describe('skill: 40 seeds', () => {
   it('a player who skips the verb is far below par: holding all the time, or never holding', () => {
     const line = `keirin: holding all the time: median ${median(holdAll)} (best ${Math.min(...holdAll)}); never holding: median ${median(idle)} (best ${Math.min(...idle)}); par ${PAR_MS}`;
     console.log(line);
-    // (reported, not hidden: holding all the time is only ~1.6 s over par at its best, ~3.6 s at its median)
+    // (reported, not hidden: holding all the time ends in LEGS GONE every time but is only ~1.8 s over par at its best, ~3.2 s at its median, ~1 s behind the weak player)
     expect(median(holdAll)).toBeGreaterThan(PAR_MS + 2000);
     expect(Math.min(...holdAll)).toBeGreaterThan(PAR_MS);
     expect(Math.min(...idle)).toBeGreaterThan(DURATION_MS);
@@ -422,7 +423,7 @@ describe('skill: 40 seeds', () => {
     const report = [`hold-all median ${median(holdAll)} (LEGS GONE in ${legsGone.filter(Boolean).length}/${SEEDS.length})`];
     const weakMed = median(weak);
     expect(legsGone.filter(Boolean).length / SEEDS.length).toBeGreaterThanOrEqual(0.9);
-    console.log('HA', median(holdAll), weakMed);
+    expect(median(holdAll)).toBeGreaterThan(weakMed + 800);
     for (const hz of [5, 8, 12]) {
       const sp = SEEDS.map((seed) => run(seed, spamPolicy(hz)).score!);
       report.push(`spam ${hz}/s median ${median(sp)} (best ${Math.min(...sp)})`);

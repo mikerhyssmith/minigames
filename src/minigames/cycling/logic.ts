@@ -41,6 +41,8 @@ export const DRAIN_SPRINT = 14;    // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
 export const TIRED_V = 7;          // ...and a rider on empty bleeds speed down to this
 export const FADE = 10;            // m/s^2 of that bleeding
+export const PRESS_COST = 1;       // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
+export const TOUCH_COST = 0;       // stamina lost when wheels touch
 export const LEGS_BACK = 10;       // the legs are back when the bar is above this
 export const POWER_UP = 1000;         // the throttle answers the same step (no easing); speed itself still has inertia
 export const POWER_DOWN = 1000;     // ...and drops over 0.1 s of easing: nothing arrives at full power in one press
@@ -195,6 +197,7 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
   const gap0 = m.act2 ? Infinity : m.pacerPos - c.pos;
   const inZone = gap0 >= ZONE_NEAR && gap0 <= ZONE_FAR;
   const want = holding && c.touchedMs <= 0;
+  if (want && c.power === 0 && !c.legs) c.stamina = Math.max(0, c.stamina - PRESS_COST);
   c.power = want ? Math.min(1, c.power + POWER_UP * DT) : Math.max(0, c.power - POWER_DOWN * DT);
   if (c.touchedMs > 0) c.power = 0;
   if (want && c.stamina <= 0 && !c.legs) {
@@ -222,6 +225,7 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
       c.speed = Math.min(c.speed, m.pacerSpeed);
     } else if (c.touchedMs <= 0) {
       c.touchedMs = TOUCH_MS;
+      c.stamina = Math.max(0, c.stamina - TOUCH_COST);
       c.speed = Math.max(0, Math.min(c.speed, m.pacerSpeed) - TOUCH_LOSS);
       out.touched = true;
     } else {
