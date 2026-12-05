@@ -195,8 +195,8 @@ function drawLabel(c: C, l: Label, s: SprintState, now: number): void {
 // What a label did to the total, in words.
 function reasonOf(l: Label, s: SprintState): string {
   if (l.lines[0] === 'FALSE START') return 'YOU START 0.5s AFTER THE GUN';
+  if (l.lines[0] === 'NO FINISH') return `${l.lines[1]}, COUNTS ${l.lines[2]}`;
   const upto = s.times.reduce<number>((n, v, k) => (k <= l.race && v !== null ? n + v : n), 0);
-  if (l.lines[0] === 'NO FINISH') return `${l.lines[1]}. COUNTS ${l.lines[2]}  TOTAL ${secs(upto)}`;
   return `RACE ${l.race + 1} TIME   TOTAL ${secs(upto)}`;
 }
 
@@ -252,7 +252,7 @@ function drawMeter(c: C, v: PhoneView): void {
   rect(c, ZONE_X, by + 1, 1, bh - 2, PAL.white);
   // the window, in words that say what it asks (race 2 and 3 are tighter, and say so for the first seconds)
   const tighter = s.k > 0 && v.phase === 'playing' && t - s.sched[s.k]!.start < 4500;
-  const info = ready || (r.mode === 'wait' && !s.strideEver) ? 'TAP WHEN THE MARK' : tighter ? 'TIGHTER BEAT' : 'ON THE BEAT';
+  const info = ready || !s.strideEver ? 'TAP WHEN THE MARK' : tighter ? 'TIGHTER BEAT' : 'ON THE BEAT';
   text(c, info, BAR_X, by + bh + 2, { align: 'left', colour: ready || !s.strideEver ? PAL.yellow : tighter || s.k === RACES - 1 ? PAL.yellow : PAL.good });
   if (ready || !s.strideEver) text(c, 'HITS THE LINE', BAR_X, by + bh + 10, { align: 'left', colour: PAL.yellow });
   // the marker, and in the countdown a demonstration of it: the mark runs to the line and the feet light

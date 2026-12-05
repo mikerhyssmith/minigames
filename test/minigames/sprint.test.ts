@@ -7,7 +7,7 @@ import type { GameMessage } from '../../src/minigames/types';
 import {
   CUTOFF_MS, FALSE_START_MS, FLY_PERFECTS, FLY_PERIOD, FLY_SPEED, GEAR_PERIOD, GEAR_SPEED, MISS_DECAY, PAR_RACE_MS, PAR_TOTAL_MS, RACES,
   RaceBook, SHIFT_HITS, STEP_MS, STUMBLE_FACTOR, TOP_GEAR, WINDOW_MS, buildSchedule, beatWindow, createState, dnfTime, finishMessage,
-  parDistance, parseFinish, periodOf, press, raceAt, restore, resultSpec, runnerView, score, step, windowStart, POSE, START_SPEED,
+  PaceTracker, parDistance, parseFinish, periodOf, press, projectRace, raceAt, restore, resultSpec, runnerView, score, step, windowStart, POSE, START_SPEED,
   type SprintEvent, type SprintState,
 } from '../../src/minigames/sprint/logic';
 
@@ -590,5 +590,53 @@ describe('the runner on screen', () => {
     expect(runnerView(s, s.race.finishAt! + 2000, false).pose).toBe(POSE.cheer);
     expect(runnerView(s, s.race.finishAt! + 2000, false).dist).toBeGreaterThan(100);
     expect(runnerView(s, s.race.finishAt! + 2000, false).dist).toBeLessThan(112);
+  });
+});
+
+// ---------------------------------------------------------------- what the strip and the labels say
+describe('projections and labels', () => {
+  it('a race is projected from the pace of the last second, and not before 15 m or before the gun', () => {
+    expect(projectRace(-100, 0, 5)).toBeNull();
+    expect(projectRace(1000, 10, 8)).toBeNull();           // too early to say
+    expect(projectRace(1000, 20, null)).toBeNull();        // no pace yet
+    expect(projectRace(4000, 40, 10)).toBe(10000);         // 4 s so far + 60 m at 10 m/s
+    expect(projectRace(8000, 100, 12)).toBe(8000);         // over the line: the time it was
+    const p = new PaceTracker();
+    expect(p.pace()).toBeNull();
+    for (let t = 0; t <= 1000; t += 50) p.sample(t, t * 0.01); // 10 m/s
+    expect(p.pace()).toBeCloseTo(10, 6);
+    for (let t = 1050; t <= 3000; t += 50) p.sample(t, 10 + (t - 1000) * 0.012); // 12 m/s: only the last second counts
+    expect(p.pace()).toBeCloseTo(12, 1);
+  });
+
+  it('a race that is not finished says NO FINISH, how many metres short, and the time it counts', () => {
+    const s = play(3, (st) => (st.race.mode === 'wait' && !st.race.falseStart ? st.sched[st.k]!.gun + 200 : null), 3, 20000).s;
+    expect(s.dnfs[0]).toBe(true);
+    const l = s.labels.find((x) => x.race === 0)!;
+    expect(l.lines[0]).toBe('NO FINISH');
+    expect(l.lines[1]).toMatch(/^\d+ M SHORT$/);
+    expect(l.lines[2]).toBe((s.times[0]! / 1000).toFixed(2));
+    expect(l.tone).toBe('bad');
+  });
+
+  it('a false start says so once, with its 0.5 s', () => {
+    const s = atGun(3, 0);
+    s.t = s.sched[0]!.set + 50;
+    press(s, s.sched[0]!.set + 100);
+    const labels = s.labels.filter((x) => x.lines[0] === 'FALSE START');
+    expect(labels).toHaveLength(1);
+    expect(labels[0]!.lines[1]).toBe('+0.5s');
+  });
+
+  it('the hint counts strides: three in the whole round', () => {
+    const { s } = (() => {
+      const st = atGun(3, 0);
+      while (st.t < st.sched[0]!.gun) step(st);
+      press(st, st.sched[0]!.gun + 100);
+      return { s: st };
+    })();
+    expect(s.strideCount).toBe(0);
+    for (let i = 0; i < 3; i++) press(s, s.race.due!);
+    expect(s.strideCount).toBe(3);
   });
 });
