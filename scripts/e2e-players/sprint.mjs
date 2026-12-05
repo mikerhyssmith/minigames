@@ -6,7 +6,7 @@
 // second race. 'idle' never touches the screen (the phone still sends a result for every race).
 
 export const game = {
-  ms: 43000,
+  ms: 46000,
   dir: 'lower',
   mid: 9000,
   order: [['good'], ['poor'], ['idle']],

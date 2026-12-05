@@ -1,17 +1,17 @@
 // sprint: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
-// A bot runs three races on the shared schedule (src/minigames/sprint/logic.ts: windows at 500 + 14000 k, set 1500 in,
+// A bot runs three races on the shared schedule (src/minigames/sprint/logic.ts: windows at 500 + 15000 k, set 1500 in,
 // the gun 800 to 1500 after set, seeded). It says where it is while it runs (['g', lane, decimetres, pose], volatile)
 // and, at each line, ['f', race, ms, total], the message the phones fold into their strips. Race times are
 // the bot's own habit: a strong one runs 8.3 to 9.4 s a race, a weak one 9.8 to 11.4 s; one in twenty does not finish
-// (the cut-off, 10.5 s plus 150 ms a metre left). Self-contained: the constants mirror logic.ts.
+// (the cut-off, 12 s plus 150 ms a metre left). Self-contained: the constants mirror logic.ts.
 
 const RACES = 3;
-const WINDOW = 14000;
+const WINDOW = 15000;
 const FIRST = 500;
 const SET_AFTER = 1500;
 const GUN_MIN = 800;
 const GUN_SPAN = 700;
-const CUTOFF = 10500;
+const CUTOFF = 12000;
 const POSE = { marks: 0, set: 1, start: 2, run: 3, dip: 5, cheer: 7, slump: 8 };
 
 // mulberry32, as src/shared/rng.ts, so the guns fall where every phone says.

@@ -12,7 +12,7 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  FINAL_BANNER_MS, FLY_SPEED, GEAR_SPEED, PAR_RACE_MS, POSE, POSE_ANIM, RACES, TOP_GEAR, TRACK_M, WINDOW_PERFECT, beatWindow, gapText,
+  CUTOFF_MS, FINAL_BANNER_MS, FLY_SPEED, GEAR_SPEED, PAR_RACE_MS, POSE, POSE_ANIM, RACES, TOP_GEAR, TRACK_M, WINDOW_PERFECT, beatWindow, gapText,
   type Label, type PoseCode, type RunnerView, type SprintState,
 } from './logic';
 
@@ -252,8 +252,10 @@ function drawMeter(c: C, v: PhoneView): void {
   rect(c, ZONE_X, by + 1, 1, bh - 2, PAL.white);
   // the window, in words that say what it asks (race 2 and 3 are tighter, and say so for the first seconds)
   const tighter = s.k > 0 && v.phase === 'playing' && t - s.sched[s.k]!.start < 4500;
-  const info = ready || !s.strideEver ? 'TAP WHEN THE MARK' : tighter ? 'TIGHTER BEAT' : 'ON THE BEAT';
-  text(c, info, BAR_X, by + bh + 2, { align: 'left', colour: ready || !s.strideEver ? PAL.yellow : tighter || s.k === RACES - 1 ? PAL.yellow : PAL.good });
+  const newBeat = running && r.newBeat;
+  const smaller = s.k === RACES - 1 ? 'FINAL: SMALLER WINDOW' : 'SMALLER WINDOW';
+  const info = ready || !s.strideEver ? 'TAP WHEN THE MARK' : newBeat ? 'NEW BEAT' : tighter ? smaller : 'ON THE BEAT';
+  text(c, info, BAR_X, by + bh + 2, { align: 'left', colour: ready || !s.strideEver || newBeat ? PAL.yellow : tighter || s.k === RACES - 1 ? PAL.yellow : PAL.good });
   if (ready || !s.strideEver) text(c, 'HITS THE LINE', BAR_X, by + bh + 10, { align: 'left', colour: PAL.yellow });
   // the marker, and in the countdown a demonstration of it: the mark runs to the line and the feet light
   let beatLit = false;
@@ -285,12 +287,18 @@ function drawMeter(c: C, v: PhoneView): void {
   drawFoot(c, PAD_X + 6, PAD_Y - 2, beatLit, false);
   // speed, with a tick at each gear's target and the flying one
   const sy = METER_TOP + 50;
-  text(c, 'SPEED', BAR_X, sy, { colour: PAL.mist });
-  const frac = r.mode === 'run' ? r.v / FLY_SPEED : 0;
-  const sx0 = 40;
-  const sw = 84;
-  bar(c, sx0, sy - 1, sw, 9, Math.min(1, frac), v.me.colour);
-  for (let g = 1; g <= TOP_GEAR; g++) rect(c, sx0 + 1 + Math.round((GEAR_SPEED[g]! / FLY_SPEED) * (sw - 2)), sy, 1, 7, PAL.white);
+  if (ready) {
+    // the gear rule, in the countdown (the speed bar has nothing to show yet)
+    text(c, '3 ON THE BEAT = FASTER', BAR_X, sy, { colour: PAL.good });
+    text(c, '2 SLIPS = SLOWER', BAR_X, sy + 8, { colour: PAL.bad });
+  } else {
+    text(c, 'SPEED', BAR_X, sy, { colour: PAL.mist });
+    const frac = r.mode === 'run' ? r.v / FLY_SPEED : 0;
+    const sx0 = 40;
+    const sw = 84;
+    bar(c, sx0, sy - 1, sw, 9, Math.min(1, frac), v.me.colour);
+    for (let g = 1; g <= TOP_GEAR; g++) rect(c, sx0 + 1 + Math.round((GEAR_SPEED[g]! / FLY_SPEED) * (sw - 2)), sy, 1, 7, PAL.white);
+  }
   // what to do now, every time it applies (also while the hand shows it)
   let word: string | null = null;
   let col: string = PAL.yellow;
@@ -299,7 +307,7 @@ function drawMeter(c: C, v: PhoneView): void {
     else if (r.mode === 'wait' && r.falseStart) { word = 'FALSE START: WAIT'; col = PAL.bad; }
     else if (r.mode === 'wait' && t < s.sched[s.k]!.gun) { word = t < s.sched[s.k]!.set ? 'GET READY' : 'WAIT FOR THE GUN'; col = PAL.white; }
     else if (r.mode === 'wait') word = 'TAP NOW!';
-  } else if (ready) { word = 'WAIT FOR THE GUN'; col = PAL.white; }
+  }
   if (v.hint && !(v.phase === 'playing' && r.mode === 'wait' && !r.falseStart && t < s.sched[s.k]!.gun)) { word = 'TAP ON THE BEAT'; col = PAL.yellow; }
   if (word) text(c, word, BAR_X, METER_TOP + 62, { align: 'left', colour: col, shadow: true });
 }
@@ -407,14 +415,14 @@ export function drawPhone(c: C, v: PhoneView): void {
   let mainCol: string = PAL.yellow;
   let sub: string | null = null;
   if (v.phase === 'ready') {
-    main = `RACE 1 IN ${Math.max(1, Math.ceil((sched.start - v.now) / 1000))}`;
-    sub = 'GET READY';
+    main = 'GET READY'; // the kit counts 3, 2, 1: one number on the screen at a time
+    sub = `FINISH INSIDE ${CUTOFF_MS / 1000} S`;
   } else {
     if (r.mode === 'wait') {
       const final = s.k === RACES - 1;
       if (s.t < sched.set) {
         main = final && s.t - sched.start < FINAL_BANNER_MS ? 'FINAL' : 'ON YOUR MARKS';
-        sub = final ? 'FINAL RACE' : s.k > 0 ? 'TIGHTER BEAT' : 'THEN WAIT FOR THE GUN';
+        sub = final ? 'FINAL: SMALLER WINDOW' : s.k > 0 ? 'SMALLER WINDOW' : 'THEN WAIT FOR THE GUN';
       } else if (s.t < sched.gun) {
         main = 'SET';
         sub = final ? 'FINAL RACE' : 'WAIT FOR THE GUN';
@@ -465,8 +473,7 @@ export function drawPhone(c: C, v: PhoneView): void {
     const sinceGun = s.t - sched.gun;
     const left = sched.cutoff - s.t;
     if (r.mode === 'run' && left <= 3000 && left > 0) {
-      const flash = Math.floor(v.t / 250) % 2 === 0;
-      text(c, `CUT-OFF ${Math.ceil(left / 1000)}`, 176, 22, { align: 'right', colour: flash ? PAL.bad : PAL.white });
+      text(c, `CUT-OFF IN ${Math.ceil(left / 1000)}`, 176, 22, { align: 'right', colour: PAL.orange });
     } else {
       const shown = r.mode === 'done' ? (r.timeMs ?? 0) : sinceGun;
       const str = sinceGun < 0 && r.mode !== 'done' ? '--' : secs(shown);

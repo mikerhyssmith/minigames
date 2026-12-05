@@ -277,14 +277,14 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     title: '100 Metres',
     instruction: 'Tap on the gun, then on the beat. Lowest total over three races wins.',
     icon: '🏃',
-    durationMs: 43000,
+    durationMs: 46000,
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
     howTo: 'On the beat, not faster.',
     gesture: 'tap-rhythm',
     par: 30000,
-    scoreRange: [21000, 78000], // three races of at least 7 s; at most 10500 + 150 * 100 (+500) each
+    scoreRange: [21000, 83000], // three races of at least 7 s; at most 12000 + 150 * 100 (+500) each
     parked: true,
   },
 };

@@ -19,9 +19,13 @@ export const FINISH_D = FIRST_GATE_D + GATE_SPACING * (GATES - 1) + 100; // 11 2
 export const START_X = 180;
 export const NET_L = 20;
 export const NET_R = 340;
-export const WIDE_GAP = 140;       // gates 1 to 4: fixed, wide, gently offset (T3: not seeded)
+export const WIDE_GAP = 140;       // gates 1 to 6: wide (1 to 4 are also fixed and gently offset: T3, not seeded)
 export const GAP = 100;            // every later gate
 export const FIXED_GATES = 4;
+export const WIDE_GATES = 6;       // gates 1 to 6 have the wide gap (no gate-5 trap)
+export const EASY_GATES = 8;       // offsets stay at most EASY_OFFSET through this gate, then grow to OFFSET_MAX
+export const EASY_OFFSET = 50;
+export const GATE_TOL = 4;        // u of tolerance either side of the gap, for the skier's boots
 export const FINAL_GATE = 29;      // FINAL GATES: the leader reaching this gate (the last eight)
 export const OFFSET_MIN = 40;      // gate centre = 180 +- (OFFSET_MIN to OFFSET_MAX), alternating sides
 export const OFFSET_MAX = 84;
@@ -40,8 +44,8 @@ export const TUCK_ACCEL = 110;
 export const V_MIN = 260;          // carving subtracts CARVE_DECEL down to this
 export const CARVE_DECEL = 70;
 export const LAT_V = 240;          // holding pushes the sideways speed towards +-LAT_V at LAT_ACCEL...
-export const LAT_ACCEL = 700;
-export const LAT_BRAKE = 500;      // ...letting go brings it to 0 at this
+export const LAT_ACCEL = 1200;
+export const LAT_BRAKE = 900;      // ...letting go brings it to 0 at this
 export const NET_CUT = 0.6;        // forward speed after the nets: 40% lost
 export const NET_FALL_MS = 600;    // the fall pose
 export const NET_CLEAR = 6;        // u away from the nets before they can cut again
@@ -61,8 +65,8 @@ export interface Gate {
 
 const cache = new Map<number, Gate[]>();
 
-// The 36 gates for a seed. Gates 1 to 4 do not depend on it. Then the offsets grow from 50 to 120 and alternate
-// sides; the last eight are the widest swings.
+// The 36 gates for a seed. Gates 1 to 4 do not depend on it. Gates 5 and 6 are wide too. Offsets stay at most
+// 50 u through gate 8, then grow to 84 and alternate sides; the last eight are the widest swings.
 export function buildCourse(seed: number): Gate[] {
   const hit = cache.get(seed);
   if (hit) return hit;
@@ -76,12 +80,18 @@ export function buildCourse(seed: number): Gate[] {
       gates.push({ n, d, cx, gap: WIDE_GAP, side: cx > START_X ? 1 : -1 });
       continue;
     }
-    const k = (n - FIXED_GATES - 1) / (GATES - FIXED_GATES - 1); // 0..1
-    const base = OFFSET_MIN + (OFFSET_MAX - OFFSET_MIN) * k;
-    const jitter = (rng.next() - 0.5) * 2 * 12 * (1 - 0.5 * k);
-    const off = Math.round(Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, base + jitter)));
+    let off: number;
+    if (n <= EASY_GATES) {
+      const base = OFFSET_MIN + (EASY_OFFSET - OFFSET_MIN) * ((n - FIXED_GATES - 1) / (EASY_GATES - FIXED_GATES - 1));
+      off = Math.round(Math.max(OFFSET_MIN, Math.min(EASY_OFFSET, base + (rng.next() - 0.5) * 2 * 6)));
+    } else {
+      const k = (n - EASY_GATES - 1) / (GATES - EASY_GATES - 1); // 0..1
+      const base = EASY_OFFSET + (OFFSET_MAX - EASY_OFFSET) * k;
+      const jitter = (rng.next() - 0.5) * 2 * 10 * (1 - 0.5 * k);
+      off = Math.round(Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, base + jitter)));
+    }
     const side: 1 | -1 = n % 2 === 1 ? 1 : -1; // gate 1 is on the right: odd gates right, even left
-    gates.push({ n, d, cx: START_X + side * off, gap: GAP, side });
+    gates.push({ n, d, cx: START_X + side * off, gap: n <= WIDE_GATES ? WIDE_GAP : GAP, side });
   }
   cache.set(seed, gates);
   return gates;
@@ -149,7 +159,7 @@ export function advance(c: Core, hold: Hold, gates: Gate[], out?: StepEvent[]): 
     const g = gates[c.next]!;
     const f = c.d > d0 ? (g.d - d0) / (c.d - d0) : 1;
     const xg = x0 + (c.x - x0) * f;
-    if (Math.abs(xg - g.cx) > g.gap / 2) {
+    if (Math.abs(xg - g.cx) > g.gap / 2 + GATE_TOL) {
       c.missed++;
       out?.push({ kind: 'miss', gate: g.n });
     } else out?.push({ kind: 'pass', gate: g.n });
@@ -517,19 +527,39 @@ export function strongPolicy(c: Core, gates: Gate[], o: StrongOpts = STRONG, pen
   return best;
 }
 
-// The weak skier: steers for the centre of the next gate only when it is within 450 u of it, holds until it is lined
-// up (it only allows for half of its own momentum, so it over-carves), and sees the world 300 ms late (withReaction).
-export const WEAK_SIGHT = 450;         // u: it starts steering for a gate this close
-export const WEAK_LINED = 30;       // u from the centre inside which it lets go
-export const WEAK_MOMENTUM = 0.4;   // the share of its coasting distance it allows for
-export const WEAK_LEAD = 0.3;       // s of its own sideways speed it allows for (the reaction time it knows it has)
-export function weakPolicy(c: Core, gates: Gate[]): Hold {
-  const g = gates[c.next];
-  if (!g || g.d - c.d > WEAK_SIGHT) return 0;
-  const stop = c.x + c.vx * WEAK_LEAD + WEAK_MOMENTUM * ((c.vx * Math.abs(c.vx)) / (2 * LAT_BRAKE));
-  if (stop < g.cx - WEAK_LINED) return 1;
-  if (stop > g.cx + WEAK_LINED) return -1;
-  return 0;
+// The weak skier is a person, not a tuned chaser. Each time a new gate becomes the next one it takes REACT_MS +- REACT_SD
+// (Gaussian) to notice, and carries on with what it was doing meanwhile; it only starts turning for a gate once that
+// gate is START_AHEAD u away; it picks a line across the gate with an error of AIM_SD u (sd) from the centre, holds
+// towards it and lets go when it is within LET_GO u of it (so it coasts a little past), and tucks when lined up.
+export interface PersonOpts {
+  reactMs: number;
+  reactSd: number;
+  startAhead: number;
+  letGo: number;
+  aimSd: number;
+}
+export const WEAK_PERSON: PersonOpts = { reactMs: 300, reactSd: 80, startAhead: 250, letGo: 20, aimSd: 15 };
+
+export function personPolicy(seed: number, o: PersonOpts = WEAK_PERSON): (c: Core, gates: Gate[]) => Hold {
+  const rng = createRng((seed * 7919 + 13) >>> 0);
+  const gauss = (): number => Math.sqrt(-2 * Math.log(1 - rng.next())) * Math.cos(2 * Math.PI * rng.next());
+  let lastNext = -1;
+  let noticeAt = 0;
+  let aim = START_X;
+  let cur: Hold = 0;
+  return (c, gates) => {
+    const time = c.step * STEP_MS;
+    const g = gates[c.next];
+    if (c.next !== lastNext) {
+      lastNext = c.next;
+      noticeAt = time + Math.max(120, o.reactMs + o.reactSd * gauss());
+      aim = (g ? g.cx : START_X) + o.aimSd * gauss();
+    }
+    if (time < noticeAt) return cur;
+    if (!g || g.d - c.d > o.startAhead) return (cur = 0);
+    const e = aim - c.x;
+    return (cur = Math.abs(e) <= o.letGo ? 0 : e > 0 ? 1 : -1);
+  };
 }
 
 // Wraps a policy with a reaction time: the hold it returns is the one it decided `reactionMs` ago.

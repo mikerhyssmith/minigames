@@ -16,7 +16,7 @@ import {
 // time, between steps, exactly as the phone's touch handler does.
 type Policy = (s: SprintState, rng: ReturnType<typeof createRng>) => number | null;
 
-function play(seed: number, policy: Policy, seedRng = seed, until = 43000): { s: SprintState; events: SprintEvent[] } {
+function play(seed: number, policy: Policy, seedRng = seed, until = 46000): { s: SprintState; events: SprintEvent[] } {
   const s = createState(seed);
   const rng = createRng(seedRng + 99);
   const events: SprintEvent[] = [];
@@ -112,13 +112,13 @@ describe('schedule', () => {
       const sch = buildSchedule(seed);
       expect(sch).toHaveLength(3);
       sch.forEach((r, k) => {
-        expect(r.start).toBe(500 + 14000 * k);
+        expect(r.start).toBe(500 + 15000 * k);
         expect(r.set).toBe(r.start + 1500);
         expect(r.gun - r.set).toBeGreaterThanOrEqual(800);
         expect(r.gun - r.set).toBeLessThanOrEqual(1500);
         expect(r.cutoff).toBe(r.gun + CUTOFF_MS);
-        expect(r.cutoff).toBeLessThan(r.end);
-        expect(r.end - r.start).toBe(14000);
+        expect(r.cutoff).toBeLessThanOrEqual(r.end);
+        expect(r.end - r.start).toBe(15000);
       });
     }
     const delays = new Set(Array.from({ length: 50 }, (_, seed) => buildSchedule(seed)[0]!.gun - buildSchedule(seed)[0]!.set));
@@ -127,14 +127,14 @@ describe('schedule', () => {
 
   it('raceAt follows the windows', () => {
     expect(raceAt(0)).toBe(0);
-    expect(raceAt(14499)).toBe(0);
-    expect(raceAt(14500)).toBe(1);
-    expect(raceAt(28500)).toBe(2);
-    expect(raceAt(43000)).toBe(2);
+    expect(raceAt(14999)).toBe(0);
+    expect(raceAt(15500)).toBe(1);
+    expect(raceAt(30500)).toBe(2);
+    expect(raceAt(46000)).toBe(2);
   });
 
   it('the window is wider in the first race, and the five gears are 520 to 270 ms with rising speeds', () => {
-    expect([beatWindow(0), beatWindow(1), beatWindow(2)]).toEqual([80, 60, 60]);
+    expect([beatWindow(0), beatWindow(1), beatWindow(2)]).toEqual([80, 60, 50]);
     expect([...GEAR_PERIOD]).toEqual([520, 440, 370, 310, 270]);
     expect(FLY_PERIOD).toBe(250);
     for (let g = 1; g < GEAR_SPEED.length; g++) expect(GEAR_SPEED[g]!).toBeGreaterThan(GEAR_SPEED[g - 1]!);
@@ -274,7 +274,7 @@ describe('strides: the gears', () => {
 
   it('the second failure within four strides drops the gear (DOWN A GEAR); a failure after four clean strides is forgiven again', () => {
     const { s } = started();
-    hits(s, SHIFT_HITS); // gear 1
+    hits(s, SHIFT_HITS + 1); // gear 1, and the free stride after the shift is used up
     const miss = (): SprintEvent[] => {
       const out: SprintEvent[] = [];
       const due = s.race.due!;
@@ -282,13 +282,10 @@ describe('strides: the gears', () => {
       return out;
     };
     expect(miss().some((e) => e.kind === 'shift')).toBe(false); // the first: forgiven
-    hits(s, 3);
-    const second = miss(); // three strides later: the second failure within four
-    expect(second.some((e) => e.kind === 'shift' && e.dir === -1)).toBe(true);
-    expect(s.race.gear).toBe(1); // the three hits had shifted up to gear 2; the second failure took it back
-    // the count starts again: the next failure is forgiven, even soon after
     hits(s, 1);
-    expect(press(s, s.race.due! - 200).some((e) => e.kind === 'shift')).toBe(false);
+    const second = miss(); // two strides later: the second failure within four
+    expect(second.some((e) => e.kind === 'shift' && e.dir === -1)).toBe(true);
+    expect(s.race.gear).toBe(0);
     // four clean strides later a failure is a first one again
     hits(s, 5);
     const g = s.race.gear;
@@ -298,7 +295,7 @@ describe('strides: the gears', () => {
 
   it('a press outside the window is a stumble: speed x 0.85, the beat stays due; the second one in a row drops a gear', () => {
     const { s } = started();
-    hits(s, SHIFT_HITS);
+    hits(s, SHIFT_HITS + 1); // gear 1; the free stride is used up
     expect(s.race.gear).toBe(1);
     const v = s.race.v;
     const due = s.race.due!;
@@ -309,14 +306,56 @@ describe('strides: the gears', () => {
     expect(s.race.gear).toBe(1);
     expect(s.race.due).toBe(due);
     expect(runnerView(s, due - 190, false).pose).toBe(POSE.stumble);
-    const v1 = s.race.v;
     const again = press(s, due - 150);
     expect(again.some((e) => e.kind === 'shift' && e.dir === -1)).toBe(true);
     expect(s.race.gear).toBe(0);
-    expect(s.race.v).toBeCloseTo(v1 * STUMBLE_FACTOR, 9);
     // in the first gear there is no gear lower
+    press(s, due - 120);
     press(s, due - 100);
     expect(s.race.gear).toBe(0);
+  });
+
+  it('the first stride after a shift is free: no speed lost, and it does not count towards a down-shift', () => {
+    const { s } = started();
+    hits(s, SHIFT_HITS);
+    expect(s.race.gear).toBe(1);
+    expect(s.race.newBeat).toBe(true);
+    const v = s.race.v;
+    const due = s.race.due!;
+    while (s.t < due + beatWindow(1) + 40) step(s); // the beat of the new tempo goes by: free
+    expect(s.race.v).toBe(v);
+    expect(s.race.newBeat).toBe(false);
+    expect(s.race.gear).toBe(1);
+    // the free stride was not a first failure: the next two failures still need two
+    hits(s, 1);
+    const due2 = s.race.due!;
+    while (s.t < due2 + beatWindow(1) + 40) step(s); // the first counted failure: forgiven
+    expect(s.race.gear).toBe(1);
+  });
+
+  it('the critic: after a shift up, miss the next two beats, then tap three at the old tempo: at most one gear lost', () => {
+    const { s } = started();
+    hits(s, SHIFT_HITS * 2); // gear 2
+    expect(s.race.gear).toBe(2);
+    const g0 = s.race.gear;
+    for (let i = 0; i < 2; i++) {
+      const due = s.race.due!;
+      while (s.t < due + beatWindow(1) + 40) step(s);
+    }
+    // three taps at the old tempo (a period of gear 1 apart, off the new beat)
+    for (let i = 0; i < 3; i++) press(s, s.race.due! - 160 - i * 5);
+    expect(g0 - s.race.gear).toBeLessThanOrEqual(1);
+    expect(s.race.gear).toBeGreaterThanOrEqual(1);
+  });
+
+  it('from the top gear, one early tap then three at the old tempo cannot reach gear 1', () => {
+    const { s } = started(0);
+    hits(s, SHIFT_HITS * TOP_GEAR + 1);
+    expect(s.race.gear).toBe(TOP_GEAR);
+    for (let i = 0; i < 4; i++) press(s, s.race.due! - 150 - i);
+    expect(s.race.gear).toBeGreaterThanOrEqual(TOP_GEAR - 1);
+    for (let i = 0; i < 8; i++) press(s, s.race.due! - 150 - i); // even a long run of stumbles: one drop in four strides
+    expect(s.race.gear).toBeGreaterThanOrEqual(TOP_GEAR - 3);
   });
 
   it('a second press in the same window is a stumble: only the first is judged', () => {
@@ -368,6 +407,7 @@ describe('strides: the gears', () => {
     const { s } = started(0);
     hits(s, SHIFT_HITS * TOP_GEAR);
     expect(s.race.flying).toBe(true);
+    hits(s, 1); // the free stride after the last shift
     const due = s.race.due!;
     while (s.t < due + 100) step(s);
     expect(s.race.flying).toBe(false);
@@ -407,19 +447,19 @@ describe('a race', () => {
     // pressing exactly on the gun, every beat dead on: the fastest possible
     const best = play(3, runner(0, 0), 3, 20000).s.times[0]!;
     expect(best).toBeGreaterThanOrEqual(7000);
-    expect(dnfTime(0)).toBe(10500 + 15000);
-    expect(dnfTime(100)).toBe(10500);
+    expect(dnfTime(0)).toBe(12000 + 15000);
+    expect(dnfTime(100)).toBe(12000);
   });
 
-  it('a race not finished by the cut-off counts 10500 + 150 per metre left', () => {
+  it('a race not finished by the cut-off counts 12000 + 150 per metre left', () => {
     const s = play(3, never, 3, 20000).s;
-    expect(s.times[0]).toBe(25500); // never moved: 100 m left
+    expect(s.times[0]).toBe(27000); // never moved: 100 m left
     expect(s.dnfs[0]).toBe(true);
     const slow: Policy = (st) => (st.race.mode === 'wait' && !st.race.falseStart ? st.sched[st.k]!.gun + 200 : null); // starts, then stands (decays)
     const t = play(3, slow, 3, 20000).s;
     expect(t.dnfs[0]).toBe(true);
-    expect(t.times[0]).toBeGreaterThan(10500);
-    expect(t.times[0]).toBeLessThan(25500);
+    expect(t.times[0]).toBeGreaterThan(12000);
+    expect(t.times[0]).toBeLessThan(27000);
   });
 
   it('the total is the sum of the three race times, score() the same, and a false start counts in the time', () => {
@@ -433,7 +473,7 @@ describe('a race', () => {
   it('the worst and the best round the rules allow are inside the meta score range', () => {
     const [lo, hi] = MINIGAMES['sprint']!.scoreRange!;
     const idle = play(5, never).s;
-    expect(idle.total).toBe(3 * 25500);
+    expect(idle.total).toBe(3 * 27000);
     expect(idle.total).toBeLessThanOrEqual(hi);
     const best = play(5, runner(0, 0)).s;
     expect(best.total).toBeGreaterThanOrEqual(lo);
@@ -462,6 +502,28 @@ describe('skill', () => {
     const n60 = totals(newcomer60);
     const p90 = totals(player90);
     const mashes = MASH_RATES.map((rate) => ({ rate, all: totals(mash(rate)), first: [1, 2, 3].map((sd) => play(sd, mash(rate), sd).s.total) }));
+    const finishers = (p: Policy): number => SEEDS.filter((seed) => play(seed, p, seed).s.dnfs.every((d) => !d)).length;
+    const weakFinish = finishers(weak);
+    const n60Finish = finishers(newcomer60);
+    // the critic's habit: misses the two beats after every shift up, and presses 4 beats in 5 otherwise
+    const afterShift = (): Policy => {
+      let seen = -Infinity;
+      let skip = 0;
+      return (st, rng) => {
+        const r = st.race;
+        if (r.mode === 'run' && r.shiftDir === 1 && r.shiftAt !== seen && r.shiftAt > -Infinity) {
+          seen = r.shiftAt;
+          skip = 2;
+        }
+        if (r.mode === 'run' && r.due !== null && skip > 0) {
+          skip--;
+          return null;
+        }
+        return newcomer(0.8)(st, rng);
+      };
+    };
+    const afterRuns = SEEDS.map((seed) => play(seed, afterShift(), seed).s);
+    const afterFinish = afterRuns.filter((x) => x.dnfs.every((d) => !d)).length;
     let strongBeatsWeak = 0;
     SEEDS.forEach((_, i) => {
       if (strongs[i]! < weaks[i]!) strongBeatsWeak++;
@@ -469,7 +531,8 @@ describe('skill', () => {
     // eslint-disable-next-line no-console
     console.log(
       `all perfect ${allPerfect}, all good ${good}, strong median ${median(strongs)}, rhythm tapper median ${median(rhythm)}, weak (3 beats in 4) median ${median(weaks)}, newcomer at 60% ${median(n60)}, player at 90% ${median(p90)}, idle ${idle};` +
-      ` mash medians ${mashes.map((m) => `${m.rate}/s ${median(m.all)}`).join(', ')}; strong beats weak ${strongBeatsWeak}/40`,
+      ` mash medians ${mashes.map((m) => `${m.rate}/s ${median(m.all)}`).join(', ')}; strong beats weak ${strongBeatsWeak}/40;` +
+      ` all three races finished: weak ${weakFinish}/40, 60% ${n60Finish}/40, after-shift newcomer ${afterFinish}/40 (median ${median(afterRuns.map((x) => x.total))})`,
     );
     // strong: 25.5 to 26.5 s, at least 1.5 s slower than all perfect (room at the top)
     expect(median(strongs)).toBeGreaterThanOrEqual(25500);
@@ -480,6 +543,8 @@ describe('skill', () => {
     expect(median(weaks)).toBeGreaterThanOrEqual(31500);
     expect(median(weaks)).toBeLessThanOrEqual(33000);
     expect(median(n60)).toBeLessThan(37000);
+    expect(n60Finish).toBeGreaterThanOrEqual(30);
+    expect(afterFinish).toBe(40); // a newcomer who misses the two beats after every shift up still finishes every race
     expect(median(p90)).toBeLessThan(median(weaks));
     expect(median(p90)).toBeGreaterThan(median(strongs));
     expect(strongBeatsWeak / 40).toBeGreaterThanOrEqual(0.9);
@@ -522,7 +587,7 @@ describe('results on the channel', () => {
     expect(book.standings()[0]!.player.id).toBe('b');
     book.push(msg('a', 30000, finishMessage(1, 9840, 9840))); // an old one arriving late
     expect(book.get('a')!.score).toBe(18840);
-    expect(JSON.stringify(finishMessage(3, 25500, 76500)).length).toBeLessThan(200);
+    expect(JSON.stringify(finishMessage(3, 27000, 81000)).length).toBeLessThan(200);
     expect(parseFinish(['f', 4, 1, 1])).toBeNull();
     expect(parseFinish(['f', 1, 9000, 9000])).toEqual({ race: 1, ms: 9000, total: 9000 });
     const rb = new RaceBook();
