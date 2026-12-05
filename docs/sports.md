@@ -560,7 +560,7 @@ save or goal on that shot. A shot counter `Shot 4 of 12`.
 **How a round unfolds.** 12 shots, one every 3.2 s on a shared schedule
 starting 1.0 s after go: run-up 1.0 s, kick, flight, result. Shots 1 and 2 are slow and low to the
 middle-left and middle-right (fixed, T3). From shot 3 targets are seeded over
-the whole goal; flight time falls from 700 ms to 480 ms; from shot 8 some
+the whole goal; flight time falls from 700 ms to 440 ms; from shot 8 some
 shots bend in the last 40% of their flight (the shadow shows the true line).
 `LAST PENALTY` on shot 12. The run-up angle hints at the side (seeded, true
 seven times in ten): a newcomer can ignore it, a good keeper reads it for the
@@ -570,8 +570,9 @@ fast late shots.
 the keeper: about 60 u tall (the rig's `normal` figure is about 30 px), with
 the reach the dives give through `handAt`. Dive time
 150 ms plus distance / 900 u/s (about 290 ms to a corner). Save if the gloves
-are within 26 u of the ball as it crosses the line, or the ball is within
-30 u of the keeper's centre and he has not dived. A dive before the
+are within 30 u of the ball as it crosses the line, or the ball is within
+34 u of the keeper's centre and he has not dived (fix 1: 26 and 30 left a
+decent newcomer at 4 saves). A dive before the
 kick counts (a guess) and cannot be changed.
 
 **Scoring.** Higher wins: `saves * 10000 + quality`, quality summed over
@@ -591,7 +592,7 @@ the touch, so others animate it at the right moment) and `['r', shot, saved,
 quality, total]` when the shot is decided (the phone's own judgement is the
 truth; `total` lets a reloaded phone rebuild its shots).
 
-**One player and twelve.** Solo: par 7 saves. Twelve: rival keepers
+**One player and twelve.** Solo: par 6 saves. Twelve: rival keepers
 at `far`, initials only; the pips wrap to two rows.
 
 **Art.** A fixed orthographic camera: the keeper never changes size. Your
@@ -613,8 +614,8 @@ art team's football sprite in four steps (3, 5, 7, 9 px) at fixed points of
 its flight, never scaled smoothly; its ground shadow carries the true line.
 The stage shows the twelve keepers from the front.
 
-**Starting numbers.** 40 s, 12 shots, 3.2 s apart, flight 700 to 480 ms,
-glove reach 30 u, par 7.
+**Starting numbers.** 40 s, 12 shots, 3.2 s apart, flight 700 to 440 ms,
+glove reach 30 u, body 34 u, par 6 (fix 1; weak median 6, strong 10).
 
 ### 3.5 Archery (`archery`)
 
@@ -712,14 +713,15 @@ the fence at 400 ft, and the distance. Rivals' landing spots for the same
 pitch appear on the map in their colours. HR counter and pitch pips (12).
 
 **How a round unfolds.** 12 pitches, one every 3.4 s on a shared schedule
-starting 0.8 s after go: windup 1.1 s, flight, result. Pitches 1 and 2 are fixed fastballs down the
-middle at 520 ms. Then seeded types: fastball (520 ms falling to 420 ms by
+starting 0.8 s after go: windup 1.1 s, flight, result. Pitches 1 and 2 are fixed, slower pitches down the
+middle at 600 ms (so a blind fixed-delay tapper tuned to them misses the
+fastballs). Then seeded types: fastball (500 ms falling to 420 ms by
 the end), changeup (same windup, 780 ms), curveball (620 ms, drops 30 u).
 More changeups and curves late. `LAST PITCH` on 12.
 
 **Timing.** The error e = touch time + 120 ms (the swing) minus the ball's
-arrival time. |e| up to 35 ms: a home run, 400 to 470 ft (more for smaller
-|e|). 35 to 100 ms: in play, 380 down to 150 ft. Beyond 100 ms: a miss
+arrival time. |e| up to 30 ms: a home run, 400 to 470 ft (more for smaller
+|e|). 30 to 100 ms: in play, 380 down to 150 ft. Beyond 100 ms: a miss
 (`STRIKE`). Early hits are pulled, late ones go the other way (the angle is
 e scaled to +-45 degrees), so the map shows where you were early or late.
 
@@ -736,7 +738,7 @@ with HR counts; header `Pitch 9 of 12`.
 **Channel.** Normal `['r', pitch, feet, angle, total]` (feet 0 for a
 strike; `total` lets a reloaded phone rebuild its pitches).
 
-**One player and twelve.** Solo: par 4 HR. Twelve: map dots get initials
+**One player and twelve.** Solo: par at the weak median (fix 1 sets it). Twelve: map dots get initials
 only for home runs.
 
 **Art.** Your batter side-on at `normal` beside the plate (side view,
@@ -748,8 +750,8 @@ its flight, and the sky and stands along its path are flat dark bands so it
 never crosses detail. The field-map inset uses 3 x 3 px landing marks with
 outlines.
 
-**Starting numbers.** 42 s, 12 pitches, 3.4 s apart, HR window +-35 ms, par
-4 HR.
+**Starting numbers.** 42 s, 12 pitches, 3.4 s apart, HR window +-30 ms, par
+the weak median after fix 1 (likely 3 HR; it was 4 with +-35 ms).
 
 ### 3.7 Keirin (`cycling`)
 
