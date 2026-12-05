@@ -451,7 +451,7 @@ function drawRivalArcs(c: C, v: PhoneView, k: number): void {
     }
     if (isHr(h.feet) && age >= 0 && age < TAG_MS && tags < 3) {
       const str = `${r.player.name.toUpperCase().slice(0, 5)} HR ${h.feet}`;
-      text(c, str, 90, 143 + tags * 8, { align: 'center', colour: teamRamp(r.player.colour).light, shadow: true });
+      text(c, str, 90, 146 + tags * 9, { align: 'center', colour: teamRamp(r.player.colour).light, shadow: true });
       tags++;
     }
   }
@@ -538,7 +538,7 @@ export function drawStageWorld(c: C, v: StageView): void {
     text(c, str, 11, y + 2, { colour: PAL.yellow });
   });
   if (shown.length > 0) text(c, 'HOME RUNS', 4, 5, { colour: PAL.mist });
-  text(c, 'BOARD = HOME RUNS', w - 4, h - 9, { align: 'right', colour: PAL.mist });
+  text(c, 'BOARD = HOME RUNS', w - 4, 5, { align: 'right', colour: PAL.mist });
   void line;
   void bar;
 }
