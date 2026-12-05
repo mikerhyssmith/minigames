@@ -64,6 +64,8 @@ const newcomer = (p: number): Policy => (s, rng) => {
   return null;
 };
 const weak = newcomer(0.75); // three beats in four
+const newcomer60 = newcomer(0.6);
+const player90 = newcomer(0.9);
 // A masher: taps from the gun at a steady `rate` taps a second, whatever the beat.
 const mash = (rate: number): Policy => (s) => {
   const r = s.race;
@@ -457,6 +459,8 @@ describe('skill', () => {
     const rhythm = totals(runner(180, 40));
     const good = play(3, steady(40)).s.total;
     const idle = play(3, never).s.total;
+    const n60 = totals(newcomer60);
+    const p90 = totals(player90);
     const mashes = MASH_RATES.map((rate) => ({ rate, all: totals(mash(rate)), first: [1, 2, 3].map((sd) => play(sd, mash(rate), sd).s.total) }));
     let strongBeatsWeak = 0;
     SEEDS.forEach((_, i) => {
@@ -464,7 +468,7 @@ describe('skill', () => {
     });
     // eslint-disable-next-line no-console
     console.log(
-      `all perfect ${allPerfect}, all good ${good}, strong median ${median(strongs)}, rhythm tapper median ${median(rhythm)}, weak median ${median(weaks)}, idle ${idle};` +
+      `all perfect ${allPerfect}, all good ${good}, strong median ${median(strongs)}, rhythm tapper median ${median(rhythm)}, weak (3 beats in 4) median ${median(weaks)}, newcomer at 60% ${median(n60)}, player at 90% ${median(p90)}, idle ${idle};` +
       ` mash medians ${mashes.map((m) => `${m.rate}/s ${median(m.all)}`).join(', ')}; strong beats weak ${strongBeatsWeak}/40`,
     );
     // strong: 25.5 to 26.5 s, at least 1.5 s slower than all perfect (room at the top)
@@ -473,14 +477,17 @@ describe('skill', () => {
     expect(median(strongs)).toBeGreaterThanOrEqual(allPerfect + 1500);
     // weak: about 32 s, above par
     expect(median(weaks)).toBeGreaterThan(PAR_TOTAL_MS);
-    expect(median(weaks)).toBeGreaterThanOrEqual(31000);
-    expect(median(weaks)).toBeLessThanOrEqual(34000);
+    expect(median(weaks)).toBeGreaterThanOrEqual(31500);
+    expect(median(weaks)).toBeLessThanOrEqual(33000);
+    expect(median(n60)).toBeLessThan(37000);
+    expect(median(p90)).toBeLessThan(median(weaks));
+    expect(median(p90)).toBeGreaterThan(median(strongs));
     expect(strongBeatsWeak / 40).toBeGreaterThanOrEqual(0.9);
     expect(median(weaks)).toBeLessThan(idle);
-    // mashing loses, at every rate: more than 36 s on seeds 1 to 3 and in the median
+    // mashing loses, at every rate: more than 45 s on seeds 1 to 3 and in the median
     for (const m of mashes) {
-      for (const t of m.first) expect(t).toBeGreaterThan(36000);
-      expect(median(m.all)).toBeGreaterThan(36000);
+      for (const t of m.first) expect(t).toBeGreaterThan(45000);
+      expect(median(m.all)).toBeGreaterThan(45000);
     }
     // a steady tapper on the beat (+-40 ms) beats every masher, and the weak player
     for (const m of mashes) expect(median(rhythm)).toBeLessThan(median(m.all));

@@ -60,14 +60,14 @@ export function raceAt(t: number): number {
 // can lock on to it. Tuned in test/minigames/sprint.test.ts: all perfect about 8 s, all good about 9 s, a weak player
 // 10.5 to 11 s, and mashing slower than 12 s a race at any rate.
 export const GEAR_PERIOD = [520, 440, 370, 310, 270] as const;
-export const GEAR_SPEED = [9.5,11.2,12.2,12.8,13.2] as const;
+export const GEAR_SPEED = [10,11.5,12.2,12.6,13] as const;
 export const GEARS = GEAR_PERIOD.length;
 export const TOP_GEAR = GEARS - 1;
 export const FLY_PERIOD = 250;
-export const FLY_SPEED = 20.5;
+export const FLY_SPEED = 17;
 export const TOP_SPEED = FLY_SPEED;   // the speed bar's full scale
-export const EASE = 0.55;              // each stride the speed covers this part of the gap to the gear's target
-export const START_SPEED = 3.5;       // m/s the instant the runner leaves the blocks
+export const EASE = 0.6;              // each stride the speed covers this part of the gap to the gear's target
+export const START_SPEED = 4;       // m/s the instant the runner leaves the blocks
 export const SHIFT_HITS = 3;          // hits in a row (good or perfect) to shift up a gear
 export const FLY_PERFECTS = 6;        // perfects in a row, once in top gear: FLYING
 export const WINDOW_GOOD = [80, 60, 60] as const; // a press within this of the beat is a hit (race 1 is the forgiving one)
