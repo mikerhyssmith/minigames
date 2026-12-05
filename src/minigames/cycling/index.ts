@@ -130,6 +130,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           for (const e of events) {
             if (e.kind === 'finish' || e.kind === 'timeup') {
               const score = e.kind === 'finish' ? e.ms : e.score;
+              // the last pose goes out too, so the stage's did-not-finish estimate is the real score, not a stale one
+              if (e.kind === 'timeup') kit.ghosts.publish(0, s.pos * 10, poseCode(s));
               if (!sent) {
                 sent = true;
                 kit.send(resultMessage(score));
