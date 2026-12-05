@@ -170,6 +170,9 @@ function LobbySlot({ p, emote }: { p: PlayerInfo; emote?: { at: number } }) {
 export function Lobby({ state, emotes, joinText }: { state: RoomState; emotes: Emotes; joinText: string }) {
   const url = joinUrl(location.origin, state.code, location.search);
   const qr = useMemo(() => qrPath(url), [url]);
+  // The card is a fixed size: a longer join address (a tunnel host, a playlist) makes smaller modules, not a bigger
+  // card, so the two rows of players under it always fit.
+  const QR_CARD = 82;
   const host = state.players.find((p) => p.isHost && p.connected) ?? state.players.find((p) => p.isHost);
   const count = state.players.length;
   const status = count === 0 ? 'No players yet' : count === 1 ? '1 player' : `${count} players`;
@@ -177,7 +180,7 @@ export function Lobby({ state, emotes, joinText }: { state: RoomState; emotes: E
   return (
     <div class="screen lobby">
       <div class="lobby-top">
-        <div class="qr-card" data-join-url={url} style={`width:${px(qr.size * 2)};height:${px(qr.size * 2)}`}>
+        <div class="qr-card" data-join-url={url} style={`width:${px(QR_CARD)};height:${px(QR_CARD)}`}>
           <svg viewBox={`0 0 ${qr.size} ${qr.size}`} shape-rendering="crispEdges" role="img" aria-label={`QR code to join room ${state.code}`}>
             <rect width={qr.size} height={qr.size} fill="#fff" />
             <path d={qr.path} fill="#15132e" />
