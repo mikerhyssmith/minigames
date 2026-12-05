@@ -1,3 +1,548 @@
-// Slalom: the rules go here (pure, no DOM). Replaced by the game's builder.
+// Slalom rules: pure, seeded, no DOM and no kit. Units are the course's own (u along and across the slope), fixed
+// 1/60 s steps from game time, so every phone and the stage see the same gates and a skier who presses at the same
+// moments gets the same time on every phone.
+//
+// One run: a 1 s push-off, 36 gates 300 u apart, a finish line. Hold the left or right half to carve (the skier's
+// sideways speed leans towards +-240 u/s and slows it down), let go to tuck (sideways speed bleeds off, the skier
+// speeds up). A gate is missed when the skier's centre crosses its line outside the gap: +2 s. The nets at the edges
+// stop the sideways motion and cost 40% of the speed. Nothing here reads another player's message.
 
-export const STUB = true;
+import { createRng } from '../../shared/rng';
+import type { GameMessage } from '../types';
+import type { PlayerResult, ResultSpec } from '../kit/sports';
+
+// ---------------------------------------------------------------- the course
+export const GATES = 36;
+export const GATE_SPACING = 300;
+export const FIRST_GATE_D = 600;                          // the first gate is this far below the start
+export const FINISH_D = FIRST_GATE_D + GATE_SPACING * (GATES - 1) + 100; // 11 200
+export const START_X = 180;
+export const NET_L = 20;
+export const NET_R = 340;
+export const WIDE_GAP = 140;       // gates 1 to 4: fixed, wide, gently offset (T3: not seeded)
+export const GAP = 100;            // every later gate
+export const FIXED_GATES = 4;
+export const FINAL_GATE = 29;      // FINAL GATES: the leader reaching this gate (the last eight)
+export const OFFSET_MIN = 45;      // gate centre = 180 +- (OFFSET_MIN to OFFSET_MAX), alternating sides
+export const OFFSET_MAX = 100;
+const FIXED_CENTRES = [210, 140, 225, 125]; // gates 1 to 4 (offsets 30, 40, 45, 55: they alternate)
+
+export const DURATION_MS = 45000;  // meta.durationMs (test/minigames/skiing.test.ts checks)
+export const PAR_MS = 34000;       // meta.par: the solo yardstick (the test checks they agree)
+export const STEP_MS = 1000 / 60;  // the kit's fixed step (the test checks)
+const DT = 1 / 60;
+
+// ---------------------------------------------------------------- the skier
+export const PUSH_MS = 1000;       // the push-off at go: the skier speeds up by itself
+export const PUSH_ACCEL = 260;     // u/s^2 during it
+export const V_MAX = 520;          // tucking adds TUCK_ACCEL up to this
+export const TUCK_ACCEL = 110;
+export const V_MIN = 260;          // carving subtracts CARVE_DECEL down to this
+export const CARVE_DECEL = 70;
+export const LAT_V = 240;          // holding pushes the sideways speed towards +-LAT_V at LAT_ACCEL...
+export const LAT_ACCEL = 700;
+export const LAT_BRAKE = 500;      // ...letting go brings it to 0 at this
+export const NET_CUT = 0.6;        // forward speed after the nets: 40% lost
+export const NET_FALL_MS = 600;    // the fall pose
+export const NET_CLEAR = 6;        // u away from the nets before they can cut again
+export const MISS_MS = 2000;       // per missed gate
+export const FACE_V = 30;          // |lateral speed| above this turns the skier to face the way it is going
+export const DNF_BASE = 200000;    // an unfinished run scores DNF_BASE + units left + MISS_MS per miss
+export const SCORE_MIN = 21000;    // meta.scoreRange (the test checks the rules stay inside it)
+export const SCORE_MAX = DNF_BASE + FINISH_D + MISS_MS * GATES;
+
+export interface Gate {
+  n: number;      // 1-based
+  d: number;      // distance down the course
+  cx: number;     // centre of the gap
+  gap: number;
+  side: 1 | -1;   // which side of the centre line it sits on (+1: right)
+}
+
+const cache = new Map<number, Gate[]>();
+
+// The 36 gates for a seed. Gates 1 to 4 do not depend on it. Then the offsets grow from 50 to 120 and alternate
+// sides; the last eight are the widest swings.
+export function buildCourse(seed: number): Gate[] {
+  const hit = cache.get(seed);
+  if (hit) return hit;
+  const rng = createRng(seed);
+  const gates: Gate[] = [];
+  for (let i = 0; i < GATES; i++) {
+    const n = i + 1;
+    const d = FIRST_GATE_D + GATE_SPACING * i;
+    if (n <= FIXED_GATES) {
+      const cx = FIXED_CENTRES[i]!;
+      gates.push({ n, d, cx, gap: WIDE_GAP, side: cx > START_X ? 1 : -1 });
+      continue;
+    }
+    const k = (n - FIXED_GATES - 1) / (GATES - FIXED_GATES - 1); // 0..1
+    const base = OFFSET_MIN + (OFFSET_MAX - OFFSET_MIN) * k;
+    const jitter = (rng.next() - 0.5) * 2 * 12 * (1 - 0.5 * k);
+    const off = Math.round(Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, base + jitter)));
+    const side: 1 | -1 = n % 2 === 1 ? 1 : -1; // gate 1 is on the right: odd gates right, even left
+    gates.push({ n, d, cx: START_X + side * off, gap: GAP, side });
+  }
+  cache.set(seed, gates);
+  return gates;
+}
+
+// ---------------------------------------------------------------- the model
+export type Hold = -1 | 0 | 1; // carving left, tucking, carving right
+
+// What the model needs to run (the real state extends it; the look-aheads copy it).
+export interface Core {
+  step: number;
+  d: number;          // down the course
+  x: number;          // across the slope
+  vx: number;
+  v: number;          // forward speed
+  next: number;       // index of the next gate to cross (GATES: the finish is next)
+  missed: number;
+  onNet: boolean;     // in contact with the nets until it has moved NET_CLEAR away
+  netAt: number;      // step of the last net hit, -1e9 for none
+  finishMs: number;   // the finish time once the line is crossed, else -1
+}
+
+export function newCore(): Core {
+  return { step: 0, d: 0, x: START_X, vx: 0, v: 0, next: 0, missed: 0, onNet: false, netAt: -1e9, finishMs: -1 };
+}
+
+export const copyCore = (c: Core): Core => ({ ...c });
+
+export type StepEvent =
+  | { kind: 'pass'; gate: number }
+  | { kind: 'miss'; gate: number }
+  | { kind: 'net'; side: 1 | -1 }
+  | { kind: 'finish'; ms: number };
+
+const toward = (v: number, target: number, rate: number): number => (v < target ? Math.min(target, v + rate) : Math.max(target, v - rate));
+
+// One 1/60 s step of the skier on this course. Pushes events into `out` when given.
+export function advance(c: Core, hold: Hold, gates: Gate[], out?: StepEvent[]): void {
+  c.step++;
+  const t = c.step * STEP_MS;
+  c.vx = hold === 0 ? toward(c.vx, 0, LAT_BRAKE * DT) : toward(c.vx, hold * LAT_V, LAT_ACCEL * DT);
+  if (t <= PUSH_MS + 1e-6) c.v = Math.min(V_MIN, c.v + PUSH_ACCEL * DT);
+  else if (hold !== 0) c.v = c.v > V_MIN ? Math.max(V_MIN, c.v - CARVE_DECEL * DT) : c.v;
+  else c.v = Math.min(V_MAX, c.v + TUCK_ACCEL * DT);
+  const x0 = c.x;
+  const d0 = c.d;
+  c.x += c.vx * DT;
+  c.d += c.v * DT;
+  // the nets
+  if (c.x <= NET_L || c.x >= NET_R) {
+    const side: 1 | -1 = c.x >= NET_R ? 1 : -1;
+    c.x = side === 1 ? NET_R : NET_L;
+    if (c.vx * side > 0) c.vx = 0;
+    if (!c.onNet) {
+      c.onNet = true;
+      c.v *= NET_CUT;
+      c.netAt = c.step;
+      out?.push({ kind: 'net', side });
+    }
+  } else if (c.onNet && c.x > NET_L + NET_CLEAR && c.x < NET_R - NET_CLEAR) {
+    c.onNet = false;
+  }
+  // the gates between the last step and this one (at the sideways position where the line was crossed)
+  while (c.next < GATES && gates[c.next]!.d <= c.d) {
+    const g = gates[c.next]!;
+    const f = c.d > d0 ? (g.d - d0) / (c.d - d0) : 1;
+    const xg = x0 + (c.x - x0) * f;
+    if (Math.abs(xg - g.cx) > g.gap / 2) {
+      c.missed++;
+      out?.push({ kind: 'miss', gate: g.n });
+    } else out?.push({ kind: 'pass', gate: g.n });
+    c.next++;
+  }
+  if (c.finishMs < 0 && c.d >= FINISH_D) {
+    const f = (FINISH_D - d0) / Math.max(1e-9, c.d - d0);
+    c.finishMs = Math.round((c.step - 1 + f) * STEP_MS);
+    out?.push({ kind: 'finish', ms: c.finishMs });
+  }
+}
+
+export const finishScore = (c: Core): number => c.finishMs + MISS_MS * c.missed;
+export const dnfScore = (c: Core): number => DNF_BASE + Math.round(Math.max(0, FINISH_D - c.d)) + MISS_MS * c.missed;
+
+// Which way the skier faces: right above +30 u/s sideways, left below -30, else as it was.
+export const faceOf = (vx: number, last: 'left' | 'right'): 'left' | 'right' => (vx > FACE_V ? 'right' : vx < -FACE_V ? 'left' : last);
+
+// ---------------------------------------------------------------- state
+export type Tone = 'good' | 'warn' | 'bad';
+export interface Label {
+  text: string;
+  tone: Tone;
+  at: number;   // game time, ms
+  gate?: number;
+}
+
+export interface TrackPoint {
+  t: number;    // game time ms
+  x: number;
+  d: number;
+}
+
+export interface SkiState extends Core {
+  seed: number;
+  gates: Gate[];
+  t: number;                // game time of the last step, ms
+  hold: Hold;
+  facing: 'left' | 'right';
+  finished: boolean;        // the run is over (the line, or time-up)
+  crossed: boolean;         // the line was crossed
+  score: number | null;
+  finishedAt: number;       // game time, ms
+  everTurned: boolean;
+  lastPressStep: number;
+  gatesSincePress: number;  // gates passed since the last press (the hint comes back at two)
+  missedGates: number[];    // 1-based, in order
+  labels: Label[];
+  trail: TrackPoint[];      // the last 0.8 s
+}
+
+export const TRAIL_MS = 800;
+export const LABEL_KEEP_MS = 1500;
+
+export function createState(seed: number): SkiState {
+  return {
+    ...newCore(), seed, gates: buildCourse(seed), t: 0, hold: 0, facing: 'right', finished: false, crossed: false,
+    score: null, finishedAt: 0, everTurned: false, lastPressStep: 0, gatesSincePress: 0, missedGates: [], labels: [], trail: [],
+  };
+}
+
+// Input: the side is decided where the press started (the left half of the arena or the right).
+export const sideOfPress = (arenaX: number, arenaW = 360): Hold => (arenaX < arenaW / 2 ? -1 : 1);
+
+export function setHold(s: SkiState, hold: Hold): void {
+  if (s.finished) return;
+  if (hold !== 0) {
+    if (s.hold === 0 || s.hold !== hold) {
+      s.lastPressStep = s.step;
+      s.gatesSincePress = 0;
+    }
+    s.everTurned = true;
+  }
+  s.hold = hold;
+}
+
+export type SkiEvent =
+  | { kind: 'pass'; gate: number }
+  | { kind: 'miss'; gate: number }
+  | { kind: 'net'; side: 1 | -1 }
+  | { kind: 'finish'; ms: number; score: number }
+  | { kind: 'timeup'; score: number };
+
+function say(s: SkiState, text: string, tone: Tone, gate?: number): void {
+  s.labels.push(gate === undefined ? { text, tone, at: s.t } : { text, tone, at: s.t, gate });
+  if (s.labels.length > 4) s.labels.shift();
+}
+
+// Advances one step (call setHold first). Returns what happened.
+export function step(s: SkiState): SkiEvent[] {
+  const events: SkiEvent[] = [];
+  if (s.finished) return events;
+  const raw: StepEvent[] = [];
+  advance(s, s.hold, s.gates, raw);
+  s.t = s.step * STEP_MS;
+  s.facing = faceOf(s.vx, s.facing);
+  s.trail.push({ t: s.t, x: s.x, d: s.d });
+  while (s.trail.length > 0 && s.t - s.trail[0]!.t > TRAIL_MS) s.trail.shift();
+  for (const e of raw) {
+    if (e.kind === 'pass') {
+      s.gatesSincePress++;
+      events.push(e);
+    } else if (e.kind === 'miss') {
+      s.missedGates.push(e.gate);
+      s.gatesSincePress++;
+      say(s, 'MISSED +2s', 'bad', e.gate);
+      events.push(e);
+    } else if (e.kind === 'net') {
+      say(s, 'NETS', 'bad');
+      events.push(e);
+    } else {
+      s.crossed = true;
+      s.finished = true;
+      s.hold = 0;
+      s.score = finishScore(s);
+      s.finishedAt = s.t;
+      say(s, 'FINISHED', 'good');
+      events.push({ kind: 'finish', ms: e.ms, score: s.score });
+    }
+  }
+  s.labels = s.labels.filter((l) => s.t - l.at <= LABEL_KEEP_MS);
+  if (!s.finished && s.t >= DURATION_MS - 1e-6) {
+    s.finished = true;
+    s.hold = 0;
+    s.score = dnfScore(s);
+    s.finishedAt = s.t;
+    events.push({ kind: 'timeup', score: s.score });
+  }
+  return events;
+}
+
+// A phone that reloaded after its run was over: its own result came back in the replay.
+export function applyOwnResult(s: SkiState, score: number): void {
+  if (s.finished) return;
+  s.finished = true;
+  s.hold = 0;
+  s.score = Math.round(score);
+  s.finishedAt = s.t;
+  if (score >= DNF_BASE) {
+    s.d = Math.max(0, FINISH_D - (score - DNF_BASE) % MISS_MS);
+  } else {
+    s.crossed = true;
+    s.d = FINISH_D;
+  }
+}
+
+// ---------------------------------------------------------------- warnings (the model, looked ahead)
+// Where the skier will be on the line of gate `idx` if it holds `hold` from now on (null: it never gets there in 3 s).
+export function xAtGate(c: Core, hold: Hold, gates: Gate[], idx: number): number | null {
+  const sim = copyCore(c);
+  const g = gates[idx];
+  if (!g) return null;
+  for (let i = 0; i < 180; i++) {
+    const d0 = sim.d;
+    const x0 = sim.x;
+    advance(sim, hold, gates);
+    if (sim.d >= g.d) {
+      const f = sim.d > d0 ? (g.d - d0) / (sim.d - d0) : 1;
+      return x0 + (sim.x - x0) * f;
+    }
+  }
+  return null;
+}
+
+// TURN NOW: carrying on as it is, the skier misses the next gate, and holding towards it from now would still make
+// it (with a little room). Returns the side to turn to, or 0.
+export const WARN_MARGIN = 6;
+export function turnNow(s: Core, gates: Gate[], hold: Hold): Hold {
+  const g = gates[s.next];
+  if (!g || s.step * STEP_MS < 1500) return 0;
+  const half = g.gap / 2;
+  const keep = xAtGate(s, hold, gates, s.next);
+  if (keep === null || Math.abs(keep - g.cx) <= half) return 0;
+  const way: Hold = keep < g.cx ? 1 : -1; // the way the skier has to move
+  const turn = xAtGate(s, way, gates, s.next);
+  if (turn !== null && Math.abs(turn - g.cx) <= half - WARN_MARGIN) return way;
+  return 0;
+}
+
+// NETS!: heading for the nets at speed, carrying on as it is (looks 0.6 s ahead); the side of the net, or 0.
+export function netsAhead(s: Core, hold: Hold): 1 | -1 | 0 {
+  if (s.onNet || Math.abs(s.vx) < 90 && hold === 0 && Math.abs(s.vx) < 40) return 0;
+  const sim = copyCore(s);
+  for (let i = 0; i < 36; i++) {
+    const side = sim.vx > 0 ? 1 : -1;
+    const nx = sim.x + sim.vx * DT;
+    if ((side === 1 && nx >= NET_R) || (side === -1 && nx <= NET_L)) return Math.abs(s.vx) >= 90 ? side : 0;
+    advance(sim, hold, [], undefined);
+    if (sim.onNet) return Math.abs(s.vx) >= 90 ? (sim.x >= NET_R ? 1 : -1) : 0;
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------- pose codes on the wire
+// ['g', x, d, code]: x in arena units, d the distance down the course in whole units.
+export const POSE_TUCK_R = 0;
+export const POSE_TUCK_L = 1;
+export const POSE_CARVE_R = 2;
+export const POSE_CARVE_L = 3;
+export const POSE_PUSH = 4;
+export const POSE_FALL = 5;
+export const POSE_DONE = 6;
+export type SkiAnim = 'skiTuck' | 'skiLeanLeft' | 'skiPushOff' | 'fall' | 'cheer';
+
+export function poseCode(s: SkiState): number {
+  if (s.crossed) return POSE_DONE;
+  if ((s.step - s.netAt) * STEP_MS < NET_FALL_MS) return POSE_FALL;
+  if (s.hold !== 0) return s.facing === 'right' ? POSE_CARVE_R : POSE_CARVE_L;
+  if (s.t < PUSH_MS) return POSE_PUSH;
+  return s.facing === 'right' ? POSE_TUCK_R : POSE_TUCK_L;
+}
+
+// What a rival's code means for drawing: the animation and the way it faces (rivals keep `last` for the codes that
+// do not say: the push-off, the fall, the finish).
+export function poseView(code: number | undefined, last: 'left' | 'right' = 'right'): { anim: SkiAnim; facing: 'left' | 'right'; carving: boolean } {
+  switch (code) {
+    case POSE_TUCK_L: return { anim: 'skiTuck', facing: 'left', carving: false };
+    case POSE_CARVE_R: return { anim: 'skiLeanLeft', facing: 'right', carving: true };
+    case POSE_CARVE_L: return { anim: 'skiLeanLeft', facing: 'left', carving: true };
+    case POSE_PUSH: return { anim: 'skiPushOff', facing: last, carving: false };
+    case POSE_FALL: return { anim: 'fall', facing: last, carving: false };
+    case POSE_DONE: return { anim: 'cheer', facing: last, carving: false };
+    default: return { anim: 'skiTuck', facing: 'right', carving: false };
+  }
+}
+
+// ---------------------------------------------------------------- results on the channel
+// ['f', score] at the line, and at time-up (if unfinished) the did-not-finish score: every player has a result.
+// ['x', gate] on a missed gate, for the stage's `+2`.
+export const RESULT_TAG = 'f';
+export const MISS_TAG = 'x';
+export const resultMessage = (score: number): unknown[] => [RESULT_TAG, Math.round(score)];
+export const missMessage = (gate: number): unknown[] => [MISS_TAG, gate];
+
+export function parseResult(data: unknown): number | null {
+  if (!Array.isArray(data) || data[0] !== RESULT_TAG) return null;
+  const v = data[1];
+  return typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null;
+}
+export function parseMiss(data: unknown): number | null {
+  if (!Array.isArray(data) || data[0] !== MISS_TAG) return null;
+  const v = data[1];
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= GATES ? v : null;
+}
+
+export const resultText = (score: number): string => (score >= DNF_BASE ? 'DNF' : (score / 1000).toFixed(1));
+
+export const resultSpec: ResultSpec = {
+  direction: 'lower-wins',
+  fold(prev: PlayerResult | undefined, m: GameMessage): PlayerResult | undefined {
+    const score = parseResult(m.data);
+    if (score === null) return undefined;
+    if (prev) return undefined; // the first result stands
+    return { score, text: resultText(score), done: true };
+  },
+};
+
+// ---------------------------------------------------------------- the race order while it runs
+// Like with like: a skier still on the course is shown as the finish time they are on for, projected from where they
+// are (the rest of the course at PROJECT_SPEED, plus 2 s for every gate they missed), against finish times. Nobody
+// whose distance is not known is projected: they show `--` and rank last.
+export const PROJECT_SPEED = 390; // u/s
+export function projectMs(nowMs: number, d: number, missed: number): number | null {
+  if (!(nowMs > 0) || !(d > 0)) return null;
+  return Math.round(nowMs + ((FINISH_D - Math.min(FINISH_D, d)) / PROJECT_SPEED) * 1000 + MISS_MS * missed);
+}
+
+export function gapText(diffMs: number): string {
+  return `${(Math.abs(diffMs) / 1000).toFixed(2)}s`;
+}
+
+// Where the par skier is at game time t: an even pace over PAR_MS, down a line through the gate centres.
+export function parD(t: number): number {
+  return Math.max(0, Math.min(FINISH_D, (FINISH_D * t) / PAR_MS));
+}
+export function lineX(gates: Gate[], d: number): number {
+  // a cosine blend between the centres of the gates either side of d
+  if (d <= 0) return START_X;
+  const first = gates[0]!;
+  if (d <= first.d) return START_X + (first.cx - START_X) * (1 - Math.cos((Math.PI * d) / first.d)) / 2;
+  const last = gates[GATES - 1]!;
+  if (d >= last.d) return last.cx;
+  const i = Math.min(GATES - 2, Math.floor((d - FIRST_GATE_D) / GATE_SPACING));
+  const a = gates[i]!;
+  const b = gates[i + 1]!;
+  const u = (d - a.d) / GATE_SPACING;
+  return a.cx + (b.cx - a.cx) * (1 - Math.cos(Math.PI * u)) / 2;
+}
+// The par skier's pose code from the line it skis.
+export function parCode(gates: Gate[], t: number): number {
+  const d = parD(t);
+  if (t >= PAR_MS) return POSE_DONE;
+  if (t < PUSH_MS) return POSE_PUSH;
+  const dx = lineX(gates, d + 8) - lineX(gates, d - 8);
+  const moving = Math.abs(dx) > 5;
+  if (moving) return dx > 0 ? POSE_CARVE_R : POSE_CARVE_L;
+  return dx >= 0 ? POSE_TUCK_R : POSE_TUCK_L;
+}
+
+// ---------------------------------------------------------------- controllers (the skill test, the e2e player)
+// All of them play the real model. A controller returns the hold it wants now; `delayed` makes any of them react
+// late (a queue of what it decided, applied `reactionMs` later).
+
+// Where a skier that wants to pass gate g and then head for gate h should cross the line: on the inside of its
+// turn, `margin` u inside the pole that is nearer the next gate.
+export function aimPoint(g: Gate, h: Gate | undefined, margin: number): number {
+  const half = g.gap / 2 - margin;
+  if (!h) return g.cx;
+  return g.cx + Math.sign(h.cx - g.cx) * half;
+}
+
+// The one-gate controller: hold towards the aim point of the next gate until letting go would carry the skier there
+// (the momentum, 500 u/s^2, is part of the prediction), then tuck.
+export function coastPolicy(c: Core, gates: Gate[], margin: number, ahead = 1): Hold {
+  const g = gates[c.next];
+  if (!g) return 0;
+  const target = aimPoint(g, ahead > 0 ? gates[c.next + 1] : undefined, margin);
+  const stop = c.x + (c.vx * Math.abs(c.vx)) / (2 * LAT_BRAKE);
+  if (stop < target - 1) return 1;
+  if (stop > target + 1) return -1;
+  return 0;
+}
+
+export interface StrongOpts {
+  margin: number;         // u inside the pole it aims for (a worse eye: a bigger margin)
+  horizon: number;        // gates ahead to rank the plans over
+  plans: ReadonlyArray<number>; // how many steps a trial hold is kept for before the base policy takes over
+}
+export const STRONG: StrongOpts = { margin: 14, horizon: 2, plans: [2, 8, 16, 28] };
+
+// Rolls a plan out: hold `first` for `n` steps, then the coast policy, until the skier has crossed gate
+// next + horizon; the cost is the game time that takes plus 2 s a miss (and a heavy price for the nets).
+function rollout(c: Core, gates: Gate[], first: Hold, n: number, o: StrongOpts, pending: ReadonlyArray<Hold>): number {
+  const sim = copyCore(c);
+  const goal = Math.min(GATES, c.next + o.horizon);
+  for (const h of pending) advance(sim, h, gates);
+  for (let i = 0; i < 400 && sim.next < goal && sim.finishMs < 0; i++) {
+    const h = i < n ? first : coastPolicy(sim, gates, o.margin);
+    advance(sim, h, gates);
+  }
+  // time to the same distance in every plan: use the clock at the goal gate, plus what the misses cost
+  return sim.step * STEP_MS + MISS_MS * (sim.missed - c.missed) + (sim.onNet ? 400 : 0) + (sim.next < goal ? 5000 : 0);
+}
+
+// The strong skier: looks at the next gates, tries "hold left / right / let go for n steps, then ski the gate the
+// simple way", and does the first step of the cheapest plan. It starts a turn early because the plan that starts
+// early gets to the next gate sooner. `pending` is what it has already decided and has not yet been applied
+// (its reaction time), which the plans start from.
+export function strongPolicy(c: Core, gates: Gate[], o: StrongOpts = STRONG, pending: ReadonlyArray<Hold> = []): Hold {
+  let best: Hold = 0;
+  let bestCost = Infinity;
+  const options: Array<[Hold, number]> = [[0, 1]];
+  for (const n of o.plans) for (const h of [-1, 0, 1] as const) options.push([h, n]);
+  for (const [h, n] of options) {
+    const cost = rollout(c, gates, h, n, o, pending) + (h === 0 && n === 1 ? 0 : 0.001 * n);
+    if (cost < bestCost - 1e-9) {
+      bestCost = cost;
+      best = h;
+    }
+  }
+  return best;
+}
+
+// The weak skier: steers for the centre of the next gate only when it is within 450 u of it, holds until it is lined
+// up (it only allows for half of its own momentum, so it over-carves), and sees the world 300 ms late (withReaction).
+export const WEAK_LINED = 20;       // u from the centre inside which it lets go
+export const WEAK_MOMENTUM = 0.4;   // the share of its coasting distance it allows for
+export const WEAK_LEAD = 0.3;       // s of its own sideways speed it allows for (the reaction time it knows it has)
+export function weakPolicy(c: Core, gates: Gate[]): Hold {
+  const g = gates[c.next];
+  if (!g || g.d - c.d > 450) return 0;
+  const stop = c.x + c.vx * WEAK_LEAD + WEAK_MOMENTUM * ((c.vx * Math.abs(c.vx)) / (2 * LAT_BRAKE));
+  if (stop < g.cx - WEAK_LINED) return 1;
+  if (stop > g.cx + WEAK_LINED) return -1;
+  return 0;
+}
+
+// Wraps a policy with a reaction time: the hold it returns is the one it decided `reactionMs` ago.
+export function withReaction(policy: (c: Core, gates: Gate[], pending: ReadonlyArray<Hold>) => Hold, reactionMs: number): (c: Core, gates: Gate[]) => Hold {
+  const n = Math.max(0, Math.round(reactionMs / STEP_MS));
+  const queue: Hold[] = Array.from({ length: n }, () => 0 as Hold);
+  return (c, gates) => {
+    queue.push(policy(c, gates, queue.slice()));
+    return queue.shift() ?? 0;
+  };
+}
+
+// A whole run of a policy (no rendering): returns the finished state.
+export function runPolicy(seed: number, policy: (c: Core, gates: Gate[]) => Hold): SkiState {
+  const s = createState(seed);
+  for (let i = 0; i < 2800 && !s.finished; i++) {
+    setHold(s, policy(s, s.gates));
+    step(s);
+  }
+  return s;
+}
