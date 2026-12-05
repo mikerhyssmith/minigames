@@ -911,19 +911,20 @@ beats ran 43 s, nearly as slow as mashing). The run of perfects for FLYING
 counts through the shifts. The beat holds steady within a gear, so a rhythm player
 can lock on, and the drive is short (`GEAR 3` and so on shown on the meter). In top gear, six perfects in a row is `FLYING`:
 target 14 m/s, period 250 ms, lost on the first stride that is not
-perfect. A press within 25 ms of the beat is perfect, within 60 ms good
-(80 ms in race 1). No press in a window: a miss, speed times 0.88. A press
+perfect. A press within 25 ms of the beat is perfect, within 80, 70 and 60 ms
+good in races 1, 2 and 3 (`SMALLER WINDOW`, drawn narrower each race). No press in a window: a miss, speed times 0.88. A press
 outside the window or a second press in it: a stumble, speed times 0.85.
-Targets (three-race totals as built in fix 2, medians of 40 seeds): all
-perfect 24.2 s; a strong player (±35 ms) 26.4 s; all good 26.9 s; a weak one
-(presses three beats in four, ±60 ms, a false start one race in three)
-32.6 s; a newcomer pressing 60% of beats under 37 s; mashing at any rate from 5
+Targets (three-race totals, medians of 40 seeds, fix 4): all
+perfect 24.2 s; a strong player (±35 ms) 26.4 s; all good 26.9 s; a 90%
+player 28.4 s; a weak one (presses three beats in four, ±60 ms, a false
+start one race in three) 31.1 s, finishing all three races on 36 seeds of
+40; a newcomer pressing 60% of beats 34.9 s; mashing at any rate from 5
 to 17 taps a second slower than 12 s. Par stays 10 s a race (30 000), a
 target a decent newcomer reaches once the rhythm clicks. Cut-off 12 s
 after the gun. The first stride after any shift is free (a slip on it
 costs nothing), and at most one down-shift happens in any four strides, so
-shifts never start a cascade. Race 3's good window is +-50 ms
-(`FINAL: SMALLER WINDOW`).
+shifts never start a cascade. A beat already counted as a stumble
+is not also a miss.
 
 **Scoring.** Lower wins: the sum of three race times (gun to line, ms, with
 reaction time and false-start penalties included). A race not finished by
