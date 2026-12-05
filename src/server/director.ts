@@ -429,7 +429,7 @@ export class Director {
   // when the whole pool is.
   private pickPlaylist(): string[] {
     const connected = this.players.filter((p) => p.connId).length;
-    const eligible = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected).map((g) => g.id);
+    const eligible = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected && !g.parked).map((g) => g.id);
     const fresh = eligible.filter((id) => !this.previousPlaylist.includes(id));
     const stale = eligible.filter((id) => this.previousPlaylist.includes(id));
     const picked: string[] = [];

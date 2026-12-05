@@ -15,4 +15,12 @@ export const loaders: Record<string, () => Promise<MinigameModule>> = {
   fuse: () => import('./fuse/index'),
   power: () => import('./power/index'),
   crossfire: () => import('./crossfire/index'),
+  curling: () => import('./curling/index'),
+  skiing: () => import('./skiing/index'),
+  rugby: () => import('./rugby/index'),
+  football: () => import('./football/index'),
+  archery: () => import('./archery/index'),
+  baseball: () => import('./baseball/index'),
+  cycling: () => import('./cycling/index'),
+  sprint: () => import('./sprint/index'),
 };

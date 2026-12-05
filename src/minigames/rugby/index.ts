@@ -1,0 +1,39 @@
+// Breakaway: a stub until the game's builder replaces it. It only has to build and run.
+
+import type { MinigameContext, MinigameInstance } from '../types';
+import { mountGame } from '../kit';
+import { PAL, text } from '../pixel';
+
+declare global {
+  interface Window {
+    __rugby?: unknown;
+  }
+}
+
+export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
+  let lastT = 0;
+  const instance = mountGame(
+    container,
+    ctx,
+    () => ({
+      update() {},
+      draw(c, f) {
+        lastT = f.t;
+        c.fillStyle = PAL.night;
+        c.fillRect(0, 0, 180, 320);
+        text(c, 'BREAKAWAY', 90, 140, { align: 'center', scale: 2, colour: PAL.yellow, shadow: true });
+        text(c, 'COMING SOON', 90, 170, { align: 'center', colour: PAL.mist });
+      },
+      score: () => 0,
+    }),
+    { pixel: true },
+  );
+  window.__rugby = { stub: true, t: () => lastT, rivals: () => [] };
+  return {
+    ...instance,
+    destroy() {
+      delete window.__rugby;
+      instance.destroy();
+    },
+  };
+}

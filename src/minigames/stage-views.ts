@@ -8,4 +8,12 @@ export const stageViews: Record<string, () => Promise<StageViewModule>> = {
   fuse: () => import('./fuse/stage'),
   power: () => import('./power/stage'),
   crossfire: () => import('./crossfire/stage'),
+  curling: () => import('./curling/stage'),
+  skiing: () => import('./skiing/stage'),
+  rugby: () => import('./rugby/stage'),
+  football: () => import('./football/stage'),
+  archery: () => import('./archery/stage'),
+  baseball: () => import('./baseball/stage'),
+  cycling: () => import('./cycling/stage'),
+  sprint: () => import('./sprint/stage'),
 };

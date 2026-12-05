@@ -528,8 +528,9 @@ describe('choosing the playlist', () => {
     freshRoom();
     // The previous party used all but 3 of the games (a playlist holds at most 12), so the pool
     // is too small to avoid them; whatever the pool's size, the unused ones must all come back.
-    const used = GAME_IDS.slice(0, Math.min(12, GAME_IDS.length - 3));
-    const unused = GAME_IDS.slice(used.length);
+    const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked); // parked games are never picked at random
+    const used = pool.slice(0, Math.min(12, pool.length - 3));
+    const unused = pool.slice(used.length);
     playParty(used);
     h.send('p0', { type: 'again' });
     h.send('p0', { type: 'start' });
@@ -545,6 +546,22 @@ describe('choosing the playlist', () => {
     h.send('p0', { type: 'start', playlist: ['timing', 'masher', 'timing'] });
     expect(playlist()).toEqual(['timing', 'masher', 'timing']);
     expect(beat()).toMatchObject({ kind: 'intro', totalRounds: 3, game: 'timing' });
+  });
+
+  it('never picks a parked game at random, but plays one named in a playlist', () => {
+    const parked = GAME_IDS.filter((id) => MINIGAMES[id]!.parked);
+    expect(parked).toEqual(expect.arrayContaining(['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint']));
+    for (let r = 0; r < 1; r += 0.01) {
+      freshRoom(3, r);
+      h.send('p0', { type: 'start' });
+      for (const id of playlist()) expect(parked).not.toContain(id);
+    }
+    freshRoom();
+    h.send('p0', { type: 'start', playlist: ['curling', 'masher'] });
+    expect(playlist()).toEqual(['curling', 'masher']);
+    expect(beat()).toMatchObject({ kind: 'intro', totalRounds: 2, game: 'curling' });
+    h.advance(INTRO_MS + COUNTDOWN_MS);
+    expect(beat()).toMatchObject({ kind: 'live', game: 'curling' });
   });
 
   it('rejects an invalid explicit playlist and stays in the lobby', () => {
