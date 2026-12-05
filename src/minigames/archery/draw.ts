@@ -12,9 +12,9 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  ARROWS, CENTRE, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_CALM_MS, WIND_PUSH, WINDOW_MS,
-  ArrowBook, arrowAt, deadline, isX, swayAmplitude, windOf, windowStart,
-  type ArcherAnim, type ArcheryState, type LandedArrow, type Label, type Point, type Round,
+  ARROWS, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_CALM_MS, WIND_PUSH,
+  arrowAt, deadline, swayAmplitude, swayAt, windOf, windowStart,
+  type ArcherAnim, type ArcheryState, type LandedArrow, type Label, type Round,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -97,9 +97,7 @@ function drawScene(c: C): void {
   rect(c, 0, 305, PX_W, 15, PAL.grassD);
 }
 
-function drawStand(c: C, xf: Xf): void {
-  const top = FY(xf, 40) + 0;
-  void top;
+function drawStand(c: C): void {
   const legTop = PHONE_FACE_BOTTOM - 20;
   rect(c, 43, legTop, 3, 200 - legTop, PAL.woodD);
   rect(c, 134, legTop, 3, 200 - legTop, PAL.woodD);
@@ -320,7 +318,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const xf = PHONE_XF;
 
   drawScene(c);
-  drawStand(c, xf);
+  drawStand(c);
   drawFace(c, xf, true);
   text(c, 'DOTS = PAR PACE', 90, 189, { align: 'center', colour: PAL.mist, shadow: true });
   drawFlag(c, wind, v.clock);
@@ -373,7 +371,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (playing && s.draw) {
     const held = v.now - s.draw.pressT;
     const sw = { x: s.draw.offset.x, y: s.draw.offset.y };
-    const sway = swayFor(s.round, s.draw.k, held);
+    const sway = swayAt(s.round, s.draw.k, held);
     const sx = clamp(FX(xf, sw.x + sway.x), 4, 175);
     const sy = clamp(FY(xf, sw.y + sway.y), 66, 190);
     drawSight(c, sx, sy, held >= FULL_DRAW_MS, v.clock);
@@ -441,12 +439,6 @@ export function drawPhone(c: C, v: PhoneView): void {
     callout(c, 90, 222, `${s.points} PTS`, PAL.yellow, 2);
   }
 }
-
-// What the sway does, with the first 2.5 s steady (the same function the rules use).
-function swayFor(round: Round, k: number, heldMs: number): Point {
-  return swayAtPhone(round, k, heldMs);
-}
-import { swayAt as swayAtPhone } from './logic';
 
 // The draw meter over your archer: filling to full draw, then how steady the arm still is (the sway grows once
 // the arm tires, T6).
@@ -577,5 +569,3 @@ export function drawStageWorld(c: C, v: StageView): void {
     }
   });
 }
-
-export { ArrowBook, isX, CENTRE, WINDOW_MS };

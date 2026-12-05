@@ -261,6 +261,7 @@ export function step(s: CyclingState): CyclingEvent[] {
   if (!s.actTwo && s.t >= s.pacer.bellMs) {
     s.actTwo = true;
     s.bellAt = s.t;
+    say(s, 'BELL LAP', 'warn');
     events.push({ kind: 'bell' });
   }
   const r = ride(s, s.holding, { act2: s.actTwo, pacerPos, pacerSpeed, grace: s.t <= GRACE_MS });

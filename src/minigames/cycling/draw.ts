@@ -8,12 +8,12 @@
 
 import type { MinigamePlayer } from '../types';
 import {
-  PAL, PX_W, bar, dither, drawCharacter, drawGestureHint, drawProp, line, panel, rect, shadow, tag, teamRamp, text,
+  PAL, PX_W, bar, dither, drawCharacter, drawGestureHint, drawProp, panel, rect, shadow, tag, teamRamp, text,
   textWidth,
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  BELL_M, DURATION_MS, LAP_M, LAPS, PAR_MS, RACE_M, TELL_MS, ZONE_FAR, ZONE_NEAR, gapNow, pacerPosAt, pedalTime, poseName,
+  BELL_M, DURATION_MS, LAP_M, LAPS, PAR_MS, RACE_M, ZONE_FAR, ZONE_NEAR, gapNow, pacerPosAt, pedalTime, poseName,
   reachNow, tellAt, gapText, type CyclingState, type Label,
 } from './logic';
 
@@ -135,19 +135,6 @@ function drawFinish(c: C, me: number): void {
 }
 
 // ---------------------------------------------------------------- the pacer, the zone, the flag
-export interface PacerView {
-  rearHub: number; // px
-  lift: number;    // px: up the banking after the bell
-  onTrack: boolean;
-}
-
-function pacerView(s: CyclingState, t: number, me: number): PacerView {
-  const pos = pacerPosAt(s.pacer, t);
-  const after = t - s.pacer.bellMs;
-  const lift = after < 0 ? 0 : Math.min(4, Math.floor(after / 150)) * 5;
-  return { rearHub: xOf(pos, me) + FRONT_X - FRONT_X + WHEEL_R * 2 + 0, lift, onTrack: after < 0 };
-}
-
 // The derny's rear hub is the pacer's back-wheel position plus a tyre: with your front tyre at FRONT_X + 6, a gap of g
 // metres puts the tyres 6 g px apart.
 const dernyHub = (pacerPos: number, me: number): number => Math.round(FRONT_X + WHEEL_R + (pacerPos - me) * PX_PER_M + WHEEL_R);
@@ -481,9 +468,6 @@ export function drawPhone(c: C, v: PhoneView): void {
   }
   if (playing || v.phase === 'over') drawLabels(c, s, s.t);
   drawEndCard(c, v);
-  void line;
-  void TELL_MS;
-  void tag;
 }
 
 export { pedalTime };

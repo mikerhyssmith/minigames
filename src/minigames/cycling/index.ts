@@ -1,8 +1,14 @@
-// Keirin: a stub until the game's builder replaces it. It only has to build and run.
+// Keirin on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the drawing in
+// draw.ts. A throttle (hold = pedal hard) and a race on a shared clock; rivals are pictures only (ghosts on the
+// banking rows), nothing here reads them into the rules.
 
 import type { MinigameContext, MinigameInstance } from '../types';
-import { mountGame } from '../kit';
-import { PAL, text } from '../pixel';
+import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
+import { drawPhone, type RivalView } from './draw';
+import {
+  DURATION_MS, PAR_MS, RACE_M, applyOwnResult, createState, liveScore, liveText, parseResult, poseCode, reachNow, resultMessage,
+  resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, type CyclingState,
+} from './logic';
 
 declare global {
   interface Window {
@@ -10,32 +16,167 @@ declare global {
   }
 }
 
+const HINT_RETURN_MS = 3000; // the hint comes back after this long with no input in act one
+const NEAR_M = 11;
+const FAR_M = 17;
+const FIGURES = 5;           // rival figures at once (and the par rider makes the art bible's six)
+
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
-  let lastT = 0;
+  let debug: object | null = null;
   const instance = mountGame(
     container,
     ctx,
-    (kit) => ({
-      update(_dt, t) {
-        kit.progress(t / ctx.durationMs); // the stage's race count needs some progress
-      },
-      draw(c, f) {
-        lastT = f.t;
-        c.fillStyle = PAL.night;
-        c.fillRect(0, 0, 180, 320);
-        text(c, 'KEIRIN', 90, 140, { align: 'center', scale: 2, colour: PAL.yellow, shadow: true });
-        text(c, 'COMING SOON', 90, 170, { align: 'center', colour: PAL.mist });
-      },
-      score: () => 0,
-    }),
+    (kit) => {
+      const s: CyclingState = createState(ctx.seed);
+      const book = new ResultBook(ctx.players, resultSpec);
+      const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
+      const dropAt = new Map<string, number>();
+      const lastD = new Map<string, number>(); // metres: where each rival was last seen
+      let ownResult: number | null = null;     // from the replay after a reload
+      let sent = false;
+
+      kit.input({ hold: (down, _at, _id, t) => setHolding(s, down, t) });
+
+      kit.onMessage((m) => {
+        const score = parseResult(m.data);
+        if (score === null) return;
+        book.push(m);
+        if (m.from === ctx.me.id) {
+          if (ownResult === null) ownResult = score;
+        } else {
+          dropAt.set(m.from, m.at + GHOST_DELAY_MS + 60);
+        }
+      });
+
+      const rows = (): RivalRow[] => {
+        const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
+        return ctx.players.map((player) => {
+          const r = book.get(player.id);
+          let score: number | null = null;
+          let text = '';
+          if (r) {
+            score = r.score;
+            text = r.text;
+          } else if (player.id === ctx.me.id) {
+            if (s.score !== null) {
+              score = s.score;
+              text = resultText(s.score);
+            } else if (kit.phase === 'playing') {
+              score = liveScore(s.pos);
+              text = liveText(s.pos);
+            }
+          } else {
+            const g = poses.get(player.id);
+            const d = g ? g.y / 10 : lastD.get(player.id);
+            if (d !== undefined && kit.phase === 'playing') {
+              score = liveScore(d);
+              text = liveText(d);
+            }
+          }
+          return { id: player.id, name: player.name, colour: player.colour, character: player.character, score, text };
+        });
+      };
+
+      // What the phone shows of every rival, once per frame: the five nearest on the screen as dithered figures,
+      // the other on-screen riders as markers, riders off the screen as edge markers, finished riders as a mark at the line.
+      const rivalViews = (): RivalView[] => {
+        const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
+        const views: RivalView[] = rivalPlayers.map((player, i) => {
+          const done = book.get(player.id);
+          const g = poses.get(player.id);
+          if (g) lastD.set(player.id, g.y / 10);
+          const d = done ? RACE_M : g ? g.y / 10 : lastD.get(player.id) ?? 0;
+          return { player, d, pose: g?.s ?? 0, finished: !!done, row: (i % 2) as 0 | 1, kind: 'marker' as const };
+        });
+        const onScreen = (v: RivalView): boolean => v.d - s.pos >= -NEAR_M && v.d - s.pos <= FAR_M;
+        const figs = views.filter((v) => !v.finished && onScreen(v)).sort((a, b) => Math.abs(a.d - s.pos) - Math.abs(b.d - s.pos)).slice(0, FIGURES);
+        for (const v of views) {
+          if (!onScreen(v)) v.kind = 'edge';
+          else if (v.finished) v.kind = 'mark';
+          else v.kind = figs.includes(v) ? 'figure' : 'marker';
+        }
+        return views;
+      };
+
+      debug = {
+        state: s,
+        t: () => kit.t,
+        rivals: () => rivalViews().map((r) => ({ id: r.player.id, kind: r.kind })),
+        gap: () => gapNow(s),
+        pacerSpeed: () => pacerSpeedAt(s.pacer, s.t),
+        pacerSpeedAhead: (ms: number) => pacerSpeedAt(s.pacer, s.t + ms),
+        reach: () => reachNow(s),
+        bellMs: s.pacer.bellMs,
+        PAR_MS,
+      };
+      window.__cycling = debug;
+
+      return {
+        update(dt, t) {
+          if (ownResult !== null && !s.finished) {
+            // A reload after the finish: the result is already out; show it and send nothing more.
+            applyOwnResult(s, ownResult);
+            sent = true;
+            kit.progress(1);
+            kit.finish(ownResult);
+            return;
+          }
+          void dt;
+          void t;
+          const events = step(s);
+          if (!s.finished) kit.ghosts.publish(0, s.pos * 10, poseCode(s));
+          for (const e of events) {
+            if (e.kind === 'finish' || e.kind === 'timeup') {
+              const score = e.kind === 'finish' ? e.ms : e.score;
+              if (!sent) {
+                sent = true;
+                kit.send(resultMessage(score));
+              }
+              kit.progress(Math.min(1, s.pos / RACE_M));
+              kit.finish(score);
+            } else if (e.kind === 'touch') {
+              try {
+                navigator.vibrate?.(30);
+              } catch {
+                // not supported
+              }
+            }
+          }
+          if (!s.finished && Math.floor(t / 250) !== Math.floor((t - dt) / 250)) kit.progress(Math.min(1, s.pos / RACE_M));
+          for (const [id, at] of dropAt) {
+            if (kit.t >= at) {
+              kit.ghosts.drop(id);
+              dropAt.delete(id);
+            }
+          }
+        },
+
+        draw(c, f) {
+          const clock = ctx.now() + 10000; // runs in the countdown too
+          const act1Idle = !s.actTwo && !s.finished && f.t - s.inputAt > HINT_RETURN_MS;
+          const hint = f.phase === 'ready' || (f.phase === 'playing' && !s.finished && (!s.everPressed || act1Idle));
+          // Nobody seen has beaten your time.
+          let won = s.score !== null && s.score <= DURATION_MS;
+          if (won) for (const p of rivalPlayers) {
+            const r = book.get(p.id);
+            if (r && r.score < (s.score ?? 0)) won = false;
+          }
+          drawPhone(c, {
+            s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(), hint, won,
+            solo: rivalPlayers.length === 0,
+          });
+        },
+
+        // At time-up (if the last step has not already said): the did-not-finish score.
+        score: () => s.score ?? Math.round(DURATION_MS + 20 * Math.max(0, RACE_M - s.pos)),
+      };
+    },
     { pixel: true },
   );
-  const debug = { stub: true, t: () => lastT, rivals: () => [] };
-  window.__cycling = debug;
   return {
     ...instance,
     destroy() {
-      if (window.__cycling === debug) delete window.__cycling; // a later mount's object stays
+      if (debug && window.__cycling === debug) delete window.__cycling; // the next game's object stays
       instance.destroy();
     },
   };
