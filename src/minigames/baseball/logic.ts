@@ -13,15 +13,21 @@ import type { PlayerResult, ResultSpec } from '../kit/sports';
 export const PITCHES = 12;
 export const FIRST_WINDUP_MS = 800;
 export const PITCH_GAP_MS = 3400;   // pitch k's windup starts at 800 + k * 3400, on every phone at once
-export const WINDUP_MS = 1100;
+export const WINDUP_MS = 1100;     // pitches 1 and 2; from pitch 3 the windup is seeded between WINDUP_MIN_MS and WINDUP_MAX_MS
+export const WINDUP_MIN_MS = 900;
+export const WINDUP_MAX_MS = 1400;
+export const FIRST_FLIGHT_MS = 600; // pitches 1 and 2: a slow, fixed pitch down the middle
+export const MIN_CHANGEUPS = 4;
 export const SWING_MS = 120;        // from the touch to the bat meeting the ball
-export const HR_WINDOW_MS = 35;     // |e| up to this: a home run
+export const HR_WINDOW_MS = 30;     // |e| up to this: a home run (pitches 1 to 9) ...
+export const HR_WINDOW_LATE_MS = 25; // ... and on pitches 10 to 12
+export const TIGHT_FROM = 9;         // the first (0-based) pitch with the tighter window
 export const PLAY_WINDOW_MS = 100;  // |e| up to this: the ball is in play; beyond it a strike
 export const CATCH_MS = 80;         // a pitch nobody swung at is decided this long after it arrives
 export const HIT_FLIGHT_MS = 600;   // a struck ball's flight on the field map
 export const STRIKE_WORD_MS = 1000; // the last word stays up this long before the round is reported finished
 export const FENCE_FT = 400;
-export const PAR_SCORE = 40000;     // meta.par: four home runs (test/minigames/baseball.test.ts checks they agree)
+export const PAR_SCORE = 20000;     // meta.par: two home runs, the weak newcomer's median (test/minigames/baseball.test.ts checks they agree)
 export const STEP_MS = 1000 / 60;   // the kit's fixed step (the test checks)
 export const EPS = 1e-6;
 
@@ -29,10 +35,9 @@ export type PitchType = 'fastball' | 'changeup' | 'curve';
 export const TYPE_NAME: Record<PitchType, string> = { fastball: 'FASTBALL', changeup: 'CHANGEUP', curve: 'CURVEBALL' };
 
 export const windupStart = (k: number): number => FIRST_WINDUP_MS + k * PITCH_GAP_MS;
-export const releaseAt = (k: number): number => windupStart(k) + WINDUP_MS;
 
-// The fastball's flight: 520 ms for the first two pitches, then falling in a straight line to 420 ms at pitch 12.
-export const fastballFlight = (k: number): number => (k < 2 ? 520 : Math.round(520 - (100 * k) / (PITCHES - 1)));
+// The fastball's flight: 600 ms for the first two pitches, then 500 ms falling in a straight line to 420 ms at pitch 12.
+export const fastballFlight = (k: number): number => (k < 2 ? FIRST_FLIGHT_MS : Math.round(500 - (80 * (k - 2)) / (PITCHES - 3)));
 export const CHANGEUP_FLIGHT = 780;
 export const CURVE_FLIGHT = 620;
 export const CURVE_DROP = 30;       // u, in the last third of its flight: a picture, the timing is what counts
@@ -40,31 +45,49 @@ export const CURVE_DROP = 30;       // u, in the last third of its flight: a pic
 export interface PitchSpec {
   type: PitchType;
   flight: number;
+  windup: number;   // ms from the windup's start to the release: the only thing the seed moves besides the type
 }
 
 export interface Round {
   pitches: PitchSpec[];
 }
 
-// Pitches 1 and 2 are fixed fastballs (never seeded). Pitches 3 to 6: 70% fastball, 20% changeup, 10% curve.
-// Pitches 7 to 12: 40%, 35%, 25%: the last third is where the mix gets hard.
+// Pitches 1 and 2 are fixed 600 ms pitches with a 1100 ms windup (never seeded). Pitches 3 to 6: 70% fastball, 20%
+// changeup, 10% curve. Pitches 7 to 12: 40%, 35%, 25%: the last third is where the mix gets hard. Then a fix-up: at
+// least one changeup in pitches 3 to 6 and at least four in the round. The windup of pitches 3 to 12 is seeded between
+// 900 and 1400 ms, so a blind metronome on the 3.4 s schedule has nothing to count on: only the release can be seen.
 export function buildRound(seed: number): Round {
   const rng = createRng(seed);
-  const pitches: PitchSpec[] = [];
+  const types: PitchType[] = [];
   for (let k = 0; k < PITCHES; k++) {
     const u = rng.next(); // drawn for every pitch, so the later ones do not depend on how the first two are made
     if (k < 2) {
-      pitches.push({ type: 'fastball', flight: fastballFlight(k) });
+      types.push('fastball');
       continue;
     }
     const [fast, change] = k < 6 ? [0.7, 0.9] : [0.4, 0.75];
-    const type: PitchType = u < fast ? 'fastball' : u < change ? 'changeup' : 'curve';
-    pitches.push({ type, flight: type === 'fastball' ? fastballFlight(k) : type === 'changeup' ? CHANGEUP_FLIGHT : CURVE_FLIGHT });
+    types.push(u < fast ? 'fastball' : u < change ? 'changeup' : 'curve');
   }
+  const windups: number[] = [];
+  for (let k = 0; k < PITCHES; k++) {
+    const u = rng.next();
+    windups.push(k < 2 ? WINDUP_MS : WINDUP_MIN_MS + Math.floor(u * (WINDUP_MAX_MS - WINDUP_MIN_MS + 1)));
+  }
+  if (!types.slice(2, 6).includes('changeup')) types[2 + rng.int(4)] = 'changeup';
+  while (types.filter((t) => t === 'changeup').length < MIN_CHANGEUPS) {
+    const open: number[] = [];
+    for (let k = 6; k < PITCHES; k++) if (types[k] !== 'changeup') open.push(k);
+    types[open[rng.int(open.length)]!] = 'changeup';
+  }
+  const pitches = types.map((type, k): PitchSpec => ({
+    type, windup: windups[k]!,
+    flight: type === 'fastball' ? fastballFlight(k) : type === 'changeup' ? CHANGEUP_FLIGHT : CURVE_FLIGHT,
+  }));
   return { pitches };
 }
 
-export const arrivalAt = (round: Round, k: number): number => releaseAt(k) + round.pitches[k]!.flight;
+export const releaseAt = (round: Round, k: number): number => windupStart(k) + round.pitches[k]!.windup;
+export const arrivalAt = (round: Round, k: number): number => releaseAt(round, k) + round.pitches[k]!.flight;
 // The first press after the windup ends is the swing, until the ball is in the catcher's mitt.
 export const swingCloseAt = (round: Round, k: number): number => arrivalAt(round, k) + CATCH_MS;
 
@@ -73,7 +96,7 @@ export const pitchAt = (t: number): number => Math.min(PITCHES - 1, Math.floor((
 
 // The ball's fraction of its flight at game time t (0 at the pitcher's hand, 1 at the plate), null while not flying.
 export function flightFraction(round: Round, k: number, t: number): number | null {
-  const r = releaseAt(k);
+  const r = releaseAt(round, k);
   if (t < r) return null;
   const f = (t - r) / round.pitches[k]!.flight;
   return f > 1 ? null : f;
@@ -89,16 +112,20 @@ export interface Judged {
   angle: number;   // whole degrees, negative is pulled to left field, 0 for a strike
 }
 
-// e = touch + 120 ms (the swing) - arrival. Home run: |e| up to 35 ms, 470 ft at e = 0 falling to 400 ft. In play:
-// up to 100 ms, 380 ft falling to 150 ft. Beyond that, a strike. The angle is e / 100 * 45 degrees.
-export function judge(touch: number, arrival: number): Judged {
+// The home-run window of pitch k (0-based): 30 ms, and 25 ms on pitches 10 to 12.
+export const hrWindow = (k: number): number => (k >= TIGHT_FROM ? HR_WINDOW_LATE_MS : HR_WINDOW_MS);
+
+// e = touch + 120 ms (the swing) - arrival. Home run: |e| up to the window, 470 ft at e = 0 falling to 400 ft at its
+// edge. In play: up to 100 ms, 380 ft falling to 150 ft. Beyond that, a strike. The angle is e / 100 * 45 degrees.
+export function judge(touch: number, arrival: number, k = 0): Judged {
   const e = touch + SWING_MS - arrival;
   const a = Math.abs(e);
-  if (a <= HR_WINDOW_MS + EPS) {
-    return { kind: 'hr', e, feet: Math.round(470 - (70 * a) / HR_WINDOW_MS), angle: angleOf(e) };
+  const w = hrWindow(k);
+  if (a <= w + EPS) {
+    return { kind: 'hr', e, feet: Math.round(470 - (70 * a) / w), angle: angleOf(e) };
   }
   if (a <= PLAY_WINDOW_MS + EPS) {
-    return { kind: 'play', e, feet: Math.round(380 - (230 * (a - HR_WINDOW_MS)) / (PLAY_WINDOW_MS - HR_WINDOW_MS)), angle: angleOf(e) };
+    return { kind: 'play', e, feet: Math.round(380 - (230 * (a - w)) / (PLAY_WINDOW_MS - w)), angle: angleOf(e) };
   }
   return { kind: 'strike', e, feet: 0, angle: 0 };
 }
@@ -167,10 +194,10 @@ export const allDecided = (s: BaseballState): boolean => decided(s) === PITCHES;
 export function pressDown(s: BaseballState, t: number): void {
   if (t < 0) return;
   for (let k = 0; k < PITCHES; k++) {
-    if (t + EPS < releaseAt(k)) return; // in this pitch's windup (or before the first): nothing counts
+    if (t + EPS < releaseAt(s.round, k)) return; // in this pitch's windup (or before the first): nothing counts
     if (t + EPS >= swingCloseAt(s.round, k)) continue;
     if (s.swings[k]) return; // already swung
-    const j = judge(t, arrivalAt(s.round, k));
+    const j = judge(t, arrivalAt(s.round, k), k);
     // a hit is decided when the bat meets the ball; a miss when the ball has passed
     const resolveAt = j.kind === 'strike' ? Math.max(t + SWING_MS, arrivalAt(s.round, k)) : t + SWING_MS;
     s.swings[k] = { touch: t, kind: j.kind, e: j.e, feet: j.feet, angle: j.angle, resolveAt, resolved: false };
@@ -268,13 +295,16 @@ export interface Words {
   tone: Tone;
 }
 
-// What a decided pitch says where it happened: HOME RUN! over 431 ft, IN PLAY over 262 ft, STRIKE over EARLY or LATE
-// (or NO SWING).
+// What a decided pitch says where it happened: HOME RUN! over LATE, 404 ft, IN PLAY over EARLY, 309 ft (PERFECT under
+// 10 ms), STRIKE over EARLY, LATE or NO SWING.
+export const PERFECT_MS = 10;
 export function wordsOf(sw: Swing): Words {
-  if (sw.kind === 'hr') return { top: 'HOME RUN!', bottom: `${sw.feet} ft`, tone: 'good' };
-  if (sw.kind === 'play') return { top: 'IN PLAY', bottom: `${sw.feet} ft`, tone: 'warn' };
+  const e = sw.e ?? 0;
+  const side = Math.abs(e) < PERFECT_MS ? 'PERFECT' : e < 0 ? 'EARLY' : 'LATE';
+  if (sw.kind === 'hr') return { top: 'HOME RUN!', bottom: `${sw.touch === null ? '' : `${side}, `}${sw.feet} ft`, tone: 'good' };
+  if (sw.kind === 'play') return { top: 'IN PLAY', bottom: `${sw.touch === null ? '' : `${side}, `}${sw.feet} ft`, tone: 'warn' };
   if (sw.touch === null) return { top: 'STRIKE', bottom: 'NO SWING', tone: 'bad' };
-  return { top: 'STRIKE', bottom: (sw.e ?? 0) < 0 ? 'EARLY' : 'LATE', tone: 'bad' };
+  return { top: 'STRIKE', bottom: e < 0 ? 'EARLY' : 'LATE', tone: 'bad' };
 }
 
 // ---------------------------------------------------------------- what everyone has hit (pictures only)

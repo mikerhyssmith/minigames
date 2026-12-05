@@ -76,7 +76,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         for (let k = 0; k < PITCHES; k++) {
           if (kit.t < swingCloseAt(s.round, k)) {
             const p = s.round.pitches[k]!;
-            return { k, number: k + 1, type: p.type, flight: p.flight, windupEnd: releaseAt(k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
+            return { k, number: k + 1, type: p.type, flight: p.flight, windupEnd: releaseAt(s.round, k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
           }
         }
         return null;
@@ -112,7 +112,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const lastTouch = Math.max(-1, ...s.swings.map((x) => x?.touch ?? -1));
           const lastNone = Math.max(-1, ...s.swings.map((x) => (x && x.touch === null && x.resolved ? x.resolveAt : -1)));
           // the hint stays until the first swing, and comes back if a pitch has passed with no swing since
-          const hint = f.phase === 'ready' || (f.phase === 'playing' && (!s.everSwung || lastNone > lastTouch));
+          const hint = f.phase === 'ready' || (f.phase === 'playing' && (pitchAt(now) <= 2 || !s.everSwung || lastNone > lastTouch));
           drawPhone(c, { s, t: f.t, now, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalMarks(now), hint });
         },
 

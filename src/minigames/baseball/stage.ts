@@ -6,7 +6,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld, type StageHit } from './draw';
-import { HitBook, PITCHES, buildRound, pitchAt, resultSpec, windupStart } from './logic';
+import { HitBook, PITCHES, hrOf, buildRound, pitchAt, resultSpec, windupStart } from './logic';
 
 declare global {
   interface Window {
@@ -29,7 +29,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const rows = (): RivalRow[] =>
     book.standings().map((r) => ({
       id: r.player.id, name: r.player.name, colour: r.player.colour, character: r.player.character,
-      score: r.result?.score ?? null, text: r.result?.text ?? '',
+      score: r.result?.score ?? null, text: r.result ? String(hrOf(r.result.score)) : '',
     }));
   const status = (): string => `Pitch ${Math.max(1, pitchAt(ctx.now()) + 1)} of ${PITCHES}`;
 

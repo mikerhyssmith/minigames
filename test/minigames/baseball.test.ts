@@ -5,7 +5,7 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  CATCH_MS, CURVE_FLIGHT, CHANGEUP_FLIGHT, FIRST_WINDUP_MS, HR_WINDOW_MS, HitBook, PAR_SCORE, PITCHES, PITCH_GAP_MS, PLAY_WINDOW_MS,
+  CATCH_MS, CURVE_FLIGHT, HR_WINDOW_LATE_MS, WINDUP_MAX_MS, WINDUP_MIN_MS, hrWindow, CHANGEUP_FLIGHT, FIRST_WINDUP_MS, HR_WINDOW_MS, HitBook, PAR_SCORE, PITCHES, PITCH_GAP_MS, PLAY_WINDOW_MS,
   STEP_MS, SWING_MS, WINDUP_MS, adoptOwn, allDecided, arrivalAt, buildRound, createState, fastballFlight, feetOf, finishAt, flightFraction, hrOf,
   judge, parseResult, pitchAt, pressDown, releaseAt, resultMessage, resultSpec, scoreOf, step, swingCloseAt, windupStart, wordsOf,
   type BaseballState,
@@ -34,10 +34,10 @@ const arrival = (seed: number, k: number): number => arrivalAt(buildRound(seed),
 // Strong: knows the pitch type 150 ms into the flight (so its arrival), timing error sd 25 ms.
 const strong: Player = (seed, rng) => Array.from({ length: PITCHES }, (_, k) => arrival(seed, k) - SWING_MS + gauss(rng, 25));
 // Weak: treats every pitch as a fastball of the current speed, timing error sd 60 ms.
-const weak: Player = (seed, rng) => Array.from({ length: PITCHES }, (_, k) => releaseAt(k) + fastballFlight(k) - SWING_MS + gauss(rng, 60));
+const weak: Player = (seed, rng) => Array.from({ length: PITCHES }, (_, k) => releaseAt(buildRound(seed), k) + fastballFlight(k) - SWING_MS + gauss(rng, 60));
 const idle: Player = () => [];
-// A fixed-delay tapper: always swings 400 ms after the windup ends.
-const tapper: Player = () => Array.from({ length: PITCHES }, (_, k) => releaseAt(k) + 400);
+// A fixed-delay tapper (release-relative): always swings 400 ms after the windup ends.
+const tapper: Player = (seed) => Array.from({ length: PITCHES }, (_, k) => releaseAt(buildRound(seed), k) + 400);
 // A spammer at 10 taps a second through the whole round.
 const spammer: Player = () => Array.from({ length: 450 }, (_, i) => i * 100);
 
@@ -51,11 +51,34 @@ const SEEDS = Array.from({ length: 40 }, (_, i) => 1000 + i * 37);
 const median = (v: number[]): number => v.slice().sort((a, b) => a - b)[Math.floor(v.length / 2)]!;
 const hrs = (p: Player): number[] => SEEDS.map((sd) => hrOf(scoreFor(p, sd)));
 
+
+// A schedule metronome: taps at the windup's start + d on every pitch, blind to the release.
+const metronome = (d: number): Player => () => Array.from({ length: PITCHES }, (_, k) => windupStart(k) + d);
+// Misses of a player per pitch group, over the seeds.
+function missRate(p: Player, from: number, to: number): number {
+  let miss = 0;
+  let n = 0;
+  for (const sd of SEEDS) {
+    const s = createState(sd);
+    run(s, 42000, p(sd, createRng(sd * 7919 + 13)).sort((a, b) => a - b));
+    for (let k = from; k < to; k++) {
+      n++;
+      if (s.swings[k]!.kind !== 'hr') miss++;
+    }
+  }
+  return miss / n;
+}
+const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+const rel = (seed: number, k: number): number => releaseAt(buildRound(seed), k);
+
 describe('baseball and the rest of the build', () => {
   it('uses the kit step, the meta par, duration and score range', () => {
     expect(STEP_MS).toBeCloseTo(KIT_STEP_MS, 9);
     expect(PAR_SCORE).toBe(MINIGAMES['baseball']!.par);
-    expect(releaseAt(PITCHES - 1) + 780 + CATCH_MS + SWING_MS + 1000).toBeLessThan(MINIGAMES['baseball']!.durationMs);
+    for (let seed = 0; seed < 300; seed++) {
+      const r = buildRound(seed);
+      expect(releaseAt(r, PITCHES - 1) + r.pitches[PITCHES - 1]!.flight + CATCH_MS + SWING_MS + 1000).toBeLessThan(MINIGAMES['baseball']!.durationMs);
+    }
     expect(formatScore('baseball', 52140)).toBe('5 HR, 2140 ft');
   });
 
@@ -65,9 +88,8 @@ describe('baseball and the rest of the build', () => {
     expect(best).toBe(125640);
     expect(best).toBeLessThanOrEqual(hi);
     expect(scoreOf(Array.from({ length: PITCHES }, () => ({ feet: 0 })))).toBeGreaterThanOrEqual(lo);
-    // every error the rules can judge scores inside it
-    for (let e = -300; e <= 300; e += 0.5) {
-      const f = judge(1000, 1000 + SWING_MS - e).feet;
+    for (let k = 0; k < PITCHES; k++) for (let e = -300; e <= 300; e += 0.5) {
+      const f = judge(1000, 1000 + SWING_MS - e, k).feet;
       expect(f).toBeLessThanOrEqual(470);
       expect(f).toBeGreaterThanOrEqual(0);
     }
@@ -75,21 +97,35 @@ describe('baseball and the rest of the build', () => {
 });
 
 describe('baseball the schedule', () => {
-  it('pitch k winds up at 800 + k * 3400 for 1100 ms; the mix is fixed for pitches 1 and 2', () => {
+  it('pitch k winds up from 800 + k * 3400; pitches 1 and 2 are fixed 600 ms fastballs with a 1100 ms windup', () => {
     expect(windupStart(0)).toBe(800);
     expect(windupStart(11)).toBe(800 + 11 * 3400);
-    expect(releaseAt(3)).toBe(800 + 3 * 3400 + 1100);
-    for (let seed = 0; seed < 200; seed++) {
+    for (let seed = 0; seed < 300; seed++) {
       const r = buildRound(seed);
       expect(r.pitches).toHaveLength(12);
-      expect(r.pitches[0]).toEqual({ type: 'fastball', flight: 520 });
-      expect(r.pitches[1]).toEqual({ type: 'fastball', flight: 520 });
+      expect(r.pitches[0]).toEqual({ type: 'fastball', flight: 600, windup: 1100 });
+      expect(r.pitches[1]).toEqual({ type: 'fastball', flight: 600, windup: 1100 });
+      expect(releaseAt(r, 0)).toBe(1900);
     }
     expect(buildRound(5)).toEqual(buildRound(5));
   });
 
-  it('the fastball falls in a line to 420 ms; changeup 780, curve 620', () => {
-    expect(fastballFlight(2)).toBe(502);
+  it('the windup of pitches 3 to 12 is seeded between 900 and 1400 ms, the same for everyone with the same seed', () => {
+    const seen = new Set<number>();
+    for (let seed = 0; seed < 300; seed++) {
+      const r = buildRound(seed);
+      for (let k = 2; k < PITCHES; k++) {
+        expect(r.pitches[k]!.windup).toBeGreaterThanOrEqual(WINDUP_MIN_MS);
+        expect(r.pitches[k]!.windup).toBeLessThanOrEqual(WINDUP_MAX_MS);
+        expect(releaseAt(r, k)).toBe(windupStart(k) + r.pitches[k]!.windup);
+        seen.add(r.pitches[k]!.windup);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(200);
+  });
+
+  it('the fastball starts at 500 ms from pitch 3 and falls in a line to 420 ms; changeup 780, curve 620', () => {
+    expect(fastballFlight(2)).toBe(500);
     expect(fastballFlight(11)).toBe(420);
     for (let k = 3; k < PITCHES; k++) expect(fastballFlight(k)).toBeLessThan(fastballFlight(k - 1));
     for (let seed = 0; seed < 100; seed++) for (const p of buildRound(seed).pitches) {
@@ -98,7 +134,15 @@ describe('baseball the schedule', () => {
     }
   });
 
-  it('the mix is 70/20/10 for pitches 3 to 6 and 40/35/25 for 7 to 12', () => {
+  it('at least four changeups in the round and at least one in pitches 3 to 6, for every seed', () => {
+    for (let seed = 0; seed < 3000; seed++) {
+      const r = buildRound(seed);
+      expect(r.pitches.filter((p) => p.type === 'changeup').length).toBeGreaterThanOrEqual(4);
+      expect(r.pitches.slice(2, 6).some((p) => p.type === 'changeup')).toBe(true);
+    }
+  });
+
+  it('the mix stays near 70/20/10 for pitches 3 to 6 and 40/35/25 for 7 to 12, the four-changeup fix-up pushing changeups up and fastballs down', () => {
     const n = 4000;
     const count = (from: number, to: number): Record<string, number> => {
       const c: Record<string, number> = { fastball: 0, changeup: 0, curve: 0 };
@@ -107,14 +151,15 @@ describe('baseball the schedule', () => {
     };
     const a = count(2, 6);
     const b = count(6, 12);
-    const ta = n * 4;
-    const tb = n * 6;
-    expect(a.fastball! / ta).toBeCloseTo(0.7, 1);
-    expect(a.changeup! / ta).toBeCloseTo(0.2, 1);
-    expect(a.curve! / ta).toBeCloseTo(0.1, 1);
-    expect(b.fastball! / tb).toBeCloseTo(0.4, 1);
-    expect(b.changeup! / tb).toBeCloseTo(0.35, 1);
-    expect(b.curve! / tb).toBeCloseTo(0.25, 1);
+    expect(a.fastball! / (n * 4)).toBeGreaterThan(0.6);
+    expect(a.fastball! / (n * 4)).toBeLessThan(0.72);
+    expect(a.changeup! / (n * 4)).toBeGreaterThan(0.2);
+    expect(a.changeup! / (n * 4)).toBeLessThan(0.32);
+    expect(b.fastball! / (n * 6)).toBeGreaterThan(0.28);
+    expect(b.fastball! / (n * 6)).toBeLessThan(0.42);
+    expect(b.changeup! / (n * 6)).toBeGreaterThan(0.34);
+    expect(b.changeup! / (n * 6)).toBeLessThan(0.55);
+    expect(b.curve! / (n * 6)).toBeGreaterThan(0.17);
   });
 
   it('pitchAt follows the windups', () => {
@@ -124,27 +169,37 @@ describe('baseball the schedule', () => {
     expect(pitchAt(800 + 3400)).toBe(1);
     expect(pitchAt(41000)).toBe(11);
     const r = buildRound(3);
-    expect(flightFraction(r, 0, releaseAt(0) - 1)).toBeNull();
-    expect(flightFraction(r, 0, releaseAt(0) + 260)).toBeCloseTo(0.5, 9);
+    expect(flightFraction(r, 0, releaseAt(r, 0) - 1)).toBeNull();
+    expect(flightFraction(r, 0, releaseAt(r, 0) + 300)).toBeCloseTo(0.5, 9);
     expect(flightFraction(r, 0, arrivalAt(r, 0) + 1)).toBeNull();
   });
 });
 
 describe('baseball judging', () => {
-  it('home run inside 35 ms: 470 ft at e = 0 falling to 400; in play to 100 ms: 380 down to 150; then a strike', () => {
-    const at = (e: number) => judge(1000, 1000 + SWING_MS + e);
+  it('home run inside 30 ms: 470 ft at e = 0 falling to 400; in play to 100 ms: 380 down to 150; then a strike', () => {
+    const at = (e: number, k = 0) => judge(1000, 1000 + SWING_MS + e, k);
     expect(at(0)).toMatchObject({ kind: 'hr', feet: 470, angle: 0 });
-    expect(at(35)).toMatchObject({ kind: 'hr', feet: 400 });
-    expect(at(-35)).toMatchObject({ kind: 'hr', feet: 400 });
-    expect(at(35.5).kind).toBe('play');
-    expect(at(36)).toMatchObject({ kind: 'play', feet: 376 });
+    expect(at(30)).toMatchObject({ kind: 'hr', feet: 400 });
+    expect(at(-30)).toMatchObject({ kind: 'hr', feet: 400 });
+    expect(at(30.5).kind).toBe('play');
+    expect(at(31)).toMatchObject({ kind: 'play', feet: 377 });
     expect(at(100)).toMatchObject({ kind: 'play', feet: 150 });
     expect(at(100.5)).toMatchObject({ kind: 'strike', feet: 0, angle: 0 });
     expect(at(-250).kind).toBe('strike');
   });
 
+  it('on pitches 10 to 12 the home-run window is 25 ms', () => {
+    expect(hrWindow(8)).toBe(30);
+    expect(hrWindow(9)).toBe(HR_WINDOW_LATE_MS);
+    const at = (e: number, k: number) => judge(1000, 1000 + SWING_MS + e, k);
+    expect(at(25, 9)).toMatchObject({ kind: 'hr', feet: 400 });
+    expect(at(26, 9).kind).toBe('play');
+    expect(at(26, 8).kind).toBe('hr');
+    expect(at(0, 11).feet).toBe(470);
+    expect(at(25.5, 11).feet).toBeLessThan(400);
+  });
+
   it('the angle is e / 100 * 45 degrees in whole degrees: early is pulled (negative), late goes the other way', () => {
-    // judge's e = touch + 120 - arrival: touch 1000, arrival 1120 + x means the touch was x ms late when negative
     expect(judge(1000, 1120 + 50).angle).toBe(-23); // early by 50 ms
     expect(judge(1000, 1120 - 50).angle).toBe(23);  // late by 50 ms
     expect(judge(1000, 1120 + 10).angle).toBe(-5);
@@ -152,17 +207,28 @@ describe('baseball judging', () => {
     expect(judge(1000, 1120 - 100).angle).toBe(45);
   });
 
-  it('a ball hit is a home run when feet >= 400, and words say it', () => {
-    const s = createState(2);
-    run(s, arrivalAt(s.round, 0) - SWING_MS - 5, []);
-    pressDown(s, arrivalAt(s.round, 0) - SWING_MS);
-    expect(wordsOf(s.swings[0]!)).toEqual({ top: 'HOME RUN!', bottom: '470 ft', tone: 'good' });
-    const early = createState(2);
-    pressDown(early, releaseAt(0) + 10);
-    expect(wordsOf(early.swings[0]!)).toEqual({ top: 'STRIKE', bottom: 'EARLY', tone: 'bad' });
-    const late = createState(2);
-    pressDown(late, arrivalAt(late.round, 0) + 20);
-    expect(wordsOf(late.swings[0]!)).toEqual({ top: 'STRIKE', bottom: 'LATE', tone: 'bad' });
+  it('the words say early or late on every contact, perfect under 10 ms, and a strike says why', () => {
+    const swing = (e: number, k = 0) => {
+      const s = createState(2);
+      const a = arrivalAt(s.round, k);
+      s.t = 0;
+      s.swings[k] = null;
+      // a touch whose error is e: touch = arrival - 120 + e
+      const t = a - SWING_MS + e;
+      if (k === 0) pressDown(s, t);
+      return s.swings[k]!;
+    };
+    expect(wordsOf(swing(0))).toEqual({ top: 'HOME RUN!', bottom: 'PERFECT, 470 ft', tone: 'good' });
+    expect(wordsOf(swing(9))).toMatchObject({ bottom: expect.stringMatching(/^PERFECT, /) });
+    expect(wordsOf(swing(20))).toEqual({ top: 'HOME RUN!', bottom: 'LATE, 423 ft', tone: 'good' });
+    expect(wordsOf(swing(-25))).toEqual({ top: 'HOME RUN!', bottom: 'EARLY, 412 ft', tone: 'good' });
+    expect(wordsOf(swing(-50))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^EARLY, \d+ ft$/) });
+    expect(wordsOf(swing(60))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^LATE, \d+ ft$/) });
+    expect(wordsOf(swing(-300))).toEqual({ top: 'STRIKE', bottom: 'EARLY', tone: 'bad' });
+    expect(wordsOf(swing(150))).toEqual({ top: 'STRIKE', bottom: 'LATE', tone: 'bad' });
+    const none = createState(2);
+    run(none, 5000, []);
+    expect(wordsOf(none.swings[0]!)).toEqual({ top: 'STRIKE', bottom: 'NO SWING', tone: 'bad' });
   });
 });
 
@@ -170,12 +236,12 @@ describe('baseball input', () => {
   it('a press in the windup does nothing; the first press after it is the swing; one swing a pitch', () => {
     const s = createState(4);
     pressDown(s, windupStart(0) + 500);
-    pressDown(s, releaseAt(0) - 1);
+    pressDown(s, releaseAt(s.round, 0) - 1);
     expect(s.swings[0]).toBeNull();
-    pressDown(s, releaseAt(0) + 100);
-    expect(s.swings[0]!.touch).toBe(releaseAt(0) + 100);
+    pressDown(s, releaseAt(s.round, 0) + 100);
+    expect(s.swings[0]!.touch).toBe(releaseAt(s.round, 0) + 100);
     pressDown(s, arrivalAt(s.round, 0) - SWING_MS); // would have been a home run, but the first press was the swing
-    expect(s.swings[0]!.touch).toBe(releaseAt(0) + 100);
+    expect(s.swings[0]!.touch).toBe(releaseAt(s.round, 0) + 100);
     expect(s.swings[0]!.kind).toBe('strike');
     expect(s.swings[1]).toBeNull();
   });
@@ -187,7 +253,7 @@ describe('baseball input', () => {
     expect(s.swings[1]).toBeNull();
     pressDown(s, windupStart(1) + 200);
     expect(s.swings[1]).toBeNull();
-    pressDown(s, releaseAt(1) + 5);
+    pressDown(s, releaseAt(s.round, 1) + 5);
     expect(s.swings[1]).not.toBeNull();
   });
 
@@ -225,7 +291,6 @@ describe('baseball a reload', () => {
     const again = run(fresh, arrivalAt(live.round, 5) + 400, []);
     expect(again).toHaveLength(0);
     expect(fresh.total).toBe(live.total);
-    // the next pitch is still open: a swing there counts
     const k = 6;
     const t = arrival(seed, k) - SWING_MS;
     const more = run(fresh, t + SWING_MS + 20, [t], []);
@@ -273,15 +338,28 @@ describe('baseball on the channel', () => {
 describe('baseball the skill test (40 seeds)', () => {
   const strongH = hrs(strong);
   const weakH = hrs(weak);
-  const tapperH = hrs(tapper);
   const spamH = hrs(spammer);
+  const tapperH = hrs(tapper);
+  const metronomeBest = (): { d: number; median: number } => {
+    let best = { d: 0, median: -1 };
+    for (let d = 1300; d <= 1800; d += 20) {
+      const m = median(hrs(metronome(d)));
+      if (m > best.median) best = { d, median: m };
+    }
+    return best;
+  };
 
   it('prints the medians', () => {
     const line = (n: string, p: Player): string => {
       const h = hrs(p);
-      return `${n}: median ${median(h)} HR (mean ${(h.reduce((a, b) => a + b, 0) / h.length).toFixed(2)}), median score ${median(SEEDS.map((sd) => scoreFor(p, sd)))}`;
+      return `${n}: median ${median(h)} HR (mean ${mean(h).toFixed(2)}), median score ${median(SEEDS.map((sd) => scoreFor(p, sd)))}`;
     };
-    console.log([line('strong', strong), line('weak', weak), line('idle', idle), line('tapper', tapper), line('spammer', spammer)].join('\n'));
+    const mb = metronomeBest();
+    console.log([
+      line('strong', strong), `strong 12 HR in ${strongH.filter((h) => h === 12).length} of 40 seeds`, line('weak', weak), line('idle', idle),
+      line('tapper 400', tapper), line('spammer', spammer), `best schedule metronome: windup start + ${mb.d} ms, median ${mb.median} HR`,
+      `strong miss rate pitches 3-8 ${missRate(strong, 2, 8).toFixed(3)}, 9-12 ${missRate(strong, 8, 12).toFixed(3)}`,
+    ].join('\n'));
   });
 
   it('strong beats weak in at least 90% of seeds; weak beats idle in all', () => {
@@ -293,21 +371,30 @@ describe('baseball the skill test (40 seeds)', () => {
     expect(wins / SEEDS.length).toBeGreaterThanOrEqual(0.9);
   });
 
-  it('a spammer at 10 taps a second is at least 2 HR below weak', () => {
+  it('strong leaves room at the top: mean at most 9.5 HR, median at most 10, 12 HR in at most 2 of 40 seeds', () => {
+    expect(mean(strongH)).toBeLessThanOrEqual(9.5);
+    expect(median(strongH)).toBeLessThanOrEqual(10);
+    expect(strongH.filter((h) => h === 12).length).toBeLessThanOrEqual(2);
+  });
+
+  it('the 400 ms release tapper and the spammer are each at least 2 HR below the weak median', () => {
+    expect(median(weakH) - median(tapperH)).toBeGreaterThanOrEqual(2);
     expect(median(weakH) - median(spamH)).toBeGreaterThanOrEqual(2);
   });
 
-  // The brief asks for the fixed-delay tapper to be 2 HR below weak. With the brief's own numbers it is not (the
-  // tapper's 400 ms is exactly a 520 ms fastball less the swing, and the first two pitches are fixed): it lands
-  // 1 HR below. The test states what holds, and the report gives the numbers.
-  it('a fixed-delay tapper (400 ms after the windup) is below weak and far below strong', () => {
-    expect(median(tapperH)).toBeLessThan(median(weakH));
-    expect(median(strongH) - median(tapperH)).toBeGreaterThanOrEqual(5);
+  it('the best blind schedule metronome (windup start + 1300 to 1800 ms) is at least 2 HR below the weak median', () => {
+    expect(median(weakH) - metronomeBest().median).toBeGreaterThanOrEqual(2);
   });
 
-  // The brief asks for strong's median at most 9 HR with sd 25 ms. A 35 ms window with sd 25 gives 10 (84% a pitch).
-  it('strong leaves room at the top: median below 12 HR, and the last three pitches are worth over 20% of its total', () => {
-    expect(median(strongH)).toBeLessThan(12);
+  it('the par is the weak median in home runs', () => {
+    expect(PAR_SCORE).toBe(median(weakH) * 10000);
+  });
+
+  it('the end is harder: strong misses more per pitch in pitches 9 to 12 than in 3 to 8', () => {
+    expect(missRate(strong, 8, 12)).toBeGreaterThan(missRate(strong, 2, 8));
+  });
+
+  it('the last three pitches are worth over 20% of the strong total', () => {
     const totals = SEEDS.map((sd) => scoreFor(strong, sd));
     const withoutLast = SEEDS.map((sd) => {
       const s = createState(sd);
@@ -318,9 +405,10 @@ describe('baseball the skill test (40 seeds)', () => {
     expect(median(totals.map((t, i) => (t - withoutLast[i]!) / t))).toBeGreaterThanOrEqual(0.2);
   });
 
-  it('a hold-the-screen or never-let-go player is just one press: the first press after the windup', () => {
+  it('a press held from before go is just one press: the first press after the windup', () => {
     const s = createState(1);
     run(s, 42000, [0]);
     expect(s.total).toBe(0);
+    void rel;
   });
 });
