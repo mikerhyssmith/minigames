@@ -652,9 +652,13 @@ Sway grows with fatigue: the longer you hold past 2.5 s, the wider it gets.
 inner X ring of 6 u. Sway: a seeded smooth figure (two sines per axis),
 amplitude 14 u for the first 2.5 s held, then growing by 8 u/s to 40 u (the
 build's 40 u from the start was a stand-in for the missing aim). Wind moves
-the impact 5 u sideways per point (30 u, two and a half rings, at 6). Tune so
-a weak player (slides roughly onto the gold, ignores the wind) scores about
-36 to 40 points, a strong one about 48 to 52; par stays 42.
+the impact 5 u sideways per point (30 u, two and a half rings, at 6). As built
+(10 ring 8 u, X 4 u, rings 9 to 1 each 12 u wide outward): a weak player
+(slides roughly onto the gold, ignores the wind) scores about 43, a strong
+one about 54, one who never slides about 24. Par stays 42, 7 an arrow, a
+score a newcomer reaches about half the time on a first play. Stronger wind
+was tried and barely moved the weak score; the aim error is what separates
+players.
 
 **Scoring.** Higher wins: `points * 1000 + closeness`, points the sum of
 ring scores (0 to 60), closeness the sum over arrows of `max(0, 120 - d)`
