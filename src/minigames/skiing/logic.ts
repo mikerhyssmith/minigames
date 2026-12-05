@@ -479,7 +479,7 @@ export function lineX(gates: Gate[], d: number): number {
   return a.cx + (b.cx - a.cx) * (1 - Math.cos(Math.PI * u)) / 2;
 }
 // The par skier starts one lane to the side of you (PAR_LANE u away from the first gate) and joins its line by gate 1.
-export const PAR_LANE = 40;
+export const PAR_LANE = 70;
 export function parX(gates: Gate[], d: number): number {
   const first = gates[0]!;
   const lane = -Math.sign(first.cx - START_X || 1) * PAR_LANE;
