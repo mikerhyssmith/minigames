@@ -33,8 +33,20 @@ const arrival = (seed: number, k: number): number => arrivalAt(buildRound(seed),
 
 // Strong: knows the pitch type 150 ms into the flight (so its arrival), timing error sd 25 ms.
 const strong: Player = (seed, rng) => Array.from({ length: PITCHES }, (_, k) => arrival(seed, k) - SWING_MS + gauss(rng, 25));
-// Weak: treats every pitch as a fastball of the current speed, timing error sd 60 ms.
-const weak: Player = (seed, rng) => Array.from({ length: PITCHES }, (_, k) => releaseAt(buildRound(seed), k) + fastballFlight(k) - SWING_MS + gauss(rng, 60));
+// Weak: a person who watches the ball. Times from the release with an error of sd 50 ms; recognises a changeup or
+// a curve 60% of the time (drawn per pitch from the seed's rng), otherwise swings as if it were a fastball of the
+// current speed.
+const WEAK_SD_MS = 50;
+const WEAK_RECOGNISES = 0.6;
+const weak: Player = (seed, rng) => {
+  const round = buildRound(seed);
+  return Array.from({ length: PITCHES }, (_, k) => {
+    const p = round.pitches[k]!;
+    const sees = rng.next() < WEAK_RECOGNISES;
+    const flight = p.type === 'fastball' || sees ? p.flight : fastballFlight(k);
+    return releaseAt(round, k) + flight - SWING_MS + gauss(rng, WEAK_SD_MS);
+  });
+};
 const idle: Player = () => [];
 // A fixed-delay tapper (release-relative): always swings 400 ms after the windup ends.
 const tapper: Player = (seed) => Array.from({ length: PITCHES }, (_, k) => releaseAt(buildRound(seed), k) + 400);
@@ -97,24 +109,24 @@ describe('baseball and the rest of the build', () => {
 });
 
 describe('baseball the schedule', () => {
-  it('pitch k winds up from 800 + k * 3400; pitches 1 and 2 are fixed 600 ms fastballs with a 1100 ms windup', () => {
+  it('pitch k winds up from 800 + k * 3400; pitch 1 is a fixed 600 ms fastball with a 1100 ms windup, pitch 2 a 600 ms fastball', () => {
     expect(windupStart(0)).toBe(800);
     expect(windupStart(11)).toBe(800 + 11 * 3400);
     for (let seed = 0; seed < 300; seed++) {
       const r = buildRound(seed);
       expect(r.pitches).toHaveLength(12);
       expect(r.pitches[0]).toEqual({ type: 'fastball', flight: 600, windup: 1100 });
-      expect(r.pitches[1]).toEqual({ type: 'fastball', flight: 600, windup: 1100 });
+      expect(r.pitches[1]).toMatchObject({ type: 'fastball', flight: 600 });
       expect(releaseAt(r, 0)).toBe(1900);
     }
     expect(buildRound(5)).toEqual(buildRound(5));
   });
 
-  it('the windup of pitches 3 to 12 is seeded between 900 and 1400 ms, the same for everyone with the same seed', () => {
+  it('the windup of pitches 2 to 12 is seeded between 900 and 1400 ms, the same for everyone with the same seed', () => {
     const seen = new Set<number>();
     for (let seed = 0; seed < 300; seed++) {
       const r = buildRound(seed);
-      for (let k = 2; k < PITCHES; k++) {
+      for (let k = 1; k < PITCHES; k++) {
         expect(r.pitches[k]!.windup).toBeGreaterThanOrEqual(WINDUP_MIN_MS);
         expect(r.pitches[k]!.windup).toBeLessThanOrEqual(WINDUP_MAX_MS);
         expect(releaseAt(r, k)).toBe(windupStart(k) + r.pitches[k]!.windup);
@@ -176,25 +188,25 @@ describe('baseball the schedule', () => {
 });
 
 describe('baseball judging', () => {
-  it('home run inside 30 ms: 470 ft at e = 0 falling to 400; in play to 100 ms: 380 down to 150; then a strike', () => {
+  it('home run inside 35 ms: 470 ft at e = 0 falling to 400; in play to 100 ms: 380 down to 150; then a strike', () => {
     const at = (e: number, k = 0) => judge(1000, 1000 + SWING_MS + e, k);
     expect(at(0)).toMatchObject({ kind: 'hr', feet: 470, angle: 0 });
-    expect(at(30)).toMatchObject({ kind: 'hr', feet: 400 });
-    expect(at(-30)).toMatchObject({ kind: 'hr', feet: 400 });
-    expect(at(30.5).kind).toBe('play');
-    expect(at(31)).toMatchObject({ kind: 'play', feet: 377 });
+    expect(at(35)).toMatchObject({ kind: 'hr', feet: 400 });
+    expect(at(-35)).toMatchObject({ kind: 'hr', feet: 400 });
+    expect(at(35.5).kind).toBe('play');
+    expect(at(36)).toMatchObject({ kind: 'play', feet: 376 });
     expect(at(100)).toMatchObject({ kind: 'play', feet: 150 });
     expect(at(100.5)).toMatchObject({ kind: 'strike', feet: 0, angle: 0 });
     expect(at(-250).kind).toBe('strike');
   });
 
   it('on pitches 10 to 12 the home-run window is 25 ms', () => {
-    expect(hrWindow(8)).toBe(30);
+    expect(hrWindow(8)).toBe(35);
     expect(hrWindow(9)).toBe(HR_WINDOW_LATE_MS);
     const at = (e: number, k: number) => judge(1000, 1000 + SWING_MS + e, k);
     expect(at(25, 9)).toMatchObject({ kind: 'hr', feet: 400 });
     expect(at(26, 9).kind).toBe('play');
-    expect(at(26, 8).kind).toBe('hr');
+    expect(at(35, 8).kind).toBe('hr');
     expect(at(0, 11).feet).toBe(470);
     expect(at(25.5, 11).feet).toBeLessThan(400);
   });
@@ -220,8 +232,8 @@ describe('baseball judging', () => {
     };
     expect(wordsOf(swing(0))).toEqual({ top: 'HOME RUN!', bottom: 'PERFECT, 470 ft', tone: 'good' });
     expect(wordsOf(swing(9))).toMatchObject({ bottom: expect.stringMatching(/^PERFECT, /) });
-    expect(wordsOf(swing(20))).toEqual({ top: 'HOME RUN!', bottom: 'LATE, 423 ft', tone: 'good' });
-    expect(wordsOf(swing(-25))).toEqual({ top: 'HOME RUN!', bottom: 'EARLY, 412 ft', tone: 'good' });
+    expect(wordsOf(swing(20))).toEqual({ top: 'HOME RUN!', bottom: 'LATE, 430 ft', tone: 'good' });
+    expect(wordsOf(swing(-25))).toEqual({ top: 'HOME RUN!', bottom: 'EARLY, 420 ft', tone: 'good' });
     expect(wordsOf(swing(-50))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^EARLY, \d+ ft$/) });
     expect(wordsOf(swing(60))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^LATE, \d+ ft$/) });
     expect(wordsOf(swing(-300))).toEqual({ top: 'STRIKE', bottom: 'EARLY', tone: 'bad' });
@@ -358,7 +370,7 @@ describe('baseball the skill test (40 seeds)', () => {
     console.log([
       line('strong', strong), `strong 12 HR in ${strongH.filter((h) => h === 12).length} of 40 seeds`, line('weak', weak), line('idle', idle),
       line('tapper 400', tapper), line('spammer', spammer), `best schedule metronome: windup start + ${mb.d} ms, median ${mb.median} HR`,
-      `strong miss rate pitches 3-8 ${missRate(strong, 2, 8).toFixed(3)}, 9-12 ${missRate(strong, 8, 12).toFixed(3)}`,
+      `strong miss rate pitches 3-9 ${missRate(strong, 2, 9).toFixed(3)}, 10-12 ${missRate(strong, 9, 12).toFixed(3)}`,
     ].join('\n'));
   });
 
@@ -390,8 +402,8 @@ describe('baseball the skill test (40 seeds)', () => {
     expect(PAR_SCORE).toBe(median(weakH) * 10000);
   });
 
-  it('the end is harder: strong misses more per pitch in pitches 9 to 12 than in 3 to 8', () => {
-    expect(missRate(strong, 8, 12)).toBeGreaterThan(missRate(strong, 2, 8));
+  it('the end is harder: strong misses more per pitch in pitches 10 to 12 than in 3 to 9', () => {
+    expect(missRate(strong, 9, 12)).toBeGreaterThan(missRate(strong, 2, 9));
   });
 
   it('the last three pitches are worth over 20% of the strong total', () => {

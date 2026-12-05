@@ -13,13 +13,13 @@ import type { PlayerResult, ResultSpec } from '../kit/sports';
 export const PITCHES = 12;
 export const FIRST_WINDUP_MS = 800;
 export const PITCH_GAP_MS = 3400;   // pitch k's windup starts at 800 + k * 3400, on every phone at once
-export const WINDUP_MS = 1100;     // pitches 1 and 2; from pitch 3 the windup is seeded between WINDUP_MIN_MS and WINDUP_MAX_MS
+export const WINDUP_MS = 1100;     // pitch 1 only; from pitch 2 the windup is seeded between WINDUP_MIN_MS and WINDUP_MAX_MS
 export const WINDUP_MIN_MS = 900;
 export const WINDUP_MAX_MS = 1400;
 export const FIRST_FLIGHT_MS = 600; // pitches 1 and 2: a slow, fixed pitch down the middle
 export const MIN_CHANGEUPS = 4;
 export const SWING_MS = 120;        // from the touch to the bat meeting the ball
-export const HR_WINDOW_MS = 30;     // |e| up to this: a home run (pitches 1 to 9) ...
+export const HR_WINDOW_MS = 35;     // |e| up to this: a home run (pitches 1 to 9) ...
 export const HR_WINDOW_LATE_MS = 25; // ... and on pitches 10 to 12
 export const TIGHT_FROM = 9;         // the first (0-based) pitch with the tighter window
 export const PLAY_WINDOW_MS = 100;  // |e| up to this: the ball is in play; beyond it a strike
@@ -71,7 +71,7 @@ export function buildRound(seed: number): Round {
   const windups: number[] = [];
   for (let k = 0; k < PITCHES; k++) {
     const u = rng.next();
-    windups.push(k < 2 ? WINDUP_MS : WINDUP_MIN_MS + Math.floor(u * (WINDUP_MAX_MS - WINDUP_MIN_MS + 1)));
+    windups.push(k < 1 ? WINDUP_MS : WINDUP_MIN_MS + Math.floor(u * (WINDUP_MAX_MS - WINDUP_MIN_MS + 1)));
   }
   if (!types.slice(2, 6).includes('changeup')) types[2 + rng.int(4)] = 'changeup';
   while (types.filter((t) => t === 'changeup').length < MIN_CHANGEUPS) {

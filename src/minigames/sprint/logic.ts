@@ -74,7 +74,7 @@ export const SHIFT_HITS = 3;          // hits in a row (good or perfect) to shif
 export const FLY_PERFECTS = 6;        // perfects in a row, once in top gear: FLYING
 export const WINDOW_GOOD = [80, 60, 50] as const; // a press within this of the beat is a hit (race 1 is the forgiving one, race 3 the tightest)
 export const WINDOW_PERFECT = 25;
-export const MISS_DECAY = 0.96;       // a beat with no press: speed x this, down a gear
+export const MISS_DECAY = 0.93;       // a beat with no press: speed x this, down a gear
 export const STUMBLE_FACTOR = 0.85;   // a press outside the window, or a second one in it: speed x this, down a gear
 export const STUMBLE_MS = 380;        // the stumble pose (cosmetic)
 export const DIP_M = 2;               // the dip at the line: the last 2 m (cosmetic)
@@ -453,10 +453,10 @@ export function press(s: SprintState, at: number): SprintEvent[] {
     s.flash = { text: perfect ? 'PERFECT' : 'GOOD', tone: perfect ? 'gold' : 'good', at: when };
     out.push({ kind: 'hit', race: r.k, at: when, perfect, err });
   } else {
-    if (!free && r.slipDue !== r.due) r.v *= STUMBLE_FACTOR;
+    if (!free) r.v *= STUMBLE_FACTOR;
     r.stumbles++;
     r.stumbleAt = when;
-    if (!free && r.slipDue !== r.due) shiftDown(s, r, when, out);
+    if (!free) shiftDown(s, r, when, out);
     r.slipDue = r.due;
     s.flash = { text: 'STUMBLE', tone: 'bad', at: when };
     out.push({ kind: 'stumble', race: r.k, at: when });
