@@ -109,10 +109,21 @@ export interface CharacterDef {
   // Hair or headgear that sticks out beyond the 10 x 10 (a ponytail, a pompom, a cap bill),
   // drawn at an offset from the head's top-left. Optional.
   headExtra?: { bitmap: Bitmap; dx: number; dy: number };
+  // The head seen from behind and from the front (docs/art.md, "Views"): the same 10 x 10, and
+  // extras placed like `headExtra`. Missing ones fall back to the side head.
+  headBack?: Bitmap;
+  headFront?: Bitmap;
+  headExtraBack?: { bitmap: Bitmap; dx: number; dy: number };
+  headExtraFront?: { bitmap: Bitmap; dx: number; dy: number };
   skin: 'skin1' | 'skin2' | 'skin3' | 'skin4';
   build: 'slim' | 'regular' | 'broad' | 'bulky'; // limb width 2,2,3,3; torso width 5,6,7,8
   tall?: 0 | 1 | 2;     // extra leg length in px (basketball 2)
   torso: StripTexture;
+  // The torso from behind and from the front (number, hoops, bib, crest). Missing: `torso`.
+  torsoBack?: StripTexture;
+  torsoFront?: StripTexture;
+  // The skier stays on skis and the cyclist on the bike in idle, cheer, slump and wave.
+  mount?: 'skis' | 'bike';
   upperArm: StripTexture;
   lowerArm: StripTexture;
   upperLeg: StripTexture;
