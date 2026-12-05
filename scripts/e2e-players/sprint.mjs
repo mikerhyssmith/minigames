@@ -2,7 +2,7 @@
 // Three 100 m races on a shared 14 s schedule. 'good' reads the game's debug object (window.__sprint): it starts on the
 // gun after a 190 ms reaction and presses each beat as the state's own `due` time arrives, give or take 35 ms (a strong
 // player: about 26 s over the three races, never all perfect). 'poor' reacts slowly,
-// presses about two beats in three a little off the beat (some of them outside the window) and false-starts the
+// presses about three beats in four a little off the beat (some of them outside the window) and false-starts the
 // second race. 'idle' never touches the screen (the phone still sends a result for every race).
 
 export const game = {
@@ -75,9 +75,9 @@ export async function play({ role }) {
         await at(r.due + Math.round((Math.random() * 2 - 1) * 35));
         if (dbg().state.race.due === r.due) await tap();
       } else {
-        // poor: skips a third of the beats, and is off the beat by up to ~90 ms on the rest
-        if (Math.random() < 0.67) {
-          await at(r.due + Math.round(gauss() * 70));
+        // poor: a newcomer, presses three beats in four, off the beat by up to ~60 ms
+        if (Math.random() < 0.75) {
+          await at(r.due + Math.round(gauss() * 60));
           if (dbg().state.k === s.k && dbg().state.race.mode === 'run') await tap();
         }
       }

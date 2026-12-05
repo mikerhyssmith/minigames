@@ -285,7 +285,7 @@ describe('strides: the gears', () => {
     hits(s, 3);
     const second = miss(); // three strides later: the second failure within four
     expect(second.some((e) => e.kind === 'shift' && e.dir === -1)).toBe(true);
-    expect(s.race.gear).toBe(0);
+    expect(s.race.gear).toBe(1); // the three hits had shifted up to gear 2; the second failure took it back
     // the count starts again: the next failure is forgiven, even soon after
     hits(s, 1);
     expect(press(s, s.race.due! - 200).some((e) => e.kind === 'shift')).toBe(false);
