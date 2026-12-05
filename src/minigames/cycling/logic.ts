@@ -39,9 +39,11 @@ export const GAIN_EASE = 2;        // out of the zone and easing off (and in the
 export const DRAIN_OUT = 10;       // holding out of the zone
 export const DRAIN_SPRINT = 14;    // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
-export const TIRED_V = 9;          // ...and a rider on empty bleeds speed down to this
-export const FADE = 4;             // m/s^2 of that bleeding
+export const TIRED_V = 6;          // ...and a rider on empty bleeds speed down to this
+export const FADE = 10;            // m/s^2 of that bleeding
 export const LEGS_BACK = 10;       // the legs are back when the bar is above this
+export const POWER_UP = 5;         // the throttle builds over 0.2 s of holding...
+export const POWER_DOWN = 10;      // ...and drops over 0.1 s of easing: nothing arrives at full power in one press
 
 // ---------------------------------------------------------------- the pacer, from the seed
 export const PACER_V0 = 9;         // m/s at the start, rising to PACER_V1 through act one
@@ -132,6 +134,7 @@ export interface Core {
   stamina: number;   // 0..100
   touchedMs: number; // no power while above 0
   legs: boolean;     // the legs are gone (latched until the bar is above LEGS_BACK)
+  power: number;     // 0..1: how hard the legs are working now (builds with holding, drops with easing)
 }
 
 export interface CyclingState extends Core {
@@ -155,7 +158,7 @@ export interface CyclingState extends Core {
 export function createState(seed: number): CyclingState {
   return {
     seed, pacer: buildPacer(seed), step: 0, t: 0, holding: false, actTwo: false, zone: false,
-    pos: 0, speed: PACER_V0, stamina: STAMINA_MAX, touchedMs: 0, legs: false,
+    pos: 0, speed: PACER_V0, stamina: STAMINA_MAX, touchedMs: 0, legs: false, power: 0,
     finished: false, score: null, finishedAt: 0, everPressed: false, inputAt: 0, legsAt: -1e9, labels: [], bellAt: null,
   };
 }
@@ -191,22 +194,25 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
   if (c.touchedMs > 0) c.touchedMs = Math.max(0, c.touchedMs - STEP_MS);
   const gap0 = m.act2 ? Infinity : m.pacerPos - c.pos;
   const inZone = gap0 >= ZONE_NEAR && gap0 <= ZONE_FAR;
-  const power = holding && c.touchedMs <= 0;
-  if (power && c.stamina <= 0 && !c.legs) {
+  const want = holding && c.touchedMs <= 0;
+  c.power = want ? Math.min(1, c.power + POWER_UP * DT) : Math.max(0, c.power - POWER_DOWN * DT);
+  if (c.touchedMs > 0) c.power = 0;
+  if (want && c.stamina <= 0 && !c.legs) {
     c.legs = true;
     out.legsGone = true;
   } else if (c.legs && c.stamina >= LEGS_BACK) {
     c.legs = false;
   }
+  const p = c.power;
   let a: number;
-  if (power) a = c.legs ? (c.speed > TIRED_V ? -FADE : ACCEL * LEGS_POWER) : ACCEL;
-  else a = -(inZone ? DECEL_DRAFT : DECEL);
+  if (want && c.legs) a = c.speed > TIRED_V ? -FADE : ACCEL * LEGS_POWER;
+  else a = p * ACCEL - (1 - p) * (inZone ? DECEL_DRAFT : DECEL);
   c.speed = Math.max(0, Math.min(V_MAX, c.speed + a * DT));
   c.pos += c.speed * DT;
 
-  if (m.act2) c.stamina += power ? -DRAIN_SPRINT * DT : GAIN_EASE * DT;
-  else if (inZone) c.stamina += GAIN_DRAFT * DT;
-  else c.stamina += power ? -DRAIN_OUT * DT : GAIN_EASE * DT;
+  if (inZone && !m.act2) c.stamina += GAIN_DRAFT * DT;
+  else if (m.act2) c.stamina += (-DRAIN_SPRINT * p + GAIN_EASE * (1 - p)) * DT;
+  else c.stamina += (-DRAIN_OUT * p + GAIN_EASE * (1 - p)) * DT;
   c.stamina = Math.max(0, Math.min(STAMINA_MAX, c.stamina));
 
   if (!m.act2 && m.pacerPos - c.pos < TOUCH_GAP) {
@@ -228,7 +234,7 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
 // How far a full-power hold from now would carry the rider before the legs go, on the stamina there is, by the
 // same model (the reach marker). Act two only: there is no pacer to read.
 export function reachDistance(c: Core): number {
-  const sim: Core = { pos: c.pos, speed: c.speed, stamina: c.stamina, touchedMs: 0, legs: c.legs };
+  const sim: Core = { pos: c.pos, speed: c.speed, stamina: c.stamina, touchedMs: 0, legs: c.legs, power: c.power };
   const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
   for (let i = 0; i < 1200 && sim.pos < RACE_M + 100; i++) {
     if (sim.stamina <= 0 && i > 0) break;
@@ -369,6 +375,15 @@ export const resultSpec: ResultSpec = {
 export const LIVE_BASE = 1_000_000_000;
 export const liveScore = (metres: number): number => LIVE_BASE - Math.round(metres * 1_000_000);
 export const liveText = (metres: number): string => `${Math.max(0, Math.floor(metres))}m`;
+
+// The strip and the board compare like with like: a rider still on the road is shown as the finish time they are on
+// for, projected from where they are (as if they rode the rest at 16 m/s), against finish times. Nobody who has not
+// started (or whose distance is not known) is projected: they show `--` and rank last.
+export const PROJECT_SPEED = 16;
+export function projectMs(nowMs: number, metres: number): number | null {
+  if (!(nowMs > 0) || !(metres > 0)) return null;
+  return Math.round(nowMs + ((RACE_M - Math.min(RACE_M, metres)) / PROJECT_SPEED) * 1000);
+}
 
 export function gapText(diff: number): string {
   if (diff >= 50_000_000) return 'LINE'; // a finish time against a rider still on the road

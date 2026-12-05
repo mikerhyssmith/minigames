@@ -166,7 +166,7 @@ describe('the pacer and the bell', () => {
 // ---------------------------------------------------------------- the rider
 describe('the rider', () => {
   const act1 = (pacerPos: number, pacerSpeed = 10): Mode => ({ act2: false, pacerPos, pacerSpeed, grace: false });
-  const core = (over: Partial<Core> = {}): Core => ({ pos: 0, speed: 10, stamina: 50, touchedMs: 0, legs: false, ...over });
+  const core = (over: Partial<Core> = {}): Core => ({ pos: 0, speed: 10, stamina: 50, touchedMs: 0, legs: false, power: 0, ...over });
 
   it('starts 3 m behind the pacer, at its speed, with a full bar', () => {
     const s = createState(1);
@@ -176,7 +176,7 @@ describe('the rider', () => {
   });
 
   it('accelerates at 3.0 m/s^2 holding, up to 19 m/s, and decelerates at 0.8 easing (0.55 in the slipstream)', () => {
-    const c = core({ speed: 10, stamina: 100 });
+    const c = core({ speed: 10, stamina: 100, power: 1 });
     for (let i = 0; i < 60; i++) ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
     expect(c.speed).toBeCloseTo(10 + ACCEL, 1);
     for (let i = 0; i < 180; i++) ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
@@ -187,6 +187,25 @@ describe('the rider', () => {
     const d = core({ pos: 7, speed: 15, stamina: 100 });
     ride(d, false, act1(9.5)); // 2.5 m back: in the zone
     expect(d.speed).toBeCloseTo(15 - DECEL_DRAFT / 60, 5);
+  });
+
+  it('nothing arrives at full power in one press: the throttle builds over 0.2 s and drops over 0.1 s', () => {
+    const c = core({ speed: 10, stamina: 100 });
+    const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
+    ride(c, true, m);
+    expect(c.power).toBeCloseTo(5 / 60, 6);
+    expect(c.speed).toBeLessThan(10); // still slowing on the first step: the legs have not taken over yet
+    for (let i = 0; i < 12; i++) ride(c, true, m);
+    expect(c.power).toBe(1);
+    for (let i = 0; i < 3; i++) ride(c, false, m);
+    expect(c.power).toBeGreaterThan(0.4);
+    for (let i = 0; i < 6; i++) ride(c, false, m);
+    expect(c.power).toBe(0);
+    // a quick tap gains little: far less than a half second of full power would
+    const tap = core({ speed: 10, stamina: 100 });
+    for (let i = 0; i < 6; i++) ride(tap, true, m);
+    for (let i = 0; i < 24; i++) ride(tap, false, m);
+    expect(tap.speed).toBeLessThan(10);
   });
 
   it('the zone is 0.5 to 2.5 m behind the pacer: stamina refills there at 8/s', () => {
@@ -204,7 +223,7 @@ describe('the rider', () => {
 
   it('stamina: +2/s easing out of the zone, -10/s holding out of it, -14/s holding in the sprint', () => {
     const rate = (holding: boolean, mode: Mode, pos: number): number => {
-      const c = core({ pos, speed: 12, stamina: 50 });
+      const c = core({ pos, speed: 12, stamina: 50, power: holding ? 1 : 0 });
       for (let i = 0; i < 60; i++) ride(c, holding, mode);
       return c.stamina - 50;
     };
@@ -272,15 +291,16 @@ describe('the reach marker', () => {
     for (const seed of [1, 7, 12]) {
       const s = createState(seed);
       let bestSpeed = 0;
+      const pre = strongPolicy();
       for (let i = 0; i < 2700 && !s.actTwo; i++) {
-        setHolding(s, gapNow(s) > 1.5, s.t);
+        setHolding(s, pre(s), s.t);
         step(s);
         bestSpeed = Math.max(bestSpeed, s.speed);
       }
       expect(s.actTwo).toBe(true);
       const predicted = reachDistance(s);
       const sim = createState(seed);
-      Object.assign(sim, { ...s, pacer: s.pacer, labels: [] });
+      Object.assign(sim, { ...s, pacer: s.pacer, labels: [], touchedMs: 0 });
       const start = sim.pos;
       let n = 0;
       while (sim.stamina > 0 && n++ < 1500) {
@@ -296,7 +316,7 @@ describe('the reach marker', () => {
   });
 
   it('is shorter the less stamina there is, and green exactly when it reaches the line', () => {
-    const base: Core = { pos: 340, speed: 13, stamina: 100, touchedMs: 0, legs: false };
+    const base: Core = { pos: 340, speed: 13, stamina: 100, touchedMs: 0, legs: false, power: 0 };
     const half = reachDistance({ ...base, stamina: 50 });
     expect(half).toBeLessThan(reachDistance(base));
     const s = createState(1);
@@ -373,7 +393,7 @@ describe('skill: 40 seeds', () => {
     // at the wrong time, and the wrong time can be too early or too late.
     const from = (seed: number, delayMs: number): number => {
       const s = createState(seed);
-      let hold = weakPolicy();
+      const hold = strongPolicy();
       for (let i = 0; i < 2700 && !s.finished; i++) {
         const h = s.actTwo ? s.t - (s.bellAt ?? 0) >= delayMs : hold(s);
         setHolding(s, h, s.t);
@@ -385,6 +405,7 @@ describe('skill: 40 seeds', () => {
     let late = 0;
     for (const seed of SEEDS.slice(0, 12)) {
       const times = [0, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6500].map((d) => from(seed, d));
+      if (seed < 4) console.log('keirin diag', seed, times.join(' '));
       const best = Math.min(...times);
       if (times[0]! - best >= 1000) early++;
       if (times[times.length - 1]! - best >= 1000) late++;
