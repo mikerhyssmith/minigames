@@ -1,8 +1,9 @@
 // cycling: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // Keirin: one throttle (hold anywhere). 'good' rides like the skill test's strong rider: feathers the throttle to
 // sit in the middle of the green zone behind the pacer (looking ahead when the tell shows) and launches when the
-// reach flag turns green. 'poor' holds whenever it is more than 2 m back, eases when closer than 1.5 m or already faster than the pacer, and sprints
-// from the bell. 'idle' never touches the screen (the phone still sends its did-not-finish result at time-up).
+// reach flag turns green. 'poor' plays the skill test's weak rider, timed from the game clock: it reacts 350 +- 100 ms
+// late to where it is relative to the zone, holds when behind the zone and eases in it or ahead (it feels how fast it
+// is closing), ignores the tell, eases when LEGS GONE, and launches at the green flag + 600 +- 300 ms. 'idle' never touches the screen (the phone still sends its did-not-finish result at time-up).
 
 export const game = {
   ms: 44000,
@@ -47,8 +48,10 @@ export async function play({ role }) {
     }
   };
 
-  let weak = false;
   let bestReach = 0;
+  const seen = []; // [game ms, gap] as the rider saw it
+  let launchAt = -1;
+  const sym = () => Math.random() * 2 - 1;
   const wantHold = () => {
     const d = dbg();
     const s = d.state;
@@ -56,19 +59,25 @@ export async function play({ role }) {
       if (s.actTwo) {
         const r = d.reach();
         if (r.at > bestReach) bestReach = r.at;
-        return r.green || r.at < bestReach - 1;
+        return r.green || 480 - s.pos < 60;
       }
-      // hold while the gap left after letting go (closing speed over the draft's 0.55 m/s^2) stays in the zone
+      // hold while the gap left after letting go (closing speed over the draft's easing) stays in the zone
       const vp = d.tell() ? d.pacerSpeedAhead(600) : d.pacerSpeed();
       const rel = s.speed - vp;
-      return rel <= 0 ? d.gap() - rel * 0.5 > 1.5 : d.gap() - (rel + 0.8) ** 2 / 1.1 > 1.0;
+      return rel <= 0 ? d.gap() - rel * 0.5 > 1.5 : d.gap() - (rel + 0.8) ** 2 / 2.1 > 1.0;
     }
-    if (s.actTwo) return true;
-    const gap = d.gap();
-    if (gap > 2) weak = true;
-    else if (gap < 1.5) weak = false;
-    if (s.speed > d.pacerSpeed() + 0.5) return false; // already faster than the pacer: no need
-    return weak;
+    // poor: the weak rider
+    const t = d.t();
+    if (s.actTwo) {
+      if (launchAt < 0 && d.reach().green) launchAt = t + 600 + sym() * 300;
+      return launchAt >= 0 && t >= launchAt;
+    }
+    seen.push([t, d.gap()]);
+    const delay = 350 + sym() * 100;
+    while (seen.length > 2 && seen[1][0] <= t - delay) seen.shift();
+    if (s.legs) return false;
+    const closing = Math.max(0, s.speed - d.pacerSpeed());
+    return seen[0][1] - 0.5 * closing > 2.5;
   };
 
   while (!T.gone() && Date.now() < deadline) {
