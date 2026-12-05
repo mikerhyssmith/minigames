@@ -162,7 +162,16 @@ const bSkiFall = anim([
 ], [140, 900], false);
 
 // curling (back): the stone and broom are away from the camera, up the frame
-const bCurl = fp({ chest: [16, 17], hip: [16, 23], head: [16, 12], rh: [19, 10], lh: [13, 22], rf: [21, G], lf: [10, G], kneeR: [1, 0], kneeL: [-1, 0], props: [{ kind: 'curlingStone', hand: 'front', dir: 0, at: [20, 11], layer: 'behind' }] });
+// the sliding lunge from behind: low, the trailing leg toward the camera (short, foreshortened, its sole
+// showing), the stone ahead of the throwing hand (up the screen), the broom held out to the side
+const bCurl = fp({
+  chest: [16, 20], hip: [16, 25], head: [16, 15], rh: [20, 13], lh: [8, 22], rf: [21, 30], lf: [12, 28],
+  elbowR: [0.3, 0], elbowL: [-1, 0.2], kneeR: [1, 0.4], kneeL: [-1, 0],
+  props: [
+    { kind: 'curlingStone', hand: 'front', dir: 0, at: [20, 8] },
+    { kind: 'broom', hand: 'back', dir: 11 },
+  ],
+});
 const bSweep = (d: number, hx: number): Pose => fp({ chest: [16, 14], hip: [16, 21], head: [16, 9], rh: [17 + hx, 18], lh: [15 - hx, 17], rf: [20, G], lf: [12, G], kneeR: [1, 0], kneeL: [-1, 0], props: [{ kind: 'broom', hand: 'both', dir: d }] });
 
 // ---------------------------------------------------------------- the NPC's own front-view poses

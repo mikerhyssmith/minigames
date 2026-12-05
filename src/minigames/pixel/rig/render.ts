@@ -778,7 +778,7 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
         for (const h of ['back', 'front'] as const) paintProp(ctx, kind, handOf(h), flat ? (h === 'front' ? pl.dir : (8 - pl.dir + 16) % 16) : pl.dir);
         continue;
       }
-      paintProp(ctx, kind, anchorOf(pl), pl.dir, { arrowTo: kind === 'bow' ? nockOf() : undefined });
+      paintProp(ctx, kind, anchorOf(pl), pl.dir, { arrowTo: kind === 'bow' ? nockOf() : undefined, top: flat && kind === 'curlingStone' });
     }
   };
 
