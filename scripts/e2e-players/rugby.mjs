@@ -26,7 +26,7 @@ export async function play({ role }) {
   const T = window.__e2eTouch;
   const dbg = () => window.__rugby;
   const deadline = Date.now() + 70000;
-  const CAP = 280; // u/s
+  const CAP_STEP = 280 / 60; // the most one game step takes from a drag; the rest is dropped, so never send more
 
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
@@ -74,34 +74,33 @@ export async function play({ role }) {
 
   const hist = []; // { t, list } snapshots of the defenders on the game clock
   const engaged = new Map();
-  let move = 0;
-  let lastT = null;
+  let goalX = null; // where the current step is taking him
+  let lastSteps = -1;
   while (!T.gone() && Date.now() < deadline) {
-    await T.sleep(10);
+    await T.sleep(4);
     const d = dbg();
     if (!d || !d.state) continue;
     const s = d.state;
     if (s.mode === 'over') break;
+    if (s.steps === lastSteps) continue; // one look, and one drag, per game step
+    lastSteps = s.steps;
     const info = d.defenders();
     const t = s.t;
-    if (lastT === null) lastT = t;
-    const dt = t - lastT;
-    if (dt <= 0) continue;
-    lastT = t;
     hist.push({ t, list: info.list.map((q) => ({ id: q.id, x: q.x, y: q.y, passed: q.passed })) });
     while (hist.length > 60) hist.shift();
     if (s.mode !== 'run') {
-      move = 0;
-      continue;
-    }
-    const room = (CAP * dt) / 1000;
-    if (Math.abs(move) > 0.01) {
-      const m = Math.max(-room, Math.min(room, move));
-      move -= m;
-      drag(m);
+      goalX = null;
       continue;
     }
     const r = info.runner;
+    if (goalX !== null) {
+      const rest = goalX - r.x;
+      if (Math.abs(rest) < 0.6) goalX = null;
+      else {
+        drag(Math.max(-CAP_STEP, Math.min(CAP_STEP, rest)));
+        continue;
+      }
+    }
     let best = null;
     let bd = 1e9;
     for (const q of info.list) {
@@ -155,10 +154,8 @@ export async function play({ role }) {
       goal = tx + side * P.clear;
     }
     goal = Math.max(45, Math.min(315, goal));
-    move = goal - r.x + gauss() * P.stepSd;
-    const m = Math.max(-room, Math.min(room, move));
-    move -= m;
-    drag(m);
+    goalX = Math.max(25, Math.min(335, goal + gauss() * P.stepSd));
+    drag(Math.max(-CAP_STEP, Math.min(CAP_STEP, goalX - r.x)));
   }
   if (down) T.up(1, fx, FY);
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);
