@@ -10,8 +10,8 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  BEND_FROM, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, SHOTS, SPOT, TAKEOFF_MS, ballAt, crossAt, diveKind, flightMs, kickAt, runStart,
-  shadowAt, shotNumberAt, type BookDive, type Dive, type FootballState, type Point, type ShotPlan, type ShotResult,
+  BEND_FROM, BODY_REACH, FIXED_SHOTS, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, SHOTS, SPOT, TAKEOFF_MS, ballAt, crossAt, diveKind, flightMs,
+  kickAt, runStart, shadowAt, shotNumberAt, type BookDive, type Dive, type FootballState, type Point, type ShotPlan, type ShotResult,
 } from './logic';
 import type { CharacterId } from '../../shared/characters';
 
@@ -28,12 +28,17 @@ export const GX1 = px(GOAL.r);         // 150
 export const GTOP = px(GOAL.top);      // 110: the crossbar
 const SPOT_PX = { x: px(SPOT.x), y: px(SPOT.y) };
 const STAND_BOTTOM = 36;
-export const LABEL_TOP = 172;          // the 2x outcome label, under the goal
-const SUB_TOP = 195;
-const NOTE_TOP = 210;
-const PROMPT_TOP = 224;
-const PIPS_TOP = 256;
-const CHIPS_TOP = 280;
+const GRASS_BOTTOM = 221;              // the pitch runs on in front of the goal, down to y 440 u
+const NOTE_A = 198;                    // the teaching line, on the grass under the goal
+const NOTE_B = 210;                    // the prompt
+const MARKS_Y = LINE_Y + 3;            // the rivals' ticks and crosses: one row along the goal line, under the markers
+export const LABEL_TOP = 224;          // the band under the pitch: the 2x outcome label, the pips, the rival chips
+const SUB_TOP = 246;
+const PIPS_TOP = 277;
+const CHIPS_TOP = 296;
+const GHOST_LINE = LINE_Y - 14;        // the rivals' keepers stand at the back of the net, behind yours
+export const GHOST_SLOTS = [76, 110, 144, 216, 250, 284]; // their x, in u: fixed, either side of your keeper
+export const DEMO_POINT = FIXED_SHOTS[0]!;                // the shadow's end in the countdown demonstration
 const TAKER_START_Y = 46;
 const TAKER_COLOUR = PAL.charcoal;
 
@@ -169,7 +174,7 @@ export function takerAt(plan: ShotPlan, k: number, now: number): TakerPlace | nu
   const start = takerStart(plan);
   const S = runStart(k);
   const K = kickAt(k);
-  if (now < S - TAKER_BACK_MS) return null;
+  if (now < S - TAKER_BACK_MS && k > 0) return null; // shot 1: he stands on his mark from the countdown on
   if (now < S) return { x: start.x, y: start.y, anim: 'idle', t: now };
   if (now < K) {
     const f = (now - S) / (K - S);
@@ -279,19 +284,59 @@ function note(c: C, cx: number, top: number, str: string, colour: string): { x: 
 export interface LabelText { main: string; sub: string; tone: keyof typeof TONE }
 
 // What the outcome of a shot says, in words (T5). Every change to the score is here: a save says its quality.
-export function labelFor(r: ShotResult): LabelText {
-  if (r.saved) return { main: 'SAVED', sub: `+${r.quality} QUALITY`, tone: 'good' };
+// The biggest axis of a miss: where the tap was against where the ball went.
+export function missWord(plan: Point, tap: Point): string {
+  const dx = tap.x - plan.x;
+  const dy = tap.y - plan.y;
+  if (Math.abs(dy) > Math.abs(dx)) return dy < 0 ? 'TOO HIGH' : 'TOO LOW';
+  return dx < 0 ? 'TOO FAR LEFT' : 'TOO FAR RIGHT';
+}
+
+// `where` is the true point and the tap (a plain miss says which way it went); `first` marks the first save of
+// the round, which names the quality rule once.
+export function labelFor(r: ShotResult, where?: { plan: Point; tap: Point | null }, first = false): LabelText {
+  if (r.saved) return { main: 'SAVED', sub: first ? `+${r.quality} QUALITY (CLOSER = MORE)` : `+${r.quality} QUALITY`, tone: 'good' };
   if (!r.dived) return { main: 'GOAL', sub: 'YOU DID NOT DIVE', tone: 'bad' };
   if (r.early) return { main: 'TOO EARLY', sub: 'A GUESS AND A MISS', tone: 'warn' };
   if (r.late) return { main: 'TOO LATE', sub: 'RIGHT SPOT, GLOVES LATE', tone: 'bad' };
-  return { main: 'GOAL', sub: 'WRONG SPOT', tone: 'bad' };
+  return { main: 'GOAL', sub: where?.tap ? missWord(where.plan, where.tap) : 'WRONG SPOT', tone: 'bad' };
+}
+
+// The words said under the goal during a shot's run-up, in order of importance, at most two (one at a time).
+export const FASTER_AT = BEND_FROM + 1; // shot 9
+export function straightShot(plans: ShotPlan[]): number {
+  const i = plans.findIndex((p) => Math.hypot(p.x - KEEPER.x, p.y - KEEPER.y) <= BODY_REACH);
+  return i >= 0 ? i : 2;
+}
+export function teachLines(plans: ShotPlan[], results: Array<ShotResult | null>, k: number): string[] {
+  const out: string[] = [];
+  const prev = k > 0 ? results[k - 1] : null;
+  if (prev && prev.dived && prev.late) out.push('DIVE SOONER');
+  if (k === straightShot(plans)) out.push('STRAIGHT AT YOU? STAY PUT');
+  if (k === BEND_FROM) out.push('SOME SHOTS BEND');
+  if (k === FASTER_AT) out.push('FASTER NOW');
+  if (k < 4) out.push(k === 2 ? 'THE RUN-UP HINTS THE SIDE' : 'GO TO THE SHADOW, NOT THE BALL');
+  return out.slice(0, 2);
+}
+
+// Two players who share an initial get two letters, so no two chips or board rows read alike.
+export function initialsFor(players: Array<{ id: string; name: string }>): Map<string, string> {
+  const first = (p: { name: string }): string => initial(p);
+  const count = new Map<string, number>();
+  for (const p of players) count.set(first(p), (count.get(first(p)) ?? 0) + 1);
+  const out = new Map<string, string>();
+  for (const p of players) {
+    const letters = Array.from(p.name.trim().toUpperCase());
+    out.set(p.id, (count.get(first(p)) ?? 0) > 1 ? letters.slice(0, 2).join('') || '?' : first(p));
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- the phone
 export interface RivalView {
   player: MinigamePlayer;
   dive: BookDive | null;     // their dive in the shot being played, if they have dived
-  asFigure: boolean;         // one of the six most recent dives, drawn as a dithered keeper
+  asFigure: boolean;         // one of the first six rivals: a dithered keeper at the back of the net
   last: { saved: boolean; at: number; shot: number } | null; // their newest result
 }
 
