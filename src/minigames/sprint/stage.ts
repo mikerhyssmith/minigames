@@ -8,7 +8,7 @@ import { GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { PAL, drawCharacter, drawHead, line, panel, rect, shadow, tag, teamRamp, text, textWidth } from '../pixel';
 import { isCharacterId } from '../../shared/characters';
 import {
-  FINAL_BANNER_MS, PAR_RACE_MS, POSE, POSE_ANIM, RACES, RaceBook, TRACK_M, buildSchedule, parDistance, resultSpec, raceAt,
+  FINAL_BANNER_MS, PAR_RACE_MS, POSE, POSE_ANIM, RACES, RaceBook, TRACK_M, buildSchedule, liveScore, parDistance, resultSpec, raceAt,
   type PoseCode,
 } from './logic';
 
@@ -20,11 +20,11 @@ declare global {
 
 type C = CanvasRenderingContext2D;
 
-export const STAGE_WORLD = { w: 212, h: 166 };
-const X0 = 12;                    // the start line, px
-const PX_PER_M = 1.75;
-const BAND_H = 36;                // the stands above the track: clock and photo finish
-const RAIL_H = 12;
+export const STAGE_WORLD = { w: 212, h: 172 };
+const X0 = 30;                    // the start line, px: left of it every lane has its graphic (head and initial)
+const PX_PER_M = 1.5;
+const BAND_H = 32;                // the stands above the track: clock and photo finish
+const RAIL_H = 11;
 const STRIP_MS = 3000;
 const BANNER_MS = FINAL_BANNER_MS;
 
@@ -58,18 +58,56 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     }
   });
 
-  const rows = (): RivalRow[] =>
-    book.standings().map((r) => ({
-      id: r.player.id, name: r.player.name, colour: r.player.colour, character: r.player.character,
-      score: r.result?.score ?? null, text: r.result?.text ?? '',
-    }));
+  const totalBefore = (id: string, k: number): number | null => {
+    let n = 0;
+    for (let i = 0; i < k; i++) {
+      const ms = races.time(id, i);
+      if (ms === null) return null;
+      n += ms;
+    }
+    return n;
+  };
+  // During a race the board is live: finished totals plus this race as it stands (from the ghosts), `52 m` for a
+  // runner still running and the race time for one who has finished. Once everyone is in, or the cut-off has gone,
+  // it is the book again: the same totals the phones and the server have.
+  const rows = (): RivalRow[] => {
+    const t = ctx.now();
+    const k = raceAt(t);
+    const sc = sched[k]!;
+    const live = t >= sc.gun + 300 && t < sc.cutoff + 300 && races.count(k) < ctx.players.length;
+    if (!live) {
+      return book.standings().map((r) => ({
+        id: r.player.id, name: r.player.name, colour: r.player.colour, character: r.player.character,
+        score: r.result?.score ?? null, text: r.result?.text ?? '',
+      }));
+    }
+    return ctx.players.map((p) => {
+      const before = totalBefore(p.id, k);
+      const done = races.time(p.id, k);
+      let score: number | null = null;
+      let label = '--';
+      if (before !== null) {
+        if (done !== null) {
+          score = before + done;
+          label = secs(done);
+        } else {
+          const g = ghosts.pose(p.id, t);
+          if (g) {
+            score = liveScore(before, t - sc.gun, g.x / 10);
+            label = `${Math.min(99, Math.floor(g.x / 10))} m`;
+          }
+        }
+      }
+      return { id: p.id, name: p.name, colour: p.colour, character: p.character, score, text: label };
+    });
+  };
   const status = (): string => `Race ${raceAt(ctx.now()) + 1} of ${RACES}`;
 
   const n = ctx.players.length;
   const lanes = n + 1; // the par runner is the furthest lane
   const laneTop = BAND_H + 2;
   const laneBottom = STAGE_WORLD.h - RAIL_H;
-  const pitch = Math.max(5, Math.min(22, Math.floor((laneBottom - laneTop) / lanes)));
+  const pitch = Math.max(8, Math.min(22, Math.floor((laneBottom - laneTop) / lanes)));
   const big = n <= 6;
   const feetOf = (lane: number): number => laneTop + pitch * (lane + 1) - 3;
 
@@ -119,8 +157,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 
   function drawStrip(c: C, k: number): void {
     const places = races.places(k);
-    panel(c, 2, 2, STAGE_WORLD.w - 4, BAND_H - 4);
-    text(c, `PHOTO FINISH  RACE ${k + 1}`, 8, 5, { colour: PAL.yellow });
+    panel(c, 2, 1, STAGE_WORLD.w - 4, BAND_H - 2);
+    text(c, `PHOTO FINISH  RACE ${k + 1}`, 8, 4, { colour: PAL.yellow });
     const shown = places.slice(0, 8);
     shown.forEach((p, i) => {
       const pl = ctx.players.find((q) => q.id === p.id);
@@ -128,7 +166,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       const col = i % 4;
       const row = Math.floor(i / 4);
       const x = 8 + col * 50;
-      const y = 14 + row * 10;
+      const y = 14 + row * 9;
       text(c, String(i + 1), x, y + 1, { colour: i === 0 ? PAL.yellow : PAL.white });
       if (isCharacterId(pl.character)) drawHead(c, x + 8, y - 1, { character: pl.character, colour: pl.colour });
       text(c, (p.ms / 1000).toFixed(2), x + 20, y + 1, { colour: i === 0 ? PAL.yellow : PAL.white });
@@ -142,6 +180,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     // stands and clock band
     rect(c, 0, 0, STAGE_WORLD.w, BAND_H, final ? PAL.indigo : PAL.navy);
     for (let y = 3; y < BAND_H; y += 6) rect(c, 0, y, STAGE_WORLD.w, 1, final ? PAL.slate : PAL.indigo);
+    tag(c, xOf(TRACK_M) - 14, BAND_H - 10, 'FINISH', PAL.yellow);
     const strip = stripRace(t);
     if (strip !== null) drawStrip(c, strip);
     else {
@@ -159,7 +198,6 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     for (let l = 0; l <= lanes; l++) rect(c, 0, laneTop + pitch * l, STAGE_WORLD.w, 1, PAL.snow);
     rect(c, xOf(0) - 1, laneTop, 2, laneBottom - laneTop, PAL.snow);
     finishBox(c, xOf(TRACK_M));
-    tag(c, xOf(TRACK_M) - 14, laneTop + 1, 'FINISH', PAL.yellow);
     rect(c, 0, laneBottom, STAGE_WORLD.w, RAIL_H, PAL.navy);
     for (let m = 0; m <= TRACK_M; m += 10) {
       const x = xOf(m);
@@ -168,6 +206,15 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       rect(c, x - Math.floor(w / 2), laneBottom + 2, w, 8, m === TRACK_M ? PAL.yellow : PAL.teal);
       text(c, lab, x - Math.floor(textWidth(lab) / 2), laneBottom + 2, { colour: PAL.ink });
     }
+    // every lane's graphic, left of the start line: the head and the initial, always visible
+    const gfx = (lane: number, label: string, p: MinigamePlayer | null): void => {
+      const y = laneTop + pitch * lane + Math.floor((pitch - 10) / 2);
+      if (p && isCharacterId(p.character)) drawHead(c, 3, y, { character: p.character, colour: p.colour });
+      else rect(c, 3, y + 2, 8, 6, PAL.slate);
+      text(c, label, 16, y + 2, { colour: p ? teamRamp(p.colour).mid : PAL.mist });
+    };
+    gfx(0, 'P', null);
+    ctx.players.forEach((p, i) => gfx(i + 1, initial(p), p));
     // runners, furthest lane first; the par runner is lane 0
     const size = big ? 'normal' : 'far';
     const pd = t < sc.gun ? 0 : Math.min(parDistance(t - sc.gun), TRACK_M + 10);
@@ -176,15 +223,15 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     shadow(c, px, feetOf(0) + 1, 8);
     drawCharacter(c, px, feetOf(0), { character: 'npc', colour: PAL.mist, anim: POSE_ANIM[parCode], t: pd * 70, view: 'side', size });
     const tags: Array<{ x: number; y: number; label: string; colour: string }> = [];
-    tags.push({ x: px - 12, y: feetOf(0) - (big ? 36 : 22), label: `PAR ${(PAR_RACE_MS / 1000).toFixed(0)}s`, colour: PAL.mist });
+    if (big) tags.push({ x: px - 12, y: feetOf(0) - 36, label: `PAR ${(PAR_RACE_MS / 1000).toFixed(0)}s`, colour: PAL.mist });
     ctx.players.forEach((p, i) => {
       const lane = i + 1;
       const r = runner(p, t);
       const x = xOf(r.d);
       shadow(c, x, feetOf(lane) + 1, big ? 14 : 8);
       drawCharacter(c, x, feetOf(lane), { character: p.character as never, colour: p.colour, anim: POSE_ANIM[r.code], t: r.animT, view: 'side', size });
-      const label = big ? p.name.slice(0, 8).toUpperCase() : initial(p);
-      tags.push({ x: x - Math.floor((textWidth(label) + 4) / 2), y: feetOf(lane) - (big ? 36 : 22), label, colour: teamRamp(p.colour).mid });
+      // up to six runners carry their name; beyond that the lane graphic on the left is the name
+      if (big) tags.push({ x: x - Math.floor((textWidth(p.name.slice(0, 8)) + 4) / 2), y: feetOf(lane) - 36, label: p.name.slice(0, 8).toUpperCase(), colour: teamRamp(p.colour).mid });
     });
     const taken: Array<[number, number, number, number]> = [];
     for (const g of tags.reverse()) {

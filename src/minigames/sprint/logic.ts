@@ -1,8 +1,9 @@
 // 100 Metres rules: pure, seeded, no DOM and no kit. Three races on a shared schedule (the same set and gun on every
 // phone), each judged from the presses alone: the first press after the gun starts the runner, then every press is a
-// stride that should land on the beat. A runner's speed changes only at a beat (a hit pushes it up, a missed beat
-// decays it, a press off the beat stumbles), so a press is judged at the moment it was made: `press(s, at)` first
-// runs the race up to `at`, whichever frame the touch was noticed in.
+// stride that should land on the beat. The runner is in one of five gears, each with a fixed stride period and a
+// target speed: three hits in a row shift up, a miss or a stumble shifts down, and the speed eases towards the gear's
+// target a stride at a time. A runner's speed changes only at a beat, so a press is judged at the moment it was made:
+// `press(s, at)` first runs the race up to `at`, whichever frame the touch was noticed in.
 //
 // Rivals never enter these rules (S6): the only things here that read the channel are `restore` (your own finished
 // races, from your own replayed results) and the result helpers at the end, which the strip and the stage use.
@@ -54,26 +55,31 @@ export function raceAt(t: number): number {
   return Math.min(RACES - 1, Math.max(0, Math.floor((t - FIRST_WINDOW + 1e-6) / WINDOW_MS)));
 }
 
-// ---------------------------------------------------------------- the stride model
-// A tap is a stride. The period between beats falls linearly with speed: PERIOD_STILL at a standstill, PERIOD_TOP at
-// TOP_SPEED. Distances and times are tuned in test/minigames/sprint.test.ts: all perfect about 8.0 s, all good about
-// 9.0 s, a weak player about 10 s.
-export const TOP_SPEED = 14;          // m/s: perfect strides push towards this (docs/sports.md says 12, which cannot give an 8 s race)
-export const GOOD_SPEED = 12;         // good strides push towards this (so a run of good strides is the brief's top 12 m/s)
-export const START_SPEED = 3;             // m/s the instant the runner leaves the blocks
-export const PERIOD_STILL = 520;
-export const PERIOD_TOP = 260;
+// ---------------------------------------------------------------- the stride model: gears
+// Five gears, each a fixed stride period (ms) and a target speed (m/s). Within a gear the beat is steady, so a player
+// can lock on to it. Tuned in test/minigames/sprint.test.ts: all perfect about 8 s, all good about 9 s, a weak player
+// 10.5 to 11 s, and mashing slower than 12 s a race at any rate.
+export const GEAR_PERIOD = [520, 440, 370, 310, 270] as const;
+export const GEAR_SPEED = [6.5,10,12.2,13.6,14.6] as const;
+export const GEARS = GEAR_PERIOD.length;
+export const TOP_GEAR = GEARS - 1;
+export const FLY_PERIOD = 250;
+export const FLY_SPEED = 20.5;
+export const TOP_SPEED = FLY_SPEED;   // the speed bar's full scale
+export const EASE = 0.6;              // each stride the speed covers this part of the gap to the gear's target
+export const START_SPEED = 3;       // m/s the instant the runner leaves the blocks
+export const SHIFT_HITS = 3;          // hits in a row (good or perfect) to shift up a gear
+export const FLY_PERFECTS = 6;        // perfects in a row, once in top gear: FLYING
 export const WINDOW_GOOD = [80, 60, 60] as const; // a press within this of the beat is a hit (race 1 is the forgiving one)
 export const WINDOW_PERFECT = 25;
-export const PUSH_PERFECT = 0.1;      // a perfect hit does everything a good one does, then moves the speed this fraction of the way to TOP_SPEED
-export const PUSH_GOOD = 1;           // a hit takes the speed up to GOOD_SPEED (never slows you down)
-export const MISS_DECAY = 0.88;       // a beat with no press: speed x this
-export const STUMBLE_FACTOR = 0.85;   // a press outside the window: speed x this
+export const MISS_DECAY = 0.88;       // a beat with no press: speed x this, down a gear
+export const STUMBLE_FACTOR = 0.85;   // a press outside the window, or a second one in it: speed x this, down a gear
 export const STUMBLE_MS = 380;        // the stumble pose (cosmetic)
 export const DIP_M = 2;               // the dip at the line: the last 2 m (cosmetic)
 
 export const beatWindow = (k: number): number => WINDOW_GOOD[Math.min(k, RACES - 1)]!;
-export const periodAt = (v: number): number => PERIOD_STILL - (PERIOD_STILL - PERIOD_TOP) * Math.min(1, Math.max(0, v / TOP_SPEED));
+export const periodOf = (gear: number, flying: boolean): number => (flying ? FLY_PERIOD : GEAR_PERIOD[Math.min(TOP_GEAR, Math.max(0, gear))]!);
+export const targetOf = (gear: number, flying: boolean): number => (flying ? FLY_SPEED : GEAR_SPEED[Math.min(TOP_GEAR, Math.max(0, gear))]!);
 export const dnfTime = (dist: number): number => Math.round(CUTOFF_MS + 150 * Math.max(0, TRACK_M - dist));
 
 // The par runner (S5): the opponent character in the lane behind yours, 10.0 s a race, from the gun. A smooth
@@ -109,12 +115,20 @@ export interface RaceState {
   startAt: number | null;   // when the runner left the blocks (the start press, or the gun + 500 after a false start)
   reaction: number | null;  // the start press minus the gun
   v: number;                // m/s
+  gear: number;             // 0..4
+  streak: number;           // hits in a row towards the next shift up
+  perfects: number;         // perfects in a row (six of them, in top gear, is FLYING)
+  flying: boolean;
+  flyAt: number;            // game time FLYING began or ended (cosmetic words), -Infinity before
+  flyEvent: 'on' | 'off' | null;
+  shiftAt: number;          // game time of the last gear change (cosmetic), -Infinity before
+  shiftDir: 1 | -1;
   dist: number;             // m
   due: number | null;       // when the next beat is due (game ms)
   lastBeat: number | null;  // when the last beat was due (the marker sweeps from here)
   strides: number;          // beats resolved so far (hit or missed): drives the legs and the footprints
   hits: number;
-  perfects: number;
+  perfectHits: number;
   stumbles: number;
   stumbleAt: number;        // game time of the last stumble (cosmetic), -Infinity before one
   finishAt: number | null;  // when the line was crossed (or the cut-off)
@@ -150,6 +164,7 @@ export interface SprintState {
   total: number;            // the sum of the finished races
   everStarted: boolean;     // the player has made a start press or a stride at least once (the hint goes away)
   strideEver: boolean;      // ... a stride (a press after the start)
+  strideCount: number;      // strides taken in the whole round (the hint goes away after three)
   inputAt: number;          // game time of the last press (for bringing the hint back)
   labels: Label[];
   flash: Flash | null;
@@ -163,12 +178,15 @@ export type SprintEvent =
   | { kind: 'hit'; race: number; at: number; perfect: boolean; err: number }
   | { kind: 'miss'; race: number; at: number }
   | { kind: 'stumble'; race: number; at: number }
+  | { kind: 'shift'; race: number; at: number; gear: number; dir: 1 | -1 }
+  | { kind: 'flying'; race: number; at: number; on: boolean }
   | { kind: 'finish'; race: number; at: number; ms: number; dnf: boolean };
 
 function freshRace(k: number): RaceState {
   return {
-    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, dist: 0, due: null, lastBeat: null,
-    strides: 0, hits: 0, perfects: 0, stumbles: 0, stumbleAt: -Infinity, finishAt: null, timeMs: null, dnf: false,
+    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, gear: 0, streak: 0, perfects: 0, flying: false,
+    flyAt: -Infinity, flyEvent: null, shiftAt: -Infinity, shiftDir: 1, dist: 0, due: null, lastBeat: null,
+    strides: 0, hits: 0, perfectHits: 0, stumbles: 0, stumbleAt: -Infinity, finishAt: null, timeMs: null, dnf: false,
   };
 }
 
@@ -176,7 +194,7 @@ export function createState(seed: number): SprintState {
   return {
     seed, sched: buildSchedule(seed), steps: 0, t: 0, clock: 0, k: 0, race: freshRace(0),
     times: Array<number | null>(RACES).fill(null), dnfs: Array<boolean>(RACES).fill(false), total: 0,
-    everStarted: false, strideEver: false, inputAt: 0, labels: [], flash: null, phase: 'play', doneAt: null,
+    everStarted: false, strideEver: false, strideCount: 0, inputAt: 0, labels: [], flash: null, phase: 'play', doneAt: null,
   };
 }
 
@@ -205,6 +223,29 @@ function markDone(s: SprintState, r: RaceState, ms: number, dnf: boolean): void 
   s.times[r.k] = ms;
   s.dnfs[r.k] = dnf;
   s.total = sumTimes(s);
+}
+
+// ---------------------------------------------------------------- gears
+function endFlying(r: RaceState, at: number, out: SprintEvent[]): void {
+  if (!r.flying) return;
+  r.flying = false;
+  r.flyAt = at;
+  r.flyEvent = 'off';
+  r.perfects = 0;
+  out.push({ kind: 'flying', race: r.k, at, on: false });
+}
+
+// A miss or a stumble: FLYING is lost, the streak is gone, and the gear drops one (never below the first).
+function shiftDown(_s: SprintState, r: RaceState, at: number, out: SprintEvent[]): void {
+  endFlying(r, at, out);
+  r.streak = 0;
+  r.perfects = 0;
+  if (r.gear > 0) {
+    r.gear--;
+    r.shiftAt = at;
+    r.shiftDir = -1;
+    out.push({ kind: 'shift', race: r.k, at, gear: r.gear, dir: -1 });
+  }
 }
 
 // ---------------------------------------------------------------- running the race
@@ -250,7 +291,7 @@ function endRace(s: SprintState, out: SprintEvent[], at: number, ms: number, dnf
   r.finishAt = at;
   if (dnf) r.dist = Math.min(r.dist, TRACK_M - 1e-6);
   out.push({ kind: 'finish', race: r.k, at, ms, dnf });
-  say(s, dnf ? ['NO FINISH', (ms / 1000).toFixed(2)] : [(ms / 1000).toFixed(2)], dnf ? 'bad' : ms <= PAR_RACE_MS ? 'good' : 'warn', at, r.k);
+  say(s, dnf ? ['NO FINISH', `${Math.max(1, Math.ceil(TRACK_M - r.dist))} M SHORT`, (ms / 1000).toFixed(2)] : [(ms / 1000).toFixed(2)], dnf ? 'bad' : ms <= PAR_RACE_MS ? 'good' : 'warn', at, r.k);
   if (r.k === RACES - 1) {
     s.phase = 'done';
     s.doneAt = at;
@@ -267,14 +308,15 @@ function process(s: SprintState, e: Ev, out: SprintEvent[]): void {
       r.reaction = null;
       r.v = START_SPEED;
       r.lastBeat = e.at;
-      r.due = e.at + periodAt(r.v);
+      r.due = e.at + periodOf(r.gear, false);
       out.push({ kind: 'start', race: r.k, at: e.at, reaction: FALSE_START_MS });
       break;
     case 'miss': {
       // The beat has gone by with no press: speed decays, the next beat is a period after this one.
       r.v *= MISS_DECAY;
+      shiftDown(s, r, e.at, out);
       r.lastBeat = r.due;
-      r.due = r.due! + periodAt(r.v);
+      r.due = r.due! + periodOf(r.gear, r.flying);
       r.strides++;
       s.flash = { text: 'MISSED', tone: 'bad', at: e.at };
       out.push({ kind: 'miss', race: r.k, at: e.at });
@@ -345,29 +387,51 @@ export function press(s: SprintState, at: number): SprintEvent[] {
     r.reaction = when - sched.gun;
     r.v = START_SPEED;
     r.lastBeat = when;
-    r.due = when + periodAt(r.v);
+    r.due = when + periodOf(r.gear, false);
     s.everStarted = true;
     out.push({ kind: 'start', race: r.k, at: when, reaction: r.reaction });
     return out;
   }
   // running: judged against the beat that is due
   s.strideEver = true;
+  s.strideCount++;
   const err = when - r.due!;
   if (Math.abs(err) <= beatWindow(r.k)) {
     const perfect = Math.abs(err) <= WINDOW_PERFECT;
-    if (r.v < GOOD_SPEED) r.v += PUSH_GOOD * (GOOD_SPEED - r.v);
-    if (perfect) r.v += PUSH_PERFECT * (TOP_SPEED - r.v);
-    r.lastBeat = r.due;
-    r.due = r.due! + periodAt(r.v);
-    r.strides++;
     r.hits++;
+    if (perfect) r.perfectHits++;
+    // a hit: the streak grows and three in a row shift up. The run of perfects counts through the shifts, so a
+    // runner who has been perfect all the way is FLYING the moment top gear is reached.
+    r.streak++;
     if (perfect) r.perfects++;
+    else {
+      endFlying(r, when, out);
+      r.perfects = 0;
+    }
+    if (r.streak >= SHIFT_HITS && r.gear < TOP_GEAR) {
+      r.gear++;
+      r.streak = 0;
+      r.shiftAt = when;
+      r.shiftDir = 1;
+      out.push({ kind: 'shift', race: r.k, at: when, gear: r.gear, dir: 1 });
+    }
+    if (r.gear === TOP_GEAR && !r.flying && r.perfects >= FLY_PERFECTS) {
+      r.flying = true;
+      r.flyAt = when;
+      r.flyEvent = 'on';
+      out.push({ kind: 'flying', race: r.k, at: when, on: true });
+    }
+    r.v += (targetOf(r.gear, r.flying) - r.v) * EASE;
+    r.lastBeat = r.due;
+    r.due = r.due! + periodOf(r.gear, r.flying);
+    r.strides++;
     s.flash = { text: perfect ? 'PERFECT' : 'GOOD', tone: perfect ? 'gold' : 'good', at: when };
     out.push({ kind: 'hit', race: r.k, at: when, perfect, err });
   } else {
     r.v *= STUMBLE_FACTOR;
     r.stumbles++;
     r.stumbleAt = when;
+    shiftDown(s, r, when, out);
     s.flash = { text: 'STUMBLE', tone: 'bad', at: when };
     out.push({ kind: 'stumble', race: r.k, at: when });
   }
@@ -522,12 +586,40 @@ export class RaceBook {
   }
 }
 
-// The live standing of a rival in a race in progress: their finished total, plus the race as it now looks.
-// Both you and they are estimated the same way (the time so far plus the distance left at a steady pace), so a
-// strip can order them; a race they have a result for counts as it was.
+// A rival's place in a race in progress, as one number the stage can order by: the time so far plus the distance
+// left at an even pace (everyone the same, so the order is the order on the track); a finished race counts as it was.
 export const PACE_MS_PER_M = 80;
 export function liveScore(finishedTotal: number, sinceGunMs: number, dist: number): number {
   return Math.round(finishedTotal + Math.max(0, sinceGunMs) + Math.max(0, TRACK_M - dist) * PACE_MS_PER_M);
+}
+
+// A race in progress as it looks now: the time so far plus the distance left at the pace of the last second. The same
+// estimate is made for you and for every rival (from their ghosts), so the strip and the stage can order them. `null`
+// until there is a pace to go on.
+export function projectRace(sinceGunMs: number, dist: number, pace: number | null): number | null {
+  if (sinceGunMs <= 0 || pace === null || pace < 0.5) return null;
+  if (dist >= TRACK_M) return Math.round(sinceGunMs);
+  return Math.round(sinceGunMs + ((TRACK_M - dist) / pace) * 1000);
+}
+
+// Keeps the last second or so of (time, distance) for one runner: their pace is the slope.
+export class PaceTracker {
+  private pts: Array<[number, number]> = [];
+  sample(t: number, d: number): void {
+    const last = this.pts[this.pts.length - 1];
+    if (last && t < last[0]) this.pts = [];
+    if (!last || t - last[0] >= 50 || t < last[0]) this.pts.push([t, d]);
+    while (this.pts.length > 2 && t - this.pts[1]![0] > 1000) this.pts.shift();
+  }
+  pace(): number | null {
+    const a = this.pts[0];
+    const b = this.pts[this.pts.length - 1];
+    if (!a || !b || b[0] - a[0] < 400) return null;
+    return (b[1] - a[1]) / ((b[0] - a[0]) / 1000);
+  }
+  reset(): void {
+    this.pts = [];
+  }
 }
 
 // A gap in ms as the strip says it: `0.41s`.

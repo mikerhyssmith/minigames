@@ -5,9 +5,10 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage } from '../../src/minigames/types';
 import {
-  CUTOFF_MS, FALSE_START_MS, GOOD_SPEED, PAR_RACE_MS, PAR_TOTAL_MS, PERIOD_STILL, PERIOD_TOP, RACES, RaceBook, STEP_MS,
-  TOP_SPEED, WINDOW_MS, buildSchedule, beatWindow, createState, dnfTime, finishMessage, parDistance, parseFinish, periodAt, press,
-  raceAt, restore, resultSpec, runnerView, score, step, windowStart, POSE, type SprintEvent, type SprintState,
+  CUTOFF_MS, FALSE_START_MS, FLY_PERFECTS, FLY_PERIOD, FLY_SPEED, GEAR_PERIOD, GEAR_SPEED, MISS_DECAY, PAR_RACE_MS, PAR_TOTAL_MS, RACES,
+  RaceBook, SHIFT_HITS, STEP_MS, STUMBLE_FACTOR, TOP_GEAR, WINDOW_MS, buildSchedule, beatWindow, createState, dnfTime, finishMessage,
+  parDistance, parseFinish, periodOf, press, raceAt, restore, resultSpec, runnerView, score, step, windowStart, POSE, START_SPEED,
+  type SprintEvent, type SprintState,
 } from '../../src/minigames/sprint/logic';
 
 // ---------------------------------------------------------------- a player at the touch screen
@@ -50,7 +51,8 @@ const runner = (reaction: number, jitter: number): Policy => (s, rng) => {
   if (r.mode === 'run' && r.due !== null) return r.due + (rng.next() * 2 - 1) * jitter;
   return null;
 };
-// A weak player: hits about half the beats, scatter +-70 ms, jumps the gun in about one race in three.
+// A weak player: presses about nine beats in ten, scattered up to +-65 ms (so some are stumbles), and jumps the gun
+// in about one race in three. (The first version hit half the beats, which the gears turn into a crawl.)
 const weak: Policy = (s, rng) => {
   const r = s.race;
   const sc = s.sched[s.k]!;
@@ -59,9 +61,24 @@ const weak: Policy = (s, rng) => {
     if (rng.next() < 1 / 3) return sc.gun - 20 - rng.next() * 180;
     return sc.gun + 250 + rng.next() * 150;
   }
-  if (r.mode === 'run' && r.due !== null) return rng.next() < 0.5 ? r.due + (rng.next() * 2 - 1) * 70 : null;
+  if (r.mode === 'run' && r.due !== null) return rng.next() < 0.92 ? r.due + (rng.next() * 2 - 1) * 65 : null;
   return null;
 };
+// A masher: taps from the gun at a steady `rate` taps a second, whatever the beat.
+const mash = (rate: number): Policy => (s) => {
+  const r = s.race;
+  const sc = s.sched[s.k]!;
+  if (r.mode === 'wait') return r.falseStart ? null : sc.gun + 0.001;
+  return Math.max(s.clock, s.t) + 1000 / rate;
+};
+const MASH_RATES = [5, 8, 10, 12.5, 16.7];
+// Every press on the beat, `late` ms after it.
+const steady = (late: number): Policy => (s) => {
+  const r = s.race;
+  if (r.mode === 'wait') return s.sched[s.k]!.gun + 180;
+  return r.due !== null ? r.due + late : null;
+};
+const strong = runner(180, 35);
 
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
@@ -114,13 +131,14 @@ describe('schedule', () => {
     expect(raceAt(43000)).toBe(2);
   });
 
-  it('the window is wider in the first race and the period falls from 520 to 260 ms', () => {
+  it('the window is wider in the first race, and the five gears are 520 to 270 ms with rising speeds', () => {
     expect([beatWindow(0), beatWindow(1), beatWindow(2)]).toEqual([80, 60, 60]);
-    expect(periodAt(0)).toBe(PERIOD_STILL);
-    expect(periodAt(TOP_SPEED)).toBe(PERIOD_TOP);
-    expect(periodAt(TOP_SPEED / 2)).toBeCloseTo((PERIOD_STILL + PERIOD_TOP) / 2, 9);
-    expect(periodAt(100)).toBe(PERIOD_TOP);
-    expect(GOOD_SPEED).toBeLessThan(TOP_SPEED);
+    expect([...GEAR_PERIOD]).toEqual([520, 440, 370, 310, 270]);
+    expect(FLY_PERIOD).toBe(250);
+    for (let g = 1; g < GEAR_SPEED.length; g++) expect(GEAR_SPEED[g]!).toBeGreaterThan(GEAR_SPEED[g - 1]!);
+    expect(FLY_SPEED).toBeGreaterThan(GEAR_SPEED[TOP_GEAR]!);
+    expect(periodOf(0, false)).toBe(520);
+    expect(periodOf(TOP_GEAR, true)).toBe(250);
   });
 });
 
@@ -174,80 +192,155 @@ describe('the start', () => {
 });
 
 // ---------------------------------------------------------------- strides
-describe('strides', () => {
-  function started(): { s: SprintState; gun: number } {
-    const s = atGun(3, 1); // race 2: +-60 ms
-    const gun = s.sched[1]!.gun;
+describe('strides: the gears', () => {
+  function started(k = 1): { s: SprintState; gun: number } {
+    const s = atGun(3, k); // race 2: +-60 ms
+    const gun = s.sched[k]!.gun;
     while (s.t < gun) step(s);
     press(s, gun + 100);
     return { s, gun };
   }
+  // n presses on the beat, `off` ms late each
+  const hits = (s: SprintState, n: number, off = 0): SprintEvent[] => {
+    const out: SprintEvent[] = [];
+    for (let i = 0; i < n; i++) out.push(...press(s, s.race.due! + off));
+    return out;
+  };
 
-  it('the first beat is one standing period after the start press', () => {
+  it('starts in the first gear at a walking-pace start speed, the first beat one gear-0 period after the start press', () => {
     const { s, gun } = started();
-    expect(s.race.due).toBeCloseTo(gun + 100 + periodAt(s.race.v), 6);
+    expect(s.race.gear).toBe(0);
+    expect(s.race.v).toBe(START_SPEED);
+    expect(s.race.due).toBeCloseTo(gun + 100 + 520, 6);
   });
 
-  it('a press within 25 ms is perfect, within the window good, and pushes the speed (perfect more)', () => {
+  it('the speed eases towards the gear target a stride at a time: the drive is gradual, never a jump', () => {
+    const { s } = started();
+    const speeds = [s.race.v];
+    for (let i = 0; i < 4; i++) {
+      hits(s, 1);
+      speeds.push(s.race.v);
+    }
+    for (let i = 1; i < speeds.length; i++) expect(speeds[i]!).toBeGreaterThan(speeds[i - 1]!);
+    expect(speeds[1]!).toBeLessThan(GEAR_SPEED[0]! + 1e-9); // one stride covers part of the gap only
+    expect(speeds[4]!).toBeLessThan(GEAR_SPEED[1]!);        // after four strides still short of the second gear's target
+    expect(speeds[4]! - speeds[0]!).toBeLessThan(GEAR_SPEED[1]! - START_SPEED);
+  });
+
+  it('good and perfect hits do the same to the speed; only a run of perfects can fly', () => {
     const a = started();
     const b = started();
     const c = started();
-    const v0 = a.s.race.v;
-    const ea = press(a.s, a.s.race.due!);
-    const eb = press(b.s, b.s.race.due! + 50);
+    const ea = hits(a.s, 1, 0);
+    const eb = hits(b.s, 1, 50);
     expect(ea[0]).toMatchObject({ kind: 'hit', perfect: true });
     expect(eb[0]).toMatchObject({ kind: 'hit', perfect: false });
-    expect(a.s.race.v).toBeGreaterThan(b.s.race.v);
-    expect(b.s.race.v).toBeGreaterThan(v0);
-    expect(press(c.s, c.s.race.due! + 25)[0]).toMatchObject({ perfect: true });
+    expect(a.s.race.v).toBeCloseTo(b.s.race.v, 9);
+    expect(press(c.s, c.s.race.due! + 25)[0]).toMatchObject({ kind: 'hit', perfect: true });
+    const d = started();
+    expect(press(d.s, d.s.race.due! + 26)[0]).toMatchObject({ kind: 'hit', perfect: false });
   });
 
-  it('the next beat is a period after the last one, from the beat and not from the press', () => {
+  it('three hits in a row shift up one gear; the beat is steady within a gear and changes only at the shift', () => {
     const { s } = started();
+    const gaps: number[] = [];
+    let shiftedAt = -1;
+    for (let i = 0; i < 3 * SHIFT_HITS + 1; i++) {
+      const before = s.race.due!;
+      const ev = hits(s, 1, i % 2 ? 30 : -30);
+      gaps.push(s.race.due! - before);
+      if (ev.some((e) => e.kind === 'shift' && e.dir === 1) && shiftedAt < 0) shiftedAt = i;
+    }
+    expect(shiftedAt).toBe(SHIFT_HITS - 1);
+    expect(gaps).toEqual([520, 520, 440, 440, 440, 370, 370, 370, 310, 310]);
+    expect(s.race.gear).toBe(3);
+  });
+
+  it('a miss shifts down a gear and takes 12% off the speed; the metronome goes on in the lower gear', () => {
+    const { s } = started();
+    hits(s, SHIFT_HITS); // gear 1
+    expect(s.race.gear).toBe(1);
+    const v = s.race.v;
     const due = s.race.due!;
-    press(s, due + 40);
-    expect(s.race.due).toBeCloseTo(due + periodAt(s.race.v), 6);
+    while (s.t < due + beatWindow(1) + 40) step(s);
+    expect(s.race.gear).toBe(0);
+    expect(s.race.v).toBeCloseTo(v * MISS_DECAY, 9);
+    expect(s.race.due).toBeCloseTo(due + 520, 6);
+    expect(s.race.streak).toBe(0);
+  });
+
+  it('a press outside the window is a stumble: speed x 0.85, a gear down, the beat stays due', () => {
+    const { s } = started();
+    hits(s, SHIFT_HITS);
+    expect(s.race.gear).toBe(1);
+    const v = s.race.v;
+    const due = s.race.due!;
+    const ev = press(s, due - 200);
+    expect(ev.some((e) => e.kind === 'stumble')).toBe(true);
+    expect(s.race.v).toBeCloseTo(v * STUMBLE_FACTOR, 9);
+    expect(s.race.gear).toBe(0);
+    expect(s.race.due).toBe(due);
+    expect(runnerView(s, due - 190, false).pose).toBe(POSE.stumble);
+    // in the first gear a stumble costs speed but there is no gear lower
+    const v0 = s.race.v;
+    press(s, due - 150);
+    expect(s.race.gear).toBe(0);
+    expect(s.race.v).toBeCloseTo(v0 * STUMBLE_FACTOR, 9);
+  });
+
+  it('a second press in the same window is a stumble: only the first is judged', () => {
+    const { s } = started();
+    expect(press(s, s.race.due! - 10)[0]).toMatchObject({ kind: 'hit' });
+    expect(press(s, s.race.due! - 460)[0]).toMatchObject({ kind: 'stumble' }); // right after: nowhere near the next beat
   });
 
   it('race 1 takes a press 70 ms off the beat; races 2 and 3 do not', () => {
-    const one = atGun(3, 0);
-    press(one, one.sched[0]!.gun + 100);
-    expect(press(one, one.race.due! + 70).at(-1)!.kind).toBe('hit');
+    const one = started(0);
+    expect(press(one.s, one.s.race.due! + 70).at(-1)!.kind).toBe('hit');
     const two = started();
     expect(press(two.s, two.s.race.due! + 70).at(-1)!.kind).toBe('stumble');
   });
 
-  it('a press outside any window is a stumble: speed x 0.85, the beat stays due', () => {
-    const { s } = started();
-    const v = s.race.v;
+  it('six perfects in a row, once in top gear, is FLYING: period 250, a faster target, lost on the first press that is not perfect', () => {
+    const { s } = started(0);
+    const ev: SprintEvent[] = [];
+    for (let i = 0; i < SHIFT_HITS * TOP_GEAR; i++) ev.push(...hits(s, 1));
+    expect(s.race.gear).toBe(TOP_GEAR);
+    expect(s.race.flying).toBe(true); // twelve perfects in a row: the run counts through the shifts, so top gear flies at once
+    expect(ev.filter((e) => e.kind === 'flying')).toEqual([expect.objectContaining({ on: true })]);
+    expect(FLY_PERFECTS).toBe(6);
     const due = s.race.due!;
-    const ev = press(s, due - 200);
-    expect(ev[0]!.kind).toBe('stumble');
-    expect(s.race.v).toBeCloseTo(v * 0.85, 9);
-    expect(s.race.due).toBe(due);
-    expect(runnerView(s, due - 190, false).pose).toBe(POSE.stumble);
+    hits(s, 1);
+    expect(s.race.due! - due).toBe(FLY_PERIOD);
+    // a merely good press ends it, at once
+    const end = hits(s, 1, 40);
+    expect(end.some((e) => e.kind === 'flying' && !e.on)).toBe(true);
+    expect(s.race.flying).toBe(false);
+    expect(s.race.gear).toBe(TOP_GEAR); // a good hit is not a stumble: no gear lost
+    expect(s.race.perfects).toBe(0);
   });
 
-  it('a beat with no press decays the speed by 12% and the metronome goes on', () => {
-    const { s } = started();
-    const v = s.race.v;
-    const due = s.race.due!;
-    while (s.t < due + beatWindow(1) + 40) step(s);
-    expect(s.race.v).toBeCloseTo(v * 0.88, 9);
-    expect(s.race.due).toBeCloseTo(due + periodAt(s.race.v), 6);
-    expect(s.race.strides).toBe(1);
+  it('six perfects are needed: a good press in the run starts the count again', () => {
+    const { s } = started(0);
+    hits(s, SHIFT_HITS * TOP_GEAR - 1); // eleven perfects: still in gear 3
+    expect(s.race.gear).toBe(TOP_GEAR - 1);
+    hits(s, 1, 40); // a good one: the run is gone; this hit shifts into top gear
+    expect(s.race.gear).toBe(TOP_GEAR);
+    hits(s, FLY_PERFECTS - 1);
+    expect(s.race.flying).toBe(false);
+    expect(s.race.perfects).toBe(FLY_PERFECTS - 1);
+    hits(s, 1);
+    expect(s.race.flying).toBe(true);
   });
 
-  it('mashing never helps: tapping every 90 ms is far slower than tapping the beat, or does not finish', () => {
-    const mash: Policy = (s) => {
-      const r = s.race;
-      const sc = s.sched[s.k]!;
-      if (r.mode === 'wait') return r.falseStart ? null : sc.gun + 190;
-      return s.t + 90;
-    };
-    const m = play(3, mash, 3, 30000).s.times[0]!;
-    const g = play(3, runner(190, 0), 3, 30000).s.times[0]!;
-    expect(m).toBeGreaterThan(g + 2000);
+  it('a miss ends FLYING and drops the gear', () => {
+    const { s } = started(0);
+    hits(s, SHIFT_HITS * TOP_GEAR);
+    expect(s.race.flying).toBe(true);
+    const due = s.race.due!;
+    while (s.t < due + 100) step(s);
+    expect(s.race.flying).toBe(false);
+    expect(s.race.gear).toBe(TOP_GEAR - 1);
   });
 
   it('is judged at the press time whatever frame notices it', () => {
@@ -256,27 +349,27 @@ describe('strides', () => {
     const due = a.s.race.due!;
     press(a.s, due - 10);
     while (b.s.t < due + 20) step(b.s); // the frame came later: the press still counts at due - 10
-    press(b.s, due - 10 + 0);
-    expect(b.s.race.hits + b.s.race.stumbles).toBeGreaterThanOrEqual(0);
+    press(b.s, due - 10);
     expect(a.s.race.hits).toBe(1);
+    expect(b.s.race.hits).toBe(1);
   });
 });
 
 // ---------------------------------------------------------------- a race
 describe('a race', () => {
-  it('all perfect is about 8.0 s, all good about 9.0 s, a weak player about 10 s', () => {
+  it('all perfect is about 8 s, all good (+40 ms) about 9 s, a weak player 10.5 to 11 s', () => {
     const perfect = play(3, runner(180, 0), 3, 20000).s.times[0]!;
-    const good = play(3, (s) => {
-      const r = s.race;
-      if (r.mode === 'wait') return s.sched[s.k]!.gun + 180;
-      return r.due !== null ? r.due + 40 : null;
-    }, 3, 20000).s.times[0]!;
+    const good = play(3, steady(40), 3, 20000).s.times[0]!;
+    const weakRaces = Array.from({ length: 40 }, (_, i) => play(i + 1, weak, i + 1).s.times as number[]).flat();
     // eslint-disable-next-line no-console
-    console.log(`all perfect ${perfect} ms, all good ${good} ms`);
+    console.log(`one race: all perfect ${perfect} ms, all good ${good} ms, weak median ${median(weakRaces)} ms`);
     expect(perfect).toBeGreaterThan(7600);
-    expect(perfect).toBeLessThan(8300);
-    expect(good).toBeGreaterThan(8700);
-    expect(good).toBeLessThan(9300);
+    expect(perfect).toBeLessThan(8400);
+    expect(good).toBeGreaterThan(8500);
+    expect(good).toBeLessThan(9400);
+    expect(good - perfect).toBeGreaterThan(600); // FLYING is worth a good deal
+    expect(median(weakRaces)).toBeGreaterThan(10300);
+    expect(median(weakRaces)).toBeLessThan(11200);
   });
 
   it('the best the rules allow is above 7 s and the worst below the cut-off formula', () => {
@@ -325,35 +418,54 @@ describe('a race', () => {
 
 // ---------------------------------------------------------------- the skill test
 describe('skill', () => {
-  it('strong beats weak in at least 90% of 40 seeds, weak beats idle always, and the final race can turn a 0.3 s lead', () => {
-    const strong: number[] = [];
-    const weaks: number[] = [];
+  const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
+  const totals = (p: Policy): number[] => SEEDS.map((seed) => play(seed, p, seed).s.total);
+  const allPerfect = play(3, runner(180, 0)).s.total;
+
+  it('the whole range: all perfect, strong, a rhythm tapper, weak, and every mash rate, in 40 seeds', () => {
+    const strongs = totals(strong);
+    const weaks = totals(weak);
+    const rhythm = totals(runner(180, 40));
+    const good = play(3, steady(40)).s.total;
+    const idle = play(3, never).s.total;
+    const mashes = MASH_RATES.map((rate) => ({ rate, all: totals(mash(rate)), first: [1, 2, 3].map((sd) => play(sd, mash(rate), sd).s.total) }));
     let strongBeatsWeak = 0;
-    for (let seed = 1; seed <= 40; seed++) {
-      const a = play(seed, runner(180, 15), seed).s.total;
-      const b = play(seed, weak, seed).s.total;
-      const c = play(seed, never, seed).s.total;
-      strong.push(a);
-      weaks.push(b);
-      if (a < b) strongBeatsWeak++;
-      expect(b).toBeLessThan(c);
-    }
-    const allPerfect = play(3, runner(180, 0)).s.total;
+    SEEDS.forEach((_, i) => {
+      if (strongs[i]! < weaks[i]!) strongBeatsWeak++;
+    });
     // eslint-disable-next-line no-console
-    console.log(`strong median ${median(strong)}, weak median ${median(weaks)}, all perfect ${allPerfect}`);
+    console.log(
+      `all perfect ${allPerfect}, all good ${good}, strong median ${median(strongs)}, rhythm tapper median ${median(rhythm)}, weak median ${median(weaks)}, idle ${idle};` +
+      ` mash medians ${mashes.map((m) => `${m.rate}/s ${median(m.all)}`).join(', ')}; strong beats weak ${strongBeatsWeak}/40`,
+    );
+    // strong: 25.5 to 26.5 s, at least 1.5 s slower than all perfect (room at the top)
+    expect(median(strongs)).toBeGreaterThanOrEqual(25500);
+    expect(median(strongs)).toBeLessThanOrEqual(26500);
+    expect(median(strongs)).toBeGreaterThanOrEqual(allPerfect + 1500);
+    // weak: about 32 s, above par
+    expect(median(weaks)).toBeGreaterThan(PAR_TOTAL_MS);
+    expect(median(weaks)).toBeGreaterThanOrEqual(31000);
+    expect(median(weaks)).toBeLessThanOrEqual(34000);
     expect(strongBeatsWeak / 40).toBeGreaterThanOrEqual(0.9);
-    expect(median(strong)).toBeGreaterThanOrEqual(allPerfect - 1);
-    // the par that these suggest: a decent newcomer is about the weak median
-    expect(median(weaks)).toBeLessThan(3 * 11500);
-    expect(median(weaks)).toBeGreaterThan(median(strong) + 3000);
-    // the last race is worth more than 0.3 s between a perfect and a merely good runner
-    const finalGap = (jitter: number): number => play(3, runner(180, jitter), 3).s.times[2]!;
-    const raceGood = play(3, (s) => {
-      const r = s.race;
-      if (r.mode === 'wait') return s.sched[s.k]!.gun + 180;
-      return r.due !== null ? r.due + 45 : null;
-    }, 3).s.times[2]!;
-    expect(raceGood - finalGap(0)).toBeGreaterThan(300);
+    expect(median(weaks)).toBeLessThan(idle);
+    // mashing loses, at every rate: more than 36 s on seeds 1 to 3 and in the median
+    for (const m of mashes) {
+      for (const t of m.first) expect(t).toBeGreaterThan(36000);
+      expect(median(m.all)).toBeGreaterThan(36000);
+    }
+    // a steady tapper on the beat (+-40 ms) beats every masher, and the weak player
+    for (const m of mashes) expect(median(rhythm)).toBeLessThan(median(m.all));
+    expect(median(rhythm)).toBeLessThan(median(weaks));
+    expect(median(strongs)).toBeLessThanOrEqual(median(rhythm));
+    // the par: a decent newcomer, who finds the rhythm, is between strong and weak
+    expect(PAR_TOTAL_MS).toBeGreaterThan(median(strongs));
+    expect(PAR_TOTAL_MS).toBeLessThan(median(weaks));
+  });
+
+  it('the final race can still turn a 0.3 s lead: a perfect runner flies and a merely good one does not', () => {
+    const finalPerfect = play(3, runner(180, 0), 3).s.times[2]!;
+    const finalGood = play(3, steady(40), 3).s.times[2]!;
+    expect(finalGood - finalPerfect).toBeGreaterThan(300);
   });
 });
 

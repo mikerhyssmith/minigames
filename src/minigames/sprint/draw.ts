@@ -2,8 +2,9 @@
 // rivals in the lanes behind), its HUD, the stride meter, the teaching and the labels. Everything is whole art
 // pixels from the pixel kit's palette (docs/art.md) and a function of the state and the game clock.
 //
-// Layout (px, 180 x 320): the HUD and rival strip on top (0 to 30); the stands and the track (30 to 242), your
-// runner at x = 60, 1 m = 4 px, the camera following you; the stride meter below (244 to 320).
+// Layout (px, 180 x 320): the HUD and rival strip on top (0 to 30); the stands, 50 px with their wall (30 to 80), where
+// the big words go; the track (80 to 242), your runner at x = 60, 1 m = 4 px, the camera following you, the lanes
+// filling all of it so that every rival and the par runner have one; the stride meter below (244 to 320).
 
 import type { MinigamePlayer } from '../types';
 import {
@@ -11,8 +12,8 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  CUTOFF_MS, FALSE_START_MS, FINAL_BANNER_MS, GOOD_SPEED, PAR_RACE_MS, PAR_TOTAL_MS, POSE, POSE_ANIM, RACES, TOP_SPEED, TRACK_M,
-  WINDOW_PERFECT, beatWindow, gapText, parDistance, type Label, type PoseCode, type RunnerView, type SprintState,
+  FINAL_BANNER_MS, FLY_SPEED, GEAR_SPEED, PAR_RACE_MS, POSE, POSE_ANIM, RACES, TOP_GEAR, TRACK_M, WINDOW_PERFECT, beatWindow, gapText,
+  type Label, type PoseCode, type RunnerView, type SprintState,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -32,15 +33,22 @@ export interface Lanes {
   n: number;        // lanes behind yours (the par runner and the rivals)
   spacing: number;  // px between the feet of neighbouring lanes
   topFeet: number;  // feet y of the furthest lane
-  trackTop: number; // the first lane line
+  trackTop: number; // the top of the track, under the stands' wall
+  laneTop: number;  // the first lane line (above it the track is empty)
 }
 
-// Up to twelve rivals and the par runner: the back lanes close up, your lane stays full size.
+export const STANDS_TOP = 30;
+export const TRACK_TOP = 80;        // the stands and their wall take 50 px
+const WALL_H = 6;
+const ROW_A = 33;                   // the big word (2x) in the stands
+const ROW_B = 56;                   // the line under it (1x)
+
+// Up to twelve rivals and the par runner: the lanes share the whole track, your lane stays full size.
 export function lanesFor(rivals: number): Lanes {
   const n = rivals + 1;
-  const spacing = clamp(Math.floor(76 / n), 4, 22);
+  const spacing = clamp(Math.floor((FEET_Y - (TRACK_TOP + 14)) / n), 4, 22);
   const topFeet = FEET_Y - n * spacing;
-  return { n, spacing, topFeet, trackTop: topFeet - spacing + LANE_LINE };
+  return { n, spacing, topFeet, trackTop: TRACK_TOP, laneTop: topFeet - spacing + LANE_LINE };
 }
 
 export const laneFeet = (l: Lanes, lane: number): number => FEET_Y - lane * l.spacing;
@@ -74,10 +82,8 @@ function marker(c: C, x: number, y: number, colour: string): void {
 }
 
 // ---------------------------------------------------------------- the scenery
-const WALL_H = 8;
-
 function drawStands(c: C, l: Lanes, myD: number, final: boolean): void {
-  const top = 30;
+  const top = STANDS_TOP;
   const bottom = l.trackTop - WALL_H;
   // the final is run under the lights: a brighter crowd and floodlit tiers
   rect(c, 0, top, PX_W, bottom - top, final ? PAL.indigo : PAL.navy);
@@ -112,11 +118,13 @@ function drawWall(c: C, l: Lanes, myD: number, final: boolean): void {
 function drawTrack(c: C, l: Lanes, myD: number): void {
   const bottom = FEET_Y + LANE_LINE + 4;
   rect(c, 0, l.trackTop, PX_W, bottom - l.trackTop, PAL.track);
+  // behind the furthest lane the track is empty: a darker strip, so the lanes read as the racing surface
+  rect(c, 0, l.trackTop, PX_W, Math.max(0, l.laneTop - l.trackTop), PAL.trackD);
   // the apron in front of your lane, darker
   rect(c, 0, FEET_Y + LANE_LINE + 1, PX_W, bottom - (FEET_Y + LANE_LINE + 1), PAL.trackD);
   // lane lines: white, one pixel
   for (let k = 0; k <= l.n; k++) rect(c, 0, laneFeet(l, k) + LANE_LINE, PX_W, 1, PAL.snow);
-  rect(c, 0, l.trackTop, PX_W, 1, PAL.snow);
+  rect(c, 0, l.laneTop, PX_W, 1, PAL.snow);
   // marks every 2 m along your lane's line: the ground you are covering
   const first = Math.floor((myD - ME_X / PX_PER_M) / 2) - 1;
   for (let i = first; i <= first + 26; i++) {
