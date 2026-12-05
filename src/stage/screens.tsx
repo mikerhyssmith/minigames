@@ -57,7 +57,7 @@ function Cell({ w, grow, right, children }: { w?: number; grow?: boolean; right?
 
 function Lines({ text, max, scale = 1, colour, class: cls }: { text: string; max: number; scale?: number; colour?: string; class?: string }) {
   return (
-    <div class={cls ?? 'lines'}>
+    <div class={cls ? `lines ${cls}` : 'lines'}>
       {wrap(text, max).map((l, i) => <PixelText key={i} text={l} scale={scale} colour={colour} shadow />)}
     </div>
   );

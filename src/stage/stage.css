@@ -77,7 +77,7 @@ h1, h2, p { margin: 0; font-size: 0; }
 .intro-hint { flex: none; width: calc(var(--px) * 180); height: calc(var(--px) * 150); margin: 0 calc(var(--px) * -24) 0 calc(var(--px) * -20); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 
 /* ---- lobby */
-.lobby { gap: 0; margin-top: calc(var(--px) * -3); margin-bottom: calc(var(--px) * -9); height: auto; flex: 1; }
+.lobby { gap: 0; margin-top: calc(var(--px) * -3); height: auto; flex: none; }
 .lobby-top { display: flex; gap: calc(var(--px) * 8); align-items: center; flex: none; }
 .qr-card { flex: none; background: #fff; border-bottom: calc(var(--px) * 2) solid #0d0b1e; box-sizing: content-box; }
 .qr-card svg { display: block; width: 100%; height: 100%; }
@@ -86,7 +86,7 @@ h1, h2, p { margin: 0; font-size: 0; }
 .waiting { gap: calc(var(--px) * 2); }
 .code { margin: 0; }
 .lobby-foot { display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
-.chips { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(6, calc(var(--px) * 50)); grid-template-rows: repeat(2, calc(var(--px) * 46)); justify-content: center; align-content: end; }
+.chips { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(6, calc(var(--px) * 50)); grid-template-rows: repeat(2, calc(var(--px) * 44)); justify-content: center; align-content: start; flex: none; margin-top: calc(var(--px) * 1); }
 .chip { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .chip canvas { margin-bottom: calc(var(--px) * -1); position: relative; z-index: 2; }
 .ntag { display: inline-flex; padding: calc(var(--px) * 1) calc(var(--px) * 1) calc(var(--px) * 2); }
@@ -189,7 +189,7 @@ span.head.hop { animation: hop 0.9s steps(1, end); }
   background: #0d0b1e;
 }
 .reconnecting { position: absolute; left: 50%; top: calc(var(--px) * 2); z-index: 6; transform: translateX(-50%); padding: calc(var(--px) * 1) calc(var(--px) * 4) calc(var(--px) * 2); background: #ff5a5f; animation: nudge 1s steps(1) infinite; }
-.controls { position: absolute; right: calc(var(--px) * 4); bottom: calc(var(--px) * 2); z-index: 6; display: flex; gap: calc(var(--px) * 2); transition: opacity 0.4s steps(4); }
+.controls { position: absolute; right: calc(var(--px) * 3); top: calc(var(--px) * 1); z-index: 6; display: flex; gap: calc(var(--px) * 2); transition: opacity 0.4s steps(4); }
 .controls button { border: 0; background: #2f2b63; padding: calc(var(--px) * 1) calc(var(--px) * 3) calc(var(--px) * 2); cursor: pointer; }
 body.idle .controls { opacity: 0; }
 
