@@ -552,9 +552,9 @@ until the shot is decided. Standing still saves a shot straight at you.
 penalty spot: the goal frame around the bottom half of the screen, the
 taker (charcoal NPC) running up, the ball. After the kick the ball grows as
 it comes and its ground shadow runs to where it will cross the line. Rivals:
-their keepers appear in your goal as small solid figures in their colours,
-diving where and when they dived (from their dive messages, animated by
-your phone). After each shot, a row of pips under the goal: each player's
+their keepers appear in your goal diving where and when they dived (from
+their dive messages, animated by your phone): the six most recent dives as
+dithered ghosts, the rest as markers on the goal line (see Art). After each shot, a row of pips under the goal: each player's
 save or goal on that shot. A shot counter `Shot 4 of 12`.
 
 **How a round unfolds.** 12 shots, one every 3.2 s on a shared schedule
@@ -588,7 +588,8 @@ order); header `Shot 7 of 12`.
 
 **Channel.** Normal `['d', shot, x, y, ms]` at the dive (ms = game time of
 the touch, so others animate it at the right moment) and `['r', shot, saved,
-quality]` when the shot is decided (the phone's own judgement is the truth).
+quality, total]` when the shot is decided (the phone's own judgement is the
+truth; `total` lets a reloaded phone rebuild its shots).
 
 **One player and twelve.** Solo: par 7 saves. Twelve: rival keepers
 at `far`, initials only; the pips wrap to two rows.
@@ -732,12 +733,14 @@ first few frames; adjusting as the fastball gets quicker.
 batter's colour, with a `HOME RUN` callout and name for each; the leaderboard
 with HR counts; header `Pitch 9 of 12`.
 
-**Channel.** Normal `['r', pitch, feet, angle]` (feet 0 for a strike).
+**Channel.** Normal `['r', pitch, feet, angle, total]` (feet 0 for a
+strike; `total` lets a reloaded phone rebuild its pitches).
 
 **One player and twelve.** Solo: par 4 HR. Twelve: map dots get initials
 only for home runs.
 
-**Art.** Your batter from behind at `normal` (back `batStance`,
+**Art.** Your batter side-on at `normal` beside the plate (side view,
+because a batter stands side-on to a camera behind the plate: `batStance`,
 `batSwing`, `cheer`, `slump`); the pitcher is the front-view opponent at `far`
 (`pitchWindup`, `pitch`), the catcher back-view `catcherCrouch`. The ball is
 game-drawn white with an ink outline, stepping 3, 4, 5 px at fixed points of
