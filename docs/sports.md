@@ -821,13 +821,15 @@ a final) on a shared schedule, timed in total: a false start in the heat can
 still be won back in the final.
 
 **Intro card.** Title `100 Metres`. Instruction: `Tap on the gun, then tap on
-the beat, every stride.` How: `On the beat, not faster.`
+the beat, every stride.` How: `Three races, lowest total wins. On the beat, not faster.`
 Gesture icon: tap-rhythm.
 
 **Control.** Press anywhere, judged at the touch. The first press after the
 gun is the start. Then each press is a stride; it should land when the
-stride meter's marker reaches the green zone. Mashing does nothing good: a
-press outside the zone is a stumble.
+stride meter's marker reaches the green zone. Only the first press in a
+stride's window counts; a press outside the window, or a second press in
+the same window, is a stumble. So mashing loses clearly: at any rate it is
+slower than 12 s a race.
 
 **What the player sees.** The broadcast side view, as on the stage: lanes
 run left to right, stacked up the screen in shallow perspective (each lane
@@ -847,17 +849,23 @@ set are ignored. A press between set and the gun is a false start: `FALSE START 
 the gun. Race 1 is the forgiving one: the stride window is wider (+-80 ms).
 Race 3 is announced `FINAL`.
 
-**Stride model.** The stride period falls from 520 ms at a standstill to
-260 ms at top speed. A press within 25 ms of the beat is perfect, within 60
-ms good: each gives a push towards the next speed step (perfect more). No
-press in a stride: speed decays 12%. A press outside the window: a stumble,
-speed times 0.85. Good strides carry you towards 12 m/s, perfect ones on
-towards 14 m/s (a flat 12 m/s cannot give an 8 s race). Each hit closes only
-part of the gap, so the drive from the blocks takes the first 30 to 40 m:
-the stride quickens step by step, and a beat missed in the drive costs
-most. A perfect race is about 8.0 s, a good one 9 s, a weak one 10.5 to
-11 s; par stays 10 s a race (30 000), a target a decent newcomer reaches
-once the rhythm clicks. Cut-off 10.5 s after the gun.
+**Stride model (one rule: gears).** The runner is in one of five gears,
+each a fixed stride period and a target speed: 520, 440, 370, 310, 270 ms;
+about 5, 7.5, 9.5, 11, 12 m/s (tuned). The speed eases towards the gear's
+target stride by stride, so the drive from the blocks is gradual. Three
+hits in a row (good or perfect) shift up one gear; a miss or a stumble
+shifts down one. The beat holds steady within a gear, so a rhythm player
+can lock on, and the drive takes about the first 40 to 50 m (`GEAR 3` and
+so on shown on the meter). In top gear, six perfects in a row is `FLYING`:
+target 14 m/s, period 250 ms, lost on the first stride that is not
+perfect. A press within 25 ms of the beat is perfect, within 60 ms good
+(80 ms in race 1). No press in a window: a miss, speed times 0.88. A press
+outside the window or a second press in it: a stumble, speed times 0.85.
+Targets: all perfect about 8.0 s; a strong player (±35 ms) 8.5 to 8.8 s;
+all good about 9.2 s; a weak one 10.5 to 11 s; mashing at any rate from 5
+to 17 taps a second slower than 12 s. Par stays 10 s a race (30 000), a
+target a decent newcomer reaches once the rhythm clicks. Cut-off 10.5 s
+after the gun.
 
 **Scoring.** Lower wins: the sum of three race times (gun to line, ms, with
 reaction time and false-start penalties included). A race not finished by

@@ -279,7 +279,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'On the beat, not faster.',
+    howTo: 'Three races, lowest total wins. On the beat, not faster.',
     gesture: 'tap-rhythm',
     par: 30000,
     scoreRange: [21000, 78000], // three races of at least 7 s; at most 10500 + 150 * 100 (+500) each
