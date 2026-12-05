@@ -819,11 +819,12 @@ first builder starts; R3 and R5 can land with Curling.
   (title, instruction, how, gesture) are shown as on a phone. Pointer events
   dispatched at the canvas are judged at the stepped time. Only the dev page
   enables it; the shell and the server are untouched.
-- **R8. One file per game for scripted players.** Split the per-game parts
-  of `scripts/e2e-bots.mjs` and `scripts/bots.mjs` into
-  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`, loaded
-  by id, and move `GAMES` and `expectedScoreText` into the per-game e2e file.
-  Then a builder never edits a shared script.
+- **R8. One file per game for scripted players.** `scripts/e2e.mjs` and
+  `scripts/bots.mjs` load a game's e2e player (`scripts/e2e-players/<id>.mjs`:
+  its `GAMES` entry, score text and in-page player) and its bot
+  (`scripts/bot-players/<id>.mjs`: plan and sender) from a file of its own
+  when one exists. The old games keep their entries where they are until
+  retirement. Then a builder never edits a shared script.
 
 Not needed: any change to `src/shared/protocol.ts` or the relay. Every game
 here fits the channel's limits (at most 8 ghosts and 1 normal message a
@@ -953,7 +954,8 @@ problem to the owner.
 
 ### Phase 0: platform (before any builder starts)
 
-Done by me with one Sonnet helper, after the pixel kit has landed:
+Two Sonnet builders in parallel, briefed by me, after the pixel kit core has landed:
+one for the pool, meta, dev page and scripts, one for the sports kit helpers.
 
 1. R6 (parked), R8 (per-game script files), R2 (meta `howTo` and `gesture`,
    intro cards, gesture hint), R7 (step mode), R4 and R5 (sports helpers, par),
