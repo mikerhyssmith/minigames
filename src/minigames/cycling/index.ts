@@ -17,6 +17,7 @@ declare global {
 }
 
 const HINT_RETURN_MS = 3000; // the hint comes back after this long with no input in act one
+const LATE_FINISH_MS = 200;  // a did-not-finish is handed to the kit this long before the round ends
 const NEAR_M = 15;
 const FAR_M = 19;
 const FIGURES = 5;           // rival figures at once (and the par rider makes the art bible's six)
@@ -37,6 +38,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let restore: Progress | null = null;     // this rider's own latest 'p' from the replay after a reload
       let nextProgress = PROGRESS_EVERY_MS;
       let updates = 0;
+      let lateFinish: number | null = null;
       // A change in the order, said in words for 2 s: who passed whom.
       let note: { text: string; tone: 'good' | 'warn' | 'bad'; until: number } | null = null;
       let lastAhead = new Set<string>();
@@ -134,6 +136,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           }
           void dt;
           updates++;
+          if (lateFinish !== null && t >= DURATION_MS - LATE_FINISH_MS) {
+            kit.finish(lateFinish);
+            lateFinish = null;
+          }
           let events: CyclingEvent[];
           if (restore !== null) {
             // A reload mid-race: back to the last 'p' this rider sent, then on with no input to the game clock.
@@ -157,7 +163,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
                 kit.send(resultMessage(score));
               }
               kit.progress(Math.min(1, s.pos / RACE_M));
-              kit.finish(score);
+              // A finish is handed to the kit at once. A did-not-finish waits until just before the round ends, so the
+              // stage has the result (sent above) on its board for the last stretch instead of the round closing on it.
+              if (e.kind === 'finish') kit.finish(score);
+              else lateFinish = score;
             } else if (e.kind === 'touch') {
               try {
                 navigator.vibrate?.(30);
