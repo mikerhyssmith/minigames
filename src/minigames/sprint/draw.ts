@@ -227,10 +227,11 @@ function drawMeter(c: C, v: PhoneView): void {
   const ready = v.phase === 'ready';
   text(c, 'STRIDE', BAR_X, METER_TOP + 5, { colour: PAL.mist });
   // the gear, and FLYING in top gear (the beat is steady within a gear: the gear is how fast it goes)
-  const gearWord = r.flying ? 'FLYING' : `GEAR ${r.gear + 1}`;
+  const flying = r.flying && r.mode === 'run';
+  const gearWord = flying ? 'FLYING' : `GEAR ${r.gear + 1}`;
   const shifted = running && t - r.shiftAt < 700 && t >= r.shiftAt;
-  const gearCol = r.flying ? (Math.floor(t / 150) % 2 === 0 ? PAL.yellow : PAL.white) : shifted ? (r.shiftDir > 0 ? PAL.good : PAL.bad) : PAL.white;
-  text(c, gearWord, 176, METER_TOP + 5, { align: 'right', colour: gearCol, shadow: r.flying });
+  const gearCol = flying ? (Math.floor(t / 150) % 2 === 0 ? PAL.yellow : PAL.white) : shifted ? (r.shiftDir > 0 ? PAL.good : PAL.bad) : PAL.white;
+  text(c, gearWord, 176, METER_TOP + 5, { align: 'right', colour: gearCol, shadow: flying });
   // flash words, once per beat
   const fl = s.flash;
   if (fl && t - fl.at < 600 && t >= fl.at) {
@@ -283,7 +284,7 @@ function drawMeter(c: C, v: PhoneView): void {
   drawFoot(c, PAD_X - 11, PAD_Y - 2, beatLit, true);
   drawFoot(c, PAD_X + 6, PAD_Y - 2, beatLit, false);
   // speed, with a tick at each gear's target and the flying one
-  const sy = METER_TOP + 47;
+  const sy = METER_TOP + 50;
   text(c, 'SPEED', BAR_X, sy, { colour: PAL.mist });
   const frac = r.mode === 'run' ? r.v / FLY_SPEED : 0;
   const sx0 = 40;
