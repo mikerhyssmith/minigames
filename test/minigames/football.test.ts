@@ -143,10 +143,10 @@ describe('the schedule', () => {
 
 describe('the dive', () => {
   it('takes 120 ms plus distance over 900 u/s: about 260 ms to a corner', () => {
-    expect(diveMs(KEEPER)).toBe(150);
-    expect(diveMs({ x: 60, y: 220 })).toBeGreaterThan(280);
-    expect(diveMs({ x: 60, y: 220 })).toBeLessThan(310);
-    expect(diveMs({ x: 270, y: 290 })).toBeCloseTo(150 + 100, 6);
+    expect(diveMs(KEEPER)).toBe(120);
+    expect(diveMs({ x: 60, y: 220 })).toBeGreaterThan(250);
+    expect(diveMs({ x: 60, y: 220 })).toBeLessThan(280);
+    expect(diveMs({ x: 270, y: 290 })).toBeCloseTo(120 + 100, 6);
   });
 
   it('puts the gloves on the tapped point by then, on a straight line, and holds', () => {
@@ -681,6 +681,16 @@ describe('skill', () => {
       rows[name] = median(v);
       means[name] = Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100;
     }
+    // reaction times and save rates on the last four shots (9 to 12), per player
+    const last = (who: Player): number[] => {
+      const n = new Array(4).fill(0) as number[];
+      for (const sd of SEEDS200) {
+        const st = play(sd, who);
+        for (let i = 0; i < 4; i++) if (st.results[SHOTS - 4 + i]?.saved) n[i]!++;
+      }
+      return n.map((v) => Math.round((v / SEEDS200.length) * 100) / 100);
+    };
+    console.log('save rate on shots 9 to 12: strong', last(strong), 'weak', last(weak), 'weak reaction 250 +- 80 ms after the kick on every shot; strong 80 +- 30 on shots 8 to 12 (reads the run-up), 180 +- 40 before');
     console.log('football median saves', rows, 'mean saves', means, 'par', PAR_SCORE / 10000);
     expect(rows['strong']).toBeGreaterThan(PAR_SCORE / 10000);
     expect(rows['strong']).toBeGreaterThanOrEqual(10);
