@@ -80,8 +80,8 @@ export async function play({ role }) {
     } else if (r.mode === 'run' && r.due !== null && r.due !== lastDue) {
       lastDue = r.due;
       if (role === 'good') {
-        // the unit test's strong rule: +-35 ms of seeded error on every beat, timed from the game clock
-        await at(r.due + Math.round((rnd() * 2 - 1) * 35));
+        // the unit test's strong rule: +-20 ms of seeded error on every beat, timed from the game clock
+        await at(r.due + Math.round((rnd() * 2 - 1) * 20));
         if (dbg().state.race.due === r.due) await tap();
       } else {
         // poor: a newcomer, presses three beats in four, off the beat by up to ~60 ms
