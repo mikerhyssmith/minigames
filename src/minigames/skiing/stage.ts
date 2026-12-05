@@ -234,7 +234,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   window.__skiingStage = debug;
   return {
     destroy() {
-      if (window.__skiingStage === debug) delete window.__skiingStage;
+      // Left in place on purpose: the standings stay readable after the view goes (the book keeps the final results).
       view.destroy();
     },
     status,
