@@ -396,12 +396,12 @@ function drawProp(ctx: Ctx, kind: PropKind, g: XY, dir: number, own: { arrowTo?:
     case 'bow': {
       // handle at the anchor, the limbs curve back toward the archer; d points where the arrow goes
       const tips: XY[] = [];
-      for (let b = -6; b <= 6; b++) {
-        const a = -Math.round((b * b) / 12);
+      for (let b = -7; b <= 7; b++) {
+        const a = -Math.round((b * b) / 13);
         const px = Math.floor(g[0] + d[0] * a + n[0] * b);
         const py = Math.floor(g[1] + d[1] * a + n[1] * b);
         put(ctx, px, py, ctx.col(Math.abs(b) <= 1 ? 'woodD' : 'wood'));
-        if (Math.abs(b) === 6) tips.push([g[0] + d[0] * a + n[0] * b, g[1] + d[1] * a + n[1] * b]);
+        if (Math.abs(b) === 7) tips.push([g[0] + d[0] * a + n[0] * b, g[1] + d[1] * a + n[1] * b]);
       }
       const nock = own.arrowTo;
       const [t0, t1] = [tips[0]!, tips[1]!];
@@ -448,8 +448,8 @@ function ring(ctx: Ctx, c: XY, r: number, colour: ColourName): void {
 
 function drawBike(ctx: Ctx, crank: number): void {
   const { rearHub, frontHub, bottomBracket: bb, saddle, headTube } = BIKE;
-  ring(ctx, rearHub, BIKE.wheelR, 'charcoal');
-  ring(ctx, frontHub, BIKE.wheelR, 'charcoal');
+  ring(ctx, rearHub, BIKE.wheelR, 'steel');
+  ring(ctx, frontHub, BIKE.wheelR, 'steel');
   const seg = (p: XY, q: XY, colour: ColourName, w = 1): void => {
     for (const s of stripPixels(p, q, w, false)) put(ctx, s.x, s.y, ctx.col(colour));
   };

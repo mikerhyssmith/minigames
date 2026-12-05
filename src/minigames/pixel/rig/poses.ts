@@ -172,9 +172,9 @@ const pass2 = pose({
 // ---------------------------------------------------------------- sprinting
 
 const sprintSet = pose({
-  chest: [19, 20], hip: [11, 19], head: [24, 17],
-  hf: [24, 30], hb: [21, 30], ff: [14, G], fb: [6, G],
-  elbowF: [-1, 0], elbowB: [-1, 0], kneeF: [1, -0.3], kneeB: [1, -0.5],
+  chest: [19, 23], hip: [12, 19], head: [24, 20],
+  hf: [23, 30], hb: [20, 30], ff: [15, G], fb: [6, G],
+  elbowF: [-0.3, -1], elbowB: [-0.3, -1], kneeF: [1, -0.6], kneeB: [1, -0.3],
 });
 const sprintStart0 = pose({
   chest: [21, 14], hip: [14, 19], head: [25, 11],
@@ -364,7 +364,7 @@ const jump2 = pose({
   chest: [16, 8], hip: [15, 16], head: [17, 3],
   hf: [22, 0], hb: [19, 2], ff: [20, G - 5], fb: [12, G - 4],
   elbowF: [0, 1], elbowB: [0, 1], kneeF: [1, 0], kneeB: [1, 0],
-  props: [own('front', 1, { at: [24, -3] })],
+  props: [own('front', 1, { at: [24, -1] })],
 });
 const jump3 = pose({
   chest: [16, 10], hip: [15, 18], head: [17, 5],
@@ -460,16 +460,19 @@ function sweepFrame(d: number, swing: number): Pose {
 // ---------------------------------------------------------------- water and ice
 
 function swimFrame(k: number): Pose {
-  const a = [0, 1, 2, 3][k]!;
-  const kick = a % 2 === 0 ? 1 : -1;
-  const reaches: XY[] = [[29, 21], [27, 27], [20, 28], [14, 22]];
-  const recovers: XY[] = [[17, 10], [24, 12], [30, 21], [27, 26]];
-  const reach = reaches[a]!;
-  const rec = recovers[(a + 2) % 4]!;
+  // freestyle: each arm is a windmill around the shoulder, the two half a turn apart
+  const shoulderXY: XY = [21, 22];
+  const hand = (deg: number): XY => {
+    const r = (deg * Math.PI) / 180;
+    return [Math.round(shoulderXY[0] + 8 * Math.cos(r)), Math.round(shoulderXY[1] + 8 * Math.sin(r))];
+  };
+  const a = -90 + 60 * k;
+  const hint = (deg: number): XY => [0, Math.sin((deg * Math.PI) / 180) >= 0.2 ? 1 : -1];
+  const kick = k % 2 === 0 ? 1 : -1;
   return pose({
-    chest: [21, 26], hip: [13, 26], head: [27, 25], headTurn: 1,
-    hf: reach, hb: rec, ff: [3, 25 + kick], fb: [3, 27 - kick],
-    elbowF: [0, 1], elbowB: [0, -1], kneeF: [0, 1], kneeB: [0, 1],
+    chest: [21, 21], hip: [13, 21], head: [27, 20], headTurn: 1,
+    hf: hand(a), hb: hand(a + 180), ff: [3, 20 + kick], fb: [3, 22 - kick],
+    elbowF: hint(a), elbowB: hint(a + 180), kneeF: [0, 1], kneeB: [0, 1],
   });
 }
 
@@ -513,6 +516,6 @@ export const ANIMS: Record<Exclude<AnimName, 'wave'>, Anim> = {
   pedal: anim([0, 1, 2, 3, 4, 5, 6, 7].map(pedalFrame), 70, true),
   curlDeliver: anim([curlDeliver], 500, true),
   sweep: anim([sweepFrame(4, -1), sweepFrame(3, 1), sweepFrame(4, -1), sweepFrame(5, 1)], 90, true),
-  swim: anim([0, 1, 2, 3].map(swimFrame), 140, true),
+  swim: anim([0, 1, 2, 3, 4, 5].map(swimFrame), 100, true),
   skate: anim([0, 1, 2, 3].map(skateFrame), 160, true),
 };

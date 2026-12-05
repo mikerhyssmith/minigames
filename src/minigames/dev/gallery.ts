@@ -8,7 +8,7 @@ import '../../shared/theme.css';
 import { PixelText } from '../../ui/pixel-text';
 import {
   ICON, PAL, bar, button, circle, createPixelCanvas, dither, drawSprite, line, nameTag, panel, rect, sprite,
-  teamRamp, text, tag, textWidth, type PalName,
+  teamRamp, text, tag, textWidth, drawGestureHint, GESTURES, type PalName,
 } from '../pixel';
 
 const params = new URLSearchParams(location.search);
@@ -129,6 +129,43 @@ section('UI', 300, (c) => {
   rect(c, 2, 266, 176, 28, PAL.grass);
   text(c, 'on scenery', 90, 274, { align: 'center', shadow: true });
 });
+
+// ---------------------------------------------------------------- gestures
+// All eight, animated on the page clock, at 1x (two per row) and 2x (one per row, 90 px wide cells).
+const CAPTIONS: Record<string, string> = {
+  'pull-release': 'PULL BACK, LET GO', 'hold-sides': 'HOLD A SIDE', drag: 'DRAG ACROSS', 'tap-spot': 'TAP HERE',
+  'hold-drag-release': 'HOLD, DRAG, LET GO', 'tap-timing': 'TAP ON GREEN', 'hold-modulate': 'HOLD AND NUDGE', 'tap-rhythm': 'TAP TAP',
+};
+const gestureH = 92;
+const gestureBoxes: Array<(t: number) => void> = [];
+function gestureSection(label: string, cols: number, rows: number, cellW: number, scaleUp: number): void {
+  heading(label);
+  const box = document.createElement('div');
+  box.style.cssText = `position:relative;width:${180 * zoom}px;height:${rows * gestureH * zoom}px`;
+  box.dataset.section = label;
+  root.appendChild(box);
+  const pc = createPixelCanvas(box, 180, rows * gestureH);
+  gestureBoxes.push((t) => {
+    rect(pc.c, 0, 0, 180, rows * gestureH, PAL.night);
+    GESTURES.forEach((g, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      if (scaleUp === 1) {
+        drawGestureHint(pc.c, g, col * cellW + cellW / 2, row * gestureH + 26, t, CAPTIONS[g]);
+        text(pc.c, g, col * cellW + 2, row * gestureH + 2, { colour: PAL.slate });
+      }
+    });
+    pc.present();
+  });
+}
+gestureSection('Gestures', 2, 4, 90, 1);
+function gestureLoop(): void {
+  const t = performance.now();
+  for (const f of gestureBoxes) f(t);
+  requestAnimationFrame(gestureLoop);
+}
+requestAnimationFrame(gestureLoop);
+(window as unknown as { __gestureT?: number }).__gestureT = 0;
 
 // ---------------------------------------------------------------- characters (builder B)
 heading('Characters');

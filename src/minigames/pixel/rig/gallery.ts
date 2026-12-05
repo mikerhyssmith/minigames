@@ -6,7 +6,7 @@ import { CHARACTERS, type CharacterId } from '../../../shared/characters';
 import { PAL } from '../palette';
 import { CHARACTER_DEFS } from '../characters';
 import { animLength, drawCharacter, resolveAnim } from './render';
-import type { Anim, AnimName } from './types';
+import type { Anim, AnimName, PropKind } from './types';
 
 // One team colour per character, so the gallery shows the palette swap too.
 const TEAM_COLOURS = ['#ff5a5f', '#4d8dff', '#7ed957', '#ffd23f', '#ff914d', '#c77dff', '#00c2a8', '#ff5a8a', '#59aee0', '#e8762c', '#a8e063', '#f5a3c7'];
@@ -17,6 +17,12 @@ const ANIM_NAMES: AnimName[] = [
   'skiLeanRight', 'pedal', 'curlDeliver', 'sweep', 'swim', 'skate', 'wave',
 ];
 
+// What the gallery hands everyone in poses that use the game's tool (a game passes `prop` the same way).
+const TOOL: Partial<Record<AnimName, PropKind>> = {
+  catch: 'rugbyBall', carry: 'rugbyBall', pass: 'rugbyBall', throw: 'baseball', pitch: 'baseball', batSwing: 'bat',
+  serve: 'racket', dribble: 'basketball', jumpShot: 'basketball',
+};
+
 const CELL = 40; // art px per cell: the 32 x 32 frame with a little spill
 
 interface Live {
@@ -26,6 +32,7 @@ interface Live {
   anim: Anim;
   scale: number;
   silhouette: boolean;
+  prop?: PropKind;
 }
 
 function cell(scale: number): { cv: HTMLCanvasElement; c: CanvasRenderingContext2D } {
@@ -55,7 +62,7 @@ function paintCell(c: CanvasRenderingContext2D, scale: number, silhouette: boole
 function drawAt(c: CanvasRenderingContext2D, o: Live, t: number): void {
   paintCell(c, o.scale, o.silhouette);
   drawCharacter(c, 20 * o.scale, 35 * o.scale, {
-    character: o.character, colour: o.colour, anim: o.anim, t, scale: o.scale, silhouette: o.silhouette,
+    character: o.character, colour: o.colour, anim: o.anim, t, scale: o.scale, silhouette: o.silhouette, prop: o.prop,
   });
 }
 
@@ -112,11 +119,11 @@ export function renderCharacterGallery(el: HTMLElement): void {
         // the live animation first, then every keyframe
         const live = cell(scale);
         row.append(live.cv);
-        lives.push({ c: live.c, character: ch.id, colour, anim, scale, silhouette });
+        lives.push({ c: live.c, character: ch.id, colour, anim, scale, silhouette, prop: TOOL[name] });
         let at = 0;
         anim.frames.forEach((_f, fi) => {
           const { cv, c } = cell(scale);
-          drawAt(c, { c, character: ch.id, colour, anim, scale, silhouette }, at);
+          drawAt(c, { c, character: ch.id, colour, anim, scale, silhouette, prop: TOOL[name] }, at);
           row.append(cv);
           at += anim.ms[fi] ?? 0;
         });
