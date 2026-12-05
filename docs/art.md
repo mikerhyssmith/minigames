@@ -176,24 +176,97 @@ A character file is data only: head, skin, build, five strip textures, feet,
 gear, signature prop, signature wave (an `Anim` made from the shared poses with
 the own prop), and optionally its own idle.
 
+### Views: side, back and front
+
+Joints are 2D points, so the same rig draws a figure seen from the side, from
+behind or from the front; only the pose set and a few character parts change.
+
+- **Side** (facing right, mirrored for left): every pose in the list below.
+- **Back** (seen from behind; drawn flat, no foreshortening, so "a little
+  above" is the game's ground and shadows, not a squashed sprite): the
+  player's own character and ghosts. Each character has a back head (the back
+  of its headgear: cap, cage, toque and pompom, ponytail, helmet), and its
+  torso is drawn 2 px wider with the number or hoops on the back. Feet are
+  heels.
+- **Front**: the generic opponent only, `character: 'npc'`: charcoal kit,
+  steel trim, a plain face. It is not a selectable character and is never on
+  the wire. Front poses are the back poses with the front head and torso
+  (a run from in front and from behind are the same silhouette at this size),
+  plus its own action poses.
+
+Back and front poses are separate keyframes (`view` in the pose set), not
+side poses turned round. A whole figure is never rotated except in whole
+quarter turns of the head; dives and falls are poses with rotated joints
+(`rotatePose`), drawn fresh, so pixels stay square.
+
+### Sizes
+
+A figure is about 26 px tall in its 32 x 32 frame (52 logical units). Sizes
+are whole steps only; there is no continuous zoom of a character.
+
+| Size | Frame | Figure | Use |
+|---|---|---|---|
+| `far` | 16 x 16 | about 13 px (26 u) | far-off opponents, crowds of ghosts, 12 lanes |
+| `normal` | 32 x 32 | about 26 px | the player's own figure, near rivals |
+| `scale: 2` | 64 x 64 | about 52 px | stage close-ups, the winner, intro cards |
+
+`far` is drawn from the same poses at half joint positions, 1 px limbs, a 6 x 6
+head icon: identity is colour and headgear, not detail. Something that comes
+towards the camera (a defender, a penalty taker) pops between sizes at set
+distances (far, then normal, then scale 2 if it gets that close); it never
+grows smoothly.
+
 ### Pose list
 
-Every character can do every one of these (`AnimName`):
+Every character (and the NPC, in its views) can do these (`AnimName`). Side
+view unless marked. The second wave of poses (marked +) is for the eight
+sports games.
 
-| Group | Poses |
-|---|---|
-| Basics | `idle`, `run`, `cheer`, `slump`, `fall`, `catch`, `carry`, `pass` |
-| Sprinting | `sprintSet`, `sprintStart` (then `run`) |
-| Throwing and hitting | `throw`, `pitch`, `batSwing`, `kick`, `serve`, `dribble`, `jumpShot` |
-| Archery | `bowDraw`, `bowHold`, `bowRelease` |
-| Skiing | `skiTuck`, `skiLeanLeft`, `skiLeanRight` |
-| Cycling | `pedal` (on the bike) |
-| Curling | `curlDeliver` (the sliding lunge, stone in front), `sweep` |
-| Water and ice | `swim`, `skate` |
-| Signature | `wave` (the character's own) |
+| Group | Side | Back (player) | Front (NPC) |
+|---|---|---|---|
+| Basics | `idle`, `run`, `cheer`, `slump`, `fall`, `catch`, `carry`, `pass` | `idle`, `run`, `cheer`, `slump`, `fall` + | `idle`, `run` + |
+| Sprinting | `sprintMarks` +, `sprintSet`, `sprintStart`, `dip` +, `stumble` + | `run`, `dip`, `stumble` + | |
+| Rugby | `carryRun` + | `carryRun`, `sidestepLeft`/`Right` (plant), `tryDive` + | `tackleLunge` + |
+| Football | `kick` | `keeperSet`, `keeperDiveHigh`, `keeperDiveLow` (left; mirror for right), `keeperCatch` + | `kickRunUp`, `kick` + |
+| Baseball | `batStance` +, `batSwing`, `pitch`, `pitchWindup` + | `batStance`, `batSwing` + | `pitchWindup`, `pitch`; `catcherCrouch` (back view) + |
+| Archery | `bowDraw`, `bowHold` (full-draw anchor), `bowRelease` (follow-through) | | |
+| Skiing | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff` + | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff`, `skiFall` + | |
+| Cycling | `pedal`, `pedalSprint` (out of the saddle) +, `bikeArmsUp` +, `bikeSlump` + | | |
+| Curling | `curlDeliver`, `sweep` | `curlDeliver`, `sweep` + | |
+| Other sports | `throw`, `serve`, `dribble`, `jumpShot`, `swim`, `skate` | | |
+| Signature | `wave` (the character's own) | | |
 
 A game gives everyone the same tool by passing `prop` (`'bow'` in Archery);
 without it the character holds its own prop where the pose has a hand prop.
+
+### The hand
+
+A pixel hand for how-to-play demonstrations: a white glove with an `ink`
+outline (neutral for every skin tone), 16 x 16, pointing up-left. It
+demonstrates the eight gestures of `docs/sports.md` (R2): `pull-release`,
+`hold-sides`, `drag`, `tap-spot`, `hold-drag-release`, `tap-timing`,
+`hold-modulate`, `tap-rhythm`. A press squashes the glove 1 px and shows a
+3-step ring; a hold keeps a filled ring that pulses; a drag leaves 2 px dots.
+Each demo is a loop of 1600 to 2400 ms on game time. Canvas:
+`drawGestureHint(c, gesture, x, y, t, caption?)`; DOM: `<GestureHint>`.
+
+### Props: shared or per game
+
+The art team draws the props a character holds or that move with a figure,
+so they match the rig: hockey stick, broom (curling brush), ski poles, skis,
+bat, racket, bow, arrow, quiver, keeper gloves, the balls (rugby, football,
+baseball, tennis, basketball), the puck, the curling stone (side view and from
+above, the handle in the team colour), the track bike, the derny with its
+rider, starting blocks.
+
+Each game's builder draws its venue and fixtures with the pixel kit, by this
+bible: ice sheet, house rings, hack, slalom gates, start hut, finish banners
+and lines, netting, snow and trees, posts and pitch markings, touch flags,
+goal frame and net (with its ripple), penalty spot, target face and stand,
+wind flag, plate, mound, fence and distance boards, track and banking, bell,
+lanes and numbers, photo-finish strip, starter's flash. Scenery has no
+outline; anything a player must judge (a gate gap, a target ring, the house)
+gets the strongest value contrast on screen.
 
 ## The pixel kit
 
@@ -239,18 +312,28 @@ nameTag(c, cx, y, name, colour)
 
 // Characters
 drawCharacter(c, x, y, {
-  character, colour,        // from MinigamePlayer
+  character, colour,        // from MinigamePlayer (or player: MinigamePlayer); character 'npc' = the opponent
   anim: AnimName | Anim,
   t,                        // ms since this animation started, in game time
+  view?: 'side' | 'back' | 'front',  // default 'side'; 'front' is for 'npc' only
   facing?: 'right' | 'left',
   prop?: PropKind,          // give everyone the game's tool
   alpha?,                   // ALPHA.ghost for other players
+  size?: 'far' | 'normal',  // default 'normal'
   scale?,                   // whole numbers only
 })                          // x, y = the figure's feet (bottom centre)
-drawHead(c, x, y, { character, colour, scale? })  // 10 x 10 icon for lists
+drawHead(c, x, y, { character, colour, scale? })  // 10 x 10 icon for lists and leaderboards
+drawProp(c, x, y, { kind, dir?, colour?, scale? }) // a shared prop on its own (a ball in flight, a stone)
+drawGestureHint(c, gesture, x, y, t, caption?)    // the demonstrating hand
 animLength(anim, character?): number              // ms, for one-shot anims
 frameAt(anim, t): number                          // the frame index (stepped)
 ```
+
+What a game may rely on: these sizes, views and poses, `teamRamp` on the kit,
+frames from game time. What it must not rely on: a character scaled by a
+fraction, rotated by an angle, seen at any other view (three-quarter, top-down
+figures), per-character poses other than `wave` and `idle`, or more than about
+twelve full figures moving on the phone at once (use `far` for the rest).
 
 `MinigamePlayer` (and `StageContext.players`) carry `character`, so a game
 has everything it needs from `ctx.me` and `ctx.players`.
