@@ -31,6 +31,7 @@ const STAND_BOTTOM = 36;
 const GRASS_BOTTOM = 221;              // the pitch runs on in front of the goal, down to y 440 u
 const NOTE_A = 198;                    // the teaching line, on the grass under the goal
 const NOTE_B = 210;                    // the prompt
+const CAPTION_Y = 181;                 // the hand's words, under it
 const MARKS_Y = LINE_Y + 3;            // the rivals' ticks and crosses: one row along the goal line, under the markers
 export const LABEL_TOP = 224;          // the band under the pitch: the 2x outcome label, the pips, the rival chips
 const SUB_TOP = 246;
@@ -610,7 +611,9 @@ function drawLabelAndNotes(c: C, v: PhoneView, now: number, k: number, tNow: num
   // the gesture hand: it presses on the demonstration shadow's end, away from your keeper and the ghosts
   if (v.hint) {
     const at = demo || k >= 2 ? DEMO_POINT : s.plans[k]!;
-    drawGestureHint(c, 'tap-spot', px(at.x), px(at.y), v.clock, 'TAP WHERE IT GOES');
+    drawGestureHint(c, 'tap-spot', px(at.x), px(at.y), v.clock);
+    // the kit's caption centres on the hand, which is near the left edge here: say it centred on the screen
+    text(c, 'TAP WHERE IT GOES', 90, CAPTION_Y, { align: 'center', colour: PAL.yellow, shadow: true });
   }
 }
 

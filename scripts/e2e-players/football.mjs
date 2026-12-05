@@ -1,7 +1,7 @@
 // football (Penalty Save): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// Twelve shots on a shared schedule. 'good' reads the game's debug object (`shot()`: the true crossing point and
-// the kick time) and dives to the shadow's end soon after the kick, with a small error; 'poor' dives late and
-// wide (about the weak player of the skill test); 'idle' never touches the screen (and the phone still sends one
+// Twelve shots on a shared schedule. 'good' is the skill test's strong player and 'poor' its weak one: they read the game's
+// debug object (`shot()`: the true crossing point, the kick time, the run-up's hint) and dive with the test's
+// reaction times and aim errors; 'idle' never touches the screen (and the phone still sends one
 // result per shot).
 
 export const game = {
@@ -26,7 +26,7 @@ export async function play({ role }) {
   const dbg = () => window.__football;
   const deadline = Date.now() + 60000;
   const rnd = () => Math.random();
-  const gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.73;
+  const gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.7320508;
 
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
@@ -38,25 +38,37 @@ export async function play({ role }) {
     return;
   }
 
+  // The skill test's two players (test/minigames/football.test.ts), timed from the game clock:
+  //   good (strong): 180 +- 40 ms after the kick, error sd 12 u; on a fast shot (flight under 560 ms) it reads the
+  //     run-up instead: commits at 80 +- 30 ms to the side the run-up leans, and is wrong when the run-up lies.
+  //   poor (weak): 250 +- 80 ms after the kick, error sd 30 u.
+  const KEEPER_X = 180;
   let handled = -1;
-  let wait = 0;
-  const sd = role === 'good' ? 9 : 28;
+  let at = -1;
+  let aim = null;
   while (!T.gone() && Date.now() < deadline) {
     const d = dbg();
     if (!d) break;
     const s = d.shot();
     if (!s) break; // the last shot has crossed
     if (s.k !== handled) {
-      if (wait === 0 || wait < 0) wait = role === 'good' ? 90 + rnd() * 50 : 240 + rnd() * 60; // ms after the kick
-      if (d.t() >= s.kickAt + wait) {
+      if (at < 0 || aim === null || aim.k !== s.k) {
+        let dt = role === 'good' ? 180 + gauss() * 40 : 250 + gauss() * 80;
+        let ax = s.x;
+        if (role === 'good' && s.flight < 560) {
+          dt = 80 + gauss() * 30;
+          if (s.hint !== (s.x < KEEPER_X ? -1 : 1)) ax = 2 * KEEPER_X - s.x;
+        }
+        const sd = role === 'good' ? 12 : 30;
+        aim = { k: s.k, x: ax + gauss() * sd, y: s.y + gauss() * sd, at: s.kickAt + Math.max(20, dt) };
+        at = aim.at;
+      }
+      if (d.t() >= aim.at) {
         handled = s.k;
-        wait = 0;
         if (d.t() < s.crossAt - 20) {
-          const x = s.x + gauss() * sd;
-          const y = s.y + gauss() * sd;
-          T.down(1, x, y);
+          T.down(1, aim.x, aim.y);
           await T.sleep(30);
-          T.up(1, x, y);
+          T.up(1, aim.x, aim.y);
         }
       }
     }
