@@ -182,7 +182,9 @@ helpers in section 5 do most of the shared work.
   in their colour with an ink outline.
 - **At most twelve full figures move on a phone at once** (counting `far`
   figures as half); anything beyond that is a dot in team colour.
-- **Nothing grows smoothly towards the camera.** A figure pops between `far`,
+- **Nothing grows smoothly towards the camera.** (Breakaway and Penalty Save
+  use a fixed orthographic camera instead: no figure changes size at all.)
+  Elsewhere a figure pops between `far`,
   `normal` and `scale: 2` at distances fixed in `logic.ts` (so every phone
   pops at the same moment). Balls and other game-drawn objects step through
   whole-px sizes at fixed distances too, and always have an ink outline.
@@ -454,13 +456,21 @@ units) with pose code. Normal `['r', tries, metres]` on every try and tackle.
 **One player and twelve.** Solo: a par ghost that scores on a steady line
 (par 2 tries). Twelve: see Art below.
 
-**Art.** Your runner from behind at `normal` (back `carryRun`,
-`sidestepLeft`/`Right` when your lateral speed passes half the cap, `tryDive`,
-`fall` when tackled). Defenders are the front-view opponent (`run`,
-`tackleLunge`): `far` more than 360 u ahead of you, `normal` within it (a
-fixed distance in `logic.ts`), at most six. Rival runners solid at `far` with
-name tags; with six defenders on screen, rivals beyond the nearest four are
-team-colour dots. Grass in two flat bands of stripes.
+**Art.** A fixed orthographic camera: every figure is `normal` size
+wherever it is; "from a little above" comes only from the ground, shadows and
+draw order (lower on screen is nearer, drawn later). Your runner from behind
+(back `carryIdle` before go, `carryRun`, `sidestepLeft`/`Right` while your
+lateral speed is over half the cap, `tackled` then `getUp` through the 1.2 s
+recycle, `tryDive`, `cheer`, `slump`). Defenders are the front-view opponent
+(`defendSet` in the line, `run`, `tackleLunge`), at most six. A tackle is the
+two figures overlapping: the defender's `tackleLunge` drawn over your
+`tackled`; no grappling sprite. Rival runners are back-view figures at
+`normal` size with `ALPHA.ghost`, dropping to `ALPHA.crowd` when more than six
+are on screen, name tags on the nearest three only (this game and Penalty Save
+are the exception to section 2's solid `far` rivals, because everyone shares
+the same depth). Ghost pose codes (R3) index this game's table of the anim
+names above. Grass in two flat bands of stripes. The stage is side view
+(`carryRun`, `tryDive`, `fall`, `cheer`, `idle`).
 
 **Starting numbers.** 40 s, attack length 1500 u, run 190 u/s, sidestep cap
 280 u/s, tackle radius 22 u, recycle 1.2 s, try pause 1.5 s, par 2 tries.
@@ -498,10 +508,11 @@ shots bend in the last 40% of their flight (the shadow shows the true line).
 seven times in ten): a newcomer can ignore it, a good keeper reads it for the
 fast late shots.
 
-**Numbers.** Goal mouth 300 x 130 u (x 30 to 330, y 200 to 330). Dive time
-150 ms plus distance / 1100 u/s (about 290 ms to a corner). Save if the
-gloves are within 30 u of the ball as it crosses the line, or the ball is
-within 40 u of the keeper's centre and he has not dived. A dive before the
+**Numbers.** Goal mouth 240 x 100 u (x 60 to 300, y 220 to 320), sized to
+the keeper: about 52 u tall, 44 u arms wide, 64 u at full stretch. Dive time
+150 ms plus distance / 900 u/s (about 290 ms to a corner). Save if the gloves
+are within 26 u of the ball as it crosses the line, or the ball is within
+30 u of the keeper's centre and he has not dived. A dive before the
 kick counts (a guess) and cannot be changed.
 
 **Scoring.** Higher wins: `saves * 10000 + quality`, quality summed over
@@ -523,17 +534,22 @@ quality]` when the shot is decided (the phone's own judgement is the truth).
 **One player and twelve.** Solo: par 7 saves. Twelve: rival keepers
 at `far`, initials only; the pips wrap to two rows.
 
-**Art.** Your keeper from behind at `normal` (back `keeperSet`,
-`keeperDiveHigh`, `keeperDiveLow`, mirrored for the right, `keeperCatch`,
-`slump`). The four dives must read as four silhouettes at that size; if the
-art review says they do not, the game shows the dive target as a team-colour
-glove mark as well. The taker is the front-view opponent at `far`
-(`kickRunUp`, `kick`): too small for a plant foot to read, so the cue is drawn
-on the ground: the run-up path is a dotted line in `mist` whose angle is the
-tell. The ball is game-drawn with an ink outline, stepping 3, 5, 7, 9 px at
-fixed points of its flight; its ground shadow is a solid `ink` ellipse.
-Rival keepers: `far` solid figures in their dive pose at the point they dived
-to, with an initial tag, appearing at their dive time.
+**Art.** A fixed orthographic camera: the keeper never changes size. Your
+keeper from behind at `normal`, with gloves (back `keeperSet`, then one of
+`keeperDiveLow`, `keeperDiveMid`, `keeperDiveHigh` to the left, mirrored for
+the right, or `keeperJump` straight up, then `keeperDown`; `cheer`, `slump`).
+A dive is not a free rotation: the game picks the pose of the five directions
+(low, mid, high, straight up, standing) nearest to the tap, plays take-off,
+full stretch, lying, and moves the figure so the gloves (`handAt`) reach the
+tapped point within the dive time. Rival keepers do exactly the same from
+their `['d', ...]` messages, at `normal` size with `ALPHA.ghost` (`ALPHA.crowd`
+when more than six), name tags on the nearest three. The taker is the
+front-view opponent at `far` the whole time (`idle`, `kickRunUp`, `kick`):
+too small for a plant foot to read, so the tell is drawn on the ground, the
+run-up path as a dotted `mist` line whose angle is the cue. The ball is the
+art team's football sprite in four steps (3, 5, 7, 9 px) at fixed points of
+its flight, never scaled smoothly; its ground shadow carries the true line.
+The stage shows the twelve keepers from the front.
 
 **Starting numbers.** 40 s, 12 shots, 3.2 s apart, flight 700 to 480 ms,
 glove reach 30 u, par 7.
@@ -868,6 +884,7 @@ first builder starts; R3 and R5 can land with Curling.
   `drawGestureHint(c, gesture, x, y, t, caption?)` for the ready state (T2).
 - **R3. Ghosts carry a pose.** `kit.ghosts.publish(x, y, s?)` with a small
   integer state (pose code), sent as `['g', x, y, s]`; `poses()` returns it.
+  Each game maps its codes to rig anim names in a table in its `logic.ts`.
   The arena stage helper ignores it.
 - **R4. Sports stage and rival helpers.** `src/minigames/kit/sports.ts`:
   - `ResultBook`: pure; fed with the stream, it keeps each player's latest
