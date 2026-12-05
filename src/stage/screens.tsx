@@ -3,10 +3,10 @@
 // people are <CharacterSprite> or a head icon, and everything that moves is a
 // function of the synced server clock.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { GameChannel } from '../client/gamechannel';
 import { MINIGAMES, formatScore } from '../minigames/meta';
-import { ALPHA, PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
+import { PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
 import type { StageViewInstance } from '../minigames/types';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import { isCharacterId, type CharacterId } from '../shared/characters';
@@ -30,17 +30,6 @@ export type Emotes = Record<string, { at: number; n: number }>;
 const FALLBACK: PlayerInfo = { id: '', name: '?', colour: '#8a86b8', isHost: false, connected: false, score: 0, character: 'swimmer' };
 
 const charOf = (p: PlayerInfo): CharacterId => (isCharacterId(p.character) ? p.character : 'swimmer');
-// CSS px per art px, the same whole number app.tsx puts in --px (CharacterSprite wants CSS px, not var(--px)).
-const artPx = (): number => Math.max(1, Math.floor(Math.min(innerWidth / 320, innerHeight / 180)));
-function useArtPx(): number {
-  const [n, setN] = useState(artPx());
-  useEffect(() => {
-    const f = (): void => setN(artPx());
-    window.addEventListener('resize', f);
-    return () => window.removeEventListener('resize', f);
-  }, []);
-  return n;
-}
 const px = (n: number): string => `calc(var(--px) * ${n})`;
 const short = (s: string, n: number): string => (Array.from(s).length > n ? Array.from(s).slice(0, n).join('') : s);
 const CROWN = '♛';
@@ -82,7 +71,13 @@ function Head({ p, scale = 1, hop, away }: { p: PlayerInfo; scale?: number; hop?
     const c = ref.current?.getContext('2d');
     if (!c) return;
     c.clearRect(0, 0, 10 * s, 10 * s);
-    drawHead(c, 3 * s, 3 * s, { character: charOf(p), colour: p.colour, scale: s, alpha: away ? ALPHA.ghost : undefined });
+    drawHead(c, 3 * s, 3 * s, { character: charOf(p), colour: p.colour, scale: s });
+    if (away) {
+      // away: a checkerboard dither in true colours, no translucency
+      c.globalCompositeOperation = 'destination-out';
+      for (let y = 0; y < 10 * s; y += s) for (let x = (y / s) % 2 ? 0 : s; x < 10 * s; x += 2 * s) c.fillRect(x, y, s, s);
+      c.globalCompositeOperation = 'source-over';
+    }
   }, [p.character, p.colour, s, away]);
   return (
     <span class={hop ? 'head hop' : 'head'} key={hop ?? 0} style={`width:${px(10 * s)};height:${px(10 * s)}`}>
@@ -104,7 +99,6 @@ function NameTag({ name, colour, away, max = 7 }: { name: string; colour: string
 // A figure that plays `anim`, or the wave for the length of one pass after its player's emote.
 function Figure({ p, anim, startAt = 0, scale = 1, emote, ghost }: { p: PlayerInfo; anim: 'idle' | 'cheer' | 'slump'; startAt?: number; scale?: number; emote?: { at: number }; ghost?: boolean }) {
   const now = useNow();
-  const unit = useArtPx();
   const waving = !!emote && now >= emote.at && now - emote.at < animLength('wave', charOf(p));
   return (
     <CharacterSprite
@@ -113,8 +107,7 @@ function Figure({ p, anim, startAt = 0, scale = 1, emote, ghost }: { p: PlayerIn
       anim={waving ? 'wave' : anim}
       startAt={waving ? emote!.at : startAt}
       now={serverTime}
-      scale={scale * unit}
-      unit="css"
+      scale={scale}
       ghost={ghost}
       label={p.name}
     />
