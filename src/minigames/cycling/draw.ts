@@ -431,7 +431,7 @@ function drawPad(c: C, v: PhoneView): void {
   panel(c, 4, PAD_Y, 172, v.hint ? 74 : 38, { raised: held });
   const head = held ? (s.actTwo ? 'SPRINTING!' : 'PEDALLING!') : 'HOLD TO PEDAL';
   text(c, head, 90, PAD_Y + 4, { align: 'center', scale: 2, colour: held ? PAL.yellow : PAL.white, shadow: true });
-  const sub = s.actTwo ? (held ? 'LEGS DRAIN: LET GO TO EASE' : 'HOLD ON GREEN: LET GO TO WAIT') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
+  const sub = s.actTwo ? (held ? 'LEGS DRAIN: EASE TO SAVE' : 'HOLD TO SPRINT ON GREEN') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
   text(c, sub, 90, PAD_Y + 22, { align: 'center', colour: PAL.mist });
 }
 

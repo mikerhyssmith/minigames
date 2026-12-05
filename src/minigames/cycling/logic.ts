@@ -60,6 +60,7 @@ export const SURGE_MIN_MS = 3000;
 export const SURGE_SPAN_MS = 2001;
 export const PACER_ACCEL = 2;      // how fast the pacer speeds up (a surge)
 export const PACER_EASE = 0.5;     // and how fast it eases: never faster than a drafting rider slows (DECEL_DRAFT), so letting go at the zone's leading edge never touches
+export const SETTLE_M = 60;        // the last stretch before the bell is steady
 export const TELL_MS = 600;        // the puff and the ! come this long before a surge
 export const TELL_HOLD_MS = 250;   // and stay this long after it begins
 const PACER_STEPS = Math.ceil(DURATION_MS / STEP_MS) + 120;
@@ -99,11 +100,21 @@ export function buildPacer(seed: number): Pacer {
   let bellMs = -1;
   let k = 0;
   let off = 0;
+  const applied: Array<{ at: number; delta: number }> = [];
   for (let i = 1; i <= PACER_STEPS; i++) {
     const t = i * STEP_MS;
-    while (k < surges.length && surges[k]!.at <= t && bellMs < 0) off += surges[k++]!.delta;
+    // the last 60 m before the bell are steady: no new surges, and the pacer settles to its base speed, so every rider
+    // reaches the pull-off at about the same speed (and the flag turns green at about the same time for everyone)
+    const settle = p >= BELL_M - SETTLE_M;
+    while (k < surges.length && surges[k]!.at <= t && bellMs < 0) {
+      const sg = surges[k++]!;
+      if (!settle) {
+        off += sg.delta;
+        applied.push(sg);
+      }
+    }
     const base = PACER_V0 + (PACER_V1 - PACER_V0) * Math.min(1, t / PACER_RAMP_MS);
-    const target = bellMs < 0 ? base + off : PACER_V1;
+    const target = bellMs < 0 ? (settle ? base : base + off) : PACER_V1;
     const dv = target - v;
     v += Math.max(-PACER_EASE * DT, Math.min(PACER_ACCEL * DT, dv));
     p += v * DT;
@@ -111,7 +122,7 @@ export function buildPacer(seed: number): Pacer {
     pos.push(p);
     if (bellMs < 0 && p >= BELL_M) bellMs = t;
   }
-  const out: Pacer = { speed, pos, surges, bellMs };
+  const out: Pacer = { speed, pos, surges: applied, bellMs };
   cache.set(seed, out);
   return out;
 }
