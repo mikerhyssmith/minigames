@@ -34,6 +34,29 @@ export function renderScene(el: HTMLElement, kind: string): void {
     drawProp(c, 85, 22, { kind: 'gloves', colour: '#ff5a5f' });
     drawCharacter(c, 80, 100, { character: 'archer', colour: '#7ed957', anim: 'idle', t, view: 'back' });
     void 0;
+  } else if (kind === 'slalom') {
+    // a Slalom-like view: snow, gates, your skier from behind at the bottom, five ghosts down the course
+    c.fillStyle = PAL.snowField;
+    c.fillRect(0, 0, W, H);
+    for (let y = 30; y < H; y += 60) {
+      const gxs = (y * 7) % 60 + 50;
+      for (const [x, col] of [[gxs, '#e8453c'], [gxs + 56, '#e8453c']] as const) {
+        c.fillStyle = PAL.ink;
+        c.fillRect(x - 1, y - 11, 4, 14);
+        c.fillStyle = col;
+        c.fillRect(x, y - 10, 2, 12);
+        c.fillStyle = PAL.snow;
+        c.fillRect(x, y - 10, 2, 3);
+      }
+    }
+    c.fillStyle = PAL.snowShade;
+    for (let y = 20; y < H; y += 20) c.fillRect(((y * 13) % (W - 20)) + 4, y, 10, 1);
+    const lean = ['skiLeanLeft', 'skiTuck', 'skiLeanRight', 'skiTuck', 'skiLeanLeft'] as const;
+    for (let i = 0; i < 5; i++) {
+      const ch = CHARACTERS[(i * 2 + 3) % 12]!;
+      drawCharacter(c, 40 + ((i * 53) % (W - 80)), 120 + i * 50, { character: ch.id, colour: TEAM[(i + 4) % 12]!, anim: lean[i]!, t: 0, view: 'back', ghost: true });
+    }
+    drawCharacter(c, W / 2, H - 40, { character: 'skier', colour: '#ff5a5f', anim: 'skiLeanRight', t: 0, view: 'back' });
   } else if (kind === 'breakaway') {
     // mown stripes and a halfway line
     for (let y = 0; y < H; y += 24) { c.fillStyle = (y / 24) % 2 ? '#2a8447' : '#34994f'; c.fillRect(0, y, W, 12); }
