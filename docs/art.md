@@ -63,9 +63,13 @@ dirt, road, sky, wood). Every pixel is a `PAL` colour or a shade of a player's
   colour with the ground (a red kit over grass turns olive), so a pixel game
   draws another player with `ghost: true`: every other pixel of the figure,
   in a checkerboard fixed to the sprite (it does not shimmer as the figure
-  moves), in true colours. With more than six on screen, the rest use
-  `ghost: 'crowd'` (one pixel in four). The outline is dithered with the
-  figure. The only real translucency is the shadow ellipse (`ALPHA.shadow`);
+  moves), in true colours. **At most six ghost figures at once**: a game
+  shows the six that matter (nearest, or most recent), and every other rival
+  as a marker: a 3 x 3 block in their team `mid` with an `ink` outline, or a
+  name tag, where the figure would be. `ghost: 'crowd'` (one pixel in four)
+  turned out to be speckle on grass and nets, so it is not used for figures.
+  Keep busy patterns (nets, crowds) out from behind ghosts: a net is drawn
+  in one dark tone, not white lines. The only real translucency is the shadow ellipse (`ALPHA.shadow`);
   `ALPHA.ghost` and `ALPHA.crowd` remain for the old logical-unit games.
 
 ## Outlines, shading, shape
@@ -258,7 +262,7 @@ sports games.
 | Football | `kick` | `keeperSet`, `keeperDiveLow`, `keeperDiveMid`, `keeperDiveHigh` (to the left; mirrored for right), `keeperJump` (straight up), `keeperDown` (lying after a dive) + | NPC: `idle`, `kickRunUp`, `kick`. Players: the keeper poses, front-on + |
 | Baseball | `batStance` +, `batSwing`, `pitch`, `pitchWindup` + | (the batter is side view) | `pitchWindup`, `pitch`; `catcherCrouch` (back view) + |
 | Archery | `bowDraw`, `bowHold` (full-draw anchor), `bowRelease` (follow-through) | | |
-| Skiing | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff` + | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff`, `skiFall` + | |
+| Skiing | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff` + | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff`, `skiFall` +: a hand-drawn body set (below) | |
 | Cycling | `pedal`, `pedalSprint` (out of the saddle) +, `bikeArmsUp` +, `bikeSlump` + | | |
 | Curling | `curlDeliver`, `sweep` | `curlDeliver` + (sweeping is side view) | |
 | Other sports | `throw`, `serve`, `dribble`, `jumpShot`, `swim`, `skate` | | |
@@ -283,6 +287,18 @@ while the game moves the figure; `handAt(anim, frame, view)` gives the glove
 position in the frame so the game can put the gloves on the tapped point.
 Keeper poses wear gloves (`prop: 'gloves'`: 3 x 3 hands in `snow` with a
 team-colour cuff).
+
+**Back-view skiing is a hand-drawn set**, not the rig: a skier from behind
+is a narrow tuck over two parallel skis, and joints cannot draw that well.
+Five body bitmaps (tuck, lean left, lean right as its mirror, push-off, fall)
+with the team ramp keys and a skin key, and the character's back head drawn
+on top, so each character still shows its own headgear. `drawCharacter` uses
+the set when `view: 'back'` and the anim is a ski pose; games see no
+difference.
+
+The back-view `curlDeliver` holds no stone: the game draws the stone on the
+ice (from above, `drawProp`) at `handAt`, because in a camera behind the
+curler the stone on the ice ahead and the curler's head would overlap.
 
 The curling stone seen from above comes in 6, 8, 10 and 12 px across
 (`drawProp(c, x, y, { kind: 'curlingStone', view: 'top', size })`), the
