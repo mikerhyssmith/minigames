@@ -1,151 +1,161 @@
 // Back-view skiing: a hand-drawn body set (docs/art.md, "Back-view skiing is a hand-drawn set"), not the
-// rig. Five bodies (tuck, lean left, lean right as its mirror, push-off, fall), each about 16 x 28 px
-// in the 32 x 32 frame, centre line between x = 15 and 16, boots on the ground at y = 29. The
-// character's back head is drawn on top by the renderer, so each keeps its headgear.
+// rig. Five bodies (tuck, lean left, lean right as its mirror, push-off, fall) in the 32 x 32 frame,
+// centre line between x = 15 and 16. The skis lie on the snow, seen from above: two parallel strips, 2 px
+// wide with a dark edge, 6 px apart centre to centre. Their TAILS run 6 px below the boots (y 25 to 30)
+// toward the camera where nothing covers them; the tips show beside the knees. The character's back head
+// is drawn on top by the renderer, so each keeps its headgear.
 //
 // Keys: B jacket, A jacket lit, C jacket shade, S sleeve, L trousers, s skin, x boot, e ski edge,
-// O ski top, g ski tip, p pole, q basket.
+// O ski top, g ski tip, p pole, q basket, w snow (white), v snow (snowShade).
 
 export type SkiSet = 'tuck' | 'left' | 'right' | 'push' | 'fall';
 export interface SkiBody { rows: string[]; head: readonly [number, number] } // 32 rows of 32 keys; head centre
 
 type Grid = string[][];
 const blank = (): Grid => Array.from({ length: 32 }, () => new Array<string>(32).fill('.'));
+const dot = (g: Grid, x: number, y: number, k: string): void => { if (x >= 0 && y >= 0 && x < 32 && y < 32) g[y]![x] = k; };
 const rect = (g: Grid, x0: number, y0: number, x1: number, y1: number, k: string): void => {
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x >= 0 && y >= 0 && x < 32 && y < 32) g[y]![x] = k;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) dot(g, x, y, k);
 };
-const dot = (g: Grid, x: number, y: number, k: string): void => rect(g, x, y, x, y, k);
 const line = (g: Grid, x0: number, y0: number, x1: number, y1: number, k: string): void => {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
   for (let i = 0; i <= n; i++) dot(g, Math.round(x0 + ((x1 - x0) * i) / (n || 1)), Math.round(y0 + ((y1 - y0) * i) / (n || 1)), k);
 };
-// draw ops for the left half, then the same mirrored about the centre line (x -> 31 - x)
-const both = (g: Grid, draw: (put: (x: number, y: number, k: string) => void, side: 'l' | 'r') => void): void => {
-  draw((x, y, k) => dot(g, x, y, k), 'l');
-  draw((x, y, k) => dot(g, 31 - x, y, k), 'r');
+const both = (g: Grid, draw: (put: (x: number, y: number, k: string) => void) => void): void => {
+  draw((x, y, k) => dot(g, x, y, k));
+  draw((x, y, k) => dot(g, 31 - x, y, k));
 };
 
-function skis(g: Grid, edged: boolean, dx = 0): void {
-  // two parallel skis, 2 px wide with dark edges, feet 4 px apart, running up the screen from the boots
-  both(g, (put, side) => {
-    for (let y = 24; y <= 30; y++) {
-      put(13 + dx, y, 'e');
-      put(14 + dx, y, edged ? 'e' : 'O');
-    }
-    put(13 + dx, 24, 'g'); put(14 + dx, 24, 'g'); put(13 + dx, 23, 'g'); put(14 + dx, 23, 'g');
-    void side;
-  });
+// Two parallel skis on the snow. `across` angles them (px of sideways drift over their length, the same
+// for both so they stay parallel); `edged` shows them on their edge (all dark).
+function skis(g: Grid, across = 0, edged = false): void {
+  const drift = (y: number): number => Math.round(((y - 21) * across) / 9);
+  for (let y = 21; y <= 30; y++) {
+    const d = drift(y);
+    // edged skis show their dark edge up to the boots; the tails still show the top face
+    const top = edged && y < 25 ? 'e' : 'O';
+    dot(g, 12 + d, y, 'e'); dot(g, 13 + d, y, top);
+    dot(g, 18 + d, y, top); dot(g, 19 + d, y, 'e');
+  }
+  for (const d of [drift(21)]) {
+    dot(g, 12 + d, 21, 'g'); dot(g, 13 + d, 21, 'g'); dot(g, 18 + d, 21, 'g'); dot(g, 19 + d, 21, 'g');
+  }
 }
 
-function jacket(g: Grid, topDx: (y: number) => number, y0 = 14, y1 = 19): void {
-  for (let y = y0; y <= y1; y++) {
-    const d = topDx(y);
-    rect(g, 11 + d, y, 20 + d, y, 'B');
-    dot(g, 11 + d, y, 'A');
-    dot(g, 20 + d, y, 'C');
-    if (y === y1) rect(g, 12 + d, y, 19 + d, y, 'C');
+// The crouch over the skis: back rounded, the head ducked below the shoulder line, knees out and bent.
+// `sh(y)` shears the body above the boots (a lean); the boots and skis stay put.
+function crouch(g: Grid, sh: (y: number) => number): void {
+  both(g, (put) => {
+    // boots on the skis
+    for (let y = 23; y <= 24; y++) { put(12, y, 'x'); put(13, y, 'x'); }
+    // thighs out to the knees, shins back in
+    for (let x = 9; x <= 12; x++) put(x + sh(21), 21, 'L');
+    for (let x = 9; x <= 11; x++) put(x + sh(22), 22, 'L');
+    for (let x = 10; x <= 12; x++) put(x + sh(23), 23, 'L');
+  });
+  rect(g, 12 + sh(20), 20, 19 + sh(20), 20, 'L');
+  // the rounded back: the strap of shoulders above the head, then the back below it
+  for (let y = 8; y <= 19; y++) {
+    const d = sh(y);
+    const x0 = y === 8 ? 12 : y === 9 ? 11 : 10;
+    const x1 = 31 - x0;
+    rect(g, x0 + d, y, x1 + d, y, 'B');
+    dot(g, x0 + d, y, 'A');
+    dot(g, x1 + d, y, 'C');
+    if (y === 19) rect(g, 11 + d, y, 20 + d, y, 'C');
   }
+  // arms hanging at the sides, hands low on the poles
+  for (let y = 10; y <= 17; y++) { dot(g, 8 + sh(y), y, 'S'); dot(g, 9 + sh(y), y, 'S'); dot(g, 22 + sh(y), y, 'S'); dot(g, 23 + sh(y), y, 'S'); }
+  for (let y = 18; y <= 19; y++) { dot(g, 8 + sh(y), y, 's'); dot(g, 9 + sh(y), y, 's'); dot(g, 22 + sh(y), y, 's'); dot(g, 23 + sh(y), y, 's'); }
+  // poles angled back and down toward the camera, the baskets beside the ski tails
+  line(g, 8 + sh(20), 20, 10, 28, 'p');
+  line(g, 23 + sh(20), 20, 21, 28, 'p');
+  for (const x of [9, 10, 11, 20, 21, 22]) dot(g, x, 29, 'q');
 }
 
 function tuck(): SkiBody {
   const g = blank();
-  // poles tucked under the arms, pointing back and out: from the hands down and away to the ground
-  both(g, (put) => {
-    for (const [x, y] of [[9, 21], [8, 22], [8, 23], [7, 24], [7, 25], [6, 26], [6, 27]] as const) put(x, y, 'p');
-    rect(g, 0, 0, 0, 0, '.');
-    put(5, 28, 'q'); put(6, 28, 'q'); put(7, 28, 'q');
-  });
-  // low, compact legs: thighs out to the knees, shins back in to the boots
-  both(g, (put) => {
-    const rows: [number, number, number][] = [[22, 10, 12], [23, 9, 11], [24, 9, 11], [25, 10, 12], [26, 11, 13], [27, 12, 14]];
-    for (const [y, a, b] of rows) for (let x = a; x <= b; x++) put(x, y, 'L');
-    for (let y = 28; y <= 29; y++) for (let x = 12; x <= 14; x++) put(x, y, 'x');
-  });
-  skis(g, false);
-  rect(g, 12, 20, 19, 21, 'L');
-  jacket(g, () => 0);
-  both(g, (put) => {
-    for (let y = 15; y <= 18; y++) { put(9, y, 'S'); put(10, y, 'S'); }
-    for (let y = 19; y <= 20; y++) { put(9, y, 's'); put(10, y, 's'); }
-  });
-  return { rows: g.map((r) => r.join('')), head: [16, 10] };
+  skis(g);
+  crouch(g, () => 0);
+  return { rows: g.map((r) => r.join('')), head: [16, 14] };
+}
+
+function leanLeft(step: number): SkiBody {
+  const g = blank();
+  const sh = (y: number): number => (y >= 24 ? 0 : -Math.round((24 - y) * 0.36));
+  skis(g, 2, true);
+  crouch(g, sh);
+  // a spray of snow flicks off the outside edge (the left ski's tail), stepped on game time
+  const spray: [number, number, string][][] = [
+    [[10, 26, 'w'], [9, 27, 'v'], [10, 28, 'w'], [8, 26, 'v']],
+    [[9, 25, 'w'], [8, 27, 'v'], [9, 29, 'w'], [10, 27, 'v'], [7, 26, 'w']],
+    [[10, 24, 'v'], [8, 26, 'w'], [9, 28, 'v'], [7, 28, 'w']],
+  ];
+  for (const [x, y, k] of spray[step % 3]!) dot(g, x, y, k);
+  return { rows: g.map((r) => r.join('')), head: [16 + sh(14), 14] };
 }
 
 function push(): SkiBody {
   const g = blank();
-  // both poles planted behind (toward the camera): arms back and down, poles to the ground
+  skis(g);
   both(g, (put) => {
-    for (let y = 24; y <= 29; y++) put(8 - Math.floor((y - 24) / 3), y, 'p');
-    put(6, 30, 'q'); put(7, 30, 'q'); put(8, 30, 'q');
+    for (let y = 23; y <= 24; y++) { put(12, y, 'x'); put(13, y, 'x'); }
+    for (let y = 21; y <= 22; y++) { put(12, y, 'L'); put(13, y, 'L'); }
   });
-  both(g, (put) => {
-    for (let y = 21; y <= 27; y++) for (let x = 12; x <= 14; x++) put(x, y, 'L');
-    for (let y = 28; y <= 29; y++) for (let x = 12; x <= 14; x++) put(x, y, 'x');
-  });
-  skis(g, false);
   rect(g, 12, 20, 19, 20, 'L');
-  jacket(g, () => 0, 13, 19);
-  both(g, (put) => {
-    for (let y = 14; y <= 21; y++) { put(9, y, 'S'); put(10, y, 'S'); }
-    for (let y = 22; y <= 23; y++) { put(9, y, 's'); put(10, y, 's'); }
-    put(8, 23, 'p'); put(8, 24, 'p');
-  });
-  return { rows: g.map((r) => r.join('')), head: [16, 9] };
-}
-
-// the body tilted about 20 degrees about the boots (a shear, tan 20 = 0.36), the skis edged
-function leanLeft(): SkiBody {
-  const g = blank();
-  const s = (y: number): number => -Math.round(((29 - y) * 0.34));
-  both(g, (put, side) => {
-    // legs straight, sheared with the body
-    for (let y = 21; y <= 27; y++) for (let x = 12; x <= 14; x++) put(x + (side === 'l' ? s(y) : s(y)), y, 'L');
-    for (let y = 28; y <= 29; y++) for (let x = 12; x <= 14; x++) put(x, y, 'x');
-  });
-  // after both(): the mirrored side was shifted the same way in screen terms only if drawn explicitly; redo the right leg
-  for (let y = 21; y <= 27; y++) for (let x = 17; x <= 19; x++) { dot(g, x + s(y), y, 'L'); }
-  for (let y = 21; y <= 27; y++) for (let x = 12; x <= 14; x++) dot(g, x + s(y), y, 'L');
-  skis(g, true, 0);
-  rect(g, 12 + s(20), 20, 19 + s(20), 20, 'L');
-  jacket(g, s, 13, 19);
-  // arms in, a pole hanging back on each side
-  for (let y = 14; y <= 20; y++) { dot(g, 9 + s(y), y, 'S'); dot(g, 10 + s(y), y, 'S'); dot(g, 21 + s(y), y, 'S'); dot(g, 22 + s(y), y, 'S'); }
-  for (let y = 21; y <= 22; y++) { dot(g, 9 + s(y), y, 's'); dot(g, 10 + s(y), y, 's'); dot(g, 21 + s(y), y, 's'); dot(g, 22 + s(y), y, 's'); }
-  line(g, 8 + s(22), 23, 5 + s(22), 29, 'p');
-  line(g, 23 + s(22), 23, 26 + s(22), 29, 'p');
-  return { rows: g.map((r) => r.join('')), head: [16 + s(9) - 1, 9] };
-}
-
-function mirrored(b: SkiBody): SkiBody {
-  return { rows: b.rows.map((r) => r.split('').reverse().join('')), head: [32 - b.head[0], b.head[1]] };
-}
-
-function fall(): SkiBody {
-  const g = blank();
-  // sprawled on the side, skis crossed over each other, a pole flung out
-  for (let i = 0; i < 2; i++) {
-    line(g, 4 + i, 27, 24 + i, 17, 'e');
-    line(g, 5 + i, 27, 25 + i, 17, 'O');
-    line(g, 4 + i, 17, 24 + i, 27, 'e');
-    line(g, 5 + i, 17, 25 + i, 27, 'O');
+  // an upright push: both poles planted behind, arms back and down
+  for (let y = 11; y <= 19; y++) {
+    const x0 = y === 11 ? 12 : 11;
+    rect(g, x0, y, 31 - x0, y, 'B');
+    dot(g, x0, y, 'A'); dot(g, 31 - x0, y, 'C');
+    if (y === 19) rect(g, 11, y, 20, y, 'C');
   }
-  line(g, 26, 29, 29, 24, 'p');
-  rect(g, 9, 21, 20, 26, 'B');
-  rect(g, 9, 21, 20, 21, 'A');
-  rect(g, 9, 26, 20, 26, 'C');
-  rect(g, 6, 22, 9, 25, 'L');
-  rect(g, 4, 27, 7, 28, 'x');
-  rect(g, 19, 18, 22, 21, 'S');
-  rect(g, 22, 17, 23, 18, 's');
-  rect(g, 7, 19, 9, 21, 'S');
-  return { rows: g.map((r) => r.join('')), head: [23, 24] };
+  both(g, (put) => {
+    for (let y = 12; y <= 19; y++) { put(9, y, 'S'); put(10, y, 'S'); }
+    for (let y = 20; y <= 21; y++) { put(8, y, 's'); put(9, y, 's'); }
+    for (let y = 22; y <= 29; y++) put(8, y, 'p');
+    put(7, 29, 'q'); put(9, 29, 'q'); put(7, 30, 'q'); put(8, 30, 'q'); put(9, 30, 'q');
+  });
+  return { rows: g.map((r) => r.join('')), head: [16, 10] };
 }
 
-const leftBody = leanLeft();
-export const SKI_SETS: Record<SkiSet, SkiBody> = {
-  tuck: tuck(),
-  left: leftBody,
-  right: mirrored(leftBody),
-  push: push(),
-  fall: fall(),
-};
+function fall(step: number): SkiBody {
+  const g = blank();
+  // skis crossed in an X behind the sprawl
+  for (let i = 0; i < 2; i++) {
+    line(g, 3, 19 + i, 28, 28 + i - 1, 'e');
+    line(g, 3, 20 + i, 28, 28 + i, 'O');
+    line(g, 3, 29 - i, 28, 19 - i + 1, 'e');
+    line(g, 3, 28 - i, 28, 18 - i + 1, 'O');
+  }
+  rect(g, 8, 22, 19, 27, 'B');
+  rect(g, 8, 22, 19, 22, 'A');
+  rect(g, 8, 27, 19, 27, 'C');
+  rect(g, 3, 23, 8, 26, 'L');
+  rect(g, 1, 25, 3, 27, 'x');
+  rect(g, 17, 18, 20, 21, 'S');
+  rect(g, 20, 17, 21, 18, 's');
+  rect(g, 6, 19, 8, 21, 'S');
+  line(g, 27, 30, 30, 25, 'p');
+  // a two-step puff of snow
+  const puff: [number, number, string][][] = [
+    [[6, 29, 'w'], [7, 30, 'v'], [5, 30, 'w']],
+    [[4, 28, 'w'], [8, 29, 'v'], [6, 27, 'w'], [3, 30, 'v'], [9, 30, 'w']],
+  ];
+  for (const [x, y, k] of puff[step % 2]!) dot(g, x, y, k);
+  return { rows: g.map((r) => r.join('')), head: [24, 23] };
+}
+
+const mirror = (b: SkiBody): SkiBody => ({ rows: b.rows.map((r) => r.split('').reverse().join('')), head: [32 - b.head[0], b.head[1]] });
+
+const cache = new Map<string, SkiBody>();
+// the body for a ski set at an animation step (spray in the leans, puff in the fall), memoised
+export function skiBody(set: SkiSet, step = 0): SkiBody {
+  const key = `${set}${set === 'left' || set === 'right' ? step % 3 : set === 'fall' ? step % 2 : 0}`;
+  let b = cache.get(key);
+  if (!b) {
+    b = set === 'tuck' ? tuck() : set === 'push' ? push() : set === 'fall' ? fall(step) : set === 'left' ? leanLeft(step) : mirror(leanLeft(step));
+    cache.set(key, b);
+  }
+  return b;
+}

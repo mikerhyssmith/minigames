@@ -11,7 +11,7 @@ import {
   FLAT_TORSO, GROUND_ANKLE, flatHipDx, flatShoulderDx, pedalFeet, rotatePose, solve,
 } from './geometry';
 import { ANIMS, pose } from './poses';
-import { SKI_SETS, type SkiSet } from './skiset';
+import { skiBody, type SkiSet } from './skiset';
 import type { Anim, AnimName, Limb, Pose, PropPlacement, XY } from './types';
 
 const G = GROUND_ANKLE;
@@ -149,18 +149,21 @@ const bBatSwing = anim([
 
 // skiing (back): skis shown as two short tails
 // The hand-drawn ski bodies (skiset.ts) draw the body; these joints only place the hands for handAt and the far icon.
-const skiPose = (set: SkiSet, s: Omit<Parameters<typeof fp>[0], 'head'>): Pose => ({ ...fp({ ...s, head: SKI_SETS[set].head }), skiSet: set });
-const bSkiTuck = skiPose('tuck', { chest: [16, 15], hip: [16, 21], rh: [21, 20], lh: [11, 20], rf: [18, 27], lf: [13, 27] });
-const bSkiLeft = skiPose('left', { chest: [13, 15], hip: [14, 21], rh: [17, 21], lh: [8, 21], rf: [18, 27], lf: [13, 27] });
-const bSkiRight = skiPose('right', { chest: [19, 15], hip: [18, 21], rh: [24, 21], lh: [15, 21], rf: [18, 27], lf: [13, 27] });
+const skiPose = (set: SkiSet, s: Omit<Parameters<typeof fp>[0], 'head'>, step = 0): Pose => ({ ...fp({ ...s, head: skiBody(set, step).head }), skiSet: set, skiStep: step });
+const J_TUCK = { chest: [16, 12], hip: [16, 20], rh: [22, 19], lh: [9, 19], rf: [18, 24], lf: [13, 24] } as const;
+const bSkiTuck = skiPose('tuck', J_TUCK);
+const leanFrames = (set: 'left' | 'right'): Pose[] => [0, 1, 2].map((k) => skiPose(set, set === 'left'
+  ? { chest: [13, 12], hip: [15, 20], rh: [18, 19], lh: [6, 19], rf: [18, 24], lf: [13, 24] }
+  : { chest: [19, 12], hip: [17, 20], rh: [25, 19], lh: [13, 19], rf: [18, 24], lf: [13, 24] }, k));
 const bSkiPush = anim([
-  skiPose('tuck', { chest: [16, 15], hip: [16, 21], rh: [21, 20], lh: [11, 20], rf: [18, 27], lf: [13, 27] }),
-  skiPose('push', { chest: [16, 15], hip: [16, 21], rh: [22, 23], lh: [10, 23], rf: [18, 27], lf: [13, 27] }),
+  skiPose('tuck', J_TUCK),
+  skiPose('push', { chest: [16, 13], hip: [16, 20], rh: [22, 21], lh: [9, 21], rf: [18, 24], lf: [13, 24] }),
 ], [140, 160], false);
 const bSkiFall = anim([
-  skiPose('tuck', { chest: [16, 15], hip: [16, 21], rh: [21, 20], lh: [11, 20], rf: [18, 27], lf: [13, 27] }),
-  skiPose('fall', { chest: [18, 23], hip: [12, 23], rh: [22, 17], lh: [8, 20], rf: [8, 27], lf: [5, 27] }),
-], [140, 900], false);
+  skiPose('tuck', J_TUCK),
+  skiPose('fall', { chest: [18, 23], hip: [12, 23], rh: [22, 17], lh: [8, 20], rf: [8, 27], lf: [5, 27] }, 0),
+  skiPose('fall', { chest: [18, 23], hip: [12, 23], rh: [22, 17], lh: [8, 20], rf: [8, 27], lf: [5, 27] }, 1),
+], [140, 140, 900], false);
 
 // curling (back): the stone and broom are away from the camera, up the frame
 // the sliding lunge from behind: low, the sliding foot under the body, the trailing leg toward the camera
@@ -264,8 +267,8 @@ export const BACK: Partial<Record<AnimName, Anim>> = {
   batStance: bBatStance,
   batSwing: bBatSwing,
   skiTuck: anim([bSkiTuck], 500, true),
-  skiLeanLeft: anim([bSkiLeft], 500, true),
-  skiLeanRight: anim([bSkiRight], 500, true),
+  skiLeanLeft: anim(leanFrames('left'), 110, true),
+  skiLeanRight: anim(leanFrames('right'), 110, true),
   skiPushOff: bSkiPush,
   skiFall: bSkiFall,
   curlDeliver: anim([bCurl], 500, true),

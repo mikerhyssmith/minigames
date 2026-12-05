@@ -15,7 +15,7 @@ import {
 } from './geometry';
 import { ANIMS } from './poses';
 import { BACK, FRONT, SIDE_EXTRA } from './poses-extra';
-import { SKI_SETS } from './skiset';
+import { skiBody } from './skiset';
 import type {
   Anim, AnimName, Bitmap, CharacterDef, Limb, Pose, PropKind, PropPlacement, StripTexture, View, XY,
 } from './types';
@@ -602,8 +602,8 @@ function drawSkisFlat(ctx: Ctx, pose: Pose): void {
 
 // The back-view ski set: the hand-drawn body in the character's own colours (jacket and trousers from
 // its torso and leg textures), the head drawn on top by the caller.
-function drawSkiSet(ctx: Ctx, def: CharacterDef, set: NonNullable<Pose['skiSet']>): void {
-  const body = SKI_SETS[set];
+function drawSkiSet(ctx: Ctx, def: CharacterDef, set: NonNullable<Pose['skiSet']>, step: number): void {
+  const body = skiBody(set, step);
   const jacket = alongColour(def.torso, 0.3);
   const sleeve = alongColour(def.upperArm, 0.3);
   const trousers = alongColour(def.upperLeg, 0.3);
@@ -619,8 +619,10 @@ function drawSkiSet(ctx: Ctx, def: CharacterDef, set: NonNullable<Pose['skiSet']
       case 'e': return ctx.col('charcoal');
       case 'O': return ctx.col('orange');
       case 'g': return ctx.col('gold');
-      case 'p': return ctx.col('silver');
+      case 'p': return ctx.col('steel');
       case 'q': return ctx.col('steel');
+      case 'w': return ctx.col('white');
+      case 'v': return ctx.col('snowShade');
       default: return undefined;
     }
   };
@@ -894,7 +896,7 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
   const torsoOpts = { shaded: false, butt: true, shadeCols: 0, torso: true };
 
   if (view === 'back' && pose.skiSet) {
-    drawSkiSet(ctx, def, pose.skiSet);
+    drawSkiSet(ctx, def, pose.skiSet, pose.skiStep ?? 0);
     drawHeadAndGear();
     ctx.r.outline(PAL.ink);
     return ctx.r;

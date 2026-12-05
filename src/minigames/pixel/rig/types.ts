@@ -68,6 +68,7 @@ export interface Pose {
   skis?: boolean;
   // Back view only: the hand-drawn ski body (rig/skiset.ts) replaces the joints' body; the joints still place the hands.
   skiSet?: 'tuck' | 'left' | 'right' | 'push' | 'fall';
+  skiStep?: number; // the step of the ski set's snow spray or puff, stepped on game time
   bike?: { crank: number }; // crank angle in 8 steps; feet must sit on the pedals (renderer helper pedalFeet)
 }
 
