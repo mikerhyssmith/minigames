@@ -52,6 +52,15 @@ export interface Kit {
   readonly ghosts: Ghosts;
 }
 
+// The kit's time source: performance.now unless the dev page's step mode (docs: README, "Minigame
+// dev harness") has set its own. Read at every call, so a hook set before mountGame runs governs
+// the session, the channel clock and the afterglow. Nothing in production sets it.
+let kitClock: (() => number) | null = null;
+export function setKitClock(now: (() => number) | null): void {
+  kitClock = now;
+}
+const clockNow = (): number => (kitClock ? kitClock() : performance.now());
+
 export const AFTERGLOW_MS = 1200; // how long to keep animating after the game ends
 
 export function mountGame(
@@ -64,7 +73,7 @@ export function mountGame(
   let raf = 0;
   let overAt = 0;
   let destroyed = false;
-  let startedAt: number | null = null; // performance.now() at start(); the game clock of the channel
+  let startedAt: number | null = null; // clockNow() at start(); the game clock of the channel
   const unbind: Array<() => void> = [];
   const handlers: Array<(m: GameMessage) => void> = [];
   let held: GameMessage[] | null = []; // until build() has returned
@@ -83,13 +92,13 @@ export function mountGame(
   };
 
   const markOver = (): void => {
-    overAt = performance.now();
+    overAt = clockNow();
     loop();
   };
 
   const session = new Session({
     durationMs: ctx.durationMs,
-    now: () => performance.now(),
+    now: () => clockNow(),
     update: (dt, t) => game.update(dt, t),
     score: () => game.score(),
     onFinish: (score) => {
@@ -102,7 +111,7 @@ export function mountGame(
 
   const render = (): void => {
     if (destroyed) return;
-    const overMs = session.phase === 'over' ? Math.min(AFTERGLOW_MS, performance.now() - overAt) : 0;
+    const overMs = session.phase === 'over' ? Math.min(AFTERGLOW_MS, clockNow() - overAt) : 0;
     const c = arena.begin();
     game.draw(c, { t: session.t, phase: session.phase, overMs });
     arena.end();
@@ -115,7 +124,7 @@ export function mountGame(
       if (destroyed) return;
       session.advance();
       render();
-      const animating = session.phase === 'playing' || performance.now() - overAt < AFTERGLOW_MS;
+      const animating = session.phase === 'playing' || clockNow() - overAt < AFTERGLOW_MS;
       if (animating) raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -123,7 +132,7 @@ export function mountGame(
 
   // Game time for the channel keeps running after the game is over (a ghost
   // still fades), unlike kit.t, which stops with the game.
-  const channelClock = (): number => (startedAt === null ? 0 : performance.now() - startedAt);
+  const channelClock = (): number => (startedAt === null ? 0 : clockNow() - startedAt);
   const ghostKit = createGhosts({
     me: ctx.me,
     players: ctx.players,
@@ -174,7 +183,7 @@ export function mountGame(
       // starts on the shared clock instead of at 0.
       const late = Math.max(0, ctx.now());
       session.start(late);
-      startedAt = performance.now() - Math.min(late, ctx.durationMs);
+      startedAt = clockNow() - Math.min(late, ctx.durationMs);
       loop();
     },
     end() {

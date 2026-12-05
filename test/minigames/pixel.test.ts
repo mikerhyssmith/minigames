@@ -6,7 +6,7 @@ import { text, textWidth } from '../../src/minigames/pixel/text';
 import { circle, dither, line, rect, shadow } from '../../src/minigames/pixel/shapes';
 import { resolveKey, spriteColours } from '../../src/minigames/pixel/sprite';
 import { animLength, blink, frameAt, popStep } from '../../src/minigames/pixel/anim';
-import { inkOn, tag } from '../../src/minigames/pixel/ui';
+import { inkOn, panel, tag } from '../../src/minigames/pixel/ui';
 import type { Anim, Bitmap } from '../../src/minigames/pixel/rig/types';
 
 // A context that records filled pixels.
@@ -271,7 +271,7 @@ describe('ui', () => {
   });
 });
 
-import { GESTURES, gestureFrame, gestureLength, drawGestureHint, RING_STEPS, RING_STEP_MS } from '../../src/minigames/pixel/hand';
+import { GESTURES, gestureFrame, gestureLength, drawGestureHint, hintHeight, DEFAULT_HINT_SCALE, RING_STEPS, RING_STEP_MS } from '../../src/minigames/pixel/hand';
 
 describe('gesture hand', () => {
   it('has eight gestures with loops of 1600 to 2400 ms', () => {
@@ -359,7 +359,7 @@ describe('gesture hand', () => {
         const f = fake();
         // sprites need a canvas; draw with a stub that records drawImage
         (f.c as unknown as { drawImage: () => void }).drawImage = () => {};
-        (f.c as unknown as { strokeRect: () => void }).strokeRect = () => {};
+        for (const m of ['save', 'restore', 'translate', 'scale']) (f.c as unknown as Record<string, () => void>)[m] = () => {};
         drawGestureHint(f.c, g, 90, 60, t, 'TAP TWICE');
         for (const k of f.calls) {
           expect(allowed.has(k.colour), `${g} ${k.colour}`).toBe(true);
@@ -367,5 +367,47 @@ describe('gesture hand', () => {
         }
       }
     }
+  });
+});
+
+describe('wave-2 fixes', () => {
+  it('offsets the text shadow by the scale', () => {
+    for (const k of [1, 2, 3]) {
+      const f = fake();
+      text(f.c, '!', 0, 0, { scale: k, shadow: true, colour: PAL.yellow });
+      expect(f.px.get(`${2 * k},${6 * k + k}`)).toBe(PAL.ink);
+      expect(f.px.get(`${2 * k},${6 * k}`)).toBe(PAL.yellow);
+    }
+  });
+
+  it('bevels a panel all round: lit top and left, shaded bottom and right', () => {
+    const f = fake();
+    panel(f.c, 0, 0, 20, 12);
+    expect(f.px.get('2,1')).toBe(PAL.slate);   // top
+    expect(f.px.get('1,4')).toBe(PAL.slate);   // left
+    expect(f.px.get('10,9')).toBe(PAL.indigo); // bottom
+    expect(f.px.get('18,4')).toBe(PAL.indigo); // right
+    expect(f.px.get('10,5')).toBe(PAL.navy);   // fill
+    expect(f.px.get('0,0')).toBeUndefined();   // cut corner
+  });
+
+  it('gives n and m rounded shoulders', () => {
+    expect(GLYPHS['n']![2]).toBe('#.##.');
+    expect(GLYPHS['n']![3]).toBe('##..#');
+  });
+
+  it('hold-sides alternates between two zones', () => {
+    const sides = new Set<number>();
+    for (let t = 0; t < gestureLength('hold-sides'); t += 50) {
+      const g = gestureFrame('hold-sides', t);
+      if (g.state === 'hold') sides.add(Math.sign(g.dx));
+    }
+    expect([...sides].sort()).toEqual([-1, 1]);
+  });
+
+  it('sizes the hint canvas by scale', () => {
+    expect(hintHeight(2)).toBeGreaterThan(hintHeight(1));
+    expect(hintHeight()).toBe(hintHeight(DEFAULT_HINT_SCALE));
+    expect(DEFAULT_HINT_SCALE).toBe(2);
   });
 });

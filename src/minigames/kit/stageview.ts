@@ -81,8 +81,8 @@ export function mountArenaStage(container: HTMLElement, ctx: StageContext, opts:
     const d = m.data;
     if (!Array.isArray(d)) return;
     if (d[0] === GHOST_TAG) {
-      const [, x, y] = d;
-      if (typeof x === 'number' && typeof y === 'number') book.push(m.from, m.at, x, y);
+      const [, x, y, s] = d; // a pose code (s) is for the sports stage; the arena helper ignores it
+      if (typeof x === 'number' && typeof y === 'number') book.push(m.from, m.at, x, y, typeof s === 'number' ? s : undefined);
     } else if (d[0] === outTag && byId.has(m.from) && !outs.has(m.from)) {
       outs.set(m.from, m.at);
     }

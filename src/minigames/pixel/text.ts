@@ -9,7 +9,7 @@ export interface TextOpts {
   colour?: string;
   scale?: number;                       // whole numbers; 1 for labels, 2 headlines, 3 to 6 big numbers
   align?: 'left' | 'center' | 'right';
-  shadow?: boolean;                     // a 1 px ink copy below
+  shadow?: boolean;                     // an ink copy below, offset by the scale (k px at kx)
 }
 
 function wholeScale(scale: number | undefined): number {
@@ -44,6 +44,6 @@ export function text(c: C, str: string, x: number, y: number, opts: TextOpts = {
   if (opts.align === 'center') left = Math.round(x - width / 2);
   else if (opts.align === 'right') left = Math.round(x - width);
   const top = Math.round(y);
-  if (opts.shadow) paint(c, str, left, top + 1, scale, PAL.ink);
+  if (opts.shadow) paint(c, str, left, top + scale, scale, PAL.ink);
   paint(c, str, left, top, scale, opts.colour ?? PAL.white);
 }

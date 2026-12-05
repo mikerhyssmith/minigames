@@ -40,8 +40,8 @@ const SCRIPTS: Record<GestureId, Script> = {
   },
   // Hold the left side, then the right side.
   'hold-sides': {
-    start: [-26, 0], reach: 0,
-    segs: [[240, 'up', -26, 0], [700, 'hold', -26, 0], [140, 'release', -26, 0], [120, 'up', 26, 0], [140, 'press', 26, 0], [700, 'hold', 26, 0], [160, 'release', 26, 0]],
+    start: [-21, 6], reach: 6,
+    segs: [[240, 'up', -21, 6], [700, 'hold', -21, 6], [140, 'release', -21, 6], [120, 'up', 21, 6], [140, 'press', 21, 6], [700, 'hold', 21, 6], [160, 'release', 21, 6]],
   },
   // Press, slide across, lift.
   drag: {
@@ -193,18 +193,41 @@ function ring(c: C, x: number, y: number, r: number, colour: string): void {
   circle(c, x, y, r, colour, false);
 }
 
-// Space the demo needs, relative to the target: for layout.
-export const HINT_EXTENT = { left: 40, right: 40, up: 22, down: 34 } as const;
+// Space the demo needs at scale 1, relative to the target: for layout.
+export const HINT_EXTENT = { left: 40, right: 40, up: 24, down: 34 } as const;
+export const DEFAULT_HINT_SCALE = 2;
 
-export function drawGestureHint(c: C, gesture: GestureId, x: number, y: number, t: number, caption?: string): void {
+// Height in art px of the canvas a hint needs at a scale (the width is the 180 px phone grid).
+export function hintHeight(scale = DEFAULT_HINT_SCALE): number {
+  return HINT_EXTENT.up * scale + 27 * scale + 20;
+}
+
+// scale: whole number, 2 by default (the glove is too small at 1x). The hand and
+// its furniture are drawn at that scale; the caption stays 1x text under them.
+export function drawGestureHint(
+  c: C, gesture: GestureId, x: number, y: number, t: number, caption?: string, scale = DEFAULT_HINT_SCALE,
+): void {
+  const k = Math.max(1, Math.round(scale));
+  const ox = Math.round(x);
+  const oy = Math.round(y);
+  const script = TIMED[gesture].script;
+  c.save();
+  c.translate(ox, oy);
+  c.scale(k, k);
+  drawDemo(c, gesture, t);
+  c.restore();
+  if (caption) text(c, caption, ox, oy + (script.reach + 13) * k + 9, { align: 'center', colour: PAL.yellow, shadow: true });
+}
+
+// The demo at scale 1 around the origin (the target).
+function drawDemo(c: C, gesture: GestureId, t: number): void {
   const f = gestureFrame(gesture, t);
   const script = TIMED[gesture].script;
-  const px = Math.round(x);
-  const py = Math.round(y);
+  const px = 0;
+  const py = 0;
   const down = f.state === 'press' || f.state === 'hold';
   const tipX = px + f.dx;
   const tipY = py + f.dy;
-
   // Targets and furniture, drawn under the hand.
   switch (gesture) {
     case 'pull-release': {
@@ -221,10 +244,14 @@ export function drawGestureHint(c: C, gesture: GestureId, x: number, y: number, 
       break;
     }
     case 'hold-sides': {
+      // Two half-zones, each with its HOLD label; the one being held lights up.
       const left = f.dx < 0;
       for (const side of [-1, 1]) {
         const lit = down && (side < 0) === left;
-        rect(c, px + side * 36 - 2, py - 12, 4, 26, lit ? PAL.teal : PAL.slate);
+        const zx = side < 0 ? px - 39 : px + 3;
+        rect(c, zx, py - 10, 36, 32, lit ? PAL.teal : PAL.slate);
+        rect(c, zx + 1, py - 9, 34, 30, lit ? PAL.indigo : PAL.navy);
+        text(c, 'HOLD', zx + 18, py - 8, { align: 'center', colour: lit ? PAL.teal : PAL.lavender });
       }
       break;
     }
@@ -244,12 +271,12 @@ export function drawGestureHint(c: C, gesture: GestureId, x: number, y: number, 
     }
     case 'tap-timing': {
       // A marker sweeps a track; the tap lands as it crosses the green zone.
-      const ty = py - 16;
-      rect(c, px - 22, ty, 44, 5, PAL.ink);
-      rect(c, px - 3, ty + 1, 6, 3, PAL.good);
+      const ty = py - 20;
+      rect(c, px - 30, ty, 60, 8, PAL.ink);
+      rect(c, px - 5, ty + 1, 10, 6, PAL.good);
       const sweep = Math.min(1, f.loopT / 2100);
-      const mx = px - 20 + Math.round(sweep * 40);
-      rect(c, mx - 1, ty - 2, 2, 9, f.loopT >= 1000 ? PAL.white : PAL.yellow);
+      const mx = px - 28 + Math.round(sweep * 56);
+      rect(c, mx - 1, ty - 3, 3, 14, f.loopT >= 1000 ? PAL.white : PAL.yellow);
       break;
     }
     case 'hold-modulate': {
@@ -266,7 +293,8 @@ export function drawGestureHint(c: C, gesture: GestureId, x: number, y: number, 
       const taps = [320, 820];
       for (let k = 0; k < 2; k++) {
         const lit = f.loopT >= taps[k]! && f.loopT < taps[k]! + 380;
-        rect(c, px - 8 + k * 10, py - 14, 6, 6, lit ? PAL.yellow : PAL.slate);
+        rect(c, px - 13 + k * 16, py - 20, 10, 10, lit ? PAL.yellow : PAL.slate);
+        if (lit) rect(c, px - 13 + k * 16, py - 20, 10, 1, PAL.white);
       }
       ring(c, px, py, 2, PAL.mist);
       break;
@@ -292,5 +320,4 @@ export function drawGestureHint(c: C, gesture: GestureId, x: number, y: number, 
   const [hx, hy] = handOrigin(tipX, tipY, down);
   drawSprite(c, down ? HAND_PRESSED : HAND, hx, hy);
 
-  if (caption) text(c, caption, px, py + script.reach + 22, { align: 'center', colour: PAL.yellow, shadow: true });
 }

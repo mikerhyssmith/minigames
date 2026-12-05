@@ -133,7 +133,7 @@ section('UI', 300, (c) => {
 
 // ---------------------------------------------------------------- gestures
 // All eight, animated on the page clock (?freeze=MS stops it), as <GestureHint>:
-// at 1x (180 px wide, with captions) and at 2x (the stage size; clipped to the page width, no caption).
+// with the hand at 1x and at 2x (the default on intro cards).
 const CAPTIONS: Record<string, string> = {
   'pull-release': 'PULL BACK, LET GO', 'hold-sides': 'HOLD A SIDE', drag: 'DRAG ACROSS', 'tap-spot': 'TAP HERE',
   'hold-drag-release': 'HOLD, DRAG, LET GO', 'tap-timing': 'TAP ON GREEN', 'hold-modulate': 'HOLD AND NUDGE', 'tap-rhythm': 'TAP TWICE',
@@ -149,13 +149,8 @@ function gestureSection(label: string, scale: number): void {
   for (const g of GESTURES) {
     const cell = document.createElement('div');
     cell.dataset.gesture = g;
-    // The 2x canvas is twice as wide as the page: show its middle.
-    cell.style.cssText = scale === 1 ? '' : `width:${180 * zoom}px;overflow:hidden`;
-    const inner = document.createElement('div');
-    inner.style.cssText = scale === 1 ? '' : `margin-left:${-90 * zoom * (scale - 1)}px`;
-    cell.appendChild(inner);
     box.appendChild(cell);
-    render(h(GestureHint, { gesture: g, caption: scale === 1 ? CAPTIONS[g] : undefined, now: clock, scale }), inner);
+    render(h(GestureHint, { gesture: g, caption: CAPTIONS[g], now: clock, scale }), cell);
   }
 }
 gestureSection('Gestures 1x', 1);

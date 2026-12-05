@@ -22,7 +22,7 @@ function body(c: C, x: number, y: number, w: number, h: number, bottom: number, 
 interface Chunk {
   fill: string;
   highlight: string;
-  bevel: string | null;
+  bevel: readonly [tl: string, br: string] | null;
   bottom: number;
 }
 
@@ -32,12 +32,13 @@ function chunk(c: C, x: number, y: number, w: number, h: number, s: Chunk): { fx
   const fy = y + 1;
   const fw = w - 2;
   const fh = h - 1 - s.bottom;
-  if (s.bevel !== null && fh > 3) {
-    rect(c, fx, fy + 1, 1, fh - 1, s.bevel);
-    rect(c, fx + fw - 1, fy + 1, 1, fh - 1, s.bevel);
-    rect(c, fx + 1, fy + fh - 1, fw - 2, 1, s.bevel);
-  }
-  if (fw > 2) rect(c, fx + 1, fy, fw - 2, 1, s.highlight);
+  if (s.bevel !== null && fh > 2 && fw > 2) {
+    // Light from the top left: top and left lit, bottom and right in shade.
+    rect(c, fx + 1, fy + fh - 1, fw - 1, 1, s.bevel[1]);
+    rect(c, fx + fw - 1, fy, 1, fh, s.bevel[1]);
+    rect(c, fx, fy, fw - 1, 1, s.bevel[0]);
+    rect(c, fx, fy, 1, fh, s.bevel[0]);
+  } else if (fw > 2) rect(c, fx + 1, fy, fw - 2, 1, s.highlight);
   return { fx, fy, fw, fh };
 }
 
@@ -47,7 +48,7 @@ export function panel(c: C, x: number, y: number, w: number, h: number, opts: Pa
   chunk(c, Math.round(x), Math.round(y), Math.round(w), Math.round(h), {
     fill: opts.raised ? PAL.indigo : PAL.navy,
     highlight: PAL.slate,
-    bevel: opts.raised ? PAL.navy : PAL.indigo,
+    bevel: [PAL.slate, opts.raised ? PAL.navy : PAL.indigo],
     bottom: 2,
   });
 }

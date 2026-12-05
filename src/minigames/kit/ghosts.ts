@@ -1,6 +1,8 @@
 // Ghosts: where the other players are, drawn as translucent avatars. Each phone
 // publishes its own position eight times a second as a volatile ['g', x, y]
-// message and shows everyone else interpolated a little in the past, so the
+// message (['g', x, y, s] when the game also sends a pose code s, a small
+// non-negative integer that the game maps to a rig anim name in its own table;
+// codes are never interpolated) and shows everyone else interpolated a little in the past, so the
 // movement is smooth between samples. Ghosts never touch the simulation or the
 // score: they are a picture of other people, with no collisions.
 
@@ -18,12 +20,14 @@ interface Sample {
   at: number;
   x: number;
   y: number;
+  s?: number;
 }
 
 export interface GhostPose {
   id: string;
   x: number;
   y: number;
+  s?: number; // the pose code of the newest sample at or before the shown time, if the sender gave one
   alpha: number; // 1 while the ghost is being heard from, then fades to 0
 }
 
@@ -31,10 +35,10 @@ export interface GhostPose {
 export class GhostBook {
   private tracks = new Map<string, Sample[]>();
 
-  push(id: string, at: number, x: number, y: number): void {
+  push(id: string, at: number, x: number, y: number, s?: number): void {
     let t = this.tracks.get(id);
     if (!t) this.tracks.set(id, (t = []));
-    t.push({ at, x, y });
+    t.push(s === undefined ? { at, x, y } : { at, x, y, s });
     if (t.length > KEEP) t.shift();
   }
 
@@ -52,15 +56,21 @@ export class GhostBook {
     const at = now - GHOST_DELAY_MS;
     let a = t[0]!;
     let b = t[0]!;
+    let code = t[0]!.s; // the code of the newest sample at or before `at` (the first one before any)
     for (let i = 0; i < t.length; i++) {
-      if (t[i]!.at <= at) a = b = t[i]!;
+      if (t[i]!.at <= at) {
+        a = b = t[i]!;
+        code = a.s;
+      }
       else {
         b = t[i]!;
         break;
       }
     }
     const k = b.at > a.at ? Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at))) : 0;
-    return { id, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, alpha };
+    const pose: GhostPose = { id, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, alpha };
+    if (code !== undefined) pose.s = code;
+    return pose;
   }
 
   poses(now: number, except?: string): GhostPose[] {
@@ -81,7 +91,9 @@ export interface KitGhostPose extends GhostPose {
 export interface Ghosts {
   // Call every step with the avatar's position. Sends at most eight per second,
   // in whole logical units, and nothing before go or after the game is over.
-  publish(x: number, y: number): void;
+  // `s` is an optional pose code (a small non-negative integer, sent as the
+  // fourth element); without it the message is exactly ['g', x, y].
+  publish(x: number, y: number, s?: number): void;
   // Everyone else heard from lately, interpolated, in the round's player order.
   poses(): KitGhostPose[];
   // Translucent avatars with the player's initial.
@@ -114,12 +126,14 @@ export function createGhosts(host: GhostsHost): { ghosts: Ghosts; handle(m: Game
   };
 
   const ghosts: Ghosts = {
-    publish(x, y) {
+    publish(x, y, s) {
       if (!host.playing()) return;
       const now = host.clock();
       if (now - lastSent < GHOST_INTERVAL_MS) return;
       lastSent = now;
-      host.send([GHOST_TAG, Math.round(x), Math.round(y)], { volatile: true });
+      const msg: unknown[] = [GHOST_TAG, Math.round(x), Math.round(y)];
+      if (s !== undefined) msg.push(Math.max(0, Math.round(s)));
+      host.send(msg, { volatile: true });
     },
     poses,
     draw(c, opts = {}) {
@@ -135,8 +149,8 @@ export function createGhosts(host: GhostsHost): { ghosts: Ghosts; handle(m: Game
     handle(m) {
       const d = m.data;
       if (!Array.isArray(d) || d[0] !== GHOST_TAG || m.from === host.me.id) return;
-      const [, x, y] = d;
-      if (typeof x === 'number' && typeof y === 'number') book.push(m.from, m.at, x, y);
+      const [, x, y, s] = d;
+      if (typeof x === 'number' && typeof y === 'number') book.push(m.from, m.at, x, y, typeof s === 'number' ? s : undefined);
     },
   };
 }
