@@ -54,7 +54,7 @@ function judge(e) {
 }
 
 export function plan(durationMs, { rand, randInt }) {
-  const skill = rand();
+  const skill = rand(0, 1);
   const hr = Math.round(1 + skill * 8);
   const at = Math.min(durationMs - 300, FIRST + 11 * GAP + WINDUP + 780 + 600 + randInt(0, 600));
   return { at, score: hr * 10000 + hr * 430 + randInt(0, 600), progress: 1 };
