@@ -165,11 +165,11 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       if (!pl) return;
       const col = i % 4;
       const row = Math.floor(i / 4);
-      const x = 6 + col * 48;
+      const x = 4 + col * 51;
       const y = 14 + row * 9;
       text(c, String(i + 1), x, y + 1, { colour: i === 0 ? PAL.yellow : PAL.white });
-      if (isCharacterId(pl.character)) drawHead(c, x + 8, y - 1, { character: pl.character, colour: pl.colour });
-      text(c, (p.ms / 1000).toFixed(2), x + 20, y + 1, { colour: i === 0 ? PAL.yellow : PAL.white });
+      if (isCharacterId(pl.character)) drawHead(c, x + 6, y - 1, { character: pl.character, colour: pl.colour });
+      text(c, (p.ms / 1000).toFixed(2), x + 17, y + 1, { colour: i === 0 ? PAL.yellow : PAL.white });
     });
   }
 
