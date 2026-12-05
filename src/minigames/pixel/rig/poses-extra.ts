@@ -147,14 +147,14 @@ const bBatSwing = anim([
 
 // skiing (back): skis shown as two short tails
 const SKI_POLES = (dir: number): PropPlacement => ({ kind: 'skiPoles', hand: 'both', dir });
-const bSkiTuck = fp({ chest: [16, 15], hip: [16, 21], head: [16, 11], rh: [21, 21], lh: [11, 21], rf: [18, 27], lf: [14, 27], kneeR: [0.5, 0], kneeL: [-0.5, 0], skis: true, props: [SKI_POLES(3)] });
-const bSkiUp = fp({ chest: [16, 13], hip: [16, 20], head: [16, 8], rh: [22, 19], lh: [10, 19], rf: [18, 27], lf: [14, 27], kneeR: [0.3, 0], kneeL: [-0.3, 0], skis: true, props: [SKI_POLES(3)] });
+const bSkiTuck = fp({ chest: [16, 15], hip: [16, 21], head: [16, 11], rh: [21, 21], lh: [11, 21], rf: [20, 27], lf: [12, 27], kneeR: [0.8, 0], kneeL: [-0.8, 0], skis: true, props: [SKI_POLES(3)] });
+const bSkiUp = fp({ chest: [16, 13], hip: [16, 20], head: [16, 8], rh: [22, 19], lh: [10, 19], rf: [20, 27], lf: [12, 27], kneeR: [0.6, 0], kneeL: [-0.6, 0], skis: true, props: [SKI_POLES(3)] });
 const SKI_FEET: XY = [16, 27];
 const bSkiLeft = rotatePose(bSkiUp, -15, SKI_FEET);
 const bSkiRight = rotatePose(bSkiUp, 15, SKI_FEET);
 const bSkiPush = anim([
-  fp({ chest: [16, 14], hip: [16, 21], head: [16, 10], rh: [22, 17], lh: [10, 17], rf: [18, 27], lf: [14, 27], skis: true, props: [SKI_POLES(2)] }),
-  fp({ chest: [16, 15], hip: [16, 21], head: [16, 11], rh: [23, 22], lh: [9, 22], rf: [18, 27], lf: [14, 27], skis: true, props: [SKI_POLES(3)] }),
+  fp({ chest: [16, 14], hip: [16, 21], head: [16, 10], rh: [22, 17], lh: [10, 17], rf: [20, 27], lf: [12, 27], skis: true, props: [SKI_POLES(2)] }),
+  fp({ chest: [16, 15], hip: [16, 21], head: [16, 11], rh: [23, 22], lh: [9, 22], rf: [20, 27], lf: [12, 27], skis: true, props: [SKI_POLES(3)] }),
 ], [140, 160], false);
 const bSkiFall = anim([
   rotatePose(bSkiTuck, 35, HIPC, [2, 1]),

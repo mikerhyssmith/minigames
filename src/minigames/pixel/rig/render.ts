@@ -559,13 +559,14 @@ function drawSkisFlat(ctx: Ctx, pose: Pose): void {
     const n = Math.hypot(dx, dy) || 1;
     dx = dx / n;
     dy = dy / n;
-    dx = dx * 0.5;
-    dy = dy * 0.5 - 0.5;
+    // mostly up the screen, tips a little apart; a fallen skier's shins pull them round
+    dx = dx * 0.4 + (ax >= pose.hip[0] ? 0.3 : -0.3);
+    dy = dy * 0.4 - 1;
     const m = Math.hypot(dx, dy) || 1;
     dx /= m;
     dy /= m;
     const tail: XY = [ax - dx * 2, ay + 2 - dy * 2];
-    const tip: XY = [ax + dx * 13, ay + dy * 13];
+    const tip: XY = [ax + dx * 14, ay + dy * 14];
     for (const p of stripPixels(tail, tip, 3, true)) {
       const dark = lean === 0 ? p.across !== 1 : lean > 0 ? p.across >= 1 : p.across <= 1;
       let name: ColourName = dark ? 'charcoal' : 'orange';
