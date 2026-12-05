@@ -26,7 +26,7 @@ export async function play({ role }) {
   const T = window.__e2eTouch;
   const dbg = () => window.__rugby;
   const deadline = Date.now() + 70000;
-  const CAP_STEP = 280 / 60; // the most one game step takes from a drag; the rest is dropped, so never send more
+  const CAP_STEP = 280 / 60; // the most one game step takes from a drag; a slow frame runs several steps and shares the drag
 
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
@@ -82,8 +82,10 @@ export async function play({ role }) {
     if (!d || !d.state) continue;
     const s = d.state;
     if (s.mode === 'over') break;
-    if (s.steps === lastSteps) continue; // one look, and one drag, per game step
+    if (s.steps === lastSteps) continue; // one look, and one drag, per frame that ran steps
+    const ran = lastSteps < 0 ? 1 : Math.min(6, s.steps - lastSteps);
     lastSteps = s.steps;
+    const room = CAP_STEP * ran; // each step of the next frame takes up to the cap from what the finger moves
     const info = d.defenders();
     const t = s.t;
     hist.push({ t, list: info.list.map((q) => ({ id: q.id, x: q.x, y: q.y, passed: q.passed })) });
@@ -97,7 +99,7 @@ export async function play({ role }) {
       const rest = goalX - r.x;
       if (Math.abs(rest) < 0.6) goalX = null;
       else {
-        drag(Math.max(-CAP_STEP, Math.min(CAP_STEP, rest)));
+        drag(Math.max(-room, Math.min(room, rest)));
         continue;
       }
     }
@@ -155,7 +157,7 @@ export async function play({ role }) {
     }
     goal = Math.max(45, Math.min(315, goal));
     goalX = Math.max(25, Math.min(335, goal + gauss() * P.stepSd));
-    drag(Math.max(-CAP_STEP, Math.min(CAP_STEP, goalX - r.x)));
+    drag(Math.max(-room, Math.min(room, goalX - r.x)));
   }
   if (down) T.up(1, fx, FY);
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);

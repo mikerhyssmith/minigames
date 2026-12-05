@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  ATTACK_LEN, DURATION_MS, HINT_RETURN_MS, STEP_MS, addDrag, createState, dLineOf, liveScore, metresOf, parseResult, poseCodeOf,
+  ATTACK_LEN, DURATION_MS, HINT_RETURN_MS, STEP_MS, addDrag, createState, dropPending, dLineOf, liveScore, metresOf, parseResult, poseCodeOf,
   poseOf, resultMessage, resultSpec, restoreFromResult, runSpeed, scoreOf, scoreText, step, type ParsedResult,
 } from './logic';
 
@@ -161,6 +161,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         },
 
         draw(c, f) {
+          dropPending(s); // the frame's steps have run: the drag beyond the cap is dropped, not stored
           const clock = ctx.now() + 10000; // runs in the countdown too
           const idle = f.phase === 'playing' && s.mode === 'run' && f.t - Math.max(s.lastDragAt, s.modeAt) > HINT_RETURN_MS;
           const hint = f.phase === 'ready' || (f.phase === 'playing' && s.mode === 'run' && (s.hint || idle));

@@ -240,10 +240,15 @@ export function poseOf(s: RugbyState): PoseName {
 export const runSpeed = (s: RugbyState): number => RUN_SPEED * Math.max(0, Math.min(1, (s.t - s.runFrom) / RUN_UP_MS));
 
 // ---------------------------------------------------------------- input
-// Relative drag: the finger's horizontal movement since the last step. The runner follows it at once, up to the cap;
-// whatever is beyond the cap is dropped, not stored.
+// Relative drag: the finger's horizontal movement since the last step. The runner follows it at once, up to the cap
+// (280 u/s of game time); whatever is beyond the cap is dropped, not stored. A slow phone runs several steps in one frame
+// and its finger moves once per frame, so those steps share the frame's movement (each takes up to the cap), and the
+// caller drops what is left at the end of the frame (dropPending), so nothing is ever carried to the next frame.
 export function addDrag(s: RugbyState, dx: number): void {
   if (s.mode === 'run') s.pending += dx;
+}
+export function dropPending(s: RugbyState): void {
+  s.pending = 0;
 }
 
 // ---------------------------------------------------------------- labels
@@ -384,7 +389,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
   // ---- running
   const allowed = DRAG_CAP * dt;
   const move = Math.max(-allowed, Math.min(allowed, s.pending));
-  s.pending = 0;
+  s.pending -= move;
   if (move !== 0) {
     s.draggedThisPhase = true;
     s.everDragged = true;

@@ -6,7 +6,7 @@ import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
   ATTACK_LEN, DRAG_CAP, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
-  STEP_MS, TRY_PAUSE_MS, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
+  STEP_MS, TRY_PAUSE_MS, addDrag, dropPending, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
 
@@ -129,6 +129,7 @@ function play(kind: string, seed: number): Played {
   for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
     addDrag(s, policy(s));
     step(s);
+    dropPending(s); // a frame per step
   }
   return { score: scoreOf(s), tries: s.tries, metres: metresOf(s), s };
 }
@@ -168,8 +169,25 @@ describe('Breakaway: the rules', () => {
     step(s);
     expect(s.x - x1).toBeCloseTo(CAP_STEP, 6);
     const x2 = s.x;
+    dropPending(s); // the end of the frame
     step(s); // the excess was dropped, not stored
     expect(s.x).toBeCloseTo(x2, 6);
+  });
+
+  it('a slow phone that runs two steps in a frame still moves at the cap, not at half of it', () => {
+    const s = createState(1);
+    step(s);
+    const x0 = s.x;
+    addDrag(s, 100);
+    step(s);
+    step(s); // the second step of the same frame
+    dropPending(s);
+    expect(s.x - x0).toBeCloseTo(2 * CAP_STEP, 6);
+    addDrag(s, 1);
+    step(s);
+    step(s);
+    dropPending(s);
+    expect(s.x - x0).toBeCloseTo(2 * CAP_STEP + 1, 6); // a small drag is used once
   });
 
   it('runs up the pitch on his own, building to full speed', () => {
@@ -263,6 +281,7 @@ describe('Breakaway: the result message and a reload', () => {
     for (; at < Math.round(18000 / STEP_MS); at++) {
       addDrag(s, policy(s));
       const ev = step(s);
+      dropPending(s);
       if (ev.some((e) => e.kind === 'tackle' || e.kind === 'try')) sent.push(resultMessage(s));
     }
     expect(sent.length).toBeGreaterThan(0);
