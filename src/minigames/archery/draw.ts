@@ -500,12 +500,16 @@ export function drawPhone(c: C, v: PhoneView): void {
     text(c, msg, 6, 220, { colour: PAL.yellow });
   }
   if (playing && k === 1 && !s.shots[1]) {
+    // before the press both lines; while drawing only the key to the yellow line, so the draw meter below has room
     const m1 = 'AIM OFF FOR THE WIND';
     const m2 = 'YELLOW LINE = WIND';
-    panel(c, 2, 217, textWidth(m1) + 8, 13, { raised: true });
-    text(c, m1, 6, 220, { colour: PAL.yellow });
-    panel(c, 2, 231, textWidth(m2) + 8, 13);
-    text(c, m2, 6, 234, { colour: PAL.yellow });
+    let y2 = 231;
+    if (!s.draw) {
+      panel(c, 2, 217, textWidth(m1) + 8, 13, { raised: true });
+      text(c, m1, 6, 220, { colour: PAL.yellow });
+    } else y2 = 217;
+    panel(c, 2, y2, textWidth(m2) + 8, 13);
+    text(c, m2, 6, y2 + 3, { colour: PAL.yellow });
   }
   if (playing && k === ARROWS - 1 && v.t - windowStart(ARROWS - 1) < 2000) callout(c, 90, 217, 'LAST ARROW', PAL.yellow);
 
