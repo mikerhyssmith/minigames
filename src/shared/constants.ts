@@ -18,7 +18,7 @@ export const EMOTE_MIN_INTERVAL_MS = 300;
 // The game channel (docs/minigames.md, "The game channel").
 export const GAME_MAX_BYTES = 200;      // serialised size of one message's data
 export const GAME_RATE_PER_S = 15;      // per player: refill rate and bucket size of the token bucket
-export const GAME_FLUSH_MS = 50;        // the relay batches what arrived and sends it this often
+export const GAME_FLUSH_MS = 50;        // volatile messages wait at most this long for a batch; normal ones go at once
 export const GAME_LOG_MAX = 4000;       // normal messages kept per round for late joiners and reloads
 
 // Index 0 = first place. Anyone further down who submitted a result gets 1.

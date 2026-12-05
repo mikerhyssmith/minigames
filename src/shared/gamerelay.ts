@@ -1,5 +1,5 @@
-// The game channel's relay: size and rate limits, timestamps, batching and the
-// round's log. No I/O of its own (clock and timers are injected), so the
+// The game channel's relay: size and rate limits, timestamps, batching of
+// volatile messages and the round's log. No I/O of its own (clock and timers are injected), so the
 // Director and the split-screen dev page run the very same rules.
 
 import { GAME_FLUSH_MS, GAME_LOG_MAX, GAME_MAX_BYTES, GAME_RATE_PER_S } from './constants';
@@ -57,6 +57,12 @@ export class GameRelay {
     if (!this.takeToken(from, now)) return false;
     this.lastAt = Math.max(this.lastAt, now);
     this.pending.push({ from, at: this.lastAt, data, volatile });
+    if (!volatile) {
+      // A normal message is an action (a throw, a strike, a count) whose sender waits for the
+      // echo: it goes out at once, with any volatile ones waiting, in order (docs/netcode.md).
+      this.flush();
+      return true;
+    }
     this.timer ??= this.deps.setTimer(() => {
       this.timer = null;
       this.flush();

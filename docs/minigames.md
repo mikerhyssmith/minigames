@@ -216,11 +216,14 @@ the messages; it orders them, timestamps them and passes them on.
   Accepted only during `live`, for the current round, from that round's
   players, whether or not they have sent a result.
 - Server to every round player and every stage:
-  `{ type: 'game', round, items: [{ from, at, data }] }`, flushed every 50 ms
-  in arrival order. `at` is the server's receive time and never goes
-  backwards. A batch is sent only if the recipient has something in it (a
-  player's own volatile messages do not count), and whatever is waiting when
-  the round ends is flushed first, so the last messages are not lost.
+  `{ type: 'game', round, items: [{ from, at, data }] }`, in arrival order. A
+  normal message goes out the moment it arrives, together with any volatile
+  ones waiting before it; volatile messages alone wait at most 50 ms for a
+  batch (`docs/netcode.md` has the measurements behind this). `at` is the
+  server's receive time and never goes backwards. A batch is sent only if the
+  recipient has something in it (a player's own volatile messages do not
+  count), and whatever is waiting when the round ends is flushed first, so the
+  last messages are not lost.
 - A normal message goes to everyone including its sender, who treats the echo
   as the truth. All phones apply the same ordered, timestamped stream, so they
   agree on the outcome without the server knowing the rules.
@@ -231,8 +234,7 @@ the messages; it orders them, timestamps them and passes them on.
   right after the welcome (marked `replay: true`), to a round player or stage
   that connects during `live`. A phone whose socket dropped and came back, with
   its game still mounted, gets the replay too, so the client skips the messages
-  it already has (`GameChannel` compares them by sender, time and content). A message is kept when it is flushed, so a replay never repeats one
-  that is still waiting for the next flush. The log is cleared at the start and
+  it already has (`GameChannel` compares them by sender, time and content). A message is kept when it is sent. The log is cleared at the start and
   at the end of every round. The rules live in `src/shared/gamerelay.ts`, which
   the Director and the dev page share.
 - `MinigameContext` gains `send(data, opts?: { volatile?: boolean })` and
