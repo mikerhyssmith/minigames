@@ -300,6 +300,13 @@ on top, so each character still shows its own headgear. `drawCharacter` uses
 the set when `view: 'back'` and the anim is a ski pose; games see no
 difference.
 
+**Do not use the back-view skier in a game.** After four passes it still does
+not read as a skier at 1x on a phone (the head covers most of a 16 px body,
+and the skis are a few pixels under it), so it failed the art director's
+test ("someone who has not seen it says: a skier"). Slalom draws its skier in
+side view, where `skiTuck`, `skiLeanLeft`/`Right` and `skiPushOff` read. The
+set stays in `rig/skiset.ts` and in the gallery (`?scene=slalom`) as a record.
+
 The back-view `curlDeliver` holds no stone: the game draws the stone on the
 ice (from above, `drawProp`) at `handAt`, because in a camera behind the
 curler the stone on the ice ahead and the curler's head would overlap.
