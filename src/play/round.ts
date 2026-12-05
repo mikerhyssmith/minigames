@@ -79,7 +79,7 @@ export class RoundController {
       const players: MinigamePlayer[] = [];
       for (const id of state.roundPlayers) {
         const p = state.players.find((q) => q.id === id);
-        if (p) players.push({ id: p.id, name: p.name, colour: p.colour });
+        if (p) players.push({ id: p.id, name: p.name, colour: p.colour, character: p.character });
       }
       const me = players.find((p) => p.id === playerId);
       if (!me) {

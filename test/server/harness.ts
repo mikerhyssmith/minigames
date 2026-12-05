@@ -60,9 +60,9 @@ export class Harness {
     this.director.onMessage(id, JSON.stringify(msg));
   }
 
-  join(id: string, name: string, token = `token-${id}-xxxx`): string {
+  join(id: string, name: string, token = `token-${id}-xxxx`, character?: string): string {
     this.connect(id);
-    this.send(id, { type: 'hello', role: 'player', name, token });
+    this.send(id, { type: 'hello', role: 'player', name, token, ...(character !== undefined ? { character } : {}) });
     return id;
   }
 

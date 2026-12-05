@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { MINIGAMES, formatScore } from '../../src/minigames/meta';
+import { loaders } from '../../src/minigames/index';
+import { stageViews } from '../../src/minigames/stage-views';
+
+const SPORTS = ['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint'];
+const GESTURES = ['pull-release', 'hold-sides', 'drag', 'tap-spot', 'hold-drag-release', 'tap-timing', 'hold-modulate', 'tap-rhythm'];
+
+describe('the eight sports games', () => {
+  it('have complete, parked meta entries', () => {
+    for (const id of SPORTS) {
+      const m = MINIGAMES[id]!;
+      expect(m, id).toBeDefined();
+      expect(m.id).toBe(id);
+      expect(m).toMatchObject({ live: 'custom', minPlayers: 1, parked: true });
+      expect(m.howTo!.length, id).toBeGreaterThan(0);
+      expect(m.howTo!.length, id).toBeLessThanOrEqual(30);
+      expect(GESTURES).toContain(m.gesture);
+      expect(m.par).toBeGreaterThan(0);
+    }
+    expect(new Set(SPORTS.map((id) => MINIGAMES[id]!.gesture)).size).toBe(8);
+  });
+
+  it('have a loader and a stage view each', () => {
+    for (const id of SPORTS) {
+      expect(loaders[id], id).toBeTypeOf('function');
+      expect(stageViews[id], id).toBeTypeOf('function');
+    }
+  });
+
+  it('leave the fourteen older games unparked', () => {
+    const old = Object.values(MINIGAMES).filter((g) => !SPORTS.includes(g.id));
+    expect(old).toHaveLength(14);
+    expect(old.some((g) => g.parked)).toBe(false);
+  });
+
+  it('format scores as agreed', () => {
+    expect(formatScore('curling', 123)).toBe('123 pts');
+    expect(formatScore('skiing', 34567)).toBe('34.57s');
+    expect(formatScore('skiing', 200000)).toBe('Did not finish');
+    expect(formatScore('skiing', 199999)).toBe('200.00s');
+    expect(formatScore('rugby', 10000 + 35)).toBe('1 try, 35 m');
+    expect(formatScore('rugby', 0)).toBe('0 tries, 0 m');
+    expect(formatScore('rugby', 20000 + 5)).toBe('2 tries, 5 m');
+    expect(formatScore('football', 10000)).toBe('1 save');
+    expect(formatScore('football', 30000)).toBe('3 saves');
+    expect(formatScore('archery', 42999)).toBe('42 pts');
+    expect(formatScore('baseball', 30000 + 412)).toBe('3 HR, 412 ft');
+    expect(formatScore('cycling', 44000)).toBe('44.00s');
+    expect(formatScore('cycling', 44001)).toBe('Did not finish');
+    expect(formatScore('sprint', 12345)).toBe('12.35s');
+  });
+});

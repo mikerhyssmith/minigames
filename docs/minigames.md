@@ -66,6 +66,15 @@ interface MinigameContext {
   Tile, Beam Jump, Stack) and `race` where it means they finished.
 - `minPlayers: number`: the game is only picked when at least this many
   players are connected.
+- `howTo?: string`: the second line of the intro card, at most 30 characters.
+- `gesture?`: one of `pull-release`, `hold-sides`, `drag`, `tap-spot`,
+  `hold-drag-release`, `tap-timing`, `hold-modulate`, `tap-rhythm` (the exported
+  type `Gesture`): the animated hand shown on the intro card and, with
+  `drawGestureHint`, in the game's ready state.
+- `par?: number`: the solo target in score units, for the rival strip and for
+  drawing in the world.
+- `parked?: boolean`: the Director never picks the game at random; an explicit
+  playlist (and the dev page) may still name it. New games start parked.
 
 The phone shell shows the game under a 3-2-1 that sits at the top, small, so
 the game's ready state (hints, targets) stays readable. When a game ends
@@ -427,3 +436,62 @@ GUNNER on top; its header says how many dodgers are still in (`3 dodgers in`,
 counted as the roster draws it). Power Struggle shows the meter and both teams;
 its header says who leads (`Pink +2`, the lead in mean taps and never 0 for a
 team that leads), `Level`, and when it is decided `Teal wins!` or `Draw`.
+
+## Sports helpers
+
+For the sports games (`docs/sports.md`). All in the kit (`src/minigames/kit`).
+
+**Pose codes on ghosts.** `kit.ghosts.publish(x, y, s?)`: with a small
+non-negative integer `s` the volatile message is `['g', x, y, s]`; without it
+exactly `['g', x, y]`. `kit.ghosts.poses()` returns `s` from the newest sample at
+or before the shown time (codes are never interpolated; `undefined` if the
+sender never gave one). The game maps codes to rig anim names in its own table.
+The arena stage helper ignores `s`.
+
+**Results.** `ResultBook(players, spec)` is pure and is fed the whole stream by
+phones and stage alike (`push(m)`; ghost messages are skipped). The game's
+`spec.fold(prev, m)` turns a normal message (`['r', attempt, value, ...]` per
+attempt, `['f', ms]` at a finish) into that player's `{ score, text, attempts?,
+done? }`; `spec.direction` is `'higher-wins'` or `'lower-wins'`. `standings()`
+lists best first, ties share a place (1, 1, 3), players without a result last
+with `place: null`, in player order. Races rank by live position from ghosts,
+so the drawing helpers take plain `RivalRow`s (`id, name, colour, character?,
+score | null, text`) that a game builds from the book or from ghost distances;
+`rankRows(rows, direction)` sorts them and `ordinal(n)` writes 1st, 12th, 21st.
+
+**Rival strip (phone).** In a game's `draw`, under the HUD row:
+
+```ts
+drawRivalStrip(c, 0, 18, rows, ctx.me.id, { direction: 'higher-wins', par: 180, parText: '180' });
+// 3RD  DAD 176  MUM LEADS 188  |  1ST  +12 ON DAD  |  NO SCORES YET  |  YOU 143  PAR 180
+```
+
+It is `STRIP_H` (12) px tall, `w` wide (default: the buffer less the same margin
+each side), names in their team colour. `rivalStripText(rows, meId, opts)` is the
+same text as a string (at most `maxChars`, 30). A gap in other units than score
+points: `gapText(diff)`. When the line is too long the player above you is
+dropped before names are cut below three characters.
+
+**Stage view.** `mountSportsStage(container, ctx, { world: { w, h }, drawWorld(c,
+t), rows(), direction, status?(), banner?() })` draws the 320 x 180 stage grid:
+your world at the left (clipped, origin at its top-left, `t = ctx.now()`), a live
+leaderboard on the right (up to twelve rows: place, head, name, score text; the
+leader on `indigo`; no result dimmed; a row that changes place moves in three
+whole-px steps). `status()` is passed through to the stage header; `banner()`
+draws `FINAL STONE` and the like at 2x over the world. While mounted,
+`window.__sportsStage = { rows(), status() }`. The returned instance also has
+`rows()`.
+
+```ts
+export function mountStage(container: HTMLElement, ctx: StageContext) {
+  const book = new ResultBook(ctx.players, spec);
+  ctx.onMessage((m) => book.push(m));
+  return mountSportsStage(container, ctx, {
+    world: { w: 212, h: 166 }, direction: spec.direction,
+    drawWorld: (c, t) => drawSheet(c, t, book),
+    rows: () => book.standings().map((s) => ({ id: s.player.id, name: s.player.name, colour: s.player.colour,
+      character: s.player.character, score: s.result?.score ?? null, text: s.result?.text ?? '' })),
+    status: () => `Stone ${stone(ctx.now())} of 4`,
+  });
+}
+```

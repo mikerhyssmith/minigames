@@ -27,13 +27,13 @@
 // Playwright is not a dependency of the project: it is taken from the global install.
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import qrcode from 'qrcode-generator';
-import { botMain } from './e2e-bots.mjs';
+import { botMain, installTouch } from './e2e-bots.mjs';
 import { loadLogic } from './game-logic.mjs';
 import { createWave2 } from './e2e-wave2.mjs';
 
@@ -393,6 +393,22 @@ const GAMES = {
   crossfire: { ms: 25000, dir: 'higher', own: true, survival: true, marker: ['__crossfire', null] },
   power: { ms: 20000, dir: 'higher', own: true, marker: ['__power', null] },
 };
+// The newer games plug in from a file each (scripts/e2e-players/<id>.mjs: `game` (a GAMES entry plus
+// `sports: { debug, stage }`, optionally `stub: true`), `scoreText(score)`, and the in-page `play`).
+// Nothing here changes when a game is added.
+const E2E_PLAYERS = {};
+for (const file of readdirSync(join(root, 'scripts/e2e-players')).filter((f) => f.endsWith('.mjs')).sort()) {
+  const id = file.replace(/\.mjs$/, '');
+  const mod = await import(pathToFileURL(join(root, 'scripts/e2e-players', file)).href);
+  E2E_PLAYERS[id] = mod;
+  GAMES[id] = { marker: [mod.game.sports?.debug, null], ...mod.game };
+}
+// Games the Director never picks at random (meta.parked): left out of the bare-start expectations.
+const PARKED = new Set(
+  Object.values((await import(pathToFileURL(join(root, 'src/minigames/meta.ts')).href)).MINIGAMES)
+    .filter((g) => g.parked)
+    .map((g) => g.id),
+);
 const ROLE = { strong: 'good', middling: 'poor', clumsy: 'idle' };
 // Lower-wins games where a player who runs out of time scores more than the limit.
 const dnfScore = (game, score) => !!GAMES[game].dnf && score > GAMES[game].ms;
@@ -403,7 +419,7 @@ async function playRound(phone, probe, round, game) {
     // A page that hangs (a game stuck in a loop) must fail the test, not hang it.
     let timer;
     const hung = new Promise((res) => (timer = setTimeout(() => res({ error: `the page did not finish the round within ${GAMES[game].ms + 25000} ms (hung?)` }), GAMES[game].ms + 25000)));
-    const out = await Promise.race([phone.page.evaluate(botMain, { game, role: ROLE[phone.skill] }), hung]);
+    const out = await Promise.race([phone.page.evaluate(E2E_PLAYERS[game]?.play ?? botMain, { game, role: ROLE[phone.skill] }), hung]);
     clearTimeout(timer);
     check(!out?.error, `${phone.name} (${ROLE[phone.skill]}) ${game} bot failed: ${out?.error}`);
     return { game, shown: null };
@@ -421,6 +437,7 @@ async function playRound(phone, probe, round, game) {
 // Mirrors formatScore in src/minigames/meta.ts. The test compares what the
 // pages print against this, so a change there needs the same change here.
 function expectedScoreText(game, score) {
+  if (E2E_PLAYERS[game]) return E2E_PLAYERS[game].scoreText(score);
   switch (game) {
     case 'masher': return `${score} taps`;
     case 'timing': return `${score} off target`;
@@ -508,6 +525,34 @@ async function takeShots(label, stagePage, phones, montagePage) {
 }
 
 // ---------------------------------------------------------------- live checks on the stage
+
+// Samples a newer game's stage object (window[name]) every 400 ms: the last non-empty standings()
+// (an array of { id, score }) and whether status() ever returned text.
+function pollSportsStage(stage, name) {
+  const seen = { standings: null, status: false };
+  const timer = setInterval(async () => {
+    const got = await stage
+      .evaluate((n) => {
+        const o = window[n];
+        return o ? { standings: o.standings?.() ?? null, status: o.status?.() ?? '' } : null;
+      }, name)
+      .catch(() => null);
+    if (!got) return;
+    if (Array.isArray(got.standings) && got.standings.length > 0) seen.standings = got.standings;
+    if (typeof got.status === 'string' && got.status.length > 0) seen.status = true;
+  }, 400);
+  return { stop: () => (clearInterval(timer), seen) };
+}
+
+// At the game's mid time every phone's rivals() (ids, or objects with an id) lists every other player.
+async function checkSportsRivals(game, spec, phones, ids) {
+  for (const ph of phones) {
+    const got = await ph.page.evaluate((n) => window[n]?.rivals?.() ?? null, spec.sports.debug).catch(() => null);
+    const listed = Array.isArray(got) ? got.map((x) => (typeof x === 'string' ? x : x?.id)) : null;
+    check(!!listed, `${ph.name}: ${spec.sports.debug}.rivals() is not an array`);
+    for (const id of ids) if (id !== ph.id && listed) check(listed.includes(id), `${ph.name}: ${spec.sports.debug}.rivals() lacks player ${id} (has ${listed})`);
+  }
+}
 
 // Samples the stage's live view for the whole round. In a survival game a player whose result
 // arrived well before time-up must show OUT there (and the others IN); in any other game
@@ -763,6 +808,9 @@ async function playParty(env, playlist, party) {
         .catch(() => {}),
     );
     const stageWatch = watchStageLive(stage, probe, round, game, goAt, spec.ms);
+    // The newer games' generic checks (not for stubs): the stage's standings and header, sampled all round.
+    const sportsOn = !!spec.sports && !spec.stub;
+    const sportsPoll = sportsOn ? pollSportsStage(stage, spec.sports.stage) : null;
 
     await probe.waitBeat('live', round);
     rc.ids = probe.state.roundPlayers.slice();
@@ -796,6 +844,7 @@ async function playParty(env, playlist, party) {
         if (f.canvas) check(f.canvas.top >= 0 && f.canvas.bottom <= f.canvas.h + 0.5 && f.canvas.left >= 0 && f.canvas.right <= f.canvas.w + 0.5, `${phones[i].name}: the ${game} canvas sticks out of the screen ${JSON.stringify(f.canvas)}`);
       });
     }
+    if (sportsOn) await checkSportsRivals(game, spec, phones, rc.ids);
     await shoot(`${label}-${game}-live`, stage, phones, montage);
 
     const revealState = await probe.waitBeat('reveal', round);
@@ -903,6 +952,18 @@ async function playParty(env, playlist, party) {
       if (game === 'stack') check(byRole.good.score >= 1000, `stack: a perfect-timing player should stack at least 10 blocks (${byRole.good.score})`);
       if (game === 'slide') check(byRole.good.score >= 200, `slide: the best-aimed shots should score at least 200 (${byRole.good.score})`);
       if (game === 'maze') check(byRole.good.score < 8000, `maze: walking the route from memory should take under 8 s (${byRole.good.score})`);
+    }
+
+    // -- the newer games: the stage's standings are the server's results, and its header said something
+    if (sportsPoll) {
+      const seen = sportsPoll.stop();
+      check(seen.status, `${game}: the stage view's status() was empty all round`);
+      const standings = seen.standings;
+      check(Array.isArray(standings) && standings.length > 0, `${game}: the stage's standings() was never non-empty`);
+      for (const r of reveal.results) {
+        const row = (standings ?? []).find((x) => x.id === r.playerId);
+        check(!!row && row.score === r.score, `${game}: stage standings say ${row ? row.score : 'nothing'} for ${nameOf(r.playerId)}, the server has ${r.score}`);
+      }
     }
 
     // -- the games that talk to each other: what every phone and the stage saw, against the rules over the stream
@@ -1064,6 +1125,7 @@ async function main() {
       const ctx = await browser.newContext({ viewport: { width: PHONE[0], height: PHONE[1] }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
       const page = await ctx.newPage();
       await page.addInitScript(INSTRUMENT);
+      await page.addInitScript(installTouch);
       watchErrors(page, name, errors);
       await page.goto(joinUrl);
       check(await page.evaluate(() => window.isSecureContext) === !LAN, `${name} isSecureContext should be ${!LAN}`);
@@ -1078,6 +1140,10 @@ async function main() {
     check(probe.state.players[0].isHost && probe.state.players[0].name === 'Mum', 'first joiner should be the host');
     await stage.waitForFunction(() => document.querySelectorAll('.chip').length === 3, null, { timeout: 5000 });
     check((await stage.locator('.lobby .chip-name').allTextContents()).join() === 'Mum,Dad,Gran', 'stage lobby does not list the three players in join order');
+    // Gran picks a free character other than her default (the first free one, curler): the stage must show it.
+    await phones[2].page.tap('.character[aria-label^="Hoops,"]');
+    await stage.waitForSelector('.lobby .chip[data-character=hoops] .chip-name', { timeout: 5000 }).catch(() => {});
+    check((await stage.locator('.lobby .chip[data-character=hoops] .chip-name').allTextContents()).join() === 'Gran', 'stage lobby does not show Gran as the hoops character after she picked it');
     await sleep(600);
     const env = { stage, phones, probe, montage, origin };
     await shoot('lobby', stage, phones, montage);
@@ -1110,7 +1176,7 @@ async function main() {
     check(new Set(picked).size === picked.length, `a bare start picked a game twice: ${picked}`);
     check(picked.every((g) => Object.hasOwn(GAMES, g)), `a bare start picked an unknown game: ${picked}`);
     const lastParty = parties[parties.length - 1][1];
-    const fresh = Object.keys(GAMES).filter((g) => !lastParty.includes(g));
+    const fresh = Object.keys(GAMES).filter((g) => !lastParty.includes(g) && !PARKED.has(g));
     if (fresh.length >= 5) check(picked.every((g) => fresh.includes(g)), `a bare start repeated a game from the party just played (${lastParty}): ${picked}`);
     else check(fresh.every((g) => picked.includes(g)), `a bare start should use every game the last party skipped (${fresh}): ${picked}`);
     await phones[0].page.waitForFunction(() => document.querySelector('.eyebrow')?.textContent?.startsWith('Round 1 of 5'), null, { timeout: 5000 });

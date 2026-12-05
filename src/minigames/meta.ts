@@ -1,3 +1,13 @@
+export type Gesture =
+  | 'pull-release'
+  | 'hold-sides'
+  | 'drag'
+  | 'tap-spot'
+  | 'hold-drag-release'
+  | 'tap-timing'
+  | 'hold-modulate'
+  | 'tap-rhythm';
+
 export interface MinigameMeta {
   id: string;
   title: string;
@@ -9,6 +19,10 @@ export interface MinigameMeta {
   // with players marked OUT (survival), or the game's own stage view (custom).
   live: 'race' | 'survival' | 'custom';
   minPlayers: number;  // only picked when at least this many players are connected
+  howTo?: string;      // second line of the intro card, at most 30 characters
+  gesture?: Gesture;   // the gesture the intro card and the ready state demonstrate
+  par?: number;        // the solo target, in score units
+  parked?: boolean;    // never picked at random; an explicit playlist may name it
   // Optional: the lowest and highest score an honest phone can report. The server clamps results into
   // it, so a modified phone cannot claim an impossible score (docs/netcode.md, "Security").
   scoreRange?: readonly [number, number];
@@ -155,6 +169,118 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     live: 'custom',
     minPlayers: 2,
   },
+  curling: {
+    id: 'curling',
+    title: 'Curling',
+    instruction: 'Pull back and let go to throw. Get closest to the button!',
+    icon: '🥌',
+    durationMs: 45000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Hold to sweep: goes further.',
+    gesture: 'pull-release',
+    par: 180,
+    parked: true,
+  },
+  skiing: {
+    id: 'skiing',
+    title: 'Slalom',
+    instruction: 'Hold left or right to turn. Go through every gate!',
+    icon: '⛷️',
+    durationMs: 45000,
+    scoring: 'lower-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Let go to tuck and speed up.',
+    gesture: 'hold-sides',
+    par: 34000,
+    parked: true,
+  },
+  rugby: {
+    id: 'rugby',
+    title: 'Breakaway',
+    instruction: 'Drag to sidestep the tacklers. Get the ball over the line!',
+    icon: '🏉',
+    durationMs: 40000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Tackled? Get up and go again.',
+    gesture: 'drag',
+    par: 20000,
+    parked: true,
+  },
+  football: {
+    id: 'football',
+    title: 'Penalty Save',
+    instruction: 'Tap where the ball is going to dive and save it!',
+    icon: '🧤',
+    durationMs: 40000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Watch the shadow. One dive.',
+    gesture: 'tap-spot',
+    par: 70000,
+    parked: true,
+  },
+  archery: {
+    id: 'archery',
+    title: 'Archery',
+    instruction: 'Hold to draw, slide to aim, let go to shoot.',
+    icon: '🏹',
+    durationMs: 42000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Aim off for the wind.',
+    gesture: 'hold-drag-release',
+    par: 42000,
+    parked: true,
+  },
+  baseball: {
+    id: 'baseball',
+    title: 'Home Run Derby',
+    instruction: 'Tap to swing as the ball reaches you. Hit it over the fence!',
+    icon: '⚾',
+    durationMs: 42000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Watch for the slow ones.',
+    gesture: 'tap-timing',
+    par: 40000,
+    parked: true,
+  },
+  cycling: {
+    id: 'cycling',
+    title: 'Keirin',
+    instruction: 'Hold to pedal hard, let go to ease off. Stay in the green behind the pacer!',
+    icon: '🚴',
+    durationMs: 44000,
+    scoring: 'lower-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Pacer gone? Sprint!',
+    gesture: 'hold-modulate',
+    par: 40000,
+    parked: true,
+  },
+  sprint: {
+    id: 'sprint',
+    title: '100 Metres',
+    instruction: 'Tap on the gun, then tap on the beat, every stride.',
+    icon: '🏃',
+    durationMs: 43000,
+    scoring: 'lower-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'On the beat, not faster.',
+    gesture: 'tap-rhythm',
+    par: 30000,
+    parked: true,
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -196,6 +322,27 @@ export function formatScore(gameId: string, score: number): string {
       const taps = score >= 1000 ? score - 1000 : score >= 500 ? score - 500 : score;
       return `${score >= 1000 ? 'Won' : score >= 500 ? 'Draw' : 'Lost'}, ${taps === 1 ? '1 tap' : `${taps} taps`}`;
     }
+    case 'curling':
+      return `${score} pts`;
+    case 'skiing':
+      return score >= 200000 ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
+    case 'rugby': {
+      const t = Math.floor(score / 10000);
+      const m = score % 10000;
+      return `${t} ${t === 1 ? 'try' : 'tries'}, ${m} m`;
+    }
+    case 'football': {
+      const n = Math.floor(score / 10000);
+      return `${n} ${n === 1 ? 'save' : 'saves'}`;
+    }
+    case 'archery':
+      return `${Math.floor(score / 1000)} pts`;
+    case 'baseball':
+      return `${Math.floor(score / 10000)} HR, ${score % 10000} ft`;
+    case 'cycling':
+      return score > 44000 ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
+    case 'sprint':
+      return `${(score / 1000).toFixed(2)}s`;
     default:
       return String(score);
   }

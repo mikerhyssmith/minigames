@@ -5,6 +5,11 @@ import { RoundController } from './round';
 import { cleanName, normaliseCode } from './logic';
 import { createStore, keepScreenAwake } from './storage';
 import { JoinForm, Message, RoomScreen } from './screens';
+import { PixelText } from '../ui/pixel-text';
+import { installPx } from './px';
+import '@fontsource/press-start-2p/latin-400.css';
+
+installPx();
 
 const store = createStore();
 
@@ -80,7 +85,7 @@ export function App() {
 
     const c = connectRoom({
       url: roomSocketUrl(code),
-      hello: { type: 'hello', role: 'player', name, token: store.token() },
+      hello: { type: 'hello', role: 'player', name, token: store.token(), ...(store.character() ? { character: store.character() } : {}) },
       onStatus: (s) => session.current === mine && setStatus(s),
       onMessage: (msg: ServerMessage) => {
         if (session.current !== mine) return;
@@ -106,7 +111,7 @@ export function App() {
             setUrlRoom(null);
             setFormError(
               msg.code === 'room-not-found'
-                ? "That room doesn't exist — check the code on the TV"
+                ? "That room doesn't exist - check the code on the TV"
                 : 'That room is full. Ask the host to start a new one.',
             );
             setView('form');
@@ -174,10 +179,14 @@ export function App() {
         round={round.current}
         view={round.current.view}
         onLeave={leave}
+        onCharacter={(id) => {
+          store.saveCharacter(id);
+          c.send({ type: 'character', character: id });
+        }}
       />
     );
   } else if (view === 'joining') {
-    body = <Message title="Joining…" />;
+    body = <Message title="Joining..." />;
   } else {
     body = (
       <JoinForm
@@ -196,7 +205,7 @@ export function App() {
 
   return (
     <div class="app">
-      {view !== 'form' && status !== 'open' && <div class="banner" role="status">Reconnecting…</div>}
+      {view !== 'form' && status !== 'open' && <div class="banner" role="status"><PixelText text="Reconnecting..." /></div>}
       {body}
     </div>
   );

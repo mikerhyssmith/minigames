@@ -1,11 +1,13 @@
 import '../../shared/theme.css';
 import './dev.css';
 import { PLAYER_COLOURS } from '../../shared/constants';
+import { CHARACTER_IDS } from '../../shared/characters';
 import { MINIGAMES, formatScore } from '../meta';
 import { loaders } from '../index';
 import { stageViews } from '../stage-views';
 import type { MinigameInstance, MinigamePlayer, StageViewInstance } from '../types';
 import { createDevRelay, type DevRelay } from './relay';
+import { startStep, type DevStepApi, type StepHandle } from './step';
 
 // Dev-only page: /dev-games.html?game=masher&seed=123[&countdown=3][&bare=1][&players=4]
 //   bare=1     hides the controls and fills the viewport with the game.
@@ -15,6 +17,9 @@ import { createDevRelay, type DevRelay } from './relay';
 //              relay that follows the room server's channel rules.
 //   stage=1    also mount the game's stage view (if it has one) beside them.
 //   lag=80     add this many ms of network delay to every delivery.
+// Step mode, for a critic playing from screenshots (README, "Minigame dev harness"):
+//   step=1     a virtual clock that moves only when window.__devStep.advance(ms) is called: the intro
+//              card (6 s), the game in its ready state under the countdown (4 s), play, done. Not with split=1.
 interface DevWindow extends Window {
   __state?: 'idle' | 'countdown' | 'playing' | 'done';
   __lastScore?: number | null;
@@ -22,6 +27,7 @@ interface DevWindow extends Window {
   __finishCalled?: boolean;
   __game?: MinigameInstance | null;
   // Split-screen state for scripted checks: one entry per player.
+  __devStep?: DevStepApi;
   __split?: { slots: { player: MinigamePlayer; instance: MinigameInstance | null; score: number | null; finishedEarly: boolean }[]; relay: DevRelay | null };
 }
 const w = window as DevWindow;
@@ -35,6 +41,7 @@ if (!Number.isFinite(seed)) seed = 1;
 const countdownSeconds = Number(params.get('countdown') ?? 3);
 const bare = params.get('bare') === '1';
 const split = params.get('split') === '1';
+const stepMode = params.get('step') === '1';
 const withStage = params.get('stage') === '1';
 const lagMs = Math.max(0, Number(params.get('lag') ?? 0) || 0);
 const FAKE_NAMES = ['Ava', 'Ben', 'Cleo', 'Dev', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivy', 'Jon', 'Kit', 'Lea'];
@@ -42,11 +49,16 @@ const FAKE_PLAYERS: MinigamePlayer[] = FAKE_NAMES.map((name, i) => ({
   id: `p${i + 1}`,
   name,
   colour: PLAYER_COLOURS[i]!,
+  character: CHARACTER_IDS[i]!,
 }));
 const playerCount = Math.min(12, Math.max(1, Math.round(Number(params.get('players') ?? 1)) || 1));
 const players = FAKE_PLAYERS.slice(0, playerCount);
 
 const app = document.getElementById('dev-app')!;
+if (stepMode && split) {
+  app.innerHTML = '<p class="dev-error">step=1 cannot be combined with split=1: step mode plays one phone on a virtual clock.</p>';
+  throw new Error('step=1 and split=1 together');
+}
 if (bare) app.classList.add('dev-bare');
 if (split) app.classList.add('dev-split-mode');
 app.style.setProperty('--slots', String(playerCount));
@@ -115,6 +127,7 @@ let timers: number[] = [];
 let stageView: StageViewInstance | null = null;
 let relay: DevRelay | null = null;
 let runToken = 0;
+let stepHandle: StepHandle | null = null;
 
 function setInfo(html: string): void {
   infoEl.innerHTML = html;
@@ -136,6 +149,9 @@ async function run(): Promise<void> {
   stageView = null;
   relay?.close();
   relay = null;
+  stepHandle?.destroy();
+  stepHandle = null;
+  delete w.__devStep;
 
   gameId = gameSel.value;
   seed = Number(seedInput.value) || 0;
@@ -156,6 +172,33 @@ async function run(): Promise<void> {
   const mod = await loaders[gameId]!();
   const stageMod = withStage && stageViews[gameId] ? await stageViews[gameId]!() : null;
   if (token !== runToken) return;
+  if (stepMode) {
+    const handle = startStep({
+      meta,
+      seed,
+      players,
+      module: mod,
+      frame: slots[0]!.frame,
+      box: slots[0]!.box,
+      setInfo,
+      setState: (state) => (w.__state = state),
+      onProgress: (value) => (w.__lastProgress = value),
+      onScore(score, early) {
+        slots[0]!.score = score;
+        w.__lastScore = score;
+        w.__finishCalled = early;
+        setInfo(
+          `<b>${meta.title}</b> final: <b>${formatScore(gameId, score)}</b> (raw ${score}) &middot; progress ${Math.round((w.__lastProgress ?? 0) * 100)}%` +
+            (early ? ' &middot; finished early' : ' &middot; time-up'),
+        );
+      },
+    });
+    stepHandle = handle;
+    w.__game = null;
+    w.__split.relay = handle.relay;
+    w.__devStep = handle.api;
+    return;
+  }
   if (stageBox) stageBox.hidden = !stageMod;
 
   const roundPlayers = slots.map((s) => s.player);

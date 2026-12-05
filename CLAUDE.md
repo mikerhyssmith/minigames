@@ -96,6 +96,16 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   `src/minigames/meta.ts`. It is typechecked without DOM types.
 - `src/server/director.ts` holds all room logic with no I/O, so it is tested
   with a fake clock in `test/server`. The Durable Object is a thin adapter.
+- The look is pixel art, set out in `docs/art.md`. Drawing goes through
+  `src/minigames/pixel` (import from its index). Pixel games draw on a
+  180 x 320 buffer while logic, input and ghost messages stay in 360 x 640
+  units. Characters come from `drawCharacter` with `ctx.me` and `ctx.players`
+  (`character`, `colour`); whole-number scales only, and other players are
+  dithered (`ghost: true`), never drawn with alpha. `/dev-gallery.html` shows
+  every character, pose, view and UI piece.
+- `PlayerInfo.character`, `hello.character` and the `{ type: 'character' }`
+  message are the character choice, which the server owns; the ids are in
+  `src/shared/characters.ts`.
 - Minigames are plain TypeScript and DOM. All randomness comes from
   `createRng(seed)` and all motion from elapsed time, so every phone gets the
   same challenge. Adding one is described in the README.
@@ -130,6 +140,10 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 
 ## Not yet verified
 
+- The pixel look, the character picker and the waves have been seen only in
+  headless Chromium at phone and TV sizes: never on a real phone or TV or
+  under a notch, and whether the 30 px characters read across a real room is
+  untested.
 - One full party has been played on one Android phone through the tunnel.
   Nothing else has run on real devices: no iPhone, no real TV, no room full
   of people.

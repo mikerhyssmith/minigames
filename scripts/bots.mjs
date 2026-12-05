@@ -1,13 +1,25 @@
 // Fake players for testing the room server. Plain Node 22 ESM, no dependencies.
 //
 //   node scripts/bots.mjs --url http://localhost:8801 [--create | --room CODE] --count 4
-//        [--host] [--playlist tiles,beam,rail] [--start-after 2000] [--stage] [--stay] [--emote] [--timeout 300]
+//        [--host] [--character ID] [--playlist tiles,beam,rail] [--start-after 2000] [--stage] [--stay] [--emote] [--timeout 300]
 import { randomBytes } from 'node:crypto';
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadLogic } from './game-logic.mjs';
 
 // The rules of Fuse, Crossfire and Power Struggle, loaded from the games' own logic.ts so the bots
 // play the same game the phones do (scripts/game-logic.mjs).
 const { fuse: FUSE, crossfire: CROSS, power: POWER } = await loadLogic();
+
+// The newer games plug in from a file each: scripts/bot-players/<id>.mjs exports plan(durationMs,
+// { rand, randInt }) -> { at, score, progress } and, optionally, sender(args) (the same as a SENDERS
+// entry). They are looked up before the built-in tables below.
+const BOT_PLAYERS = {};
+const botDir = join(dirname(fileURLToPath(import.meta.url)), 'bot-players');
+for (const file of readdirSync(botDir).filter((f) => f.endsWith('.mjs')).sort()) {
+  BOT_PLAYERS[file.replace(/\.mjs$/, '')] = await import(pathToFileURL(join(botDir, file)).href);
+}
 
 const NAMES = ['Mum', 'Dad', 'Gran', 'Grandad', 'Auntie Jo', 'Uncle Bob', 'Sis', 'Bro', 'Nana', 'Pops', 'Cousin Ed', 'Lily'];
 
@@ -20,6 +32,7 @@ function parseArgs(argv) {
     else if (a === '--count') opts.count = Number(argv[++i]);
     else if (a === '--start-after') opts.startAfter = Number(argv[++i]);
     else if (a === '--timeout') opts.timeout = Number(argv[++i]);
+    else if (a === '--character') opts.character = argv[++i];
     else if (a === '--playlist') opts.playlist = argv[++i].split(',').map((id) => id.trim()).filter(Boolean);
     else if (['--create', '--host', '--stage', '--stay', '--emote'].includes(a)) opts.flags.add(a.slice(2));
     else fail(`unknown argument ${a}`);
@@ -43,6 +56,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // docs/minigames.md and meta.ts. Survival games submit when the bot goes out,
 // not at the end, so the stage's OUT view can be watched.
 function planRound(game, durationMs) {
+  if (BOT_PLAYERS[game]?.plan) return BOT_PLAYERS[game].plan(durationMs, { rand, randInt });
   const atEnd = durationMs + randInt(0, 80); // a game that runs to time-up reports just after it
   const plan = (at, score, progress) => ({ at, score, progress });
   switch (game) {
@@ -479,7 +493,7 @@ class Conn {
 
 class Bot extends Conn {
   constructor(name, isStarter) {
-    super(name, { type: 'hello', role: 'player', name, token: randomBytes(12).toString('hex') });
+    super(name, { type: 'hello', role: 'player', name, token: randomBytes(12).toString('hex'), ...(opts.character ? { character: opts.character } : {}) });
     this.isStarter = isStarter;
     this.handledRound = -1;
     this.game = { batches: 0, items: 0, bytes: 0 }; // what the game channel delivered to this bot
@@ -529,7 +543,7 @@ class Bot extends Conn {
       this.send({ type: 'progress', round, value: finalProgress });
       this.send({ type: 'result', round, score: finalScore });
     };
-    const sender = SENDERS[beat.game]?.({
+    const sender = (BOT_PLAYERS[beat.game]?.sender ?? SENDERS[beat.game])?.({
       plan: { at, score, progress },
       durationMs: beat.durationMs,
       seed: beat.seed,

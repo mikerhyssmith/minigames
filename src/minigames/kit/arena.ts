@@ -4,6 +4,8 @@
 
 import { ARENA_H, ARENA_W, fitArena, toLogicalPoint, type ArenaLayout, type Point } from './geometry';
 import { PALETTE } from './colour';
+import { PAL } from '../pixel/palette';
+import { PX_H, PX_W, createPixelCanvas } from '../pixel/canvas';
 
 export interface Arena {
   readonly canvas: HTMLCanvasElement;
@@ -16,8 +18,15 @@ export interface Arena {
   destroy(): void;
 }
 
-export function createArena(container: HTMLElement, onResize: () => void): Arena {
+export interface ArenaOpts {
+  // Pixel mode: begin() returns a 180 x 320 art-pixel context (docs/art.md);
+  // toLogical still gives logical units.
+  pixel?: boolean;
+}
+
+export function createArena(container: HTMLElement, onResize: () => void, opts: ArenaOpts = {}): Arena {
   container.innerHTML = '';
+  if (opts.pixel) return createPixelArena(container, onResize);
   const canvas = document.createElement('canvas');
   canvas.style.cssText =
     'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;' +
@@ -76,6 +85,34 @@ export function createArena(container: HTMLElement, onResize: () => void): Arena
       canvas.removeEventListener('contextmenu', blockMenu);
       canvas.removeEventListener('selectstart', blockMenu);
       canvas.remove();
+    },
+  };
+}
+
+// Pixel mode: games draw on a 180 x 320 buffer (1 px = 2 logical units) that is
+// copied to the screen at a whole number of device pixels per px, smoothing off.
+function createPixelArena(container: HTMLElement, onResize: () => void): Arena {
+  const pc = createPixelCanvas(container, PX_W, PX_H, onResize);
+  return {
+    canvas: pc.canvas,
+    toLogical(e) {
+      const p = pc.toPx(e);
+      return { x: p.x * 2, y: p.y * 2 };
+    },
+    begin() {
+      const c = pc.c;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalAlpha = 1;
+      c.imageSmoothingEnabled = false;
+      c.fillStyle = PAL.night;
+      c.fillRect(0, 0, PX_W, PX_H);
+      return c;
+    },
+    end() {
+      pc.present();
+    },
+    destroy() {
+      pc.destroy();
     },
   };
 }

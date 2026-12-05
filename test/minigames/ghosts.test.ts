@@ -31,6 +31,14 @@ describe('GhostBook', () => {
     expect(b.pose('p2', 1600)).toMatchObject({ x: far.x, y: far.y });
   });
 
+  it('keeps the newest pose code while it carries a ghost on past its last sample', () => {
+    const b = new GhostBook();
+    b.push('p2', 1000, 10, 20, 1);
+    b.push('p2', 1125, 30, 40, 2);
+    expect(b.pose('p2', 1125 + GHOST_DELAY_MS + 50)!.s).toBe(2);
+    expect(b.pose('p2', 1125 + GHOST_DELAY_MS + 50)!.x).toBeCloseTo(38);
+  });
+
   it('holds a single sample, a ghost that has stopped, and samples too close together to give a speed', () => {
     const b = new GhostBook();
     b.push('p2', 1000, 10, 20);
@@ -71,7 +79,7 @@ describe('GhostBook', () => {
   });
 });
 
-const P = (n: number): MinigamePlayer => ({ id: `p${n}`, name: `Player${n}`, colour: '#ff0000' });
+const P = (n: number): MinigamePlayer => ({ id: `p${n}`, name: `Player${n}`, colour: '#ff0000', character: 'swimmer' });
 
 function setup() {
   const sent: { data: unknown; volatile: boolean }[] = [];
@@ -126,3 +134,56 @@ describe('createGhosts', () => {
     expect(ghosts.poses().map((p) => p.player.id)).toEqual(['p3']);
   });
 });
+
+describe('ghost pose codes', () => {
+  it('GhostBook keeps the code of the newest sample at or before the shown time, never interpolated', () => {
+    const b = new GhostBook();
+    b.push('p2', 1000, 0, 0, 1);
+    b.push('p2', 1125, 100, 0, 4);
+    b.push('p2', 1250, 200, 0, 2);
+    // shown time = now - 150
+    expect(b.pose('p2', 1000 + GHOST_DELAY_MS)!.s).toBe(1);
+    expect(b.pose('p2', 1062 + GHOST_DELAY_MS)!.s).toBe(1); // halfway in x, still code 1
+    expect(b.pose('p2', 1062 + GHOST_DELAY_MS)!.x).toBeCloseTo(49.6, 0);
+    expect(b.pose('p2', 1125 + GHOST_DELAY_MS)!.s).toBe(4);
+    expect(b.pose('p2', 1200 + GHOST_DELAY_MS)!.s).toBe(4);
+    expect(b.pose('p2', 1250 + GHOST_DELAY_MS)!.s).toBe(2);
+    expect(b.pose('p2', 1300 + GHOST_DELAY_MS)!.s).toBe(2);
+    expect(b.poses(1125 + GHOST_DELAY_MS)[0]!.s).toBe(4);
+  });
+
+  it('a pose without a code has no s at all', () => {
+    const b = new GhostBook();
+    b.push('p2', 1000, 5, 6);
+    expect(b.pose('p2', 1200)).toEqual({ id: 'p2', x: 5, y: 6, alpha: 1 });
+    expect('s' in b.pose('p2', 1200)!).toBe(false);
+  });
+
+  it('publish sends the code as a fourth element, and the plain form stays exactly [g, x, y]', () => {
+    const { s, sent, ghosts } = setup();
+    ghosts.publish(10.4, 20.6, 3);
+    s.now = 200;
+    ghosts.publish(11, 21);
+    s.now = 400;
+    ghosts.publish(12, 22, 0);
+    expect(sent.map((m) => m.data)).toEqual([['g', 10, 21, 3], ['g', 11, 21], ['g', 12, 22, 0]]);
+    expect(sent.every((m) => m.volatile)).toBe(true);
+  });
+
+  it('round trip: what one phone publishes another shows, code included', () => {
+    const a = setup();
+    const b = setup();
+    a.ghosts.publish(50, 60, 5);
+    b.handle({ from: 'p2', at: 1000, data: a.sent[0]!.data });
+    b.s.now = 1200;
+    expect(b.ghosts.poses()[0]).toMatchObject({ x: 50, y: 60, s: 5, alpha: 1 });
+  });
+
+  it('ignores a code that is not a number', () => {
+    const { s, ghosts, handle } = setup();
+    handle({ from: 'p2', at: 1000, data: ['g', 1, 2, 'x'] });
+    s.now = 1200;
+    expect(ghosts.poses()[0]!.s).toBeUndefined();
+  });
+});
+

@@ -1,4 +1,5 @@
 import type { Beat, ClientMessage, PlayerInfo, RoomState, RoundResult, ServerMessage } from '../shared/protocol';
+import { isCharacterId, pickCharacter } from '../shared/characters';
 import {
   COUNTDOWN_MS,
   EMOTE_MIN_INTERVAL_MS,
@@ -47,6 +48,7 @@ interface Player {
   name: string;
   token: string;
   colour: string;
+  character: string;
   score: number;
   connId: string | null;
   removeTimer: unknown;
@@ -202,6 +204,9 @@ export class Director {
       case 'start':
         if (this.beat.kind === 'lobby' && this.isHost(player) && player.connId === connId) this.startParty(msg.playlist);
         break;
+      case 'character':
+        this.handleCharacter(player, msg.character);
+        break;
       case 'again':
         if (this.beat.kind === 'finale' && this.isHost(player)) this.backToLobby();
         break;
@@ -251,6 +256,7 @@ export class Director {
         name: this.uniqueName(name, null),
         token: msg.token,
         colour: this.freeColour(),
+        character: pickCharacter(msg.character, this.players.map((p) => p.character)),
         score: 0,
         connId: null,
         removeTimer: null,
@@ -264,6 +270,13 @@ export class Director {
     this.deps.send(connId, { type: 'welcome', role: 'player', playerId: player.id, state: this.state(), serverNow: this.deps.now() });
     this.broadcastState();
     this.replayGame(connId, player.id);
+  }
+
+  private handleCharacter(player: Player, character: string): void {
+    if (this.beat.kind !== 'lobby' || !isCharacterId(character) || character === player.character) return;
+    if (this.players.some((p) => p.id !== player.id && p.character === character)) return;
+    player.character = character;
+    this.broadcastState();
   }
 
   private handleEmote(player: Player): void {
@@ -476,7 +489,7 @@ export class Director {
   // when the whole pool is.
   private pickPlaylist(): string[] {
     const connected = this.players.filter((p) => p.connId).length;
-    const eligible = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected).map((g) => g.id);
+    const eligible = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected && !g.parked).map((g) => g.id);
     const fresh = eligible.filter((id) => !this.previousPlaylist.includes(id));
     const stale = eligible.filter((id) => this.previousPlaylist.includes(id));
     const picked: string[] = [];
@@ -597,6 +610,7 @@ export class Director {
       isHost: p.id === host,
       connected: p.connId !== null,
       score: p.score,
+      character: p.character,
     }));
     return {
       code: this.deps.code,
@@ -651,7 +665,8 @@ function parseMessage(raw: string): ClientMessage {
     case 'hello':
       if (m.role === 'stage') return { type: 'hello', role: 'stage' };
       if (m.role === 'player' && typeof m.name === 'string' && typeof m.token === 'string') {
-        return { type: 'hello', role: 'player', name: m.name, token: m.token };
+        if (m.character !== undefined && typeof m.character !== 'string') throw new BadMessage('Bad hello.');
+        return { type: 'hello', role: 'player', name: m.name, token: m.token, ...(m.character !== undefined ? { character: m.character } : {}) };
       }
       throw new BadMessage('Bad hello.');
     case 'sync':
@@ -660,6 +675,9 @@ function parseMessage(raw: string): ClientMessage {
     case 'start':
       if (m.playlist === undefined) return { type: 'start' };
       return { type: 'start', playlist: parsePlaylist(m.playlist) };
+    case 'character':
+      if (typeof m.character === 'string') return { type: 'character', character: m.character };
+      throw new BadMessage('Bad character.');
     case 'emote':
     case 'again':
       return { type: m.type };

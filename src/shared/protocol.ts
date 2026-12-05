@@ -10,6 +10,7 @@ export interface PlayerInfo {
   isHost: boolean;    // host = first connected player in join order
   connected: boolean;
   score: number;      // total placement points so far
+  character: string;  // a CharacterId (src/shared/characters.ts), unique in the room
 }
 
 export interface RoundResult {
@@ -59,7 +60,9 @@ export type ErrorCode = 'room-not-found' | 'room-full' | 'bad-message';
 export type ClientMessage =
   | { type: 'hello'; role: 'stage' }
   // token: random id the phone keeps in localStorage, used to rejoin the same player slot
-  | { type: 'hello'; role: 'player'; name: string; token: string }
+  // character: the phone's remembered choice; the server gives it if free
+  | { type: 'hello'; role: 'player'; name: string; token: string; character?: string }
+  | { type: 'character'; character: string }            // player, lobby only; ignored if unknown or taken
   | { type: 'sync'; t0: number }
   // host only, lobby only. playlist (1..12 game ids) is a testing aid; without it the server picks the party.
   | { type: 'start'; playlist?: string[] }

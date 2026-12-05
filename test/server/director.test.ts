@@ -528,8 +528,9 @@ describe('choosing the playlist', () => {
     freshRoom();
     // The previous party used all but 3 of the games (a playlist holds at most 12), so the pool
     // is too small to avoid them; whatever the pool's size, the unused ones must all come back.
-    const used = GAME_IDS.slice(0, Math.min(12, GAME_IDS.length - 3));
-    const unused = GAME_IDS.slice(used.length);
+    const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked); // parked games are never picked at random
+    const used = pool.slice(0, Math.min(12, pool.length - 3));
+    const unused = pool.slice(used.length);
     playParty(used);
     h.send('p0', { type: 'again' });
     h.send('p0', { type: 'start' });
@@ -545,6 +546,22 @@ describe('choosing the playlist', () => {
     h.send('p0', { type: 'start', playlist: ['timing', 'masher', 'timing'] });
     expect(playlist()).toEqual(['timing', 'masher', 'timing']);
     expect(beat()).toMatchObject({ kind: 'intro', totalRounds: 3, game: 'timing' });
+  });
+
+  it('never picks a parked game at random, but plays one named in a playlist', () => {
+    const parked = GAME_IDS.filter((id) => MINIGAMES[id]!.parked);
+    expect(parked).toEqual(expect.arrayContaining(['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint']));
+    for (let r = 0; r < 1; r += 0.01) {
+      freshRoom(3, r);
+      h.send('p0', { type: 'start' });
+      for (const id of playlist()) expect(parked).not.toContain(id);
+    }
+    freshRoom();
+    h.send('p0', { type: 'start', playlist: ['curling', 'masher'] });
+    expect(playlist()).toEqual(['curling', 'masher']);
+    expect(beat()).toMatchObject({ kind: 'intro', totalRounds: 2, game: 'curling' });
+    h.advance(INTRO_MS + COUNTDOWN_MS);
+    expect(beat()).toMatchObject({ kind: 'live', game: 'curling' });
   });
 
   it('rejects an invalid explicit playlist and stays in the lobby', () => {
@@ -568,5 +585,74 @@ describe('choosing the playlist', () => {
     const seq = [0.1, 0.9, 0.5, 0.33, 0.7];
     expect(run(seq)).toEqual(run(seq));
     expect(run(seq)).not.toEqual(run([0.8, 0.1, 0.3, 0.6, 0.05]));
+  });
+});
+
+describe('characters', () => {
+  const mine = (id: string, who: string) => h.state(id).players.find((p) => p.id === who)!.character;
+
+  it('gives a new player the first free character by default', () => {
+    h.join('a', 'Ann');
+    h.join('b', 'Ben');
+    expect(mine('a', 'p1')).toBe('swimmer');
+    expect(mine('a', 'p2')).toBe('hockey');
+  });
+
+  it('honours a free preference and falls back when it is taken', () => {
+    h.join('a', 'Ann', 'token-a-xxxx', 'hoops');
+    h.join('b', 'Ben', 'token-b-xxxx', 'hoops');
+    expect(mine('a', 'p1')).toBe('hoops');
+    expect(mine('a', 'p2')).toBe('swimmer');
+  });
+
+  it('keeps the character when rejoining by token', () => {
+    h.join('a', 'Ann', 'token-a-xxxx', 'tennis');
+    h.join('b', 'Ben');
+    h.connect('a2');
+    h.send('a2', { type: 'hello', role: 'player', name: 'Ann', token: 'token-a-xxxx', character: 'archer' });
+    expect(mine('a2', 'p1')).toBe('tennis');
+  });
+
+  it('changes in the lobby, first come first served', () => {
+    h.join('a', 'Ann');
+    h.join('b', 'Ben');
+    h.send('b', { type: 'character', character: 'skier' });
+    expect(mine('a', 'p2')).toBe('skier');
+    h.send('a', { type: 'character', character: 'skier' });
+    expect(mine('a', 'p1')).toBe('swimmer');
+    h.send('a', { type: 'character', character: 'nobody' });
+    expect(mine('a', 'p1')).toBe('swimmer');
+    expect(h.errors('a')).toEqual([]);
+  });
+
+  it('holds a character for a disconnected player', () => {
+    h.join('a', 'Ann');
+    h.join('b', 'Ben');
+    h.join('c', 'Cy');
+    h.director.onDisconnect('a');
+    h.send('b', { type: 'character', character: 'swimmer' });
+    expect(mine('b', 'p2')).toBe('hockey');
+  });
+
+  it('ignores a change outside the lobby', () => {
+    setupThree();
+    toLive();
+    h.send('b', { type: 'character', character: 'hoops' });
+    expect(mine('b', 'p2')).toBe('hockey');
+  });
+
+  it('rejects a non-string character', () => {
+    h.join('a', 'Ann');
+    h.send('a', { type: 'character', character: 5 });
+    expect(h.errors('a')).toEqual(['bad-message']);
+    h.connect('x');
+    h.send('x', { type: 'hello', role: 'player', name: 'Zed', token: 'abcdefgh', character: 5 });
+    expect(h.errors('x')).toEqual(['bad-message']);
+  });
+
+  it('gives twelve players twelve different characters', () => {
+    for (let i = 0; i < 12; i++) h.join(`c${i}`, `P${i}`);
+    const chars = h.state('c0').players.map((p) => p.character);
+    expect(new Set(chars).size).toBe(12);
   });
 });

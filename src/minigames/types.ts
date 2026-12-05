@@ -5,6 +5,7 @@ export interface MinigamePlayer {
   id: string;
   name: string;
   colour: string; // hex, from the shared palette
+  character: string; // a CharacterId, unique in the room
 }
 
 // One message of the game channel. `at` is ms since go (the server's receive time).

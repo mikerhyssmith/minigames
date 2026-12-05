@@ -10,14 +10,28 @@ import { RESULT_GRACE_MS } from '../../shared/constants';
 import { GameRelay, itemsFor } from '../../shared/gamerelay';
 import type { StageContext, MinigameContext, MinigamePlayer } from '../types';
 
+// Where the relay gets its time and timers: the wall clock unless the dev page's step mode passes its virtual one.
+export interface RelayClock {
+  now(): number;
+  setTimer(fn: () => void, ms: number): unknown;
+  clearTimer(handle: unknown): void;
+}
+
+const wallClock: RelayClock = {
+  now: () => Date.now(),
+  setTimer: (fn, ms) => window.setTimeout(fn, ms),
+  clearTimer: (h) => window.clearTimeout(h as number),
+};
+
 export interface DevRelayOptions {
   players: MinigamePlayer[];
   durationMs: number;
   lagMs?: number;
+  clock?: RelayClock;
 }
 
 export interface DevRelay {
-  // Opens the round: goAt is Date.now()-based ms. Messages count from then until the grace period after time-up.
+  // Opens the round: goAt is on the relay's clock (Date.now() unless a clock was given). Messages count from then until the grace period after time-up.
   open(goAt: number): void;
   // The channel part of one player's MinigameContext.
   playerContext(playerId: string): Pick<MinigameContext, 'send' | 'onMessage'>;
@@ -29,13 +43,14 @@ export interface DevRelay {
 
 export function createDevRelay(opts: DevRelayOptions): DevRelay {
   const lag = opts.lagMs ?? 0;
+  const clock = opts.clock ?? wallClock;
   let goAt = 0;
   let open = false;
   let accepted = 0;
   let dropped = 0;
   const channels = new Map<string, GameChannel>();
   let stage: GameChannel | null = null;
-  const timers = new Set<number>();
+  const timers = new Set<unknown>();
 
   const deliver = (to: GameChannel | undefined, items: ReturnType<typeof itemsFor>): void => {
     if (!to || items.length === 0) return;
@@ -43,7 +58,7 @@ export function createDevRelay(opts: DevRelayOptions): DevRelay {
       to.receive(items);
       return;
     }
-    const id = window.setTimeout(() => {
+    const id = clock.setTimer(() => {
       timers.delete(id);
       to.receive(items);
     }, lag);
@@ -51,16 +66,16 @@ export function createDevRelay(opts: DevRelayOptions): DevRelay {
   };
 
   const relay = new GameRelay({
-    now: () => Date.now(),
-    setTimer: (fn, ms) => window.setTimeout(fn, ms),
-    clearTimer: (h) => window.clearTimeout(h as number),
+    now: () => clock.now(),
+    setTimer: (fn, ms) => clock.setTimer(fn, ms),
+    clearTimer: (h) => clock.clearTimer(h),
     flush(entries) {
       deliver(stage ?? undefined, itemsFor(entries, null));
       for (const p of opts.players) deliver(channels.get(p.id), itemsFor(entries, p.id));
     },
   });
 
-  const isLive = (): boolean => open && Date.now() >= goAt && Date.now() < goAt + opts.durationMs + RESULT_GRACE_MS;
+  const isLive = (): boolean => open && clock.now() >= goAt && clock.now() < goAt + opts.durationMs + RESULT_GRACE_MS;
 
   return {
     open(at) {
@@ -88,7 +103,7 @@ export function createDevRelay(opts: DevRelayOptions): DevRelay {
     },
     stageContext() {
       return {
-        now: () => Date.now() - goAt,
+        now: () => clock.now() - goAt,
         onMessage: (handler) => stage?.onMessage(handler) ?? (() => {}),
       };
     },
@@ -96,7 +111,7 @@ export function createDevRelay(opts: DevRelayOptions): DevRelay {
       if (open) relay.flush();
       open = false;
       relay.reset();
-      timers.forEach((t) => window.clearTimeout(t));
+      timers.forEach((t) => clock.clearTimer(t));
       timers.clear();
       for (const c of channels.values()) c.close();
       channels.clear();

@@ -20,45 +20,59 @@
 // team B twice. The games' own debug handles (window.__fuse, __crossfire, __power) are
 // read; what happened is left in window.__e2e (fuseLog) for the test to compare.
 //
-// It must stay self-contained (no imports, no outer variables).
+// It must stay self-contained (no imports, no outer variables). The touch helpers it uses are
+// installed in every phone page by scripts/e2e.mjs (addInitScript(installTouch)).
+
+// Runs in every phone page before its scripts: window.__e2eTouch, the helpers every scripted
+// player shares (botMain and the per-game players in scripts/e2e-players/). Coordinates are the
+// arena's logical units (360 x 640); events go to whatever element is under the touch point.
+// Self-contained, like botMain.
+export function installTouch() {
+  const canvas = () => document.querySelector('.game-box canvas');
+  const countdown = () => document.querySelector('.countdown .count');
+  const owner = new Map(); // pointer id -> the element that got its pointerdown
+  function client(x, y) {
+    const r = canvas().getBoundingClientRect();
+    const s = Math.min(r.width / 360, r.height / 640);
+    return { x: r.left + (r.width - 360 * s) / 2 + x * s, y: r.top + (r.height - 640 * s) / 2 + y * s };
+  }
+  function fire(type, id, x, y) {
+    if (!canvas()) return;
+    const c = client(x, y);
+    let el;
+    if (type === 'pointerdown') {
+      el = document.elementFromPoint(c.x, c.y);
+      if (el) owner.set(id, el);
+    } else {
+      el = owner.get(id);
+    }
+    if (!el) return;
+    el.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: id, pointerType: 'touch', isPrimary: id === 1, bubbles: true, cancelable: true,
+        clientX: c.x, clientY: c.y, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+      }),
+    );
+    if (type === 'pointerup') owner.delete(id);
+  }
+  window.__e2eTouch = {
+    canvas,
+    client,
+    down: (id, x, y) => fire('pointerdown', id, x, y),
+    move: (id, x, y) => fire('pointermove', id, x, y),
+    up: (id, x, y) => fire('pointerup', id, x, y),
+    // "GO!" shows for a moment after go; before it the label is Get ready / 3 / 2 / 1.
+    started: () => !countdown() || countdown().textContent === 'GO!',
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    gone: () => !canvas(), // the game left the screen
+  };
+}
 
 export function botMain({ game, role }) {
   return new Promise((resolve) => {
     window.__e2e.snapshot = null; // the bots of some games set this: what to record when the result goes out
-    const canvas = () => document.querySelector('.game-box canvas');
-    const countdown = () => document.querySelector('.countdown .count');
-    // "GO!" shows for a moment after go; before it the label is Get ready / 3 / 2 / 1.
-    const started = () => !countdown() || countdown().textContent === 'GO!';
-
-    // ---- touches
-    const owner = new Map(); // pointer id -> the element that got its pointerdown
-    function client(x, y) {
-      const r = canvas().getBoundingClientRect();
-      const s = Math.min(r.width / 360, r.height / 640);
-      return { x: r.left + (r.width - 360 * s) / 2 + x * s, y: r.top + (r.height - 640 * s) / 2 + y * s };
-    }
-    function fire(type, id, x, y) {
-      if (!canvas()) return;
-      const c = client(x, y);
-      let el;
-      if (type === 'pointerdown') {
-        el = document.elementFromPoint(c.x, c.y);
-        if (el) owner.set(id, el);
-      } else {
-        el = owner.get(id);
-      }
-      if (!el) return;
-      el.dispatchEvent(
-        new PointerEvent(type, {
-          pointerId: id, pointerType: 'touch', isPrimary: id === 1, bubbles: true, cancelable: true,
-          clientX: c.x, clientY: c.y, button: 0, buttons: type === 'pointerup' ? 0 : 1,
-        }),
-      );
-      if (type === 'pointerup') owner.delete(id);
-    }
-    const down = (id, x, y) => fire('pointerdown', id, x, y);
-    const move = (id, x, y) => fire('pointermove', id, x, y);
-    const up = (id, x, y) => fire('pointerup', id, x, y);
+    // ---- touches (shared with the per-game players: installTouch, below)
+    const { canvas, started, down, move, up } = window.__e2eTouch;
 
     // ---- games
     const bots = {

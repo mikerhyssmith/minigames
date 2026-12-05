@@ -2,7 +2,7 @@ import { makeToken, cleanName, normaliseCode } from './logic';
 
 // localStorage can throw (private windows, blocked site data), so every access
 // is guarded and the values also live in memory for the life of the page.
-const KEYS = { token: 'minigames.token', name: 'minigames.name', room: 'minigames.room' } as const;
+const KEYS = { token: 'minigames.token', name: 'minigames.name', room: 'minigames.room', character: 'minigames.character' } as const;
 
 function defaultBacking(): Storage | null {
   try {
@@ -16,8 +16,10 @@ export interface PlayerStore {
   token(): string;
   name(): string;
   room(): string;
+  character(): string;
   saveName(name: string): void;
   saveRoom(code: string): void;
+  saveCharacter(id: string): void;
   clearRoom(): void;
 }
 
@@ -75,6 +77,8 @@ export function createStore(backing: Storage | null = defaultBacking(), random: 
     },
     name: () => cleanName(read(KEYS.name)),
     room: () => normaliseCode(read(KEYS.room)),
+    character: () => read(KEYS.character),
+    saveCharacter: (id) => write(KEYS.character, id),
     saveName: (name) => write(KEYS.name, cleanName(name)),
     saveRoom: (code) => write(KEYS.room, normaliseCode(code)),
     clearRoom: () => remove(KEYS.room),
