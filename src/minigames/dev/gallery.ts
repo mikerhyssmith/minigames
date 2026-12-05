@@ -6,9 +6,10 @@
 import { h, render } from 'preact';
 import '../../shared/theme.css';
 import { PixelText } from '../../ui/pixel-text';
+import { GestureHint } from '../../ui/gesture';
 import {
   ICON, PAL, bar, button, circle, createPixelCanvas, dither, drawSprite, line, nameTag, panel, rect, sprite,
-  teamRamp, text, tag, textWidth, drawGestureHint, GESTURES, type PalName,
+  teamRamp, text, tag, textWidth, GESTURES, type PalName,
 } from '../pixel';
 
 const params = new URLSearchParams(location.search);
@@ -131,41 +132,34 @@ section('UI', 300, (c) => {
 });
 
 // ---------------------------------------------------------------- gestures
-// All eight, animated on the page clock, at 1x (two per row) and 2x (one per row, 90 px wide cells).
+// All eight, animated on the page clock (?freeze=MS stops it), as <GestureHint>:
+// at 1x (180 px wide, with captions) and at 2x (the stage size; clipped to the page width, no caption).
 const CAPTIONS: Record<string, string> = {
   'pull-release': 'PULL BACK, LET GO', 'hold-sides': 'HOLD A SIDE', drag: 'DRAG ACROSS', 'tap-spot': 'TAP HERE',
-  'hold-drag-release': 'HOLD, DRAG, LET GO', 'tap-timing': 'TAP ON GREEN', 'hold-modulate': 'HOLD AND NUDGE', 'tap-rhythm': 'TAP TAP',
+  'hold-drag-release': 'HOLD, DRAG, LET GO', 'tap-timing': 'TAP ON GREEN', 'hold-modulate': 'HOLD AND NUDGE', 'tap-rhythm': 'TAP TWICE',
 };
-const gestureH = 92;
-const gestureBoxes: Array<(t: number) => void> = [];
-function gestureSection(label: string, cols: number, rows: number, cellW: number, scaleUp: number): void {
+const frozen = params.has('freeze') ? Number(params.get('freeze')) : null;
+const clock = (): number => (frozen !== null && Number.isFinite(frozen) ? frozen : performance.now());
+function gestureSection(label: string, scale: number): void {
   heading(label);
   const box = document.createElement('div');
-  box.style.cssText = `position:relative;width:${180 * zoom}px;height:${rows * gestureH * zoom}px`;
   box.dataset.section = label;
+  box.style.cssText = `display:flex;flex-direction:column;gap:${2 * zoom}px;width:${180 * zoom}px`;
   root.appendChild(box);
-  const pc = createPixelCanvas(box, 180, rows * gestureH);
-  gestureBoxes.push((t) => {
-    rect(pc.c, 0, 0, 180, rows * gestureH, PAL.night);
-    GESTURES.forEach((g, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      if (scaleUp === 1) {
-        drawGestureHint(pc.c, g, col * cellW + cellW / 2, row * gestureH + 26, t, CAPTIONS[g]);
-        text(pc.c, g, col * cellW + 2, row * gestureH + 2, { colour: PAL.slate });
-      }
-    });
-    pc.present();
-  });
+  for (const g of GESTURES) {
+    const cell = document.createElement('div');
+    cell.dataset.gesture = g;
+    // The 2x canvas is twice as wide as the page: show its middle.
+    cell.style.cssText = scale === 1 ? '' : `width:${180 * zoom}px;overflow:hidden`;
+    const inner = document.createElement('div');
+    inner.style.cssText = scale === 1 ? '' : `margin-left:${-90 * zoom * (scale - 1)}px`;
+    cell.appendChild(inner);
+    box.appendChild(cell);
+    render(h(GestureHint, { gesture: g, caption: scale === 1 ? CAPTIONS[g] : undefined, now: clock, scale }), inner);
+  }
 }
-gestureSection('Gestures', 2, 4, 90, 1);
-function gestureLoop(): void {
-  const t = performance.now();
-  for (const f of gestureBoxes) f(t);
-  requestAnimationFrame(gestureLoop);
-}
-requestAnimationFrame(gestureLoop);
-(window as unknown as { __gestureT?: number }).__gestureT = 0;
+gestureSection('Gestures 1x', 1);
+gestureSection('Gestures 2x', 2);
 
 // ---------------------------------------------------------------- characters (builder B)
 heading('Characters');

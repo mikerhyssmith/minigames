@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PAL, teamRamp, ALPHA } from '../../src/minigames/pixel/palette';
 import { PX_H, PX_W, choosePixelScale, toPx } from '../../src/minigames/pixel/canvas';
 import { GLYPHS, GLYPH_H, GLYPH_W, ICON, glyphRuns, hasGlyph } from '../../src/minigames/pixel/font';
@@ -267,5 +267,104 @@ describe('ui', () => {
     expect(tag(f.c, 0, 0, 'OUT', PAL.bad)).toEqual({ w: textWidth('OUT') + 4, h: 9 });
     expect(inkOn(PAL.yellow)).toBe(PAL.ink);
     expect(inkOn(PAL.navy)).toBe(PAL.white);
+  });
+});
+
+import { GESTURES, gestureFrame, gestureLength, drawGestureHint, RING_STEPS, RING_STEP_MS } from '../../src/minigames/pixel/hand';
+
+describe('gesture hand', () => {
+  it('has eight gestures with loops of 1600 to 2400 ms', () => {
+    expect(GESTURES.length).toBe(8);
+    for (const g of GESTURES) {
+      expect(gestureLength(g), g).toBeGreaterThanOrEqual(1600);
+      expect(gestureLength(g), g).toBeLessThanOrEqual(2400);
+    }
+  });
+
+  it('is a function of time: loops, no dependence on call order', () => {
+    for (const g of GESTURES) {
+      const len = gestureLength(g);
+      for (const t of [0, 137, 640, 1111, len - 1]) {
+        expect(gestureFrame(g, t + len)).toEqual(gestureFrame(g, t));
+        expect(gestureFrame(g, t + 5 * len)).toEqual(gestureFrame(g, t));
+      }
+      expect(Number.isInteger(gestureFrame(g, 333).dx)).toBe(true);
+    }
+  });
+
+  it('presses land with a 3-step ring that then goes', () => {
+    // tap-spot: up 600, press 200, release 200, up 800
+    expect(gestureFrame('tap-spot', 100).state).toBe('up');
+    expect(gestureFrame('tap-spot', 100).ringStep).toBe(-1);
+    for (let k = 0; k < RING_STEPS; k++) expect(gestureFrame('tap-spot', 600 + k * RING_STEP_MS + 1).ringStep).toBe(k);
+    expect(gestureFrame('tap-spot', 600 + RING_STEPS * RING_STEP_MS + 1).ringStep).toBe(-1);
+    expect(gestureFrame('tap-spot', 700).state).toBe('press');
+    expect(gestureFrame('tap-spot', 850).state).toBe('release');
+  });
+
+  it('hold stays down and a tap does not', () => {
+    const states = (g: (typeof GESTURES)[number]): string[] => {
+      const out: string[] = [];
+      for (let t = 0; t < gestureLength(g); t += 20) out.push(gestureFrame(g, t).state);
+      return out;
+    };
+    const downFor = (g: (typeof GESTURES)[number]): number => states(g).filter((s) => s === 'hold' || s === 'press').length * 20;
+    expect(downFor('tap-spot')).toBeLessThanOrEqual(220);
+    expect(states('hold-modulate').filter((s) => s === 'hold').length * 20).toBeGreaterThanOrEqual(1500);
+    expect(states('hold-sides').filter((s) => s === 'hold').length * 20).toBeGreaterThanOrEqual(1200);
+  });
+
+  it('pull-release shows the pull, the pause and the let-go in order', () => {
+    const seq: string[] = [];
+    for (let t = 0; t < 2000; t += 10) {
+      const f = gestureFrame('pull-release', t);
+      const tag = f.state === 'hold' ? 'pause' : f.state === 'press' && f.dy > 0 ? 'pull' : f.state === 'release' ? 'release' : '';
+      if (tag && seq[seq.length - 1] !== tag) seq.push(tag);
+    }
+    expect(seq).toEqual(['pull', 'pause', 'release']);
+    expect(gestureFrame('pull-release', 1100).dy).toBe(14);
+  });
+
+  it('drag leaves dots behind only while moving', () => {
+    expect(gestureFrame('drag', 100).trail.length).toBe(0);
+    expect(gestureFrame('drag', 900).trail.length).toBeGreaterThan(1);
+    expect(gestureFrame('tap-spot', 650).trail.length).toBe(0);
+  });
+
+  it('tap-rhythm taps twice per loop', () => {
+    let presses = 0;
+    let prev = '';
+    for (let t = 0; t < 2000; t += 10) {
+      const s = gestureFrame('tap-rhythm', t).state;
+      if (s === 'press' && prev !== 'press') presses++;
+      prev = s;
+    }
+    expect(presses).toBe(2);
+  });
+
+  beforeAll(() => {
+    (globalThis as unknown as { document: unknown }).document = {
+      createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillRect() {}, set fillStyle(_v: string) {} }) }),
+    };
+  });
+  afterAll(() => {
+    delete (globalThis as unknown as { document?: unknown }).document;
+  });
+
+  it('draws only palette colours and whole px', () => {
+    const allowed = new Set<string>(Object.values(PAL));
+    for (const g of GESTURES) {
+      for (let t = 0; t < gestureLength(g); t += 70) {
+        const f = fake();
+        // sprites need a canvas; draw with a stub that records drawImage
+        (f.c as unknown as { drawImage: () => void }).drawImage = () => {};
+        (f.c as unknown as { strokeRect: () => void }).strokeRect = () => {};
+        drawGestureHint(f.c, g, 90, 60, t, 'TAP TWICE');
+        for (const k of f.calls) {
+          expect(allowed.has(k.colour), `${g} ${k.colour}`).toBe(true);
+          for (const v of [k.x, k.y, k.w, k.h]) expect(Number.isInteger(v)).toBe(true);
+        }
+      }
+    }
   });
 });
