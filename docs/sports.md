@@ -578,12 +578,17 @@ the whole goal; flight time falls from 700 ms to 440 ms; from shot 8 some
 shots bend in the last 40% of their flight (the shadow shows the true line).
 `LAST PENALTY` on shot 12. The run-up angle hints at the side (seeded, true
 seven times in ten): a newcomer can ignore it, a good keeper reads it for the
-fast late shots.
+fast late shots, which a 250 ms reaction cannot reach from the ball alone
+(`FAST NOW: READ THE RUN-UP`, and the run-up rule said in words at shot 3).
+A dotted guide shows where the shadow will end: for the first 40% of the
+flight on shots 1 to 4, 20% on shots 5 to 8, none from shot 9 (fix 3: two
+cold critics could not read the shadow's end, above all its height). The one
+stay-put shot is always low (`STRAIGHT AND LOW? STAY PUT`).
 
 **Numbers.** Goal mouth 240 x 100 u (x 60 to 300, y 220 to 320), sized to
 the keeper: about 60 u tall (the rig's `normal` figure is about 30 px), with
 the reach the dives give through `handAt`. Dive time
-150 ms plus distance / 900 u/s (about 290 ms to a corner). Save if the gloves
+120 ms plus distance / 900 u/s (about 260 ms to a corner; fix 3, from 150). Save if the gloves
 are within 30 u of the ball as it crosses the line, or the ball is within
 34 u of the keeper's centre and he has not dived (fix 1: 26 and 30 left a
 decent newcomer at 4 saves). A dive before the
