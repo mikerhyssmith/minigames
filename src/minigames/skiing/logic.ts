@@ -22,10 +22,13 @@ export const NET_R = 340;
 export const WIDE_GAP = 140;       // gates 1 to 6: wide (1 to 4 are also fixed and gently offset: T3, not seeded)
 export const GAP = 120;            // every later gate
 export const FIXED_GATES = 4;
-export const WIDE_GATES = 6;       // gates 1 to 6 have the wide gap (no gate-5 trap)
-export const EASY_GATES = 8;       // offsets stay at most EASY_OFFSET through this gate, then grow to OFFSET_MAX
-export const EASY_OFFSET = 50;
-export const OFFSET_CURVE = 1;     // offsets grow as k^OFFSET_CURVE from gate 9 to 36 (more than 1: easy for longer)
+export const WIDE_GATES = 8;       // gates 1 to 8 have the wide gap
+export const TEACH_GATES = 8;      // gates 5 to 8 are the teaching turns: wide, but offset TEACH_MIN to TEACH_MAX, so straight misses
+export const TEACH_MIN = 65;
+export const TEACH_MAX = 75;
+export const EASY_OFFSET = 50;       // from gate 9 the offsets grow from here to OFFSET_MAX
+export const SMOOTH_FROM = 26;     // from this gate the offset changes by at most SMOOTH_STEP u a gate (no jump into the last eight)
+export const SMOOTH_STEP = 10;
 export const GATE_TOL = 4;        // u of tolerance either side of the gap, for the skier's boots
 export const FINAL_GATE = 29;      // FINAL GATES: the leader reaching this gate (the last eight)
 export const OFFSET_MIN = 40;      // gate centre = 180 +- (OFFSET_MIN to OFFSET_MAX), alternating sides
@@ -33,7 +36,7 @@ export const OFFSET_MAX = 84;
 const FIXED_CENTRES = [210, 140, 225, 125]; // gates 1 to 4 (offsets 30, 40, 45, 55: they alternate)
 
 export const DURATION_MS = 45000;  // meta.durationMs (test/minigames/skiing.test.ts checks)
-export const PAR_MS = 40000;       // meta.par: the weak person's median (the test checks they agree)
+export const PAR_MS = 43000;       // meta.par: the weak person's median (the test checks they agree)
 export const STEP_MS = 1000 / 60;  // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 
@@ -66,8 +69,9 @@ export interface Gate {
 
 const cache = new Map<number, Gate[]>();
 
-// The 36 gates for a seed. Gates 1 to 4 do not depend on it. Gates 5 and 6 are wide too. Offsets stay at most
-// 50 u through gate 8, then grow to 84 and alternate sides; the last eight are the widest swings.
+// The 36 gates for a seed. Gates 1 to 4 do not depend on it. Gates 5 to 8 are wide too but offset 65 to 75 u
+// (they teach the turn), then the offsets grow to 84 with a seeded jitter (at most 10 u a gate from gate 26), alternating sides
+// from a seeded first side; the last eight are the widest swings.
 export function buildCourse(seed: number): Gate[] {
   const hit = cache.get(seed);
   if (hit) return hit;
@@ -81,18 +85,31 @@ export function buildCourse(seed: number): Gate[] {
       gates.push({ n, d, cx, gap: WIDE_GAP, side: cx > START_X ? 1 : -1 });
       continue;
     }
+    gates.push({ n, d, cx: START_X, gap: n <= WIDE_GATES ? WIDE_GAP : GAP, side: 1 }); // the centre and side come below
+  }
+  // offsets: the teaching turns (gates 5 to 8), then growing from EASY_OFFSET to OFFSET_MAX with a seeded jitter
+  const offs: number[] = [];
+  for (let n = FIXED_GATES + 1; n <= GATES; n++) {
     let off: number;
-    if (n <= EASY_GATES) {
-      const base = OFFSET_MIN + (EASY_OFFSET - OFFSET_MIN) * ((n - FIXED_GATES - 1) / (EASY_GATES - FIXED_GATES - 1));
-      off = Math.round(Math.max(OFFSET_MIN, Math.min(EASY_OFFSET, base + (rng.next() - 0.5) * 2 * 6)));
-    } else {
-      const k = (n - EASY_GATES - 1) / (GATES - EASY_GATES - 1); // 0..1
-      const base = EASY_OFFSET + (OFFSET_MAX - EASY_OFFSET) * Math.pow(k, OFFSET_CURVE);
-      const jitter = (rng.next() - 0.5) * 2 * 10 * (1 - 0.5 * k);
+    if (n <= TEACH_GATES) off = TEACH_MIN + Math.round(rng.next() * (TEACH_MAX - TEACH_MIN));
+    else {
+      const k = (n - TEACH_GATES - 1) / (GATES - TEACH_GATES - 1); // 0..1
+      const base = EASY_OFFSET + (OFFSET_MAX - EASY_OFFSET) * k;
+      const jitter = (rng.next() - 0.5) * 2 * 14 * (1 - 0.5 * k);
       off = Math.round(Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, base + jitter)));
     }
-    const side: 1 | -1 = n % 2 === 1 ? 1 : -1; // gate 1 is on the right: odd gates right, even left
-    gates.push({ n, d, cx: START_X + side * off, gap: n <= WIDE_GATES ? WIDE_GAP : GAP, side });
+    if (n >= SMOOTH_FROM) {
+      const prev = offs[offs.length - 1]!;
+      off = Math.max(prev - SMOOTH_STEP, Math.min(prev + SMOOTH_STEP, off));
+    }
+    offs.push(off);
+  }
+  // the side of the first seeded gate is seeded; then the slalom alternates
+  const firstSide: 1 | -1 = rng.next() < 0.5 ? 1 : -1;
+  for (let n = FIXED_GATES + 1; n <= GATES; n++) {
+    const g = gates[n - 1]!;
+    g.side = (n - FIXED_GATES) % 2 === 1 ? firstSide : (-firstSide as 1 | -1);
+    g.cx = START_X + g.side * offs[n - FIXED_GATES - 1]!;
   }
   cache.set(seed, gates);
   return gates;
@@ -353,18 +370,72 @@ export function turnNow(s: Core, gates: Gate[], hold: Hold): Hold {
   return 0;
 }
 
-// NETS!: heading for the nets at speed, carrying on as it is (looks 0.6 s ahead); the side of the net, or 0.
-export function netsAhead(s: Core, gates: Gate[], hold: Hold): 1 | -1 | 0 {
-  if (s.onNet || Math.abs(s.vx) < 90 && hold === 0 && Math.abs(s.vx) < 40) return 0;
-  const sim = copyCore(s);
-  for (let i = 0; i < 36; i++) {
-    const side = sim.vx > 0 ? 1 : -1;
-    const nx = sim.x + sim.vx * DT;
-    if ((side === 1 && nx >= NET_R) || (side === -1 && nx <= NET_L)) return Math.abs(s.vx) >= 90 ? side : 0;
-    advance(sim, hold, gates);
-    if (sim.onNet) return Math.abs(s.vx) >= 90 ? (sim.x >= NET_R ? 1 : -1) : 0;
-  }
+// The turn prompt comes TURN_LEAD_MS before the last moment a turn would still make the gate: it fires when turnNow says so
+// now, or would say so after the skier has carried on as it is for that long.
+export const TURN_LEAD_MS = 300;
+export function turnPrompt(s: Core, gates: Gate[], hold: Hold): Hold {
+  const now = turnNow(s, gates, hold);
+  if (now !== 0) return now;
+  const future = copyCore(s);
+  for (let i = 0; i < Math.round(TURN_LEAD_MS / STEP_MS); i++) advance(future, hold, gates);
+  if (future.next !== s.next) return 0; // the gate will be crossed by then
+  return turnNow(future, gates, hold);
+}
+
+// NETS AHEAD: within NET_WARN_U of a net and heading for it (carving towards it, or already drifting that way); the side of
+// the net, or 0. Silent anywhere else on the slope.
+export const NET_WARN_U = 40;
+export function netsAhead(s: Core, _gates: Gate[], hold: Hold): 1 | -1 | 0 {
+  if (s.onNet) return 0;
+  if (s.x - NET_L <= NET_WARN_U && (s.vx < -20 || (hold === -1 && s.vx <= 0))) return -1;
+  if (NET_R - s.x <= NET_WARN_U && (s.vx > 20 || (hold === 1 && s.vx >= 0))) return 1;
   return 0;
+}
+
+// ---------------------------------------------------------------- the run, told every 2 s (a reload rebuilds from it)
+// ['p', t, d, x, vx, v, missed] in whole units: with no input on the channel, this and the replayed ['x', gate] are all a
+// phone that reloads has of its own run; it carries on from the newest one with no input (the skier drifts on, then tucks).
+export const PROGRESS_TAG = 'p';
+export const PROGRESS_EVERY_MS = 2000;
+export interface Progress { t: number; d: number; x: number; vx: number; v: number; missed: number }
+export const progressMessage = (s: Core & { t: number }): unknown[] => [
+  PROGRESS_TAG, Math.round(s.t), Math.round(s.d), Math.round(s.x), Math.round(s.vx), Math.round(s.v), s.missed,
+];
+export function parseProgress(data: unknown): Progress | null {
+  if (!Array.isArray(data) || data[0] !== PROGRESS_TAG || data.length !== 7) return null;
+  const [t, d, x, vx, v, missed] = data.slice(1) as unknown[];
+  for (const n of [t, d, x, vx, v, missed]) if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  const p = { t: t as number, d: d as number, x: x as number, vx: vx as number, v: v as number, missed: missed as number };
+  if (p.t < 0 || p.t > DURATION_MS || p.d < 0 || p.d > FINISH_D || p.x < 0 || p.x > 360 || p.missed < 0 || p.missed > GATES || !Number.isInteger(p.missed)) return null;
+  return p;
+}
+
+// Puts a fresh state where the player was when it last said so: no steering since, gates already crossed counted by
+// distance, the misses it had told the channel (`missedGates`, the replayed ['x', gate]) kept.
+export function restoreFrom(s: SkiState, p: Progress, missedGates: Iterable<number>): void {
+  s.step = Math.round(p.t / STEP_MS);
+  s.t = s.step * STEP_MS;
+  s.d = p.d;
+  s.x = p.x;
+  s.vx = p.vx;
+  s.v = p.v;
+  s.hold = 0;
+  s.next = s.gates.filter((g) => g.d <= p.d).length;
+  s.missed = p.missed;
+  s.missedGates = Array.from(new Set(missedGates)).filter((n) => n <= s.next).sort((a, b) => a - b).slice(0, p.missed);
+  s.facing = faceOf(p.vx, s.facing);
+  s.onNet = false;
+  s.netAt = -1e9;
+  s.trail = [];
+  s.labels = [];
+  s.flashes = [];
+}
+
+// Runs a state forward with no input to game time `toMs` (a reload catching up); the events on the way.
+export function catchUp(s: SkiState, toMs: number): SkiEvent[] {
+  const out: SkiEvent[] = [];
+  while (!s.finished && s.step * STEP_MS < toMs - 1e-6) out.push(...step(s));
+  return out;
 }
 
 // ---------------------------------------------------------------- pose codes on the wire

@@ -24,6 +24,10 @@ export const PX_PER_X = 0.5;         // px across per u
 export const TOP = 30;               // the slope starts under the HUD and the strip
 export const HEAD_TOP = SKIER_Y - 31;
 const LABEL_H = 21;
+export const TAG_HIDE_U = 40;        // the per-gate MISS +2s tag hides this close to the gate
+export const NAME_HIDE_U = 30;       // a rival's name tag hides this close to you
+export const HINT_MS = 2000;         // the HOLD boxes stay this long after go
+export const HINT_GATE_U = 200;      // ...or until the next gate is this close
 export const NOTE_Y = TOP + 11;      // the 1x words (turn now, nets, tuck): in the course already skied, over the skier's head
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const initial = (p: { name: string }): string => (Array.from(p.name.trim())[0] ?? '?').toUpperCase();
@@ -39,7 +43,8 @@ export interface RivalView {
   finished: boolean;
   kind: 'figure' | 'marker' | 'edge' | 'mark';
   trail: Array<{ x: number; d: number }>;
-  gapMs: number;           // how far ahead (+) or behind (-) of you, in ms at the projection speed
+  gapMs: number;           // how far ahead (+) or behind (-) of you down the course, in ms at the projection speed (top or bottom)
+  standMs: number | null;  // their projected finish minus yours, ms: the standing an edge chip shows (null: not known)
   pace: number;            // distance rank among the rivals (0 nearest)
 }
 
@@ -53,7 +58,7 @@ export interface PhoneView {
   rows: RivalRow[];
   rivals: RivalView[];
   hint: boolean;           // the gesture hint and the HOLD halves are up
-  warn: { text: string; side: 1 | -1 } | null; // TURN NOW / NETS!
+  warn: { kind: 'turn' | 'nets'; side: 1 | -1 } | null; // TURN with an arrow / NETS AHEAD with an arrow, towards the side
   tuckNote: boolean;       // LET GO = TUCK = FASTER
   netNote: boolean;        // NETS SLOW YOU (the first time)
   finalGates: boolean;     // FINAL GATES (2 s)
@@ -199,11 +204,13 @@ function drawGates(c: C, s: SkiState, me: number, clock: number, now: number): v
     }
     if (st === 'next') {
       triangleDown(c, Math.round((xl + xr) / 2), y - 20, PAL.yellow);
-      // the rule, on the gate itself (T6)
-      const wTag = textWidth('MISS +2s') + 4;
-      const room = PX_W - 12;
-      if (xr + 9 + wTag <= room) tag(c, xr + 9, y - 10, 'MISS +2s', PAL.orange);
-      else tag(c, xl - 9 - wTag, y - 10, 'MISS +2s', PAL.orange);
+      // the rule, on the gate itself (T6): gone when the skier is within 40 u of it
+      if (Math.abs(g.d - me) >= TAG_HIDE_U) {
+        const wTag = textWidth('MISS +2s') + 4;
+        const room = PX_W - 12;
+        if (xr + 9 + wTag <= room) tag(c, xr + 9, y - 10, 'MISS +2s', PAL.orange);
+        else tag(c, xl - 9 - wTag, y - 10, 'MISS +2s', PAL.orange);
+      }
     }
   }
 }
@@ -263,6 +270,17 @@ function drawMe(c: C, v: PhoneView): void {
   drawCharacter(c, x, SKIER_Y, { character: v.me.character as never, colour: v.me.colour, anim, t: at, view: 'side', facing: s.facing });
 }
 
+// A rival's name tag (above its head) must never sit on your skier: hidden when it would touch your figure, or the rival
+// is within NAME_HIDE_U of you down the course.
+let myX = 90;
+let myD = 0;
+function tagOnMe(_c: C, x: number, y: number): boolean {
+  const tag = { x: x - 24, y: y - 41, w: 48, h: 11 };
+  const me = skierBox(myX / PX_PER_X);
+  const overlap = tag.x < me.x + me.w && tag.x + tag.w > me.x && tag.y < me.y + me.h && tag.y + tag.h > me.y;
+  return overlap || Math.abs((y - SKIER_Y) / PX_PER_D) < NAME_HIDE_U + 0 * myD;
+}
+
 function drawRival(c: C, r: RivalView, me: number, near: boolean, ghostClock: number): void {
   const x = xPx(r.x);
   const y = yPx(r.d, me);
@@ -274,7 +292,7 @@ function drawRival(c: C, r: RivalView, me: number, near: boolean, ghostClock: nu
       character: r.player.character as never, colour: r.player.colour, anim: pv.anim,
       t: pv.anim === 'skiPushOff' || pv.anim === 'fall' || pv.anim === 'cheer' ? ghostClock % 900 : ghostClock, view: 'side', facing: pv.facing, ghost: true,
     });
-    if (near) nameTag(c, x, y - 41, r.player.name.toUpperCase().slice(0, 6), r.player.colour);
+    if (near && !tagOnMe(c, x, y)) nameTag(c, x, y - 41, r.player.name.toUpperCase().slice(0, 6), r.player.colour);
   } else if (r.kind === 'marker' || r.kind === 'mark') {
     marker(c, x, y, r.player.colour);
     text(c, initial(r.player), x + 4, y - 3, { colour: ramp.dark, shadow: false });

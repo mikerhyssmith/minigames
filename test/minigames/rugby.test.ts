@@ -5,17 +5,20 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  ATTACK_LEN, DRAG_CAP, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
-  STEP_MS, TRY_PAUSE_MS, addDrag, dropPending, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
+  ATTACK_LEN, COMMIT_DIST, DRAG_CAP, FIRST_LINE_AHEAD, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
+  STEP_MS, TRY_PAUSE_MS, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
 
-// ---------------------------------------------------------------- the skill test's players
-// Named constants: every number a person has is here. Times are game time, never frame time.
 const CAP_STEP = (DRAG_CAP * STEP_MS) / 1000; // the most a step may move him
-const STRONG = { trig: 0.19, trigSd: 0.05, reactMs: 200, reactSd: 50, stepSd: 10 };            // s to contact, then ms, u
-const WEAK = { trig: 0.32, trigSd: 0.1, reactMs: 350, reactSd: 100, stepSd: 25, again: 0.23, againSd: 0.07, clear: 100 };
+// ---------------------------------------------------------------- the skill test's players
+// Named constants: every number a person has is here. Times are game time, never frame time. Every player steers through
+// the model the phone has: a finger moves the target x (a swipe is spread over SWIPE_STEPS steps, about 0.1 s) and the
+// runner goes to it at up to 450 u/s.
+const SWIPE_STEPS = 2;
 const SIDELINE_MARGIN = 45;
+const STRONG = { reactMs: 150, reactSd: 50, stepSd: 10, clear: 56 };  // reaction to a red arrow (ms), step-size error (u), clear air wanted (u)
+const WEAK = { reactMs: 330, reactSd: 100, stepSd: 25, clear: 70 };  // ... and how far past the defender it aims
 
 function gauss(rand: () => number): number {
   let u = 0;
@@ -24,81 +27,56 @@ function gauss(rand: () => number): number {
 }
 
 type Policy = (s: RugbyState) => number;
-interface Snap { id: number; x: number; y: number; passed: boolean }
 
-// Watches the defender it will meet. When the time to contact falls under its trigger it picks a goal (the widest gap for
-// the strong player, the near side for the weak one) from what it saw `react` ms ago and steps there.
+// Where a defender will be when he reaches the runner's row, if he keeps his heading.
+function arrival(s: RugbyState, d: RugbyState['defenders'][number]): number {
+  const tc = Math.max(0, (d.y - s.y) / Math.max(60, RUN_SPEED + d.speed * Math.cos(d.a)));
+  return d.x + Math.sin(d.a) * d.speed * tc;
+}
+
+// Waits for a defender's arrow to turn red, reacts after a delay, and swipes once: the strong player to the widest gap in
+// the line (with a small error), the weak one to the nearer side of the defender (with a bigger one).
 function person(kind: 'strong' | 'weak', rand: () => number): Policy {
-  const p = kind === 'strong' ? STRONG : { ...WEAK };
-  const hist: Snap[][] = [];
-  const engaged = new Map<number, { n: number; trig: number; react: number; done: boolean }>();
-  let move = 0;
-  const feed = (): number => {
-    const m = Math.max(-CAP_STEP, Math.min(CAP_STEP, move));
-    move -= m;
-    return m;
-  };
+  const p = kind === 'strong' ? STRONG : WEAK;
+  const engaged = new Map<number, { at: number; done: boolean }>();
+  let rest = 0; // the swipe still to deliver
   return (s) => {
-    hist.push(s.defenders.map((d) => ({ id: d.id, x: d.x, y: d.y, passed: d.passed })));
-    if (hist.length > 40) hist.shift();
     if (s.mode !== 'run') {
-      move = 0;
+      rest = 0;
       return 0;
     }
-    if (Math.abs(move) > 0.01) return feed();
-    let best: (typeof s.defenders)[number] | null = null;
-    let bd = 1e9;
     for (const d of s.defenders) {
-      if (d.passed || d.y < s.y) continue;
-      const dist = Math.hypot(d.x - s.x, d.y - s.y);
-      if (dist < bd) {
-        bd = dist;
-        best = d;
-      }
+      if (d.passed || !d.committed || engaged.has(d.id)) continue;
+      engaged.set(d.id, { at: d.commitAt! + Math.max(60, p.reactMs + gauss(rand) * p.reactSd), done: false });
     }
-    if (!best) return 0;
-    let e = engaged.get(best.id);
-    if (!e) {
-      e = { n: 0, trig: p.trig + gauss(rand) * p.trigSd, react: Math.max(60, p.reactMs + gauss(rand) * p.reactSd), done: false };
-      engaged.set(best.id, e);
-    }
-    const tte = Math.max(0, bd - 22) / Math.max(80, runSpeed(s) + best.speed);
-    if (e.done || tte > e.trig) return 0;
-    if (best.fixed && Math.abs(best.x - s.x) > 34) {
+    for (const d of s.defenders) {
+      const e = engaged.get(d.id);
+      if (!e || e.done || d.passed || s.t < e.at) continue;
+      for (const z of s.defenders) if (z.committed) { const ze = engaged.get(z.id); if (ze && s.t >= ze.at - 60) ze.done = true; } // one swipe answers the arrows that are red
       e.done = true;
-      return 0;
-    }
-    e.n++;
-    const again = kind === 'weak' ? WEAK.again : 0;
-    if (e.n >= (again ? 2 : 1)) e.done = true;
-    else e.trig = WEAK.again + gauss(rand) * WEAK.againSd;
-    const snap = hist[hist.length - 1 - Math.min(hist.length - 1, Math.round(e.react / STEP_MS))]!;
-    const live = snap.filter((d) => !d.passed);
-    const where = (d: Snap): number => {
-      const full = s.defenders.find((z) => z.id === d.id);
-      if (!full) return d.x;
-      const closing = RUN_SPEED + full.speed * Math.cos(full.a);
-      const tc = Math.max(0, (d.y - s.y) / Math.max(60, closing));
-      return d.x + Math.sin(full.a) * full.speed * tc;
-    };
-    let goal: number;
-    if (kind === 'strong') {
-      const walls = [FIELD_L, ...live.map(where).sort((a, b) => a - b), FIELD_R];
-      let bg: { w: number; mid: number } | null = null;
-      for (let i = 0; i + 1 < walls.length; i++) {
-        const w = walls[i + 1]! - walls[i]! - (i === 0 || i + 2 === walls.length ? 25 : 0);
-        if (!bg || w > bg.w) bg = { w, mid: (walls[i]! + walls[i + 1]!) / 2 };
+      let goal: number;
+      if (kind === 'strong') {
+        // the nearest spot with clear air round every defender still to come
+        const live = s.defenders.filter((z) => !z.passed).map((z) => arrival(s, z));
+        const spots = live.flatMap((px) => [px - STRONG.clear, px + STRONG.clear]).filter((c) => c >= SIDELINE_MARGIN && c <= FIELD_R - 25);
+        const free = spots.filter((c) => live.every((px) => Math.abs(c - px) >= STRONG.clear - 2));
+        const pool = free.length > 0 ? free : spots.length > 0 ? spots : [s.x];
+        goal = pool.reduce((best, c) => (Math.abs(c - s.x) < Math.abs(best - s.x) ? c : best));
+      } else {
+        const px = arrival(s, d);
+        const side = s.x === px ? (s.x < 180 ? -1 : 1) : Math.sign(s.x - px);
+        goal = px + side * WEAK.clear;
       }
-      goal = bg!.mid;
-    } else {
-      const tgt = live.find((d) => d.id === best!.id) ?? { id: best.id, x: best.x, y: best.y, passed: false };
-      const tx = where(tgt);
-      const side = s.x === tx ? (s.x < 180 ? -1 : 1) : Math.sign(s.x - tx);
-      goal = tx + side * WEAK.clear;
+      goal = Math.max(SIDELINE_MARGIN, Math.min(FIELD_R - 25, goal + gauss(rand) * p.stepSd));
+      if (process.env.RUGBY_DEBUG === kind) console.log(kind, 'act', (s.t / 1000).toFixed(2), 'x', Math.round(s.x), 'goal', Math.round(goal), 'defs', s.defenders.map((z) => `${Math.round(z.x)},${Math.round(z.y - s.y)}${z.committed ? 'c' : ''}`).join(' '));
+      rest = goal - s.tx;
+      break;
     }
-    goal = Math.max(SIDELINE_MARGIN, Math.min(FIELD_R - 25, goal));
-    move = goal - s.x + gauss(rand) * p.stepSd;
-    return feed();
+    if (Math.abs(rest) < 0.01) return 0;
+    const m = rest / Math.max(1, SWIPE_STEPS);
+    const dx = Math.abs(rest) < 2 ? rest : m;
+    rest -= dx;
+    return dx;
   };
 }
 
@@ -106,18 +84,18 @@ const POLICIES: Record<string, (rand: () => number) => Policy> = {
   strong: (r) => person('strong', r),
   weak: (r) => person('weak', r),
   idle: () => () => 0,
-  // full left and full right, alternately, at 2 Hz
+  // full left and full right, alternately, at 2 Hz (a swipe of 90 u each way)
   zigzag: () => {
     let t = 0;
     return () => {
       t += STEP_MS;
-      return (Math.floor(t / 250) % 2 === 0 ? -1 : 1) * CAP_STEP;
+      return (Math.floor(t / 250) % 2 === 0 ? -1 : 1) * 90 * STEP_MS / 250;
     };
   },
   // drags slowly to one side and keeps going
   drift: () => () => (120 * STEP_MS) / 1000,
   // runs 40 u inside one touchline
-  hugger: () => (s) => Math.max(-CAP_STEP, Math.min(CAP_STEP, FIELD_L + 40 - s.x)),
+  hugger: () => (s) => FIELD_L + 40 - s.tx,
 };
 
 interface Played { score: number; tries: number; metres: number; s: RugbyState }
@@ -128,8 +106,8 @@ function play(kind: string, seed: number): Played {
   const policy = POLICIES[kind]!(() => rng.next());
   for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
     addDrag(s, policy(s));
-    step(s);
-    dropPending(s); // a frame per step
+    const ev = step(s);
+    if (process.env.RUGBY_DEBUG === kind && seed === 1) for (const e of ev) if (e.kind !== 'timeup') console.log(kind, (s.t / 1000).toFixed(2), JSON.stringify(e), 'x', Math.round(s.x), 'a', s.attack, 'l', s.line, 'def', s.defenders.map((d) => `${Math.round(d.x)},${Math.round(d.y - s.y)}${d.committed ? 'c' : ''}`).join(' '));
   }
   return { score: scoreOf(s), tries: s.tries, metres: metresOf(s), s };
 }
@@ -157,37 +135,44 @@ describe('Breakaway: the numbers agree with the meta and the kit', () => {
 });
 
 describe('Breakaway: the rules', () => {
-  it('moves the runner by exactly the drag, capped at 280 u/s, and drops the excess', () => {
+  it('a slow drag is followed 1:1', () => {
     const s = createState(1);
-    step(s); // settle
+    step(s);
     const x0 = s.x;
-    addDrag(s, 2);
-    step(s);
-    expect(s.x - x0).toBeCloseTo(2, 6);
-    const x1 = s.x;
-    addDrag(s, 100);
-    step(s);
-    expect(s.x - x1).toBeCloseTo(CAP_STEP, 6);
-    const x2 = s.x;
-    dropPending(s); // the end of the frame
-    step(s); // the excess was dropped, not stored
-    expect(s.x).toBeCloseTo(x2, 6);
+    for (let i = 0; i < 30; i++) { // 0.5 s at 80 u/s, well under the cap
+      addDrag(s, (80 * STEP_MS) / 1000);
+      step(s);
+    }
+    expect(s.tx - x0).toBeCloseTo(40, 6);
+    expect(Math.abs(s.x - s.tx)).toBeLessThan(2);
   });
 
-  it('a slow phone that runs two steps in a frame still moves at the cap, not at half of it', () => {
+  it('a 240 u swipe in 300 ms puts the runner 240 u across within 0.6 s, whatever the frame rate', () => {
+    for (const stepsPerFrame of [1, 2, 4]) {
+      const s = createState(1);
+      s.x = s.tx = 60;
+      s.xs = [60];
+      s.defenders = []; // nobody to tackle him in this test
+      let frames = 0;
+      for (let i = 0; i < Math.round(600 / STEP_MS); i += stepsPerFrame, frames++) {
+        const swiping = i * STEP_MS < 300;
+        if (swiping) addDrag(s, (240 * STEP_MS * stepsPerFrame) / 300); // the finger moves once a frame
+        for (let k = 0; k < stepsPerFrame; k++) step(s);
+      }
+      expect(s.x, `${stepsPerFrame} steps a frame`).toBeGreaterThanOrEqual(60 + 240 - 1);
+    }
+  });
+
+  it('never moves faster than 450 u/s, and the target stays on the pitch', () => {
     const s = createState(1);
+    s.defenders = [];
     step(s);
     const x0 = s.x;
-    addDrag(s, 100);
+    addDrag(s, 1000);
+    expect(s.tx).toBe(FIELD_R);
     step(s);
-    step(s); // the second step of the same frame
-    dropPending(s);
-    expect(s.x - x0).toBeCloseTo(2 * CAP_STEP, 6);
-    addDrag(s, 1);
-    step(s);
-    step(s);
-    dropPending(s);
-    expect(s.x - x0).toBeCloseTo(2 * CAP_STEP + 1, 6); // a small drag is used once
+    expect(s.x - x0).toBeCloseTo(CAP_STEP, 6);
+    expect(CAP_STEP * 60).toBeCloseTo(450, 6);
   });
 
   it('runs up the pitch on his own, building to full speed', () => {
@@ -197,14 +182,63 @@ describe('Breakaway: the rules', () => {
     expect(runSpeed(s)).toBeCloseTo(RUN_SPEED, 0);
   });
 
-  it('puts the first line a fixed distance ahead and its defenders in the field', () => {
+  it('sets the first line far ahead with one standing defender, and later lines LINE_GAP ahead', () => {
     const s = createState(4);
-    expect(s.defenders.length).toBeGreaterThan(0);
-    for (const d of s.defenders) {
-      expect(d.y - s.y).toBeCloseTo(LINE_GAP, 0);
+    expect(s.defenders).toHaveLength(1);
+    expect(s.defenders[0]!.fixed).toBe(true);
+    expect(s.defenders[0]!.y - s.y).toBeCloseTo(FIRST_LINE_AHEAD, 0);
+    expect(FIRST_LINE_AHEAD).toBeGreaterThanOrEqual(600);
+    const t = createState(4);
+    t.attack = 2;
+    t.line = 1;
+    spawnLine(t);
+    expect(t.defenders.length).toBeGreaterThan(1);
+    for (const d of t.defenders) {
+      expect(Math.abs(d.y - t.y - LINE_GAP)).toBeLessThanOrEqual(depthOf(2));
       expect(d.x).toBeGreaterThanOrEqual(FIELD_L);
       expect(d.x).toBeLessThanOrEqual(FIELD_R);
     }
+  });
+
+  it('an idle runner is not touched in the first 3 s, on any seed', () => {
+    for (const seed of SEEDS) {
+      const s = createState(seed);
+      let first = Infinity;
+      for (let i = 0; i < 400 && first === Infinity; i++) if (step(s).some((e) => e.kind === 'tackle')) first = s.t;
+      expect(first, `seed ${seed}`).toBeGreaterThanOrEqual(3000);
+    }
+  });
+
+  it('a new line never sets up within 90 u of the try line, and never behind it', () => {
+    for (const y of [0, 600, 1100, 1300, 1410, 1440, 1500]) {
+      const s = createState(3);
+      s.attack = 4;
+      s.line = 2;
+      s.y = y;
+      spawnLine(s);
+      for (const d of s.defenders) {
+        expect(d.y, `y ${y}`).toBeLessThanOrEqual(ATTACK_LEN);
+        if (ATTACK_LEN - y > TRY_CLEAR) expect(d.y - 0, `y ${y}`).toBeLessThanOrEqual(ATTACK_LEN - TRY_CLEAR + depthOf(4));
+      }
+    }
+  });
+
+  it('a defender commits 130 u out: a crouch, a slow turn, and he aims at where the runner has been, not 0.3 s ahead', () => {
+    const s = createState(1);
+    s.defenders = [];
+    step(s);
+    s.defenders = [{ id: 99, x: 180, y: s.y + 400, a: 0, speed: 180, fixed: false, committed: false, commitAt: null, passed: false, born: 0, lungeAt: null }];
+    const d = s.defenders[0]!;
+    let at = -1;
+    for (let i = 0; i < 200 && !d.committed; i++) {
+      step(s);
+      if (d.committed) at = i;
+    }
+    expect(d.committed).toBe(true);
+    expect(Math.hypot(d.x - s.x, d.y - s.y)).toBeLessThanOrEqual(COMMIT_DIST + 8);
+    expect(at).toBeGreaterThan(0);
+    expect(d.commitAt).toBeGreaterThan(0);
+    expect(COMMIT_DIST).toBe(130);
   });
 
   it('gives seeds 1, 2 and 3 different lines, and the same seed the same line', () => {
@@ -281,7 +315,6 @@ describe('Breakaway: the result message and a reload', () => {
     for (; at < Math.round(18000 / STEP_MS); at++) {
       addDrag(s, policy(s));
       const ev = step(s);
-      dropPending(s);
       if (ev.some((e) => e.kind === 'tackle' || e.kind === 'try')) sent.push(resultMessage(s));
     }
     expect(sent.length).toBeGreaterThan(0);

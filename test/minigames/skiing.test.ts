@@ -19,7 +19,7 @@ import {
   NET_CUT, NET_FALL_MS, NET_L, NET_R, OFFSET_MAX, OFFSET_MIN, PAR_MS, PUSH_MS, SCORE_MAX, SCORE_MIN, START_X, STEP_MS, STRONG, TUCK_ACCEL,
   V_MAX, V_MIN, WIDE_GAP, advance, applyOwnResult, buildCourse, createState, dnfScore, faceOf, finishScore, gapText, lineX, missMessage, netsAhead,
   newCore, parCode, parD, parseMiss, parseResult, poseCode, poseView, projectMs, resultMessage, resultSpec, resultText, runPolicy, setHold,
-  sideOfPress, step, strongPolicy, turnNow, parX, PAR_LANE, personPolicy, boardText, FLASH_MS, GATE_TOL, WIDE_GATES, EASY_GATES, EASY_OFFSET, WEAK_PERSON, STRONG_PERSON, xAtGate, type Core, type Gate, type Hold, type SkiState,
+  sideOfPress, step, strongPolicy, turnNow, parX, PAR_LANE, personPolicy, boardText, FLASH_MS, GATE_TOL, WIDE_GATES, EASY_OFFSET, WEAK_PERSON, STRONG_PERSON, xAtGate, type Core, type Gate, type Hold, type SkiState,
 } from '../../src/minigames/skiing/logic';
 
 const core = (over: Partial<Core> = {}): Core => ({ ...newCore(), step: 61, v: 400, ...over });

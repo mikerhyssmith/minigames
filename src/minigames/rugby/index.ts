@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  ATTACK_LEN, DURATION_MS, HINT_RETURN_MS, STEP_MS, addDrag, createState, dropPending, dLineOf, liveScore, metresOf, parseResult, poseCodeOf,
+  ATTACK_LEN, DURATION_MS, HINT_RETURN_MS, STEP_MS, addDrag, createState, dLineOf, liveScore, metresOf, parseResult, poseCodeOf,
   poseOf, resultMessage, resultSpec, restoreFromResult, runSpeed, scoreOf, scoreText, step, type ParsedResult,
 } from './logic';
 
@@ -153,15 +153,13 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               }
             } else if (e.kind === 'timeup') {
               ended = true;
-              finalSend();
-              kit.progress(1); // the kit hands the score in at the clock's end, 0.7 s on
+              kit.progress(1); // the kit hands the score in next (handIn below)
             }
           }
           if (!ended && Math.floor(t / 250) !== Math.floor((t - STEP_MS) / 250)) kit.progress(Math.min(1, t / ctx.durationMs));
         },
 
         draw(c, f) {
-          dropPending(s); // the frame's steps have run: the drag beyond the cap is dropped, not stored
           const clock = ctx.now() + 10000; // runs in the countdown too
           const idle = f.phase === 'playing' && s.mode === 'run' && f.t - Math.max(s.lastDragAt, s.modeAt) > HINT_RETURN_MS;
           const hint = f.phase === 'ready' || (f.phase === 'playing' && s.mode === 'run' && (s.hint || idle));
@@ -171,8 +169,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           });
         },
 
-        // At time-up (if the last step has not already said): what he has as it stands.
+        // At time-up: what he has as it stands.
         score: () => scoreOf(s),
+
+        // The kit is handing this score in: the stage gets the same number, from the same message, before the reveal.
+        handIn: () => finalSend(),
       };
     },
     { pixel: true },
