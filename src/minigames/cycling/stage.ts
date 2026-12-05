@@ -115,7 +115,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
           score = dnfScore(lastRaw.has(r.id) ? lastRaw.get(r.id)! / 10 : r.d);
           txt = 'DNF';
         } else if (ms !== null) {
-          score = Math.round(ms / 100) * 100; // a tenth of a second: equal paces tie, they do not swap every frame
+          // a tenth of a second, and the order of joining breaks a tie: equal paces do not swap every frame
+          score = Math.round(ms / 100) * 100 + Math.max(0, ctx.players.findIndex((p) => p.id === r.id));
           txt = (ms / 1000).toFixed(1);
         }
       }
