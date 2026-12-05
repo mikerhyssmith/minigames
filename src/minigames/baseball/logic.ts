@@ -102,7 +102,7 @@ export function judge(touch: number, arrival: number): Judged {
   }
   return { kind: 'strike', e, feet: 0, angle: 0 };
 }
-export const angleOf = (e: number): number => Math.max(-45, Math.min(45, Math.round((e / 100) * 45))) + 0;
+export const angleOf = (e: number): number => Math.sign(e) * Math.min(45, Math.round((Math.abs(e) / 100) * 45)) + 0;
 
 // ---------------------------------------------------------------- scoring
 // homeRuns * 10000 + total feet (every ball in play, home runs included).
