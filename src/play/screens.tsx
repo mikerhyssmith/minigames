@@ -133,6 +133,10 @@ function Button(p: { label: string; main?: boolean; small?: boolean; onClick: ()
   );
 }
 
+function Mid(props: { children: ComponentChildren; class?: string }) {
+  return <div class={`mid ${props.class ?? ''}`}>{props.children}</div>;
+}
+
 function Screen(props: { children: ComponentChildren; class?: string }) {
   return <main class={`screen ${props.class ?? ''}`}>{props.children}</main>;
 }
@@ -247,10 +251,10 @@ function startPlaylist(): string[] | undefined {
 
 // Twelve characters, idling. A taken one is a ghost with its taker's name; yours wears your colour.
 // The room state decides who has what: a tap only asks.
-function CharacterPicker(props: { players: PlayerInfo[]; me: PlayerInfo | undefined; now: () => number; onPick: (id: string) => void }) {
+function CharacterPicker(props: { rowGap: number; players: PlayerInfo[]; me: PlayerInfo | undefined; now: () => number; onPick: (id: string) => void }) {
   const mineColour = props.me?.colour ?? PAL.blue;
   return (
-    <ul class="characters" aria-label="Pick your character">
+    <ul class="characters" aria-label="Pick your character" style={`row-gap:calc(var(--px) * ${props.rowGap})`}>
       {CHARACTERS.map((c) => {
         const owner = props.players.find((p) => p.character === c.id);
         const mine = !!owner && owner.id === props.me?.id;
@@ -293,6 +297,8 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const isHost = !!me?.isHost;
+  const { artH } = usePx();
+  const rowGap = artH >= 400 ? 8 : artH >= 360 ? 5 : 2;
   const info = CHARACTERS.find((c) => c.id === me?.character);
 
   function doWave(): void {
@@ -304,7 +310,7 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
   }
 
   return (
-    <Screen class="lobby">
+    <Screen class="lobby spread">
       <header class="me">
         <Hero player={me} anim={wave === null ? 'idle' : 'wave'} startAt={wave ?? 0} now={now} />
         <div class="me-info">
@@ -315,7 +321,7 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
           {isHost && <Tag text="HOST" colour={PAL.teal} />}
         </div>
       </header>
-      <CharacterPicker players={state.players} me={me} now={now} onPick={onCharacter} />
+      <CharacterPicker rowGap={rowGap} players={state.players} me={me} now={now} onPick={onCharacter} />
       <div class="actions">
         <div class="row">
           <Button label="Wave" onClick={doWave} />
@@ -336,12 +342,15 @@ function Intro({ beat, serverNow }: { beat: Extract<Beat, { kind: 'intro' }>; se
   const { artH } = usePx();
   const hintScale = artH >= 250 ? 2 : 1;
   return (
-    <Screen class="center intro-card">
+    <Screen class="spread">
       <PixelText class="eyebrow" text={`Round ${beat.round + 1} of ${beat.totalRounds}`} colour={PAL.yellow} />
-      <Lines text={meta?.title ?? 'Next game'} scale={2} colour={PAL.white} shadow />
-      <Lines text={meta?.instruction ?? 'Get ready!'} colour={PAL.mist} />
-      {meta?.howTo && <Lines text={meta.howTo} colour={PAL.white} />}
-      {meta?.gesture && <GestureHint gesture={meta.gesture} scale={hintScale} now={now} />}
+      <Mid>
+        <Lines text={meta?.title ?? 'Next game'} scale={2} colour={PAL.white} shadow />
+        <Lines text={meta?.instruction ?? 'Get ready!'} colour={PAL.mist} />
+        {meta?.howTo && <Lines text={meta.howTo} colour={PAL.white} />}
+        {meta?.gesture && <GestureHint gesture={meta.gesture} scale={hintScale} now={now} />}
+      </Mid>
+      <span class="spacer" />
     </Screen>
   );
 }
@@ -464,17 +473,19 @@ function Reveal({ beat, ctx }: { beat: Extract<Beat, { kind: 'reveal' }>; ctx: C
   const mine = beat.results.find((r) => r.playerId === ctx.me?.id);
   const score = mine?.score ?? null;
   return (
-    <Screen class="center">
+    <Screen class="spread">
       <PixelText class="eyebrow" text={`Round ${beat.round + 1} of ${beat.totalRounds}`} colour={PAL.yellow} />
-      <Hero player={ctx.me} anim={score === null ? 'slump' : 'idle'} now={now} />
-      {score !== null ? (
-        <>
-          <PixelText text="Your score" colour={PAL.mist} />
-          <Fit class="score" text={formatScore(beat.game, score)} max={3} colour={PAL.yellow} shadow />
-        </>
-      ) : (
-        <Lines text={mine ? 'No score this time' : 'You sat this one out'} scale={2} colour={PAL.white} shadow />
-      )}
+      <Mid>
+        <Hero player={ctx.me} anim={score === null ? 'slump' : 'idle'} now={now} />
+        {score !== null ? (
+          <>
+            <PixelText text="Your score" colour={PAL.mist} />
+            <Fit class="score" text={formatScore(beat.game, score)} max={3} colour={PAL.yellow} shadow />
+          </>
+        ) : (
+          <Lines text={mine ? 'No score this time' : 'You sat this one out'} scale={2} colour={PAL.white} shadow />
+        )}
+      </Mid>
       <PixelText text="Watch the TV for the results" colour={PAL.mist} />
     </Screen>
   );
@@ -528,8 +539,9 @@ function Standings({ beat, ctx }: { beat: Extract<Beat, { kind: 'standings' }>; 
   }
   const move = movement(mine);
   return (
-    <Screen class="center">
+    <Screen class="spread">
       <PixelText class="eyebrow" text={`After round ${beat.round + 1} of ${beat.totalRounds}`} colour={PAL.yellow} />
+      <Mid>
       <Hero player={ctx.me} anim={mine.rank === 1 ? 'cheer' : 'idle'} startAt={0} now={now} />
       <Fit text={`You're ${ordinal(mine.rank)}`} max={3} colour={ctx.me?.colour} shadow />
       <PixelText class="score" text={pointsText(mine.score)} scale={2} colour={PAL.yellow} shadow />
@@ -538,6 +550,8 @@ function Standings({ beat, ctx }: { beat: Extract<Beat, { kind: 'standings' }>; 
       )}
       <Table standings={beat.standings} players={ctx.state.players} meId={ctx.me?.id} />
       {awards.map((a) => <AwardCard key={a.id} a={a} />)}
+      </Mid>
+      <span class="spacer" />
     </Screen>
   );
 }
@@ -548,13 +562,15 @@ function Finale({ beat, ctx }: { beat: Extract<Beat, { kind: 'finale' }>; ctx: C
   const awards = beat.awards.filter((a) => a.playerId === ctx.me?.id);
   const isHost = !!ctx.me?.isHost;
   return (
-    <Screen class="center">
+    <Screen class="spread">
+      <Mid>
       {mine ? (
         <>
           <Hero player={ctx.me} anim={mine.rank === 1 ? 'cheer' : 'idle'} now={now} />
           <Fit
             text={mine.rank === 1 ? 'Champion!' : `You finished ${ordinal(mine.rank)}`}
-            max={3}
+            max={mine.rank === 1 ? 3 : 2}
+            avail={AVAIL}
             colour={mine.rank === 1 ? PAL.yellow : ctx.me?.colour}
             shadow
           />
@@ -565,6 +581,7 @@ function Finale({ beat, ctx }: { beat: Extract<Beat, { kind: 'finale' }>; ctx: C
       )}
       <Table standings={beat.standings} players={ctx.state.players} meId={ctx.me?.id} />
       {awards.map((a) => <AwardCard key={a.id} a={a} />)}
+      </Mid>
       {isHost ? (
         <Button main label="Play again" onClick={() => ctx.send({ type: 'again' })} />
       ) : (

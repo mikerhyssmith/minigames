@@ -54,16 +54,17 @@ body {
   min-height: 0;
 }
 .screen.center { justify-content: center; }
-.screen.lobby { justify-content: center; gap: calc(var(--px) * 5); }
+.screen.lobby { gap: calc(var(--px) * 3); }
+.screen.spread { justify-content: space-between; }
+.screen.lobby .characters { margin-block: auto; }
+.mid { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--px) * 4); }
+.spacer { display: block; height: 0; }
 h1, p { margin: 0; }
 
 .lines { display: flex; flex-direction: column; align-items: center; gap: calc(var(--px) * 2); }
 .sprite { display: block; flex: none; }
 .sp1 { width: calc(var(--px) * 32); height: calc(var(--px) * 32); }
 .sp2 { width: calc(var(--px) * 64); height: calc(var(--px) * 64); }
-/* CharacterSprite sizes its canvas in CSS px; the shell wants whole --px steps. */
-.sp1 canvas { width: calc(var(--px) * 32) !important; height: calc(var(--px) * 32) !important; }
-.sp2 canvas { width: calc(var(--px) * 64) !important; height: calc(var(--px) * 64) !important; }
 .head { display: block; width: calc(var(--px) * 16); height: calc(var(--px) * 16); image-rendering: pixelated; flex: none; }
 
 /* Panel: navy face, 1 px ink outline, bevel (light top left, shade bottom right), 2 px ink bottom edge,

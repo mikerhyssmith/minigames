@@ -1140,6 +1140,10 @@ async function main() {
     check(probe.state.players[0].isHost && probe.state.players[0].name === 'Mum', 'first joiner should be the host');
     await stage.waitForFunction(() => document.querySelectorAll('.chip').length === 3, null, { timeout: 5000 });
     check((await stage.locator('.lobby .chip-name').allTextContents()).join() === 'Mum,Dad,Gran', 'stage lobby does not list the three players in join order');
+    // Gran picks a free character other than her default (the first free one, curler): the stage must show it.
+    await phones[2].page.tap('.character[aria-label^="Hoops,"]');
+    await stage.waitForSelector('.lobby .chip[data-character=hoops] .chip-name', { timeout: 5000 }).catch(() => {});
+    check((await stage.locator('.lobby .chip[data-character=hoops] .chip-name').allTextContents()).join() === 'Gran', 'stage lobby does not show Gran as the hoops character after she picked it');
     await sleep(600);
     const env = { stage, phones, probe, montage, origin };
     await shoot('lobby', stage, phones, montage);
