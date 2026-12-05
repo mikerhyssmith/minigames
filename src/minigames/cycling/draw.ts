@@ -230,11 +230,11 @@ function drawRivals(c: C, v: PhoneView, me: number): void {
     tag(c, clamp(parX - Math.round(w / 2), 1, PX_W - w - 1), ROW_FEET[parRow] - 24, parLabel, PAL.steel);
   } else if (parX > PX_W) {
     const w = textWidth('PAR') + 10;
-    tag(c, PX_W - w - 1, ROW_FEET[parRow] - 14, 'PAR   ', PAL.steel);
-    triangle(c, PX_W - 9, ROW_FEET[parRow] - 12, 1, PAL.white);
+    tag(c, PX_W - w - 1, ROW_FEET[parRow] - 28, 'PAR   ', PAL.steel);
+    triangle(c, PX_W - 9, ROW_FEET[parRow] - 26, 1, PAL.white);
   } else {
-    tag(c, 1, ROW_FEET[parRow] - 14, '   PAR', PAL.steel);
-    triangle(c, 3, ROW_FEET[parRow] - 12, -1, PAL.white);
+    tag(c, 1, ROW_FEET[parRow] - 28, '   PAR', PAL.steel);
+    triangle(c, 3, ROW_FEET[parRow] - 26, -1, PAL.white);
   }
   // rivals, far rows first so the near row overlaps them
   const order = v.rivals.slice().sort((a, b) => b.row - a.row);
