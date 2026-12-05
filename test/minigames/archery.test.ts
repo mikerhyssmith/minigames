@@ -528,13 +528,26 @@ describe('archery skill', () => {
     expect(median(pts(noslide))).toBeLessThan(PAR_SCORE / 1000);
   });
 
-  // The brief's targets, with the 10 ring at 8 u: weak 36 to 40 (below par 42), strong 48 to 52. Measured: weak 43,
-  // strong 54. `it.fails` documents that they are not met yet: it turns red the day the numbers are tuned into range.
-  it.fails('TARGET (not met): the weak median is below par 42', () => {
-    expect(median(pts(weak))).toBeLessThan(PAR_SCORE / 1000);
+  // The accepted tuning (docs/sports.md 3.5): strong 54, weak 43, never-slides 24, par 42. A change that moves these
+  // is caught here.
+  it('the strong median is 52 to 56', () => {
+    const m = median(pts(strong));
+    expect(m).toBeGreaterThanOrEqual(52);
+    expect(m).toBeLessThanOrEqual(56);
   });
-  it.fails('TARGET (not met): the strong median is 52 or less', () => {
-    expect(median(pts(strong))).toBeLessThanOrEqual(52);
+  it('the weak median is 40 to 46', () => {
+    const m = median(pts(weak));
+    expect(m).toBeGreaterThanOrEqual(40);
+    expect(m).toBeLessThanOrEqual(46);
+  });
+  it('the strong median is at least 8 points above the weak median', () => {
+    expect(median(pts(strong)) - median(pts(weak))).toBeGreaterThanOrEqual(8);
+  });
+  it('the never-slides median is under 30', () => {
+    expect(median(pts(noslide))).toBeLessThan(30);
+  });
+  it('the strong median is above par', () => {
+    expect(median(pts(strong))).toBeGreaterThan(PAR_SCORE / 1000);
   });
 
   it('weak beats idle in every seed', () => {

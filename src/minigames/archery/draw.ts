@@ -13,7 +13,7 @@ import {
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   ARROWS, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_BASE, X_R, SWAY_CALM_MS, SWAY_MAX, WIND_PUSH,
-  arrowAt, deadline, ringRadius, sightAt, startOf, swayAmplitude, windOf, windowStart,
+  arrowAt, deadline, ringRadius, scoreOf, sightAt, startOf, swayAmplitude, windOf, windowStart,
   type ArcherAnim, type ArcheryState, type LandedArrow, type Label, type Round,
 } from './logic';
 
@@ -622,14 +622,31 @@ export function drawStageWorld(c: C, v: StageView): void {
     }
   }
   cur.sort((p, q) => p.landAt - q.landAt);  // the later arrow is drawn over the earlier
-  cur.forEach((m, i) => {
-    const ramp = teamRamp(m.a.player.colour);
+  // labels: the leader's arrows and the three most recent to land. Where two labels overlap the leader's wins, then
+  // the more recent. Every other arrow is a plain colour mark with an ink outline.
+  let leader: StageArcher | null = null;
+  let best = -1;
+  for (const a of v.archers) {
+    const sc = scoreOf(a.arrows.filter((r) => r.landAt <= v.t && r.x !== null));
+    if (sc > best) { best = sc; leader = a; }
+  }
+  const recent = new Set(cur.slice(-3));
+  const rank = (m: (typeof cur)[number]): number => (m.a === leader ? 1e9 : 0) + m.landAt;
+  const labelled = cur.filter((m) => m.a === leader || recent.has(m)).sort((p, q) => rank(q) - rank(p));
+  const shown: typeof cur = [];
+  for (const m of labelled) {
+    if (!shown.some((o) => Math.abs(o.x - m.x) < 8 && Math.abs(o.y - m.y) < 10)) shown.push(m);
+  }
+  for (const m of cur) {
+    if (shown.includes(m)) continue;
+    rect(c, m.x - 2, m.y - 2, 5, 5, PAL.ink);
+    rect(c, m.x - 1, m.y - 1, 3, 3, teamRamp(m.a.player.colour).mid);
+  }
+  for (const m of [...shown].reverse()) {
     rect(c, m.x - 3, m.y - 4, 7, 9, PAL.ink);
-    rect(c, m.x - 2, m.y - 3, 5, 7, ramp.mid);
-    // an initial that a later arrow's box touches is left out: only the later one's is drawn
-    const covered = cur.slice(i + 1).some((o) => Math.abs(o.x - m.x) < 8 && Math.abs(o.y - m.y) < 10);
-    if (!covered) text(c, initial(m.a.player), m.x - 2, m.y - 3, { colour: PAL.ink });
-  });
+    rect(c, m.x - 2, m.y - 3, 5, 7, teamRamp(m.a.player.colour).mid);
+    text(c, initial(m.a.player), m.x - 2, m.y - 3, { colour: PAL.ink });
+  }
   // the shooting line: every archer, and their arrows in the air
   v.archers.forEach((a, i) => {
     const x = stageSlot(i, n);
