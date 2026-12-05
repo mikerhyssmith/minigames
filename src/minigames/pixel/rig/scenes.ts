@@ -57,12 +57,9 @@ export function renderScene(el: HTMLElement, kind: string): void {
     const line = Math.round(H * 0.8) - 30;            // the goal line, where the keeper stands
     const gy = line - gh + 6;       // the crossbar
     for (let y = 0; y < H; y += 24) { c.fillStyle = (y / 24) % 2 ? '#2a8447' : '#34994f'; c.fillRect(0, y, W, 12); }
-    // the net behind the keeper: a 2 px grid on a darker field
-    c.fillStyle = '#1c5c33';
+    // the net behind the keeper: one dark tone, no pattern, so the ghosts in front of it stay readable
+    c.fillStyle = '#17452a';
     c.fillRect(gx, gy, gw, line - gy + 2);
-    c.fillStyle = '#2b7a4a';
-    for (let x = gx; x < gx + gw; x += 4) c.fillRect(x, gy, 1, line - gy + 2);
-    for (let y = gy; y < line + 2; y += 4) c.fillRect(gx, y, gw, 1);
     // posts and bar: snow with an ink outline
     c.fillStyle = PAL.ink;
     c.fillRect(gx - 1, gy - 1, gw + 2, 4);
@@ -75,14 +72,21 @@ export function renderScene(el: HTMLElement, kind: string): void {
     // the goal line
     c.fillStyle = PAL.snow;
     c.fillRect(0, line + 2, W, 1);
-    // ghost keepers, dithered, mid-dive: low, mid and high, to both sides
+    // six ghost keepers (ghost: true) mid-dive, the other five rivals as 3 x 3 team-colour markers
     const dives = ['keeperDiveLow', 'keeperDiveMid', 'keeperDiveHigh'] as const;
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 6; i++) {
       const ch = CHARACTERS[(i + 2) % 12]!;
       const left = i % 2 === 0;
-      drawCharacter(c, gx + 14 + Math.round((i * (gw - 28)) / 10), line - (i % 3) * 2, {
-        character: ch.id, colour: TEAM[i % 12]!, anim: dives[i % 3]!, t: 250, view: 'back', facing: left ? 'right' : 'left', ghost: 'crowd',
+      drawCharacter(c, gx + 18 + Math.round((i * (gw - 36)) / 5), line - (i % 3) * 2, {
+        character: ch.id, colour: TEAM[i % 12]!, anim: dives[i % 3]!, t: 250, view: 'back', facing: left ? 'right' : 'left', ghost: true,
       });
+    }
+    for (let i = 6; i < 11; i++) {
+      const mx = gx + 12 + ((i - 6) * (gw - 24)) / 4;
+      c.fillStyle = PAL.ink;
+      c.fillRect(Math.round(mx) - 2, line - 14, 5, 5);
+      c.fillStyle = TEAM[i % 12]!;
+      c.fillRect(Math.round(mx) - 1, line - 13, 3, 3);
     }
     // your keeper, normal size, set on the line
     drawCharacter(c, W / 2, line, { character: 'footballer', colour: '#ff5a5f', anim: 'keeperSet', t, view: 'back' });
