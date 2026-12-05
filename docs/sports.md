@@ -267,8 +267,8 @@ button. It keeps everything that made Slide good: the slingshot pull, judging
 power with no path shown, the power ring and percentage, three-plus attempts,
 the pop-up points.
 
-**Intro card.** Title `Curling`. Instruction: `Pull back and let go to throw.
-Get closest to the button!` How: `Hold to sweep: goes further.` Gesture icon: pull-release.
+**Intro card.** Title `Curling`. Instruction: `Pull back, let go. Every
+stone in the house scores; closer scores more.` How: `Hold to sweep: goes further.` Gesture icon: pull-release.
 
 **Control.** Exactly Slide's slingshot: press anywhere, drag back (relative,
 so the finger never covers the stone), drag length is power (full at 130 u),
@@ -289,15 +289,22 @@ stone and the words `CURLS LEFT` or `CURLS RIGHT`. While aiming: Slide's
 90 u direction line, power ring and percentage, and the shot clock bar.
 Rivals: while their stone is moving, it slides up your sheet as their stone,
 dithered (`ghost: true`, at most six; markers for the rest); when it settles, each rival's best stone stays
-in your house as a small coloured ring with their initial. The par stone (S5)
-is a dotted ring. The rival strip at the top.
+in your house as a small coloured ring with their initial. The par (S5) is a
+dotted ring round the button labelled `BEAT PAR` beside it (a stone inside it
+beats the par pace of 45 a stone); the strip reads against 180. The hog line
+is labelled `HOG`; the shot clock bar `THROW`. The rival strip at the top.
 
 **How a round unfolds.** Four stones on a shared schedule of 11 s each, from
 go: aim (up to 6.5 s), travel (2 to 3.5 s), result (the rest of the window).
 An untaken stone scores nothing and the next window starts on time. Stone 1:
 the guard sits to one side, the centre line is open, the curl is gentle.
 Stones 3 and 4 have your own earlier stones in play, so you can promote one
-or knock it out. Stone 4 is announced `FINAL STONE`.
+or knock it out, and a second guard stands on the centre line in front of
+the house (placed when stone 3's window opens), so the last third is the
+hardest. Stone 4 is announced `FINAL STONE`. Every change to the house is
+said in words where it happens: the thrown stone's value, and `HOUSE +52` /
+`-40` when the total moves by something else (a raise, a knock-out); during
+the result `NEXT STONE IN 5` counts down.
 
 **Physics.** (Laid out for the pixel arena: HUD and rival strip in logical
 y 0 to 60, the sheet 60 to 540, the delivery cam 548 to 640.) Stone radius
@@ -311,7 +318,10 @@ perpendicular to travel, about 37 u of drift on a draw. Sweeping:
 friction 80 u/s^2 and curl at 40% while held. Stones collide as equal discs
 (restitution 0.9) in the same fixed steps, so takeouts and promotions happen.
 One guard stone per round, seeded at y 270 to 300, 40 to 70 u off centre,
-side seeded.
+side seeded. A centre guard appears when stone 3's window opens: seeded y
+300 to 330, x 180 +- 6; if it would overlap a stone, it moves down the
+centre line in 4 u steps to the first free spot (the same on every phone
+that has the same stones, and pictures only for everyone else).
 
 **Scoring.** Higher wins. When the last stone settles (or at time-up), each
 of your stones whose edge touches the house scores `round(100 * (1 - d / 84))`
@@ -325,8 +335,9 @@ brings it in; throwing light and sweeping it in late; drawing round the guard
 or using it; promoting your own stone with the last one, or not knocking it
 out.
 
-**Stage.** The house large and top-down, every player's stones in their
-colours with initials, moving stones sliding in, sweep marks, the guard; the
+**Stage.** The house large and top-down, every stone of the leader and each
+other player's best stone, in their colours with initials (up to 12 players
+the house stays readable), moving stones sliding in, sweep marks, the guard; the
 leaderboard; header `Stone 3 of 4`; `FINAL STONE` banner.
 
 **Channel.** Ghost of the moving stone (`['g', x, y]` through the kit, only
@@ -336,7 +347,7 @@ omitted), so the stage and the rivals' phones can draw your house exactly.
 
 **One player and twelve.** Solo: you against the par stone (par 180). Twelve:
 ghost stones overlap harmlessly; only each rival's best stone is drawn in
-your house, and on the stage all stones show.
+your house, and on the stage the leader's stones and everyone's best.
 
 **Art.** Side view only: your curler in the delivery cam at `normal` size
 (`curlDeliver`, `sweep` with two figures, `cheer`, `slump`); the sheet shows

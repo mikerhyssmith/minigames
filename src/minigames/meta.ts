@@ -172,7 +172,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   curling: {
     id: 'curling',
     title: 'Curling',
-    instruction: 'Pull back and let go to throw. Get closest to the button!',
+    instruction: 'Pull back, let go. Every stone in the house scores; closer scores more.',
     icon: '🥌',
     durationMs: 45000,
     scoring: 'higher-wins',
