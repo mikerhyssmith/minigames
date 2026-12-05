@@ -60,14 +60,14 @@ export function raceAt(t: number): number {
 // can lock on to it. Tuned in test/minigames/sprint.test.ts: all perfect about 8 s, all good about 9 s, a weak player
 // 10.5 to 11 s, and mashing slower than 12 s a race at any rate.
 export const GEAR_PERIOD = [520, 440, 370, 310, 270] as const;
-export const GEAR_SPEED = [6.5,10,12.2,13.6,14.6] as const;
+export const GEAR_SPEED = [11,12.5,13.5,14,14.6] as const;
 export const GEARS = GEAR_PERIOD.length;
 export const TOP_GEAR = GEARS - 1;
 export const FLY_PERIOD = 250;
 export const FLY_SPEED = 20.5;
 export const TOP_SPEED = FLY_SPEED;   // the speed bar's full scale
 export const EASE = 0.6;              // each stride the speed covers this part of the gap to the gear's target
-export const START_SPEED = 3;       // m/s the instant the runner leaves the blocks
+export const START_SPEED = 4;       // m/s the instant the runner leaves the blocks
 export const SHIFT_HITS = 3;          // hits in a row (good or perfect) to shift up a gear
 export const FLY_PERFECTS = 6;        // perfects in a row, once in top gear: FLYING
 export const WINDOW_GOOD = [80, 60, 60] as const; // a press within this of the beat is a hit (race 1 is the forgiving one)
@@ -238,12 +238,12 @@ function endFlying(r: RaceState, at: number, out: SprintEvent[]): void {
 
 // A miss or a stumble: FLYING is lost and the run of hits is gone. The gear drops only when this is the second failure
 // within FORGIVE_STRIDES strides: one slip is forgiven (a newcomer who slips now and then is not stuck in low gears).
-export const FORGIVE_STRIDES = 3;
+export const FORGIVE_STRIDES = 4;
 function shiftDown(_s: SprintState, r: RaceState, at: number, out: SprintEvent[]): void {
   endFlying(r, at, out);
   r.streak = 0;
   r.perfects = 0;
-  if (r.strides - r.failAt >= FORGIVE_STRIDES) {
+  if (r.strides - r.failAt > FORGIVE_STRIDES) {
     r.failAt = r.strides; // the first failure: forgiven
     return;
   }
