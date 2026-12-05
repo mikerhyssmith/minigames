@@ -466,7 +466,7 @@ export function drawPhone(c: C, v: PhoneView): void {
     callout(c, 90, 256, 'HOLD TO SWEEP', PAL.yellow);
   }
   if (playing && s.k === STONES - 1 && s.t - windowStart(STONES - 1) < 2000 && s.phase === 'aim') callout(c, 90, 138, 'FINAL STONE', PAL.yellow);
-  if (playing && s.guard2At !== null && s.t - s.guard2At < GUARD_NOTICE_MS) note(c, 90, PROMPT_TOP - 14, 'GUARD ON THE CENTRE LINE', PAL.yellow);
+  if (playing && s.guard2At !== null && s.t - s.guard2At < GUARD_NOTICE_MS) note(c, 90, PROMPT_TOP - 14, 'SECOND GUARD', PAL.yellow);
 
   // the words for what just happened, then (in the result) the countdown to the next stone
   const marks = v.rivals.flatMap((r) => (r.best ? [r.best] : []));
@@ -530,7 +530,7 @@ export interface StageView {
   round: Round;
   players: StageStones[];
   guard: boolean;          // draw the side guard from the seed (until stone 3 opens)
-  guard2: Point | null;    // the centre guard, if it is to be drawn
+  guard2: Point | null;    // the second guard, if it is to be drawn
 }
 
 // A stone's initial is hidden when a later stone lies over its middle.

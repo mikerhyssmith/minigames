@@ -86,7 +86,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
         return { player, stones, at: houses.updatedAt(player.id), moving: pose ? { x: pose.x, y: pose.y } : null };
       });
       // The phones may have moved the guards: the side guard is where the seed says until stone 3 opens; the
-      // centre guard is drawn from then on only if no reported stone is near it (a phone may have moved it).
+      // second guard is drawn from then on only if no reported stone is near it (a phone may have moved it).
       const g2 = round.guard2;
       const g2Free = !reported.some((p) => Math.hypot(p.x - g2.x, p.y - g2.y) < 4 * STONE_R);
       drawStageWorld(c, {

@@ -60,8 +60,8 @@ export interface Point {
 // ---------------------------------------------------------------- the round, from the seed
 export interface Round {
   guard: Point;
-  // The centre guard that joins when stone 3's window opens, where the seed puts it (it moves down the centre line
-  // if a stone is in the way: see placeCentreGuard).
+  // The second guard that joins when stone 3's window opens, where the seed puts it: opposite the first guard, 45 to
+  // 60 u off the centre line (it moves further out if a stone is in the way: see placeSecondGuard).
   guard2: Point;
   // Signed curl acceleration per stone: positive curls right, negative left. Stone 1 is fixed.
   curl: number[];
@@ -76,17 +76,17 @@ export function buildRound(seed: number): Round {
   const gside = rng.next() < 0.5 ? -1 : 1;
   const curl = [FIRST_CURL];
   for (let k = 1; k < STONES; k++) curl.push((rng.next() < 0.5 ? -1 : 1) * CURL);
-  // Drawn last, so every value above is what it was before the centre guard existed.
+  // Drawn last, so every value above is what it was before the second guard existed.
   const g2y = 300 + rng.int(31);
-  const g2x = BUTTON.x - 6 + rng.int(13);
-  return { guard: { x: BUTTON.x + gside * off, y: gy }, guard2: { x: g2x, y: g2y }, curl };
+  const g2off = 45 + rng.int(16);
+  return { guard: { x: BUTTON.x + gside * off, y: gy }, guard2: { x: BUTTON.x - gside * g2off, y: g2y }, curl };
 }
 
 // ---------------------------------------------------------------- bodies and physics
 export const GUARD_ID = -1;        // the seeded side guard, on the sheet from the start
-export const GUARD2_ID = -2;       // the centre guard that joins when stone 3's window opens
+export const GUARD2_ID = -2;       // the second guard that joins when stone 3's window opens
 export const GUARD2_WINDOW = 2;    // ... the window (0-based) it joins in
-export const GUARD2_STEP = 4;      // u it moves down the centre line per try, if a stone is in the way
+export const GUARD2_STEP = 4;      // u it moves out from the centre line per try, if a stone is in the way
 export const isGuard = (id: number): boolean => id < 0;
 
 // A stone on the sheet. A thrown stone is `curling`: it slides along its launch direction (vx, vy, friction acts
@@ -262,12 +262,14 @@ export const houseScore = (stones: Point[]): number => stones.reduce((n, p) => n
 
 const mine = (bodies: Body[]): Body[] => bodies.filter((b) => !isGuard(b.id));
 
-// Where the centre guard stands: the seeded spot, or the first free one down the centre line in 4 u steps if any
-// stone on the sheet is in the way. The same on every phone that has the same stones.
-export function placeCentreGuard(round: Round, bodies: Body[]): Body {
-  let { x, y } = round.guard2;
+// Where the second guard stands: the seeded spot, or the first free one further from the centre line in 4 u steps
+// if any stone on the sheet is in the way. The same on every phone that has the same stones.
+export function placeSecondGuard(round: Round, bodies: Body[]): Body {
+  let { x } = round.guard2;
+  const { y } = round.guard2;
+  const out = x < BUTTON.x ? -1 : 1;
   const free = (): boolean => bodies.every((b) => Math.hypot(b.x - x, b.y - y) >= 2 * STONE_R);
-  while (!free() && y < HACK.y - 4 * STONE_R) y += GUARD2_STEP;
+  while (!free() && x + out * (STONE_R + 4) > SHEET_L && x + out * (STONE_R + 4) < SHEET_R) x += out * GUARD2_STEP;
   return restBody(GUARD2_ID, x, y);
 }
 
@@ -310,7 +312,7 @@ export interface CurlingState {
   points: Array<number | null>;
   outcomes: Array<Outcome | null>;
   labels: Label[];
-  guard2At: number | null; // game time the centre guard joined (announced once)
+  guard2At: number | null; // game time the second guard joined (announced once)
   sweptEver: boolean;      // the player has swept at least once (the sweep prompt goes away)
   sweptEarly: boolean;     // swept within 1 s of the throw, on this stone
 }
@@ -485,7 +487,7 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
     s.k++;
     s.phase = 'aim';
     if (s.k === GUARD2_WINDOW) {
-      s.bodies.push(placeCentreGuard(s.round, s.bodies));
+      s.bodies.push(placeSecondGuard(s.round, s.bodies));
       s.guard2At = s.t;
     }
     s.pulling = false;
@@ -567,7 +569,7 @@ export function restoreFromResult(s: CurlingState, r: ParsedResult): void {
   s.total = r.total;
   s.bodies = [s.bodies[0]!, ...r.stones.map((p, i) => restBody(i, p.x, p.y))];
   if (k >= GUARD2_WINDOW) {
-    s.bodies.push(placeCentreGuard(s.round, s.bodies));
+    s.bodies.push(placeSecondGuard(s.round, s.bodies));
     s.guard2At = null; // it was announced before the reload
   }
   s.thrown = null;

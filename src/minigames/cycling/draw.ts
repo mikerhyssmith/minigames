@@ -21,12 +21,12 @@ type C = CanvasRenderingContext2D;
 
 export const FRONT_X = 70;   // px: your front hub
 export const PX_PER_M = 6;
-export const GY = 134;       // the ground under the wheels
-const TRACK_TOP = 104;
-const TRACK_BOT = 146;
+export const GY = 126;       // the ground under the wheels
+const TRACK_TOP = 93;
+const TRACK_BOT = 137;
 const WHEEL_R = 6;           // the rig's wheel, px (so a gap of g metres is 6 g px between the tyres)
-const ROW_FEET = [98, 78] as const; // the two banking rows' feet (near, far)
-const LABEL_TOP = 33;
+const ROW_FEET = [88, 70] as const; // the two banking rows' feet (near, far)
+const LABEL_TOP = 31;
 const NEAR_M = 11;           // a rival this far behind or ...
 const FAR_M = 17;            // ... ahead is on the screen; beyond that an edge marker
 const FIGURES = 5;           // rival figures at once; with the par rider that is the six ghosts of the art bible
@@ -91,22 +91,21 @@ function triangle(c: C, x: number, y: number, dir: 1 | -1, colour: string): void
 
 // ---------------------------------------------------------------- the venue
 function drawVenue(c: C, me: number): void {
-  rect(c, 0, 30, PX_W, 26, PAL.night);                 // the stands, a flat dark band
-  dither(c, 0, 48, PX_W, 8, PAL.night, PAL.navy);
-  rect(c, 0, 56, PX_W, 22, PAL.navy);                  // the banking, far row
-  rect(c, 0, 56, PX_W, 1, PAL.slate);
-  rect(c, 0, 78, PX_W, 22, PAL.indigo);                // and near row
-  rect(c, 0, 78, PX_W, 1, PAL.slate);
-  rect(c, 0, 99, PX_W, 1, PAL.navy);
+  // The banking behind the track is the rivals' two rows and nothing else: 36 px of the 320.
+  rect(c, 0, 53, PX_W, 18, PAL.navy);                  // far row
+  rect(c, 0, 53, PX_W, 1, PAL.slate);
+  rect(c, 0, 71, PX_W, 18, PAL.indigo);                // near row
+  rect(c, 0, 71, PX_W, 1, PAL.slate);
+  rect(c, 0, 88, PX_W, 1, PAL.navy);
   // posts on the banking every 20 m, scrolling with the track
   const first = Math.floor((me - FRONT_X / PX_PER_M) / 20) * 20;
   for (let m = first; m < me + 32; m += 20) {
     const x = xOf(m, me);
     if (x < -2 || x > PX_W) continue;
-    rect(c, x, 57, 1, 42, PAL.night);
+    rect(c, x, 54, 1, 35, PAL.night);
   }
   // the track
-  rect(c, 0, 100, PX_W, 4, PAL.woodD);
+  rect(c, 0, 89, PX_W, 4, PAL.woodD);
   rect(c, 0, TRACK_TOP, PX_W, TRACK_BOT - TRACK_TOP, PAL.wood);
   rect(c, 0, TRACK_TOP, PX_W, 1, PAL.woodD);
   rect(c, 0, TRACK_BOT, PX_W, 2, PAL.woodD);
@@ -139,7 +138,7 @@ function drawFinish(c: C, me: number): void {
   for (let y = TRACK_TOP; y < TRACK_BOT; y += 2) {
     for (let k = 0; k < 2; k++) rect(c, x + k * 2, y, 2, 2, ((y - TRACK_TOP) / 2 + k) % 2 === 0 ? PAL.ink : PAL.snow);
   }
-  rect(c, x, 99, 4, 5, PAL.yellow);
+  rect(c, x, TRACK_TOP - 5, 4, 5, PAL.yellow);
   text(c, 'FINISH', x + 7, TRACK_BOT - 9, { colour: PAL.white, shadow: true });
 }
 
@@ -190,8 +189,7 @@ function drawDerny(c: C, s: CyclingState, t: number, me: number, clock: number):
       const sz = 3 - Math.min(2, i);
       rect(c, hub - 11 - (i + k) * 3, y - 8 - ((i + k) % 2) * 2, sz, sz, i === 0 ? PAL.snow : i === 1 ? PAL.mist : PAL.lavender);
     }
-    if (Math.floor(clock / 250) % 2 === 0) text(c, '!', x + 2, y - 42, { scale: 2, colour: PAL.yellow, shadow: true });
-    tag(c, clamp(x - 18, 1, PX_W - 46), y - 52, 'SURGE!', PAL.orange);
+    tag(c, clamp(x + 16, 1, PX_W - 40), y - 26, Math.floor(clock / 250) % 2 === 0 ? 'SURGE!' : '!SURGE', PAL.orange);
   }
 }
 
@@ -204,7 +202,7 @@ function drawReach(c: C, s: CyclingState, me: number): void {
     const far = Math.round(r.at - s.pos);
     const label = `REACH ${far}m`;
     const w = textWidth(label) + 4;
-    tag(c, PX_W - w - 1, GY - 40, label, r.green ? PAL.good : PAL.orange);
+    tag(c, PX_W - w - 1, GY - 36, label, r.green ? PAL.good : PAL.orange);
     rect(c, PX_W - 4, GY - 28, 3, 28, colour);
     return;
   }
@@ -215,7 +213,7 @@ function drawReach(c: C, s: CyclingState, me: number): void {
   rect(c, x + 1, GY - 27, 9, 1, PAL.snow);
   const label = r.green ? 'REACH: SPRINT NOW' : 'REACH';
   const w = textWidth(label) + 4;
-  tag(c, clamp(x - Math.round(w / 2), 1, PX_W - w - 1), GY - 40, label, r.green ? PAL.good : PAL.orange);
+  tag(c, clamp(x - Math.round(w / 2), 1, PX_W - w - 1), GY - 36, label, r.green ? PAL.good : PAL.orange);
 }
 
 // ---------------------------------------------------------------- the riders
@@ -305,7 +303,7 @@ function drawMe(c: C, v: PhoneView, me: number): void {
 // The last lap looks harder (P3): a red band under the stands, the boards in warning colours, and speed streaks
 // along the track that lengthen with your speed.
 function drawLastLap(c: C, s: CyclingState, me: number, t: number): void {
-  rect(c, 0, 54, PX_W, 2, PAL.bad);
+  rect(c, 0, 51, PX_W, 2, PAL.bad);
   const n = Math.round(s.speed / 3);
   for (let i = 0; i < n; i++) {
     const lane = (i * 7) % 5;
@@ -356,12 +354,12 @@ function drawPanels(c: C, v: PhoneView): void {
   // the legs bar, named
   const low = s.stamina < 25;
   const colour = s.legs ? PAL.bad : low ? PAL.orange : PAL.teal;
-  text(c, 'LEGS', 4, 152, { colour: PAL.mist });
-  bar(c, 28, 150, 80, 8, s.stamina / 100, colour);
+  text(c, 'LEGS', 4, 143, { colour: PAL.mist });
+  bar(c, 28, 141, 80, 8, s.stamina / 100, colour);
   const pct = `${Math.round(s.stamina)}%`;
-  text(c, pct, 112, 152, { colour: s.legs ? PAL.bad : PAL.white });
+  text(c, pct, 112, 143, { colour: s.legs ? PAL.bad : PAL.white });
   const kmh = `${Math.round(s.speed * 3.6)}km/h`;
-  text(c, kmh, 176, 152, { align: 'right', colour: PAL.mist });
+  text(c, kmh, 176, 143, { align: 'right', colour: PAL.mist });
 
   // line A: what is true now, and why
   let a = '';
@@ -401,7 +399,7 @@ function drawPanels(c: C, v: PhoneView): void {
     a = 'TOO CLOSE: EASE OFF';
     ac = PAL.orange;
   }
-  line1(c, 162, a, ac);
+  line1(c, 153, a, ac);
 
   // line B: the next thing and when (never a silent wait)
   let b = '';
@@ -429,7 +427,7 @@ function drawPanels(c: C, v: PhoneView): void {
     b = since < 2200 ? 'DERNY HAS PULLED OFF: YOUR LAP' : `${Math.max(0, Math.round(RACE_M - s.pos))}m TO THE LINE`;
     bc = since < 2200 ? PAL.yellow : PAL.mist;
   }
-  if (b !== '') line1(c, 176, b, bc);
+  if (b !== '') line1(c, 167, b, bc);
 }
 
 // The pad: the thing you press (anywhere on the screen works; this is where the hand shows it). It always says what
@@ -438,11 +436,11 @@ function drawPad(c: C, v: PhoneView): void {
   const { s } = v;
   if (s.finished) return;
   const held = s.holding && s.touchedMs <= 0;
-  panel(c, 4, 206, 172, 108, { raised: held });
+  panel(c, 4, 184, 172, 128, { raised: held });
   const head = held ? (s.actTwo ? 'SPRINTING!' : 'PEDALLING!') : 'HOLD TO PEDAL';
-  text(c, head, 90, 211, { align: 'center', scale: 2, colour: held ? PAL.yellow : PAL.white, shadow: true });
+  text(c, head, 90, 189, { align: 'center', scale: 2, colour: held ? PAL.yellow : PAL.white, shadow: true });
   const sub = s.actTwo ? (held ? 'LEGS DRAIN: LET GO TO EASE' : 'HOLD TO SPRINT: WATCH THE FLAG') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
-  text(c, sub, 90, 229, { align: 'center', colour: PAL.mist });
+  text(c, sub, 90, 207, { align: 'center', colour: PAL.mist });
 }
 
 // ---------------------------------------------------------------- labels and the end card
@@ -467,7 +465,7 @@ function drawEndCard(c: C, v: PhoneView): void {
   const w = Math.max(textWidth(big, dnf ? 2 : 3), textWidth(small)) + 12;
   const h = dnf ? 38 : 46;
   const x = Math.round((PX_W - w) / 2);
-  const y = 210;
+  const y = 190;
   panel(c, x, y, w, h, { raised: true });
   text(c, big, x + Math.floor(w / 2), y + 5, { align: 'center', scale: dnf ? 2 : 3, colour: dnf ? PAL.bad : PAL.yellow, shadow: true });
   text(c, small, x + Math.floor(w / 2), y + h - 13, { align: 'center', colour: PAL.mist });
@@ -493,12 +491,12 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawHud(c, v, me);
   drawPanels(c, v);
   drawPad(c, v);
-  if (v.hint) drawGestureHint(c, 'hold-modulate', 78, 262, v.clock, 'HOLD = FASTER');
+  if (v.hint) drawGestureHint(c, 'hold-modulate', 78, 252, v.clock, 'HOLD = FASTER');
   // the bell, said in words at the moment and for two seconds
   if (playing && s.bellAt !== null && s.t - s.bellAt < 2000) {
     const w = textWidth('SPRINT WHEN THE FLAG IS GREEN') + 6;
-    panel(c, Math.round((PX_W - w) / 2), 242, w, 12, { raised: true });
-    text(c, 'SPRINT WHEN THE FLAG IS GREEN', 90, 244, { align: 'center', colour: PAL.yellow });
+    panel(c, Math.round((PX_W - w) / 2), 222, w, 12, { raised: true });
+    text(c, 'SPRINT WHEN THE FLAG IS GREEN', 90, 224, { align: 'center', colour: PAL.yellow });
   }
   if (playing || v.phase === 'over') drawLabels(c, s, s.t);
   drawEndCard(c, v);
