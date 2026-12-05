@@ -245,7 +245,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   baseball: {
     id: 'baseball',
     title: 'Home Run Derby',
-    instruction: 'Tap to swing as the ball reaches you. Hit it over the fence!',
+    instruction: 'Tap just before the ball reaches you. Hit it over the fence!',
     icon: '⚾',
     durationMs: 42000,
     scoring: 'higher-wins',

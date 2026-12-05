@@ -710,7 +710,7 @@ the crowd counts the home runs. Everyone faces the same pitch at the same
 moment, so "Mum hit that one 431 feet" lands while you watch your own ball
 fly.
 
-**Intro card.** Title `Home Run Derby`. Instruction: `Tap to swing as the
+**Intro card.** Title `Home Run Derby`. Instruction: `Tap just before the
 ball reaches you. Hit it over the fence!` How: `Watch for the slow ones.`
 Gesture icon: tap-timing.
 
@@ -729,6 +729,12 @@ middle at 600 ms (so a blind fixed-delay tapper tuned to them misses the
 fastballs). Then seeded types: fastball (500 ms falling to 420 ms by
 the end), changeup (same windup, 780 ms), curveball (620 ms, drops 30 u).
 More changeups and curves late. `LAST PITCH` on 12.
+
+**Against a metronome (fix 1).** Pitches 3 to 12 have a seeded windup of
+0.9 to 1.4 s (the same for everyone), so a tap at a fixed delay after the
+schedule misses; at least 4 changeups, one in pitches 3 to 6. The home-run
+window is +-25 ms on pitches 10 to 12. Every contact says early or late in
+words, and the feet total is in the HUD.
 
 **Timing.** The error e = touch time + 120 ms (the swing) minus the ball's
 arrival time. |e| up to 30 ms: a home run, 400 to 470 ft (more for smaller
