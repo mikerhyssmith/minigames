@@ -8,7 +8,7 @@
 export const SHOTS = 12;
 const runStart = (k) => 1000 + k * 3200;
 export const kickAt = (k) => runStart(k) + 1000;
-export const flightMs = (k) => (k < 2 ? 800 : Math.round(700 - ((k - 2) * 220) / 9));
+export const flightMs = (k) => (k < 2 ? 800 : Math.round(700 - ((k - 2) * 260) / 9));
 export const crossAt = (k) => kickAt(k) + flightMs(k);
 const KEEPER = { x: 180, y: 290 };
 
@@ -36,15 +36,15 @@ export function targets(seed) {
     let x;
     let y;
     if (k < 2) {
-      x = k === 0 ? 120 : 240;
-      y = 296;
+      x = k === 0 ? 90 : 270;
+      y = 310;
     } else if (centre < 0.08) {
       x = KEEPER.x + Math.round((ax - 0.5) * 30);
       y = KEEPER.y + Math.round((ay - 0.5) * 24);
     } else {
       x = 68 + Math.round(ax * 224);
       y = 230 + Math.round(ay * 84);
-      if (Math.hypot(x - KEEPER.x, y - KEEPER.y) < 38) x = x < KEEPER.x ? x - 40 : x + 40;
+      if (Math.hypot(x - KEEPER.x, y - KEEPER.y) < 42) x = x < KEEPER.x ? x - 40 : x + 40;
       x = Math.min(292, Math.max(68, x));
     }
     out.push({ x, y });
@@ -52,9 +52,9 @@ export function targets(seed) {
   return out;
 }
 
-// What a bot's round is worth: about half are sharp (8 to 11 saves), the rest middling (3 to 8).
+// What a bot's round is worth: about a third are sharp (8 to 11 saves), the rest middling (3 to 8).
 export function plan(durationMs, { rand, randInt }) {
-  const saves = rand() < 0.45 ? randInt(8, 12) : randInt(3, 9);
+  const saves = rand() < 0.35 ? randInt(8, 12) : randInt(3, 9);
   const quality = Array.from({ length: saves }, () => randInt(35, 96));
   const score = saves * 10000 + quality.reduce((a, b) => a + b, 0);
   return { at: Math.min(durationMs - 600, crossAt(SHOTS - 1) + 1000 + randInt(0, 400)), score, progress: 1, saves, quality };
@@ -80,8 +80,8 @@ export function sender({ plan: p, seed }) {
     const miss = rand();
     const dived = isSave || miss < 0.6;
     const at = kickAt(k) + 140 + Math.round(rand() * 160);
-    // a save lands within the glove reach (26 u) of the ball, closer for a better one; a miss well off it
-    const r = isSave ? 26 * (1 - q / 99) : 45 + rand() * 70;
+    // a save lands within the glove reach (30 u) of the ball, closer for a better one; a miss well off it
+    const r = isSave ? 30 * (1 - q / 99) : 45 + rand() * 70;
     const a = rand() * Math.PI * 2;
     const x = Math.min(300, Math.max(60, Math.round(t.x + Math.cos(a) * r)));
     const y = Math.min(320, Math.max(220, Math.round(t.y + Math.sin(a) * r)));

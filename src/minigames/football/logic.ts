@@ -11,9 +11,9 @@ import type { PlayerResult, ResultSpec } from '../kit/sports';
 export const GOAL = { l: 60, r: 300, top: 220, line: 320 };
 export const KEEPER = { x: 180, y: 290 };   // the keeper's centre when he stands
 export const SPOT = { x: 180, y: 130 };     // the penalty spot
-export const GLOVE_REACH = 26;              // gloves this close to the ball save it
-export const BODY_REACH = 30;               // a keeper who has not dived: the ball this close to his centre
-export const PAR_SAVES = 7;
+export const GLOVE_REACH = 30;              // gloves this close to the ball save it
+export const BODY_REACH = 34;               // a keeper who has not dived: the ball this close to his centre
+export const PAR_SAVES = 6;
 export const PAR_SCORE = PAR_SAVES * 10000; // meta.par
 
 // ---------------------------------------------------------------- the schedule (game time, ms)
@@ -29,7 +29,7 @@ export const runStart = (k: number): number => FIRST_RUN_UP + k * SHOT_MS;
 export const kickAt = (k: number): number => runStart(k) + RUN_UP_MS;
 // Shots 1 and 2 are slow (T3); from shot 3 the flight falls from 700 to 480 ms by shot 12.
 export const FIXED_FLIGHT_MS = 800;
-export const flightMs = (k: number): number => (k < 2 ? FIXED_FLIGHT_MS : Math.round(700 - ((k - 2) * 220) / (SHOTS - 3)));
+export const flightMs = (k: number): number => (k < 2 ? FIXED_FLIGHT_MS : Math.round(700 - ((k - 2) * 260) / (SHOTS - 3)));
 export const crossAt = (k: number): number => kickAt(k) + flightMs(k);
 export const finishAt = (): number => crossAt(SHOTS - 1) + FINISH_AFTER_MS;
 // The shot (0..11) shown at time t: the latest whose run-up has begun.
@@ -90,7 +90,7 @@ export interface ShotPlan {
 export const HINT_TRUE = 0.7;
 export const BEND_FROM = 7;       // shot 8 on
 export const BEND_START = 0.6;    // the last 40% of the flight
-export const FIXED_SHOTS: Array<{ x: number; y: number }> = [{ x: 120, y: 296 }, { x: 240, y: 296 }];
+export const FIXED_SHOTS: Array<{ x: number; y: number }> = [{ x: 90, y: 310 }, { x: 270, y: 310 }];
 
 export function buildRound(seed: number): ShotPlan[] {
   const rng = createRng(seed);

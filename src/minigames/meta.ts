@@ -224,7 +224,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Dive as it leaves the boot.',
     gesture: 'tap-spot',
-    par: 70000,
+    par: 60000,
     scoreRange: [0, 121188], // 12 saves * 10000 + 12 * 99 quality
     parked: true,
   },
