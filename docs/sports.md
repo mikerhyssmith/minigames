@@ -236,9 +236,13 @@ is moving, press and hold anywhere to sweep (two sweepers brush in front of
 it); let go to stop sweeping. Sweeping lowers friction and curl. No input
 during the result.
 
-**What the player sees.** A top-down sheet: the hack and your character in
-the delivery crouch at the bottom, the hog line labelled `HOG`, the house
-(rings and button) near the top, the back line. Your stones in your colour;
+**What the player sees.** A top-down sheet: the hack at the bottom, the hog
+line labelled `HOG`, the house (rings and button) near the top, the back line.
+Under the sheet, a side-view strip (the "delivery cam", the bottom 46 px of
+the 180 x 320 pixel arena) shows your character: the delivery lunge while you
+aim and release, two sweepers brushing while you hold, cheer or slump at the
+result. The rig is side-view, so characters live in the strip and the sheet
+shows stones only. Your stones in your colour;
 the guard stone in neutral granite. Before each throw a curved arrow on your
 stone and the words `CURLS LEFT` or `CURLS RIGHT`. While aiming: Slide's
 90 u direction line, power ring and percentage, and the shot clock bar.
@@ -254,20 +258,22 @@ the guard sits to one side, the centre line is open, the curl is gentle.
 Stones 3 and 4 have your own earlier stones in play, so you can promote one
 or knock it out. Stone 4 is announced `FINAL STONE`.
 
-**Physics.** Stone radius 11 u. Hack at (180, 560); house centre (180, 190),
-rings 80 / 54 / 27 u, button 9 u. Sheet x 50 to 310. Hog line y 440: a stone
-that stops before it fully crosses is removed (`HOG`). Past the back line (y
-100) or touching a side line: removed (`OUT`). Constant friction 120 u/s^2,
-launch speed 3 u/s per unit of pull (a draw to the button is about a 75%
-pull, 2.5 s of travel). Curl: a lateral acceleration of 14 u/s^2 towards the
-curl side, perpendicular to travel, about 45 u of drift on a draw. Sweeping:
+**Physics.** (Laid out for the pixel arena: HUD and rival strip in logical
+y 0 to 60, the sheet 60 to 540, the delivery cam 548 to 640.) Stone radius
+11 u. Hack at (180, 500); house centre (180, 176), rings 72 / 48 / 24 u,
+button 8 u. Sheet x 50 to 310. Hog line y 390: a stone that stops before it
+fully crosses is removed (`HOG`). Past the back line (y 96) or touching a
+side line: removed (`OUT`). Constant friction 120 u/s^2, launch speed 3 u/s
+per unit of pull (a draw to the button is about a 72% pull, 2.3 s of
+travel). Curl: a lateral acceleration of 14 u/s^2 towards the curl side,
+perpendicular to travel, about 37 u of drift on a draw. Sweeping:
 friction 80 u/s^2 and curl at 40% while held. Stones collide as equal discs
 (restitution 0.9) in the same fixed steps, so takeouts and promotions happen.
-One guard stone per round, seeded at y 300 to 340, 40 to 70 u off centre,
+One guard stone per round, seeded at y 270 to 300, 40 to 70 u off centre,
 side seeded.
 
 **Scoring.** Higher wins. When the last stone settles (or at time-up), each
-of your stones whose edge touches the house scores `round(100 * (1 - d / 91))`
+of your stones whose edge touches the house scores `round(100 * (1 - d / 83))`
 for its centre's distance d from the button; the score is the sum, 0 to 400.
 The HUD shows what the house is worth now, after every stone. Shown as
 `212 pts`. Ties are rare (continuous distances over four stones). Nobody is
@@ -663,11 +669,13 @@ gun is the start. Then each press is a stride; it should land when the
 stride meter's marker reaches the green zone. Mashing does nothing good: a
 press outside the zone is a stumble.
 
-**What the player sees.** The track from behind, lanes running up the
-screen, your runner in your lane in the middle lane position, rivals in the
-lanes either side at their positions (lane width 300 u / the number of
-runners, at least 4 lanes drawn). Distance markers every 10 m, the finish
-line. The stride meter at the bottom: a marker sweeps towards a green zone,
+**What the player sees.** The broadcast side view, as on the stage: lanes
+run left to right, stacked up the screen in shallow perspective (each lane
+further back is drawn a few px higher and first, so near runners overlap far
+ones); your lane is the front one, your runner large; rivals run in the lanes
+behind at their positions, smaller. The camera follows you along the track,
+so a rival ahead is ahead on screen (edge markers with initial when off
+screen). Distance markers every 10 m, the finish line. The stride meter at the bottom: a marker sweeps towards a green zone,
 with footprints alternating left and right. Before the gun: `ON YOUR MARKS`,
 `SET` (characters in blocks), then the flash. Race pips (3) and your total.
 
@@ -701,9 +709,9 @@ each race; leaderboard with the running total; header `Race 2 of 3`.
 (blocks, set, run, stumble), normal `['s', race]` on a false start and
 `['f', race, ms]` at each finish.
 
-**One player and twelve.** Solo: a par runner in lane 1 (par 30 s total, so
-10 s a race). Twelve: lanes 25 u wide; your lane is drawn wider than the
-rest.
+**One player and twelve.** Solo: a par runner in the lane behind yours (par
+30 s total, so 10 s a race). Twelve: the back lanes compress; your lane stays
+full size.
 
 **Starting numbers.** 43 s, three 14 s windows, beat window +-60 ms (+-80
 in race 1), par 30 000 ms.
@@ -720,33 +728,34 @@ slump (a bad one) on the phone and the stage.
 
 ### Views
 
-The games need three views. This is the largest ask, so it comes first:
+The rig is side-view today (`docs/art.md`). The owner has decided the art
+team will add a back view of the players' characters and a front-view
+generic opponent. Which game needs what:
 
-- **Side** (facing right, mirrored for left): Archery, Keirin, the stage of
-  100 Metres and of Breakaway.
-- **Back** (seen from behind, the camera a little above): Curling delivery
-  and sweep, Slalom tuck and lean, Breakaway run, Penalty Save keeper, Home
-  Run Derby batter, 100 Metres on the phone.
-- **Front** (for NPCs only): the defenders running at you and tackling, the
-  pitcher, the penalty taker. One generic NPC character in the charcoal kit
-  is enough; it does not need twelve variants.
+- **Side only** (buildable now): Curling (characters in the side-view
+  delivery cam under the sheet), Archery, Keirin, 100 Metres (side-view lanes
+  on the phone and the stage), and the stages of Breakaway and 100 Metres.
+- **Back view of the player's character**: Slalom (tuck and lean from
+  behind), Home Run Derby (the batter from behind), Breakaway (the runner),
+  Penalty Save (the keeper).
+- **Front-view opponent** (one generic character in the charcoal kit, not
+  twelve): Breakaway's defenders running at you and tackling, Derby's
+  pitcher, Penalty Save's taker.
 
-If the rig can only be side-on, tell me before the build: 100 Metres moves to
-horizontal lanes on the phone, Slalom shows the skier side-on leaning, and
-Breakaway and Penalty Save need a redesign of the view.
+The build order (section 7) puts the side-only games first.
 
 ### By game
 
 | Game | Uses from the rig | Missing (please add) | Props |
 | --- | --- | --- | --- |
-| Curling | curling delivery, sweep, idle, cheer, slump | none | stone (tinted handle), brush, ice sheet tile, house rings, hack, granite guard stone |
+| Curling | `curlDeliver`, `sweep`, `idle`, `cheer`, `slump` (side view, in the delivery cam) | none | stone (tinted handle), brush, ice sheet tile, house rings, hack, granite guard stone |
 | Slalom | ski tuck, ski lean (both sides), fall (into nets), cheer | ski push-off from the start gate (poles) | skis and poles, slalom gate poles red and blue, start hut, finish banner, netting, snow and tree tiles |
 | Breakaway | run cycle, catch/carry, fall (tackled), cheer | run carrying the ball (carry over the run cycle), sidestep plant, diving to ground the ball (try); NPC: front-view run, tackle lunge | rugby ball, posts, try line and pitch markings, touch flags |
 | Penalty Save | catch, fall, cheer, slump; NPC: run, kick | keeper set stance (crouched, arms wide), keeper dive (left and right, high and low; one dive pose rotated is acceptable) | goal frame and net (with a ripple frame), football, gloves, penalty spot |
 | Archery | draw a bow, idle, cheer, slump | full-draw anchor hold and release follow-through, if "draw a bow" is a single frame | recurve bow, arrow, quiver, target face on stand, wind flag |
 | Home Run Derby | bat swing, idle, cheer, slump; NPC: throw/pitch | batting stance (bat raised, ready); NPC: pitcher windup, catcher crouch | bat, helmet, ball, home plate, mound, fence and distance markers |
 | Keirin | pedal, cheer, slump | out-of-the-saddle sprint pedal, arms-up victory on the bike, slumped on the bike | track bike, helmet, derny (motorbike and NPC rider), track tiles with banking, finish line, bell |
-| 100 Metres | sprint start, run cycle, cheer, slump, fall | "on your marks" and "set" as separate frames (if sprint start is one), dip at the line, stumble | starting blocks, lane lines and numbers, finish line, photo-finish strip, starter's flash |
+| 100 Metres | `sprintSet`, `sprintStart`, `run`, `cheer`, `slump`, `fall` (side view) | "on your marks" (crouched in the blocks, before `sprintSet`), dip at the line, stumble | starting blocks, lane lines and numbers, finish line, photo-finish strip, starter's flash |
 
 ### Rig-wide requirements
 
@@ -774,8 +783,9 @@ first builder starts; R3 and R5 can land with Curling.
   alpha })`, a deterministic player-to-character mapping (the same on every
   phone and the stage; whether the player chooses is an owner decision),
   NPC drawing, prop sprites, and head crops. Ghosts are `alpha` plus a label.
-- **R2. The intro card says how.** `MinigameMeta` gains `howTo: string` (the
-  second line) and `gesture` (one of `pull-release`, `hold-sides`, `drag`,
+- **R2. The intro card says how.** (The art team renders the intro cards in
+  `src/play/` and `src/stage/`; Phase 0 adds the data and the in-game hint.)
+  `MinigameMeta` gains `howTo: string` (the second line) and `gesture` (one of `pull-release`, `hold-sides`, `drag`,
   `tap-spot`, `hold-drag-release`, `tap-timing`, `hold-modulate`,
   `tap-rhythm`). The phone's and the stage's intro cards show both, the
   gesture as an animated pixel hand. The kit gains
@@ -793,12 +803,16 @@ first builder starts; R3 and R5 can land with Curling.
     status() })`: the world canvas on the left, the leaderboard on the right
     in the stage's style, header text from `status()`. Built on the same
     pieces as `mountArenaStage`.
-- **R5. Par.** Each game's meta gains `par: number` (in score units), used by
+- **R5. Par.** Each game's meta gains `par: number` (in score units: Curling
+  180, Slalom 34000, Breakaway 20000, Penalty Save 70000, Archery 42000, Derby
+  40000, Keirin 40000, 100 Metres 30000), used by
   the rival strip and drawn in the world by the game.
 - **R6. Parked games.** `MinigameMeta.parked?: boolean`. The Director never
   picks a parked game at random; an explicit playlist may name one. New games
   start parked and are unparked when the critic passes them; Stack and Blind
-  Maze end parked. Tests in `test/server/director.test.ts`.
+  Maze end parked. The only server change in this plan: one filter in the
+  Director's random pick (`!g.parked`), with a test in
+  `test/server/director.test.ts`. No wire, relay or protocol change.
 - **R7. Step mode for the critic.** On the dev page, `&step=1`: the kit's
   session clock is driven by the page instead of `performance.now()`;
   `window.__devStep = { advance(ms), t() }`; the countdown and the intro card
@@ -959,10 +973,10 @@ a meta number) asks me, and I make the edit.
 
 | Wave | Games | Why |
 | --- | --- | --- |
-| A | Curling | Lowest design risk (it is Slide plus), and the pathfinder: the first use of the characters, the results messages, the rival strip, the sports stage helper and the critic loop. I review its stage and phone code before wave B copies the patterns. |
-| B | 100 Metres, Archery, Slalom (in parallel) | The other two patterns: lane race with ghosts and a synchronised start (Sprint), marks on a shared target (Archery), a ghost race on a course (Slalom). |
-| C | Home Run Derby, Penalty Save, Keirin (in parallel) | Reuse wave B's patterns. |
-| D | Breakaway | The most complex simulation (pursuing defenders, phases), built last with every pattern settled. |
+| A | Curling | Lowest design risk (it is Slide plus), side view only, and the pathfinder: the first game in pixel mode, the first use of the characters, the results messages, the rival strip, the sports stage helper and the critic loop. I review its code before wave B copies the patterns. |
+| B | Archery, 100 Metres, Keirin (in parallel) | Side view only, so not waiting on art. Between them the other patterns: marks on a shared target (Archery), a lane race with ghosts and a synchronised start (100 Metres), a ghost race with a throttle (Keirin). |
+| C | Slalom, Home Run Derby (in parallel) | Need the back view of the player's character. |
+| D | Penalty Save, then Breakaway | Need the back view and the front-view opponent; Breakaway is also the most complex simulation, so it goes last with every pattern settled. |
 
 At most three builders at once: they share the machine for typecheck,
 tests, builds and e2e runs. The critic for a game runs as soon as its builder
