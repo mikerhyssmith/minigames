@@ -45,6 +45,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let finalAt = -1;
       let lastNext = 0;
       let netsAt = -1;
+      if (ctx.now() > 1500) s.everTurned = true; // a phone that reloads mid-run has already played: no teaching hint
       let handIn: { at: number; score: number } | null = null;
 
       kit.input({
