@@ -223,7 +223,7 @@ function drawRivals(c: C, v: PhoneView, me: number): void {
   const par = clamp((RACE_M * Math.max(0, v.phase === 'ready' ? 0 : t)) / PAR_MS, 0, RACE_M);
   const parX = xOf(par, me);
   const parRow = 0;
-  const parLabel = `BEAT PAR ${(PAR_MS / 1000).toFixed(0)}s`;
+  const parLabel = `BEAT PAR ${(PAR_MS / 1000).toFixed(1)}s`;
   if (parX >= -8 && parX <= PX_W + 8) {
     drawCharacter(c, parX - 4, ROW_FEET[parRow], { character: 'npc', colour: PAL.mist, anim: v.phase === 'playing' ? 'pedal' : 'bikeIdle', t: pedalTime(par), view: 'side', size: 'far' });
     const w = textWidth(parLabel) + 4;
