@@ -733,15 +733,16 @@ fastballs). Then seeded types: fastball (500 ms falling to 420 ms by
 the end), changeup (same windup, 780 ms), curveball (620 ms, drops 30 u).
 More changeups and curves late. `LAST PITCH` on 12.
 
-**Against a metronome (fix 1).** Pitches 3 to 12 have a seeded windup of
+**Against a metronome (fixes 1 and 2).** Pitches 2 to 12 have a seeded windup of
 0.9 to 1.4 s (the same for everyone), so a tap at a fixed delay after the
-schedule misses; at least 4 changeups, one in pitches 3 to 6. The home-run
-window is +-25 ms on pitches 10 to 12. Every contact says early or late in
+schedule misses; only pitch 1 is fully fixed. At least 4 changeups, one in
+pitches 3 to 6. The home-run window is +-35 ms on pitches 1 to 9 and +-25 ms
+on pitches 10 to 12 (at +-30 throughout, a newcomer hit 2 of 12). Every contact says early or late in
 words, and the feet total is in the HUD.
 
 **Timing.** The error e = touch time + 120 ms (the swing) minus the ball's
-arrival time. |e| up to 30 ms: a home run, 400 to 470 ft (more for smaller
-|e|). 30 to 100 ms: in play, 380 down to 150 ft. Beyond 100 ms: a miss
+arrival time. |e| up to 35 ms (25 on pitches 10 to 12): a home run, 400 to 470 ft (more for smaller
+|e|). beyond that to 100 ms: in play, 380 down to 150 ft. Beyond 100 ms: a miss
 (`STRIKE`). Early hits are pulled, late ones go the other way (the angle is
 e scaled to +-45 degrees), so the map shows where you were early or late.
 
@@ -770,8 +771,8 @@ its flight, and the sky and stands along its path are flat dark bands so it
 never crosses detail. The field-map inset uses 3 x 3 px landing marks with
 outlines.
 
-**Starting numbers.** 42 s, 12 pitches, 3.4 s apart, HR window +-30 ms, par
-the weak median after fix 1 (likely 3 HR; it was 4 with +-35 ms).
+**Starting numbers.** 42 s, 12 pitches, 3.4 s apart, HR window +-35 ms (+-25 on the last three), par
+the weak median (a newcomer who reads the pitch type 60% of the time, +-50 ms).
 
 ### 3.7 Keirin (`cycling`)
 
