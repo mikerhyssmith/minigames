@@ -107,9 +107,10 @@ whole tutorial.
   while input is expected, the hint comes back.
 - **T5. Every outcome is said in words, where it happened, at once.**
   Within 300 ms of an outcome the phone shows a word label at the place of
-  the action, large (at least 28 u), coloured good/bad: `+87`, `MISSED +2s`,
-  `TACKLED`, `HOME RUN 431 ft`, `SAVED`, `FALSE START +0.5s`. No outcome
-  is shown only as a number change in the HUD.
+  the action, at 2x in the pixel font (at most 14 characters a line),
+  coloured good/bad: `+87`, `MISSED +2s`, `TACKLED`, `HOME RUN!` over
+  `431 ft`, `SAVED`, `FALSE START` over `+0.5s`. No outcome is shown only as
+  a number change in the HUD.
 - **T6. No hidden rules.** Everything that affects the score is visible
   before it matters: wind as a flag with a number, curl as an arrow on the
   stone, stamina as a bar, the penalty for a missed gate on the gate itself.
@@ -118,9 +119,13 @@ whole tutorial.
   races, and a shot clock bar while an attempt is waiting for you. The last
   attempt is announced (`FINAL STONE`, `LAST ARROW`, `BELL LAP`, `FINAL`) on
   the phone and on the stage.
-- **T8. Readable at arm's length.** Prompt text at least 18 u, outcome text
-  at least 28 u, in the 360 x 640 arena. Characters at least 40 u tall for
-  your own, 28 u for ghosts.
+- **T8. Readable at arm's length.** In the 180 x 320 pixel arena
+  (`docs/art.md`): prompts at 1x (at most 30 characters a line) on a solid
+  panel or with the ink shadow, outcomes and announcements at 2x (at most
+  14 characters a line). Your own figure at the rig's `normal` size (about
+  26 px, 52 u); rival figures at `far` (about 13 px), solid, with a name tag
+  (section 2). Anything a player must judge (a gate gap, a ring, the house,
+  the ball) has the strongest value contrast on screen.
 
 ### Pressure: builds, lasts, and can still turn at the end
 
@@ -152,7 +157,7 @@ whole tutorial.
 - **F3.** Integer scores, a stated direction, ties rare (each game gives its
   tie-break), unfinished players rank by how far they got.
 - **F4.** `minPlayers: 1`. Better with more, up to 12: every view is laid out
-  for 12 rivals (ghost alpha, label culling, lane widths).
+  for 12 rivals (`far` figures, label culling, lane widths).
 - **F5.** The rules are a pure `logic.ts` with unit tests, as now.
 
 ---
@@ -162,12 +167,27 @@ whole tutorial.
 These conventions make the eight feel like one collection and let the
 helpers in section 5 do most of the shared work.
 
-- **Characters, not discs.** The player is their pixel-art character in a
-  kit tinted with their player colour (R1). Ghosts are the same character at
-  45% alpha with a name label (initial only when more than six rivals are on
-  screen). Opponents and officials that the game simulates (defenders,
-  pitcher, penalty takers, the pacer) are NPCs in a neutral charcoal kit, so
-  colour always means "a person in this room".
+- **Characters, not discs.** The player is their chosen pixel-art character
+  (`MinigamePlayer.character`) in a kit tinted with their player colour (R1).
+  Opponents the game simulates (defenders, pitcher, penalty taker) are the
+  generic opponent, `character: 'npc'`, in charcoal, so colour always means
+  "a person in this room".
+- **Rival figures are solid and small.** On a phone, rivals are drawn at the
+  rig's `far` size, solid (not translucent), with the ink outline and a name
+  tag in their team colour (the initial only, when more than six are on
+  screen). Your own figure is `normal`. `ALPHA.ghost` is used only where a
+  rival would cover your own figure. This replaces "ghosts" as translucent
+  avatars for figures: a translucent crowd over snow or track turns to mud.
+  Objects (a rival's stone, arrow mark, landing spot) are drawn as the object
+  in their colour with an ink outline.
+- **At most twelve full figures move on a phone at once** (counting `far`
+  figures as half); anything beyond that is a dot in team colour.
+- **Nothing grows smoothly towards the camera.** A figure pops between `far`,
+  `normal` and `scale: 2` at distances fixed in `logic.ts` (so every phone
+  pops at the same moment). Balls and other game-drawn objects step through
+  whole-px sizes at fixed distances too, and always have an ink outline.
+- **Calm grounds.** Snow, ice, track, grass and sky are flat tones or bands
+  with sparse dither, never busy texture, so figures, gates and balls read.
 - **Phone layout.** The HUD row (title, your score) at the top, the rival
   strip under it (S3), the world in the middle, the touch prompt at the
   bottom. The world never sits under the HUD or the strip.
@@ -226,8 +246,7 @@ power with no path shown, the power ring and percentage, three-plus attempts,
 the pop-up points.
 
 **Intro card.** Title `Curling`. Instruction: `Pull back and let go to throw.
-Get closest to the button!` How: `Hold anywhere to sweep: it goes further and
-straighter.` Gesture icon: pull-release.
+Get closest to the button!` How: `Hold to sweep: goes further.` Gesture icon: pull-release.
 
 **Control.** Exactly Slide's slingshot: press anywhere, drag back (relative,
 so the finger never covers the stone), drag length is power (full at 130 u),
@@ -297,6 +316,13 @@ omitted), so the stage and the rivals' phones can draw your house exactly.
 ghost stones overlap harmlessly; only each rival's best stone is drawn in
 your house, and on the stage all stones show.
 
+**Art.** Side view only: your curler in the delivery cam at `normal` size
+(`curlDeliver`, `sweep` with two figures, `cheer`, `slump`); the sheet shows
+stones only (the art team's stone from above, handle in team colour). Rival
+stones in motion use `ALPHA.ghost` (objects, not figures). The house rings
+alternate strong values (the house is what players judge). When the back view
+lands, the delivery may move onto the sheet; not before.
+
 **Starting numbers.** 45 s, 4 stones, 11 s windows, aim 6.5 s, par 180.
 
 ### 3.2 Slalom (`skiing`)
@@ -359,8 +385,14 @@ distance down the course in whole units, eight a second (as Rail Rush), plus
 the pose code (R3). Normal `['x', gate]` on a missed gate and `['f', ms]` at
 the finish.
 
-**One player and twelve.** Solo: the par ghost (par 34 s). Twelve: ghosts at
-45%, labels only for the three nearest.
+**One player and twelve.** Solo: the par ghost (par 34 s). Twelve: rivals at
+`far`, name tags only for the three nearest, initials for the rest.
+
+**Art.** Your skier from behind at `normal` (back `skiPushOff`, `skiTuck`,
+`skiLeanLeft`/`Right`, `skiFall` into the nets). Rival skiers solid at `far`
+with name tags, the par skier a `far` figure in `mist` labelled `PAR`. Snow is
+flat white with sparse dither; gates are the strongest contrast on screen
+(red and blue poles, the gap shaded).
 
 **Starting numbers.** 45 s, 36 gates, 2 s per miss, par 34 000 ms.
 
@@ -420,7 +452,15 @@ and metres; header `Mum leads, 3 tries`.
 units) with pose code. Normal `['r', tries, metres]` on every try and tackle.
 
 **One player and twelve.** Solo: a par ghost that scores on a steady line
-(par 2 tries). Twelve: ghosts dim when more than six are on screen.
+(par 2 tries). Twelve: see Art below.
+
+**Art.** Your runner from behind at `normal` (back `carryRun`,
+`sidestepLeft`/`Right` when your lateral speed passes half the cap, `tryDive`,
+`fall` when tackled). Defenders are the front-view opponent (`run`,
+`tackleLunge`): `far` more than 360 u ahead of you, `normal` within it (a
+fixed distance in `logic.ts`), at most six. Rival runners solid at `far` with
+name tags; with six defenders on screen, rivals beyond the nearest four are
+team-colour dots. Grass in two flat bands of stripes.
 
 **Starting numbers.** 40 s, attack length 1500 u, run 190 u/s, sidestep cap
 280 u/s, tackle radius 22 u, recycle 1.2 s, try pause 1.5 s, par 2 tries.
@@ -434,8 +474,7 @@ a great picture on the TV. (Shooting would be a guess against a scripted
 keeper.)
 
 **Intro card.** Title `Penalty Save`. Instruction: `Tap where the ball is
-going to dive and save it!` How: `Watch the ball's shadow. One dive per
-shot.` Gesture icon: tap-spot.
+going to dive and save it!` How: `Watch the shadow. One dive.` Gesture icon: tap-spot.
 
 **Control.** Press anywhere in the goal mouth: your keeper dives to that
 point, judged at the touch. One dive per shot; after it the keeper lies down
@@ -445,7 +484,7 @@ until the shot is decided. Standing still saves a shot straight at you.
 penalty spot: the goal frame around the bottom half of the screen, the
 taker (charcoal NPC) running up, the ball. After the kick the ball grows as
 it comes and its ground shadow runs to where it will cross the line. Rivals:
-their keepers appear in your goal as translucent figures in their colours,
+their keepers appear in your goal as small solid figures in their colours,
 diving where and when they dived (from their dive messages, animated by
 your phone). After each shot, a row of pips under the goal: each player's
 save or goal on that shot. A shot counter `Shot 4 of 12`.
@@ -481,8 +520,20 @@ order); header `Shot 7 of 12`.
 the touch, so others animate it at the right moment) and `['r', shot, saved,
 quality]` when the shot is decided (the phone's own judgement is the truth).
 
-**One player and twelve.** Solo: par 7 saves. Twelve: rival keepers at 30%
-alpha; the pips wrap to two rows.
+**One player and twelve.** Solo: par 7 saves. Twelve: rival keepers
+at `far`, initials only; the pips wrap to two rows.
+
+**Art.** Your keeper from behind at `normal` (back `keeperSet`,
+`keeperDiveHigh`, `keeperDiveLow`, mirrored for the right, `keeperCatch`,
+`slump`). The four dives must read as four silhouettes at that size; if the
+art review says they do not, the game shows the dive target as a team-colour
+glove mark as well. The taker is the front-view opponent at `far`
+(`kickRunUp`, `kick`): too small for a plant foot to read, so the cue is drawn
+on the ground: the run-up path is a dotted line in `mist` whose angle is the
+tell. The ball is game-drawn with an ink outline, stepping 3, 5, 7, 9 px at
+fixed points of its flight; its ground shadow is a solid `ink` ellipse.
+Rival keepers: `far` solid figures in their dive pose at the point they dived
+to, with an initial tag, appearing at their dive time.
 
 **Starting numbers.** 40 s, 12 shots, 3.2 s apart, flight 700 to 480 ms,
 glove reach 30 u, par 7.
@@ -495,7 +546,7 @@ climaxes, the wind makes each one different, and arrows landing on the same
 target face are the clearest possible picture of a contest.
 
 **Intro card.** Title `Archery`. Instruction: `Hold to draw, slide to aim,
-let go to shoot.` How: `Allow for the wind. Steady wins.` Gesture icon:
+let go to shoot.` How: `Aim off for the wind.` Gesture icon:
 hold-drag-release.
 
 **Control.** Press and hold anywhere to draw the bow (full draw at 0.6 s).
@@ -539,6 +590,13 @@ relative to the centre, whole units).
 
 **One player and twelve.** Solo: par 42. Twelve: up to 72 arrows on a face;
 arrows from earlier ends fade to 40% on the phone.
+
+**Art.** Your archer side-on at `normal` (`bowDraw`, `bowHold`,
+`bowRelease`, `prop: 'bow'`). The target face: rings 12 u (6 px) wide in the
+standard colour pairs (white, black, blue, red, gold), each pair separated by
+value, never by a thin line; ring numbers not drawn on the face. Arrow marks
+are 3 x 3 px in the shooter's colour with an ink outline; yours are larger
+(5 x 5).
 
 **Starting numbers.** 42 s, 6 arrows, 6.8 s windows, 5.5 s shot clock, par
 42.
@@ -590,6 +648,14 @@ with HR counts; header `Pitch 9 of 12`.
 **One player and twelve.** Solo: par 4 HR. Twelve: map dots get initials
 only for home runs.
 
+**Art.** Your batter from behind at `normal` (back `batStance`,
+`batSwing`, `cheer`, `slump`); the pitcher is the front-view opponent at `far`
+(`pitchWindup`, `pitch`), the catcher back-view `catcherCrouch`. The ball is
+game-drawn white with an ink outline, stepping 3, 4, 5 px at fixed points of
+its flight, and the sky and stands along its path are flat dark bands so it
+never crosses detail. The field-map inset uses 3 x 3 px landing marks with
+outlines.
+
 **Starting numbers.** 42 s, 12 pitches, 3.4 s apart, HR window +-35 ms, par
 4 HR.
 
@@ -600,8 +666,7 @@ pacer pulls off, and it becomes a flat-out sprint where the one who goes too
 early fades. Two acts: patience, then a finish that turns.
 
 **Intro card.** Title `Keirin`. Instruction: `Hold to pedal hard, let go to
-ease off. Stay in the green behind the pacer!` How: `When the pacer leaves,
-sprint for the line.` Gesture icon: hold-modulate.
+ease off. Stay in the green behind the pacer!` How: `Pacer gone? Sprint!` Gesture icon: hold-modulate.
 
 **Control.** Press and hold anywhere to pedal hard; let go to ease off. That
 is all: it is a throttle.
@@ -647,8 +712,14 @@ order; leaderboard with gaps; header `2 laps to go`, `Bell lap`.
 **Channel.** Kit ghosts `['g', 0, d]` (d = distance in decimetres) with pose
 code (seated, standing, slumped), and normal `['f', ms]` at the finish.
 
-**One player and twelve.** Solo: par ghost at 40 s. Twelve: ghosts stacked
-in depth on the banking so they do not overlap.
+**One player and twelve.** Solo: par ghost at 40 s. Twelve: rival riders at
+`far` on the banking behind your line (see Art).
+
+**Art.** Side view: your rider at `normal` (`pedal`, `pedalSprint` when
+holding, `bikeArmsUp`, `bikeSlump`), the derny (art team prop) ahead. Rival
+riders solid at `far` with name tags, on two depth rows of the banking behind
+your line so they never cover you. The track is flat tone with lane lines; the
+slipstream zone is the one bright shape on it.
 
 **Starting numbers.** 44 s, 750 m, bell at 24 s, par 40 000 ms.
 
@@ -661,7 +732,7 @@ a final) on a shared schedule, timed in total: a false start in the heat can
 still be won back in the final.
 
 **Intro card.** Title `100 Metres`. Instruction: `Tap on the gun, then tap on
-the beat, every stride.` How: `Faster taps don't help. On the beat does.`
+the beat, every stride.` How: `On the beat, not faster.`
 Gesture icon: tap-rhythm.
 
 **Control.** Press anywhere, judged at the touch. The first press after the
@@ -712,6 +783,12 @@ each race; leaderboard with the running total; header `Race 2 of 3`.
 **One player and twelve.** Solo: a par runner in the lane behind yours (par
 30 s total, so 10 s a race). Twelve: the back lanes compress; your lane stays
 full size.
+
+**Art.** Side view: your runner at `normal` in the front lane
+(`sprintMarks`, `sprintSet`, `sprintStart`, `run`, `stumble`, `dip`); rivals
+at `far` in the lanes behind, solid, with name tags (initials when more than
+six). Lanes flat track tone with white lane lines 1 px only where they are
+not judged.
 
 **Starting numbers.** 43 s, three 14 s windows, beat window +-60 ms (+-80
 in race 1), par 30 000 ms.
@@ -778,18 +855,17 @@ The build order (section 7) puts the side-only games first.
 None of these exists today. R1, R2, R4, R6, R7 and R8 must land before the
 first builder starts; R3 and R5 can land with Curling.
 
-- **R1. Character drawing (from the pixel kit).** On the phone and on the
-  stage: `drawCharacter(c, player, pose, t, x, y, { scale, facing, view,
-  alpha })`, a deterministic player-to-character mapping (the same on every
-  phone and the stage; whether the player chooses is an owner decision),
-  NPC drawing, prop sprites, and head crops. Ghosts are `alpha` plus a label.
+- **R1. Character drawing (the art team's pixel kit, `docs/art.md`).**
+  `drawCharacter(c, x, y, { player | character+colour, anim, t, view, facing,
+  prop, alpha, size, scale })`, `drawProp`, `drawHead`. Players choose their
+  character in the lobby; it reaches games as `MinigamePlayer.character`.
 - **R2. The intro card says how.** (The art team renders the intro cards in
   `src/play/` and `src/stage/`; Phase 0 adds the data and the in-game hint.)
   `MinigameMeta` gains `howTo: string` (the second line) and `gesture` (one of `pull-release`, `hold-sides`, `drag`,
   `tap-spot`, `hold-drag-release`, `tap-timing`, `hold-modulate`,
   `tap-rhythm`). The phone's and the stage's intro cards show both, the
-  gesture as an animated pixel hand. The kit gains
-  `drawGestureHint(c, gesture, x, y, t, caption)` for the ready state (T2).
+  gesture as an animated pixel hand. The pixel kit provides
+  `drawGestureHint(c, gesture, x, y, t, caption?)` for the ready state (T2).
 - **R3. Ghosts carry a pose.** `kit.ghosts.publish(x, y, s?)` with a small
   integer state (pose code), sent as `['g', x, y, s]`; `poses()` returns it.
   The arena stage helper ignores it.
