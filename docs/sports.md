@@ -852,7 +852,7 @@ lap`.
 **Channel.** Kit ghosts `['g', 0, d]` (d = distance in decimetres) with pose
 code (seated, standing, slumped), and normal `['f', ms]` at the finish.
 
-**One player and twelve.** Solo: par ghost at 40 s. Twelve: rival riders at
+**One player and twelve.** Solo: par ghost at 40.8 s. Twelve: rival riders at
 `far` on the banking behind your line (see Art).
 
 **Art.** Side view: your rider at `normal` (`pedal`, `pedalSprint` when
@@ -862,7 +862,9 @@ your line so they never cover you. The track is flat tone with lane lines; the
 slipstream zone is the one bright shape on it.
 
 **Starting numbers.** 44 s, 480 m, bell after two pacer laps (about 25 s), par
-40 000 ms.
+40 800 ms (fix 2: the weak median; strong 37.4 s, fastest possible 37.0 s;
+a steady 30% hold settles at 10.9 m/s in the open and 12.5 in the
+slipstream, 100% at 18).
 
 ### 3.8 100 Metres (`sprint`)
 
