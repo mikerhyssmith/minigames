@@ -117,6 +117,7 @@ export interface RaceState {
   v: number;                // m/s
   gear: number;             // 0..4
   streak: number;           // hits in a row towards the next shift up
+  failAt: number;           // `strides` when the last failure was forgiven (-Infinity: none): a second one within 4 strides costs a gear
   perfects: number;         // perfects in a row (six of them, in top gear, is FLYING)
   flying: boolean;
   flyAt: number;            // game time FLYING began or ended (cosmetic words), -Infinity before
@@ -184,7 +185,7 @@ export type SprintEvent =
 
 function freshRace(k: number): RaceState {
   return {
-    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, gear: 0, streak: 0, perfects: 0, flying: false,
+    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, gear: 0, streak: 0, failAt: -Infinity, perfects: 0, flying: false,
     flyAt: -Infinity, flyEvent: null, shiftAt: -Infinity, shiftDir: 1, dist: 0, due: null, lastBeat: null,
     strides: 0, hits: 0, perfectHits: 0, stumbles: 0, stumbleAt: -Infinity, finishAt: null, timeMs: null, dnf: false,
   };
@@ -235,11 +236,18 @@ function endFlying(r: RaceState, at: number, out: SprintEvent[]): void {
   out.push({ kind: 'flying', race: r.k, at, on: false });
 }
 
-// A miss or a stumble: FLYING is lost, the streak is gone, and the gear drops one (never below the first).
+// A miss or a stumble: FLYING is lost and the run of hits is gone. The gear drops only when this is the second failure
+// within FORGIVE_STRIDES strides: one slip is forgiven (a newcomer who slips now and then is not stuck in low gears).
+export const FORGIVE_STRIDES = 4;
 function shiftDown(_s: SprintState, r: RaceState, at: number, out: SprintEvent[]): void {
   endFlying(r, at, out);
   r.streak = 0;
   r.perfects = 0;
+  if (r.strides - r.failAt > FORGIVE_STRIDES) {
+    r.failAt = r.strides; // the first failure: forgiven
+    return;
+  }
+  r.failAt = -Infinity; // the gear drops, and the count starts again
   if (r.gear > 0) {
     r.gear--;
     r.shiftAt = at;

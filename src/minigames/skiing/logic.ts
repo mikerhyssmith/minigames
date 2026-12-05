@@ -23,8 +23,8 @@ export const WIDE_GAP = 140;       // gates 1 to 4: fixed, wide, gently offset (
 export const GAP = 100;            // every later gate
 export const FIXED_GATES = 4;
 export const FINAL_GATE = 29;      // FINAL GATES: the leader reaching this gate (the last eight)
-export const OFFSET_MIN = 45;      // gate centre = 180 +- (OFFSET_MIN to OFFSET_MAX), alternating sides
-export const OFFSET_MAX = 100;
+export const OFFSET_MIN = 40;      // gate centre = 180 +- (OFFSET_MIN to OFFSET_MAX), alternating sides
+export const OFFSET_MAX = 90;
 const FIXED_CENTRES = [210, 140, 225, 125]; // gates 1 to 4 (offsets 30, 40, 45, 55: they alternate)
 
 export const DURATION_MS = 45000;  // meta.durationMs (test/minigames/skiing.test.ts checks)
@@ -515,12 +515,13 @@ export function strongPolicy(c: Core, gates: Gate[], o: StrongOpts = STRONG, pen
 
 // The weak skier: steers for the centre of the next gate only when it is within 450 u of it, holds until it is lined
 // up (it only allows for half of its own momentum, so it over-carves), and sees the world 300 ms late (withReaction).
-export const WEAK_LINED = 20;       // u from the centre inside which it lets go
+export const WEAK_SIGHT = 200;         // u: it starts steering for a gate this close
+export const WEAK_LINED = 26;       // u from the centre inside which it lets go
 export const WEAK_MOMENTUM = 0.4;   // the share of its coasting distance it allows for
 export const WEAK_LEAD = 0.3;       // s of its own sideways speed it allows for (the reaction time it knows it has)
 export function weakPolicy(c: Core, gates: Gate[]): Hold {
   const g = gates[c.next];
-  if (!g || g.d - c.d > 450) return 0;
+  if (!g || g.d - c.d > WEAK_SIGHT) return 0;
   const stop = c.x + c.vx * WEAK_LEAD + WEAK_MOMENTUM * ((c.vx * Math.abs(c.vx)) / (2 * LAT_BRAKE));
   if (stop < g.cx - WEAK_LINED) return 1;
   if (stop > g.cx + WEAK_LINED) return -1;

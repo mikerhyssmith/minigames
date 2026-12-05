@@ -426,7 +426,7 @@ export function drawPhone(c: C, v: PhoneView): void {
     } else if (r.mode === 'run') {
       // a note about the stride, said once where it happens: FLYING, the gear changes
       if (r.flyEvent && s.t - r.flyAt < 1500 && s.t >= r.flyAt) sub = r.flyEvent === 'on' ? 'FLYING! KEEP IT PERFECT' : 'FLYING LOST';
-      else if (s.t - r.shiftAt < 1200 && s.t >= r.shiftAt) sub = r.shiftDir > 0 ? `SHIFT UP: GEAR ${r.gear + 1}` : `GEAR DOWN: GEAR ${r.gear + 1}`;
+      else if (s.t - r.shiftAt < 1200 && s.t >= r.shiftAt) sub = r.shiftDir > 0 ? `SHIFT UP: GEAR ${r.gear + 1}` : 'DOWN A GEAR';
     } else if (r.mode === 'done') {
       if (nextStart !== null) main = `RACE ${s.k + 2} IN ${Math.max(1, Math.ceil((nextStart - s.t) / 1000))}`;
       else main = 'FINAL RESULT';
@@ -438,7 +438,7 @@ export function drawPhone(c: C, v: PhoneView): void {
     for (const lb of s.labels) drawLabel(c, lb, s, s.t);
   } else {
     if (main) callout(c, 90, ROW_A, main, main === 'GO!' ? PAL.good : mainCol);
-    if (sub) prompt(c, 90, ROW_B, sub, sub.startsWith('FLYING!') ? PAL.yellow : sub === 'FLYING LOST' || sub.startsWith('GEAR DOWN') ? PAL.bad : PAL.white);
+    if (sub) prompt(c, 90, ROW_B, sub, sub.startsWith('FLYING!') ? PAL.yellow : sub === 'FLYING LOST' || sub === 'DOWN A GEAR' ? PAL.bad : PAL.white);
   }
 
   // ---- the HUD and the rival strip (over everything, last)

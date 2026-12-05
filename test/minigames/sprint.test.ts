@@ -51,9 +51,8 @@ const runner = (reaction: number, jitter: number): Policy => (s, rng) => {
   if (r.mode === 'run' && r.due !== null) return r.due + (rng.next() * 2 - 1) * jitter;
   return null;
 };
-// A weak player: presses about nine beats in ten, scattered up to +-65 ms (so some are stumbles), and jumps the gun
-// in about one race in three. (The first version hit half the beats, which the gears turn into a crawl.)
-const weak: Policy = (s, rng) => {
+// A newcomer who presses a share `p` of the beats, scattered up to +-60 ms, and jumps the gun in about one race in three.
+const newcomer = (p: number): Policy => (s, rng) => {
   const r = s.race;
   const sc = s.sched[s.k]!;
   if (r.mode === 'wait') {
@@ -61,9 +60,10 @@ const weak: Policy = (s, rng) => {
     if (rng.next() < 1 / 3) return sc.gun - 20 - rng.next() * 180;
     return sc.gun + 250 + rng.next() * 150;
   }
-  if (r.mode === 'run' && r.due !== null) return rng.next() < 0.92 ? r.due + (rng.next() * 2 - 1) * 65 : null;
+  if (r.mode === 'run' && r.due !== null) return rng.next() < p ? r.due + (rng.next() * 2 - 1) * 60 : null;
   return null;
 };
+const weak = newcomer(0.75); // three beats in four
 // A masher: taps from the gun at a steady `rate` taps a second, whatever the beat.
 const mash = (rate: number): Policy => (s) => {
   const r = s.race;
@@ -256,20 +256,45 @@ describe('strides: the gears', () => {
     expect(s.race.gear).toBe(3);
   });
 
-  it('a miss shifts down a gear and takes 12% off the speed; the metronome goes on in the lower gear', () => {
+  it('a miss takes 12% off the speed and resets the run of hits, but one slip is forgiven: the gear stays', () => {
     const { s } = started();
     hits(s, SHIFT_HITS); // gear 1
-    expect(s.race.gear).toBe(1);
+    hits(s, 2);
+    expect(s.race.streak).toBe(2);
     const v = s.race.v;
     const due = s.race.due!;
     while (s.t < due + beatWindow(1) + 40) step(s);
-    expect(s.race.gear).toBe(0);
+    expect(s.race.gear).toBe(1);
     expect(s.race.v).toBeCloseTo(v * MISS_DECAY, 9);
-    expect(s.race.due).toBeCloseTo(due + 520, 6);
+    expect(s.race.due).toBeCloseTo(due + 440, 6);
     expect(s.race.streak).toBe(0);
   });
 
-  it('a press outside the window is a stumble: speed x 0.85, a gear down, the beat stays due', () => {
+  it('the second failure within four strides drops the gear (DOWN A GEAR); a failure after four clean strides is forgiven again', () => {
+    const { s } = started();
+    hits(s, SHIFT_HITS); // gear 1
+    const miss = (): SprintEvent[] => {
+      const out: SprintEvent[] = [];
+      const due = s.race.due!;
+      while (s.t < due + beatWindow(1) + 40) out.push(...step(s));
+      return out;
+    };
+    expect(miss().some((e) => e.kind === 'shift')).toBe(false); // the first: forgiven
+    hits(s, 3);
+    const second = miss(); // three strides later: the second failure within four
+    expect(second.some((e) => e.kind === 'shift' && e.dir === -1)).toBe(true);
+    expect(s.race.gear).toBe(0);
+    // the count starts again: the next failure is forgiven, even soon after
+    hits(s, 1);
+    expect(press(s, s.race.due! - 200).some((e) => e.kind === 'shift')).toBe(false);
+    // four clean strides later a failure is a first one again
+    hits(s, 5);
+    const g = s.race.gear;
+    expect(press(s, s.race.due! - 200).some((e) => e.kind === 'shift')).toBe(false);
+    expect(s.race.gear).toBe(g);
+  });
+
+  it('a press outside the window is a stumble: speed x 0.85, the beat stays due; the second one in a row drops a gear', () => {
     const { s } = started();
     hits(s, SHIFT_HITS);
     expect(s.race.gear).toBe(1);
@@ -277,15 +302,19 @@ describe('strides: the gears', () => {
     const due = s.race.due!;
     const ev = press(s, due - 200);
     expect(ev.some((e) => e.kind === 'stumble')).toBe(true);
+    expect(ev.some((e) => e.kind === 'shift')).toBe(false); // forgiven
     expect(s.race.v).toBeCloseTo(v * STUMBLE_FACTOR, 9);
-    expect(s.race.gear).toBe(0);
+    expect(s.race.gear).toBe(1);
     expect(s.race.due).toBe(due);
     expect(runnerView(s, due - 190, false).pose).toBe(POSE.stumble);
-    // in the first gear a stumble costs speed but there is no gear lower
-    const v0 = s.race.v;
-    press(s, due - 150);
+    const v1 = s.race.v;
+    const again = press(s, due - 150);
+    expect(again.some((e) => e.kind === 'shift' && e.dir === -1)).toBe(true);
     expect(s.race.gear).toBe(0);
-    expect(s.race.v).toBeCloseTo(v0 * STUMBLE_FACTOR, 9);
+    expect(s.race.v).toBeCloseTo(v1 * STUMBLE_FACTOR, 9);
+    // in the first gear there is no gear lower
+    press(s, due - 100);
+    expect(s.race.gear).toBe(0);
   });
 
   it('a second press in the same window is a stumble: only the first is judged', () => {
@@ -333,14 +362,14 @@ describe('strides: the gears', () => {
     expect(s.race.flying).toBe(true);
   });
 
-  it('a miss ends FLYING and drops the gear', () => {
+  it('a miss ends FLYING (the gear stays: one slip is forgiven)', () => {
     const { s } = started(0);
     hits(s, SHIFT_HITS * TOP_GEAR);
     expect(s.race.flying).toBe(true);
     const due = s.race.due!;
     while (s.t < due + 100) step(s);
     expect(s.race.flying).toBe(false);
-    expect(s.race.gear).toBe(TOP_GEAR - 1);
+    expect(s.race.gear).toBe(TOP_GEAR);
   });
 
   it('is judged at the press time whatever frame notices it', () => {
