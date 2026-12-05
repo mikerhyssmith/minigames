@@ -197,9 +197,9 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     const clock = done ? `${fmt(done.score!)}` : fmt(Math.max(0, t));
     const label = done ? 'WINNER' : 'TIME';
     const w = textWidth(label) + textWidth(clock, 2) + 14;
-    panel(c, 3, 3, w, 18, { raised: true });
-    text(c, label, 7, 9, { colour: PAL.mist });
-    text(c, clock, 7 + textWidth(label) + 4, 5, { scale: 2, colour: PAL.yellow, shadow: true });
+    panel(c, 3, CAM_H - 21, w, 18, { raised: true }); // low in the cam: the leader skis near the top
+    text(c, label, 7, CAM_H - 15, { colour: PAL.mist });
+    text(c, clock, 7 + textWidth(label) + 4, CAM_H - 19, { scale: 2, colour: PAL.yellow, shadow: true });
     void lead2;
   }
 
