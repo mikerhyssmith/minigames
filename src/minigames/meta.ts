@@ -240,7 +240,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'hold-drag-release',
     par: 42000,
     scoreRange: [0, 60720], // 60 ring points * 1000 + 6 arrows * 120 closeness
-    parked: true,
   },
   baseball: {
     id: 'baseball',
@@ -260,13 +259,13 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   cycling: {
     id: 'cycling',
     title: 'Keirin',
-    instruction: 'Hold to pedal hard, let go to ease off. Stay in the green behind the pacer!',
+    instruction: 'Hold to pedal, let go to ease off. Fastest to the line wins!',
     icon: '🚴',
     durationMs: 44000,
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Pacer gone? Sprint!',
+    howTo: 'Bell lap: sprint on green.',
     gesture: 'hold-modulate',
     par: 40000,
     scoreRange: [25000, 53600], // 480 m at the 19 m/s top speed; DNF 44000 + 20 * 480

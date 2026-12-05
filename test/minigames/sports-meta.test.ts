@@ -6,7 +6,7 @@ import { hasGlyph } from '../../src/minigames/pixel/font';
 
 const SPORTS = ['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint'];
 // Games that have passed their critic and been unparked (docs/sports.md, "Unparking").
-const UNPARKED = ['curling'];
+const UNPARKED = ['curling', 'archery'];
 const GESTURES = ['pull-release', 'hold-sides', 'drag', 'tap-spot', 'hold-drag-release', 'tap-timing', 'hold-modulate', 'tap-rhythm'];
 
 describe('the eight sports games', () => {

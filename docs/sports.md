@@ -757,8 +757,9 @@ outlines.
 pacer pulls off, and it becomes a flat-out sprint where the one who goes too
 early fades. Two acts: patience, then a finish that turns.
 
-**Intro card.** Title `Keirin`. Instruction: `Hold to pedal hard, let go to
-ease off. Stay in the green behind the pacer!` How: `Pacer gone? Sprint!` Gesture icon: hold-modulate.
+**Intro card.** Title `Keirin`. Instruction: `Hold to pedal, let go to ease
+off. Fastest to the line wins!` How: `Bell lap: sprint on green.` Gesture
+icon: hold-modulate (caption `HOLD AND LET GO`).
 
 **Control.** Press and hold anywhere to pedal hard; let go to ease off. That
 is all: it is a throttle.
@@ -772,27 +773,38 @@ riders on the same track at their distances (on screen when close, edge
 markers when not). Rival strip.
 
 **How a round unfolds.** Act one (two laps, about 25 s): follow the pacer.
-In the zone you draft: stamina refills. Too far back you lose time and
-stamina refills slowly; too close (overlapping wheels) you wobble and lose
-speed for 0.8 s (`TOUCHED WHEELS`). The pacer surges and eases on a seeded
+Easing in the zone you draft: stamina refills (holding in the zone gains
+nothing). Too far back you lose time and stamina refills slowly; too close
+(overlapping wheels) you wobble for 1.2 s, lose 20 stamina and drop back
+(`TOUCHED WHEELS`). The pacer surges and eases on a seeded
 pattern; a puff of exhaust and `!` over the derny 0.6 s before a surge are
 the tell. Act two (from the bell, when the pacer completes its second lap,
 `BELL LAP`): the pacer pulls off and the last lap is yours;
 holding drains stamina, and at zero your power drops to 40% (`LEGS GONE`).
-The reach marker makes the decision readable: launch when it touches the
-line. Finish line, then your time.
+From the pull-off the reach marker is a flag on the track, red while a full
+sprint on your stamina would fall short of the line and green once it covers
+it (`SPRINT ON GREEN`, then `GO!`); a rider who reaches the pull-off with a
+full bar and eases sees green within about 3 s. The header says `BELL LAP`
+only on each rider's own last lap. Finish line, then your time.
 
 **Numbers.** Track lap 160 m; race 3 laps (480 m). Speeds in m/s: pacer 9
-rising to 12.5 with surges of +-1.5 every 3 to 5 s; holding accelerates at
+rising to 12.5 with surges of +-1.5 every 3 to 5 s (the first at 5 s +- 1.5 s,
+all by seed), never easing faster than a drafting rider does, so letting go at
+the zone's leading edge never touches; holding accelerates at
 3.0 m/s^2 to 19 m/s; easing decelerates at 0.8 m/s^2 (0.55 in the draft).
 Slipstream zone: 0.5 to 2.5 m behind the pacer's wheel; overlap below 0.3 m.
-Stamina 0 to 100: +8/s in the zone, +2/s out of it and easing, -10/s holding
+Stamina 0 to 100: +8/s easing in the zone, 0 holding in it, +2/s out of it
+and easing, -10/s holding
 out of the zone, -14/s holding in the sprint; a full bar is about 7 s of
 sprint, the last lap about 9 to 10 s, so launching at the right point
 matters. A good race is about 35 s.
 
 **Scoring.** Lower wins: finish time in ms. Shown as `35.21s`. Did not
 finish: `44000 + 20 * metres left`. Ties: ms.
+
+Degenerate inputs lose: holding all race at least 3 s behind a weak player,
+and a blind metronome (hold 300 or 500 ms of every second) behind the weak
+median.
 
 **Skill.** Feathering the throttle to sit in the zone through the surges
 (reading the tell), arriving at the bell with a full bar and close to the
