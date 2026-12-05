@@ -229,7 +229,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   archery: {
     id: 'archery',
     title: 'Archery',
-    instruction: 'Hold to draw, slide to aim, let go to shoot.',
+    instruction: 'Hold to draw, slide onto the gold, let go to shoot.',
     icon: '🏹',
     durationMs: 42000,
     scoring: 'higher-wins',

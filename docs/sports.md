@@ -622,8 +622,8 @@ release, and the arrow lands in the gold. Six arrows give six small
 climaxes, the wind makes each one different, and arrows landing on the same
 target face are the clearest possible picture of a contest.
 
-**Intro card.** Title `Archery`. Instruction: `Hold to draw, slide to aim,
-let go to shoot.` How: `Aim off for the wind.` Gesture icon:
+**Intro card.** Title `Archery`. Instruction: `Hold to draw, slide onto the
+gold, let go to shoot.` How: `Aim off for the wind.` Gesture icon:
 hold-drag-release.
 
 **Control.** Press and hold anywhere to draw the bow (full draw at 0.6 s).
