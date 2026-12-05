@@ -6,6 +6,7 @@
 import type { CharacterId } from '../../../shared/characters';
 import { CHARACTER_IDS } from '../../../shared/characters';
 import type { CharacterDef } from '../rig/types';
+import { DUMMY } from '../rig/dummy';
 import { SWIMMER } from './swimmer';
 import { HOCKEY } from './hockey';
 import { CURLER } from './curler';
@@ -35,9 +36,8 @@ export const CHARACTER_DEFS: Partial<Record<CharacterId, CharacterDef>> = {
 };
 
 // A character's data, or the first registered one if this id has none yet
-// (a character file that has not landed). Throws only if the registry is empty.
+// (a character file that has not landed), or the rig's plain test dummy if the registry is empty.
 export function getCharacterDef(id: CharacterId): CharacterDef {
   const def = CHARACTER_DEFS[id] ?? CHARACTER_IDS.map((i) => CHARACTER_DEFS[i]).find((d) => d !== undefined);
-  if (!def) throw new Error(`no character data registered (asked for ${id})`);
-  return def;
+  return def ?? DUMMY;
 }
