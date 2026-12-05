@@ -227,6 +227,10 @@ h1, p { margin: 0; }
 /* The countdown sits over the game, which is already showing its ready state: the number is small and
    goes at the top, in the strip above the arena. Nothing dims the game. */
 .countdown { align-items: flex-start; padding-top: calc(var(--px) * 3); }
+/* No strip above the arena (the picture fills the height): a badge in the picture's top right corner, over the
+   score, which is nothing yet. The game's title and the strip under it stay readable. */
+.countdown.corner { display: block; padding: 0; }
+.count-badge { position: absolute; padding: calc(var(--px) * 2) calc(var(--px) * 3); background: var(--ink); box-shadow: inset 0 0 0 var(--px) var(--indigo); line-height: 0; }
 .count { animation: pop 180ms steps(3) 1; }
 @keyframes pop { from { transform: translateY(calc(var(--px) * -3)); } to { transform: translateY(0); } }
 .done { background: var(--night); pointer-events: auto; }

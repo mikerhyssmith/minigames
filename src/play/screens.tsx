@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { CHARACTERS, isCharacterId, type CharacterId } from '../shared/characters';
 import { MAX_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH } from '../shared/constants';
@@ -9,7 +9,7 @@ import { CharacterSprite } from '../ui/character';
 import { GestureHint } from '../ui/gesture';
 import { PixelText } from '../ui/pixel-text';
 import type { RoundController, RoundView } from './round';
-import { countdownLabel, movement, movementText, normaliseCode, ordinal, playlistFromSearch, pointsText, timeLeftFraction } from './logic';
+import { countdownLabel, countdownSpot, type CountdownSpot, movement, movementText, normaliseCode, ordinal, playlistFromSearch, pointsText, timeLeftFraction } from './logic';
 import { SHELL_W, usePx } from './px';
 
 type Send = (msg: { type: 'start'; playlist?: string[] } | { type: 'emote' } | { type: 'again' }) => void;
@@ -384,6 +384,9 @@ function TimeBar({ beat, serverNow }: { beat: { goAt: number; durationMs: number
 
 function CountdownOverlay({ goAt, serverNow }: { goAt: number; serverNow: () => number }) {
   const [label, setLabel] = useState<string | null>(() => countdownLabel(goAt, serverNow()));
+  const { px } = usePx();
+  const box = useRef<HTMLDivElement>(null);
+  const [spot, setSpot] = useState<CountdownSpot>({ place: 'above', top: 0, right: 0 });
   useEffect(() => {
     let raf = 0;
     const frame = (): void => {
@@ -393,16 +396,34 @@ function CountdownOverlay({ goAt, serverNow }: { goAt: number; serverNow: () => 
     frame();
     return () => cancelAnimationFrame(raf);
   }, [goAt]);
+  // The overlay covers the game's box exactly, so the game's picture sits in it as it does in its own canvas.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const next = countdownSpot(r.width, r.height, window.devicePixelRatio || 1, px);
+    setSpot((prev) => (prev.place === next.place && prev.top === next.top && prev.right === next.right ? prev : next));
+  }, [label, px]);
   if (!label) return null;
   const word = label.length > 2 && label !== 'GO!';
+  const colour = label === 'GO!' ? PAL.good : word ? PAL.white : PAL.yellow;
+  if (spot.place === 'corner') {
+    return (
+      <div class="overlay countdown corner" aria-live="polite" ref={box}>
+        <div class="count-badge" style={`top:${spot.top}px;right:${spot.right}px`}>
+          <PixelText key={label} class="count" text={label} scale={word ? 1 : 2} colour={colour} />
+        </div>
+      </div>
+    );
+  }
   return (
-    <div class="overlay countdown" aria-live="polite">
+    <div class="overlay countdown" aria-live="polite" ref={box}>
       <PixelText
         key={label}
         class={`count ${word ? 'count-word' : ''}`}
         text={label}
         scale={word ? 2 : 3}
-        colour={label === 'GO!' ? PAL.good : word ? PAL.white : PAL.yellow}
+        colour={colour}
         shadow
       />
     </div>

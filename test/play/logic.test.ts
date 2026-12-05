@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  cleanName, countdownLabel, createProgressSender, makeToken, movement, movementText,
+  cleanName, countdownLabel, countdownSpot, createProgressSender, makeToken, movement, movementText,
   normaliseCode, ordinal, playlistFromSearch, pointsText, timeLeftFraction,
 } from '../../src/play/logic';
 import { createStore } from '../../src/play/storage';
@@ -51,6 +51,18 @@ describe('clock helpers', () => {
     expect(countdownLabel(10_000, 10_000)).toBe('GO!');
     expect(countdownLabel(10_000, 10_500)).toBe('GO!');
     expect(countdownLabel(10_000, 10_800)).toBeNull();
+  });
+  it('puts the countdown above the picture when there is a strip there, else in its top right corner', () => {
+    // 390 x 840 box at 2x: the 180 x 320 picture is 360 x 640 CSS px, 100 CSS px (50 art px) free above it.
+    expect(countdownSpot(390, 840, 2, 2)).toEqual({ place: 'above', top: 0, right: 0 });
+    // A phone in a browser: 390 x 656 box. 8 CSS px above the picture is no room for the number,
+    // so it goes in the corner of the picture: 8 px down, 15 px in from the box's right edge.
+    expect(countdownSpot(390, 656, 2, 2)).toEqual({ place: 'corner', top: 8, right: 15 });
+    // The picture fills the height exactly.
+    expect(countdownSpot(360, 640, 3, 2)).toEqual({ place: 'corner', top: 0, right: 0 });
+    // Just enough: 32 art px.
+    expect(countdownSpot(360, 640 + 2 * 64, 2, 2).place).toBe('above');
+    expect(countdownSpot(360, 640 + 2 * 62, 2, 2).place).toBe('corner');
   });
   it('drains the time bar', () => {
     expect(timeLeftFraction(0, 1000, 10_000)).toBe(1);

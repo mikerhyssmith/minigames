@@ -1,6 +1,7 @@
 // Pure helpers for the phone client. No DOM access, so they run under vitest in Node.
 import { MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/constants';
 import type { Standing } from '../shared/protocol';
+import { PX_H, PX_W, choosePixelScale } from '../minigames/pixel/canvas';
 
 export function normaliseCode(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z]/g, '').slice(0, ROOM_CODE_LENGTH);
@@ -43,6 +44,22 @@ export function countdownLabel(goAt: number, now: number): string | null {
   if (remaining <= 0) return remaining > -GO_SHOWN_MS ? 'GO!' : null;
   if (remaining > 3000) return 'Get ready';
   return String(Math.ceil(remaining / 1000));
+}
+
+// Where the countdown goes over a game. The game's 180 x 320 picture is centred in its box. With a
+// tall enough strip above it the number sits there, big ('above'). Otherwise (a phone in a browser,
+// where the picture fills the height) it is a small badge in the picture's top right corner, over
+// the score, which is still nothing: it must not cover the game's title or the strip under it, which
+// is what a newcomer reads during the countdown. top and right are CSS px from the box's edges.
+export const COUNT_ABOVE_PX = 32; // art px the big number needs: 3 padding, a 3x glyph, 2 spare
+export interface CountdownSpot { place: 'above' | 'corner'; top: number; right: number }
+export function countdownSpot(boxW: number, boxH: number, dpr: number, px: number): CountdownSpot {
+  const d = Math.max(1, dpr || 1);
+  const devW = Math.max(1, Math.round(boxW * d));
+  const lay = choosePixelScale(devW, Math.max(1, Math.round(boxH * d)), PX_W, PX_H);
+  const above = lay.offY / d;
+  if (above >= COUNT_ABOVE_PX * px) return { place: 'above', top: 0, right: 0 };
+  return { place: 'corner', top: above, right: Math.max(0, devW - lay.offX - lay.destW) / d };
 }
 
 // 1 until goAt, then draining to 0 at goAt + durationMs.

@@ -84,6 +84,8 @@ body { overflow: hidden; }
 .dev-stagebox[hidden] { display: none; }
 
 /* ---- step mode: the countdown sits small at the top, as on a phone, so the ready state stays readable */
-.dev-step-count { font-size: 14vmin; align-items: flex-start; padding-top: 2vmin; background: rgba(21, 19, 46, 0.3); }
+.dev-step-count { font-size: 14vmin; align-items: flex-start; padding-top: 2vmin; background: none; }
+/* No strip above the picture: a badge in its top right corner, over the score (as the phone shell does). */
+.dev-step-count.dev-step-corner { inset: auto; left: auto; bottom: auto; display: block; font-size: 7vmin; line-height: 1; padding: 0.6vmin 1.4vmin; background: #0d0b1e; text-shadow: none; }
 .dev-step-count[hidden] { display: none; }
 .dev-error { margin: 24px; color: var(--bad); font-weight: 700; }

@@ -16,6 +16,7 @@ import { setKitClock } from '../kit';
 import { GESTURE_CAPTIONS, PAL, PX_H, PX_W, createPixelCanvas, drawGestureHint, text, textWidth, type PixelCanvas } from '../pixel';
 import type { MinigameInstance, MinigameModule, MinigamePlayer } from '../types';
 import type { MinigameMeta } from '../meta';
+import { countdownSpot } from '../../play/logic';
 import { createDevRelay, type DevRelay } from './relay';
 
 export const STEP_CHUNK_MS = 1000 / 60;
@@ -235,7 +236,18 @@ export function startStep(o: StepOptions): StepHandle {
     drawIntro();
     const label = phase === 'countdown' || (phase === 'playing' && clock.t < goAt + 700) ? stepCountdownLabel(goAt, clock.t) : null;
     overlay.hidden = label === null;
-    if (label !== null) overlay.textContent = label;
+    if (label !== null) {
+      overlay.textContent = label;
+      // Placed as the phone shell places it (src/play/logic.ts, countdownSpot): above the picture when
+      // there is a strip there, otherwise a badge in the picture's top right corner.
+      const box = o.box.getBoundingClientRect();
+      const frame = o.frame.getBoundingClientRect();
+      const spot = countdownSpot(box.width, box.height, window.devicePixelRatio || 1, Math.min(box.width / PX_W, box.height / PX_H));
+      const corner = spot.place === 'corner';
+      overlay.classList.toggle('dev-step-corner', corner);
+      overlay.style.top = corner ? `${box.top - frame.top + spot.top}px` : '';
+      overlay.style.right = corner ? `${frame.right - box.right + spot.right}px` : '';
+    }
     if (phase !== 'done') o.setInfo(`${meta.icon} ${meta.title} &middot; step mode &middot; ${phase} &middot; t = ${Math.round(clock.t - goAt)} ms`);
   };
   runFrame();
