@@ -199,8 +199,12 @@ function drawStartGuide(c: C, xf: Xf, st: { x: number; y: number }, t: number): 
   const gx = xf.cx;
   const gy = xf.cy;
   const d = Math.hypot(gx - sx, gy - sy) || 1;
-  for (let r = 6; r < d - 4; r += 4) rect(c, Math.round(sx + ((gx - sx) * r) / d), Math.round(sy + ((gy - sy) * r) / d), 1, 1, PAL.ink);
-  for (let r = 6; r < d - 4; r += 8) rect(c, Math.round(sx + ((gx - sx) * r) / d), Math.round(sy + ((gy - sy) * r) / d), 1, 1, PAL.white);
+  for (let r = 8; r < d - 4; r += 6) {
+    const dx = Math.round(sx + ((gx - sx) * r) / d);
+    const dy = Math.round(sy + ((gy - sy) * r) / d);
+    rect(c, dx, dy, 3, 3, PAL.ink);
+    rect(c, dx, dy, 2, 2, PAL.white);
+  }
   const pulse = Math.floor(t / 300) % 2;
   circle(c, sx, sy, 6 + pulse, PAL.ink, false);
   circle(c, sx, sy, 5 + pulse, PAL.white, false);
@@ -240,7 +244,7 @@ function drawNotes(c: C, notes: RivalNote[]): void {
 
 // ---------------------------------------------------------------- the sight
 function drawSight(c: C, x: number, y: number, full: boolean, t: number): void {
-  const col = full ? PAL.white : Math.floor(t / 200) % 2 === 0 ? PAL.mist : PAL.slate;
+  const col = full ? PAL.white : Math.floor(t / 200) % 2 === 0 ? PAL.white : PAL.yellow;
   circle(c, x, y, 4, PAL.ink, false);
   circle(c, x, y, 2, PAL.ink, false);
   circle(c, x, y, 3, col, false);
@@ -482,7 +486,7 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // teaching and prompts, all beside or below the face (T5). Rows: 187 par sign, 203 prompt, 217 and 231 the
   // teaching panels (left), the hint hand on the right below them.
-  if (v.hint) drawGestureHint(c, 'hold-drag-release', 130, 258, v.clock, 'HOLD, AIM, LET GO', 1);
+  if (v.hint) drawGestureHint(c, 'hold-drag-release', 122, 258, v.clock, 'HOLD, AIM, LET GO', 1);
   const pr = promptFor(v);
   if (pr) {
     const w = textWidth(pr.text) + 8;

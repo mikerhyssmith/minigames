@@ -109,7 +109,11 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
         txt = 'DNF';
       } else {
         const ms = projectMs(t, r.d);
-        if (ms !== null) {
+        if (ms !== null && ms > DURATION_MS) {
+          // projected past the time limit: they will not make it, so show the did-not-finish score for where they are
+          score = dnfScore(lastRaw.has(r.id) ? lastRaw.get(r.id)! / 10 : r.d);
+          txt = 'DNF?';
+        } else if (ms !== null) {
           score = ms;
           txt = `${(ms / 1000).toFixed(1)}?`;
         }

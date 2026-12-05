@@ -9,21 +9,26 @@ const SHOT_MS = 5500;
 const ARROWS = 6;
 
 function lcg(seed) {
-  let a = (Number(String(seed).replace(/\D/g, '').slice(0, 9)) || 1) >>> 0;
+  // a hash of the whole text, so bots that share the game's seed still shoot differently (each adds its own id)
+  let a = 2166136261;
+  for (const ch of String(seed)) a = Math.imul(a ^ ch.charCodeAt(0), 16777619) >>> 0;
+  a = a || 1;
   return () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
 
+// Mirrors ringOf in src/minigames/archery/logic.ts: 10 inside 8 u, then rings 12 u wide, 1 inside 116 u.
 const ringOf = (x, y) => {
-  const d = Math.hypot(x, y);
-  for (let ring = 10; ring >= 1; ring--) if (x * x + y * y < (12 * (11 - ring)) ** 2) return ring;
-  void d;
+  for (let ring = 10; ring >= 1; ring--) {
+    const r = ring === 10 ? 8 : 12 * (11 - ring) - 4;
+    if (x * x + y * y < r * r) return ring;
+  }
   return 0;
 };
 const closeness = (x, y) => Math.max(0, 120 - Math.hypot(x, y));
 
 export function plan(durationMs, { rand, randInt }) {
   const strong = rand() < 0.4;
-  const points = strong ? randInt(46, 58) : randInt(22, 50);
+  const points = strong ? randInt(48, 58) : randInt(30, 46);
   const at = Math.min(durationMs - 300, 5 * WINDOW_MS + 3600 + randInt(0, 1200));
   return { at, score: points * 1000, progress: 1 };
 }
@@ -31,7 +36,7 @@ export function plan(durationMs, { rand, randInt }) {
 // Six shots: a spread that is tighter for a strong bot (decided by the plan's score), some timed out when weak.
 function makeShots(score, seed) {
   const rand = lcg(seed);
-  const skill = Math.min(1, Math.max(0, (score / 1000 - 20) / 38)); // 0 weak .. 1 strong
+  const skill = Math.min(1, Math.max(0, (score / 1000 - 30) / 28)); // 0 weak .. 1 strong
   const shots = [];
   for (let k = 0; k < ARROWS; k++) {
     const press = 300 + rand() * 1500;
@@ -40,11 +45,13 @@ function makeShots(score, seed) {
       shots.push({ k, press, release: null, x: null, y: null, ring: 0 });
       continue;
     }
-    const spread = 58 - 44 * skill;
-    const a = rand() * Math.PI * 2;
-    const d = Math.abs((rand() + rand() + rand() - 1.5)) * spread * 1.3 + rand() * spread * 0.4;
-    const x = Math.round(Math.cos(a) * d);
-    const y = Math.round(Math.sin(a) * d);
+    // like the unit tests' players: a strong bot slides onto the gold within about 8 u and aims off for the wind; a
+    // weak one is about 25 u off and ignores it (the wind pushes a weak shot 5 u a point, rising over the round)
+    const gauss = (sd) => sd * Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+    const sd = 25 - 17 * skill;
+    const windPush = (1 - skill) * (k === 0 ? 0 : 5 * (1 + k * 0.8)) * (rand() < 0.5 ? -1 : 1);
+    const x = Math.round(gauss(sd) + windPush);
+    const y = Math.round(gauss(sd));
     shots.push({ k, press, release: press + held, x, y, ring: ringOf(x, y) });
   }
   return shots;
@@ -60,8 +67,8 @@ const totalOf = (shots) => {
   return points * 1000 + Math.round(close);
 };
 
-export function sender({ plan: p, seed }) {
-  const shots = makeShots(p.score, seed);
+export function sender({ plan: p, seed, me }) {
+  const shots = makeShots(p.score, `${seed}:${me}`);
   const drew = new Set();
   const done = new Set();
   const resultFor = (i) => {

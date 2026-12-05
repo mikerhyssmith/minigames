@@ -203,23 +203,15 @@ describe('the rider', () => {
     expect(d.speed).toBeCloseTo(15 - DECEL_DRAFT / 60, 5);
   });
 
-  it('nothing arrives at full power in one press: the throttle builds over 0.2 s and drops over 0.1 s', () => {
+  it('every input shows at once: the throttle answers on the very step, and speed climbs by the acceleration only', () => {
     const c = core({ speed: 10, stamina: 100 });
     const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
     ride(c, true, m);
-    expect(c.power).toBeCloseTo(5 / 60, 6);
-    expect(c.speed).toBeLessThan(10); // still slowing on the first step: the legs have not taken over yet
-    for (let i = 0; i < 12; i++) ride(c, true, m);
     expect(c.power).toBe(1);
-    for (let i = 0; i < 3; i++) ride(c, false, m);
-    expect(c.power).toBeGreaterThan(0.4);
-    for (let i = 0; i < 6; i++) ride(c, false, m);
+    expect(c.speed).toBeCloseTo(10 + ACCEL / 60, 5); // no jump to a top speed: it still accelerates by ACCEL
+    ride(c, false, m);
     expect(c.power).toBe(0);
-    // a quick tap gains little: far less than a half second of full power would
-    const tap = core({ speed: 10, stamina: 100 });
-    for (let i = 0; i < 6; i++) ride(tap, true, m);
-    for (let i = 0; i < 24; i++) ride(tap, false, m);
-    expect(tap.speed).toBeLessThan(10);
+    expect(c.speed).toBeLessThan(10 + ACCEL / 60);
   });
 
   it('the zone is 0.5 to 2.5 m behind the pacer: stamina refills there at 8/s', () => {

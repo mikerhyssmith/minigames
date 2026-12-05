@@ -379,6 +379,12 @@ function drawPanels(c: C, v: PhoneView): void {
   } else if (s.legs && s.holding) {
     a = 'LEGS GONE: EASE OFF TO RECOVER';
     ac = PAL.bad;
+  } else if (s.holding && s.stamina < 30 && !s.legs && !(s.actTwo && reachNow(s).green)) {
+    a = 'EASE OFF: LEGS ARE RUNNING OUT';
+    ac = PAL.orange;
+  } else if (!s.actTwo && s.holding && gap < 0.9) {
+    a = 'EASE OFF: WHEELS ABOUT TO TOUCH';
+    ac = PAL.orange;
   } else if (s.actTwo) {
     const r = reachNow(s);
     if (r.green) {
@@ -410,7 +416,11 @@ function drawPanels(c: C, v: PhoneView): void {
   if (v.note && !ready && !s.finished) {
     b = v.note.text;
     bc = TONE[v.note.tone];
-  } else if (ready) b = 'RACE STARTS AT GO';
+  } else if (ready) {
+    // teach the three indicators before they matter, one at a time
+    const lessons = ['GREEN ZONE: DRAFT, LEGS REFILL', 'LEGS BAR: EMPTY = SLOW', 'REACH FLAG: WHERE A SPRINT ENDS', 'RACE STARTS AT GO'];
+    b = lessons[Math.floor(v.clock / 800) % lessons.length];
+  }
   else if (playing && !s.finished && left <= 3000) {
     b = `TIME UP IN ${Math.max(1, Math.ceil(left / 1000))}`;
     bc = Math.floor(s.t / 250) % 2 === 0 ? PAL.bad : PAL.white;

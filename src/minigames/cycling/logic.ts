@@ -42,8 +42,8 @@ export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share o
 export const TIRED_V = 7;          // ...and a rider on empty bleeds speed down to this
 export const FADE = 10;            // m/s^2 of that bleeding
 export const LEGS_BACK = 10;       // the legs are back when the bar is above this
-export const POWER_UP = 5;         // the throttle builds over 0.2 s of holding...
-export const POWER_DOWN = 10;      // ...and drops over 0.1 s of easing: nothing arrives at full power in one press
+export const POWER_UP = 1000;         // the throttle answers the same step (no easing); speed itself still has inertia
+export const POWER_DOWN = 1000;     // ...and drops over 0.1 s of easing: nothing arrives at full power in one press
 
 // ---------------------------------------------------------------- the pacer, from the seed
 export const PACER_V0 = 9;         // m/s at the start, rising to PACER_V1 through act one

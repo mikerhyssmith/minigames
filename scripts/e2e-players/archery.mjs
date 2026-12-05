@@ -1,8 +1,9 @@
 // archery: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// Six arrows on a shared 6.8 s schedule. 'good' presses early in each window and, while holding, slides the sight so
-// that sway and wind cancel (reading the game's own sway function through the debug object, with a few units of
-// hand error), then lets go 1.4 s in; 'poor' draws, ignores the sway and the wind and lets go 0.9 s in, so it scores a
-// plausible weak round; 'idle' never touches the screen (and the phone still sends one TIME result per arrow).
+// Six arrows on a shared 6.8 s schedule. The sight comes up at a seeded start point 60 to 90 u from the gold. 'good'
+// presses early in each window and, while holding, slides the sight so that the start, the sway and the wind all cancel
+// (reading the game's own functions through the debug object, with a few units of hand error), then lets go 1.4 s in;
+// 'poor' slides roughly towards the gold (30 to 50 u off), ignores the sway and the wind and lets go 0.9 s in, so it
+// scores below par; 'idle' never touches the screen (and the phone still sends one TIME result per arrow).
 
 export const game = {
   ms: 42000,
@@ -52,7 +53,8 @@ export async function play({ role }) {
         const held = dbg().t() - t0;
         const sway = dbg().swayAt(k, held);
         const wind = dbg().windOf(k) * dbg().windPush;
-        const target = { x: -sway.x - wind + jitter(), y: -sway.y + jitter() };
+        const st = s.round.start[k];
+        const target = { x: -st.x - sway.x - wind + jitter(), y: -st.y - sway.y + jitter() };
         const o = s.draw ? s.draw.offset : { x: 0, y: 0 };
         fx += target.x - o.x;
         fy += target.y - o.y;
@@ -60,6 +62,14 @@ export async function play({ role }) {
         await T.sleep(16);
       }
     } else {
+      // a rough slide: towards the gold but 30 to 50 u off, different each arrow, and nothing for the wind
+      const miss = [[38, -20], [-30, 36], [30, 32], [-42, -16], [36, -36], [-30, 22]][k];
+      const st = s.round.start[k];
+      const target = { x: -st.x + miss[0], y: -st.y + miss[1] };
+      const o = s.draw ? s.draw.offset : { x: 0, y: 0 };
+      fx += target.x - o.x;
+      fy += target.y - o.y;
+      T.move(1, fx, fy);
       while (!T.gone() && dbg().t() - t0 < 900) await T.sleep(20);
     }
     T.up(1, fx, fy);
