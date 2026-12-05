@@ -4,16 +4,14 @@
 
 import type { StageContext, StageViewInstance } from '../types';
 import { ResultBook, mountSportsStage, type RivalRow } from '../kit';
-import { STAGE_WORLD, drawStageWorld, windowOf, type StageKeeper, type StageRow } from './draw';
-import { KEEPER, SHOTS, ShootoutBook, buildRound, resultSpec, runStart, shotNumberAt } from './logic';
+import { STAGE_WORLD, drawStageWorld, initialsFor, windowOf, type StageKeeper, type StageRow } from './draw';
+import { KEEPER, SHOTS, ShootoutBook, buildRound, resultSpec, shotNumberAt } from './logic';
 
 declare global {
   interface Window {
     __footballStage?: { standings(): Array<{ id: string; score: number | null }>; status(): string };
   }
 }
-
-const BANNER_MS = 2000;
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
   const plans = buildRound(ctx.seed);
@@ -29,6 +27,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       id: r.player.id, name: r.player.name, colour: r.player.colour, character: r.player.character,
       score: r.result?.score ?? null, text: r.result?.text ?? '',
     }));
+  const tags = initialsFor(ctx.players);
   const status = (): string => `Shot ${shotNumberAt(ctx.now())} of ${SHOTS}`;
 
   // Where each keeper stands: spread along the line, in player order, so twelve of them can all be seen.
@@ -42,10 +41,6 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     direction: resultSpec.direction,
     rows,
     status,
-    banner: () => {
-      const since = ctx.now() - runStart(SHOTS - 1);
-      return since >= 0 && since < BANNER_MS ? 'LAST PENALTY' : null;
-    },
     drawWorld(c, t) {
       const k = windowOf(t);
       const standings = book.standings();
@@ -64,7 +59,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
           return r ? r.saved : null;
         });
         const res = book.get(player.id);
-        return { player, pips, leader: player.id === leader, text: res ? `${res.text}` : '--' };
+        return { player, pips, leader: player.id === leader, text: res ? `${res.text}` : '--', tag: tags.get(player.id) ?? '?' };
       });
       drawStageWorld(c, { t, plans, keepers, board });
     },

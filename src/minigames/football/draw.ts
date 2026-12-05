@@ -240,9 +240,10 @@ function drawFlight(c: C, plan: ShotPlan, f: number, tx: (p: Point) => Point, sp
 }
 
 // ---------------------------------------------------------------- keepers
-function drawKeeper(c: C, look: Look, who: { character: string; colour: string }, o: { ghost?: boolean; view: View }): void {
-  if (look.stretched || look.lying) shadow(c, look.x, LINE_Y + 1, look.lying ? 22 : 12);
-  else shadow(c, look.x, LINE_Y + 1, 14);
+function drawKeeper(c: C, look: Look, who: { character: string; colour: string }, o: { ghost?: boolean; view: View; line?: number }): void {
+  const line = o.line ?? LINE_Y;
+  if (look.stretched || look.lying) shadow(c, look.x, line + 1, look.lying ? 22 : 12);
+  else shadow(c, look.x, line + 1, 14);
   drawCharacter(c, look.x, look.y, {
     character: who.character as CharacterId, colour: who.colour, anim: look.anim, t: look.t, view: o.view, facing: look.facing, prop: 'gloves',
     ...(o.ghost ? { ghost: true as const } : {}),
@@ -337,6 +338,7 @@ export interface RivalView {
   player: MinigamePlayer;
   dive: BookDive | null;     // their dive in the shot being played, if they have dived
   asFigure: boolean;         // one of the first six rivals: a dithered keeper at the back of the net
+  slot: number;              // which of the six slots (GHOST_SLOTS), -1 when drawn as a marker only
   last: { saved: boolean; at: number; shot: number } | null; // their newest result
 }
 
@@ -364,28 +366,30 @@ export function gapText(diff: number): string {
 const PIP_W = 13;
 const PIP_GAP = 1;
 const PIPS_X = Math.round((PX_W - (SHOTS * PIP_W + (SHOTS - 1) * PIP_GAP)) / 2);
+export const HARD_FROM = 8; // pips 9 to 12 are drawn in orange until played: the last third is the hard one
 
 function drawPips(c: C, s: FootballState, t: number, k: number, playing: boolean): void {
-  // PAR: a gold bracket over the seventh pip, so a lone player has a number to beat in the world
+  // PAR: a gold bracket over the pip that is par, so a lone player has a number to beat in the world
   const parX = PIPS_X + (PAR_SAVES - 1) * (PIP_W + PIP_GAP);
   rect(c, parX, PIPS_TOP - 5, PIP_W, 1, PAL.gold);
   rect(c, parX, PIPS_TOP - 4, 1, 2, PAL.gold);
   rect(c, parX + PIP_W - 1, PIPS_TOP - 4, 1, 2, PAL.gold);
-  text(c, 'PAR 7 SAVES', parX + PIP_W, PIPS_TOP - 14, { align: 'right', colour: PAL.gold, shadow: true });
+  text(c, `PAR ${PAR_SAVES} SAVES`, parX + PIP_W, PIPS_TOP - 14, { align: 'right', colour: PAL.gold, shadow: true });
   for (let i = 0; i < SHOTS; i++) {
     const x = PIPS_X + i * (PIP_W + PIP_GAP);
     const r = s.results[i];
     rect(c, x, PIPS_TOP, PIP_W, 11, PAL.ink);
     const current = playing && i === k && !r;
-    const fill = r ? (r.saved ? PAL.good : PAL.bad) : current ? (Math.floor(t / 400) % 2 === 0 ? PAL.yellow : PAL.white) : PAL.slate;
+    const rest = i >= HARD_FROM ? PAL.orange : PAL.slate;
+    const fill = r ? (r.saved ? PAL.good : PAL.bad) : current ? (Math.floor(t / 400) % 2 === 0 ? PAL.yellow : PAL.white) : rest;
     rect(c, x + 1, PIPS_TOP + 1, PIP_W - 2, 9, fill);
     if (r) text(c, r.saved ? ICON.tick : ICON.cross, x + 4, PIPS_TOP + 2, { colour: PAL.ink });
-    else text(c, String(i + 1), x + (i + 1 > 9 ? 1 : 4), PIPS_TOP + 2, { colour: current ? PAL.ink : PAL.mist });
+    else text(c, String(i + 1), x + (i + 1 > 9 ? 1 : 4), PIPS_TOP + 2, { colour: current || i >= HARD_FROM ? PAL.ink : PAL.mist });
   }
 }
 
-// Every rival, always: a marker, the initial and what happened on their latest shot.
-function drawChips(c: C, rivals: RivalView[], now: number): void {
+// Every rival, always: a marker, the initial(s) and what happened on their latest shot.
+function drawChips(c: C, rivals: RivalView[], now: number, tags: Map<string, string>): void {
   const perRow = 6;
   const w = 28;
   rivals.forEach((r, i) => {
@@ -394,17 +398,20 @@ function drawChips(c: C, rivals: RivalView[], now: number): void {
     const n = Math.min(perRow, rivals.length - row * perRow);
     const x0 = Math.round((PX_W - n * w) / 2) + col * w;
     const y = CHIPS_TOP + row * 12;
+    const tag = tags.get(r.player.id) ?? initial(r.player);
     marker(c, x0 + 4, y + 4, r.player.colour);
-    text(c, initial(r.player), x0 + 9, y + 1, { colour: teamRamp(r.player.colour).light });
+    text(c, tag, x0 + 9, y + 1, { colour: teamRamp(r.player.colour).light });
     if (r.last) {
       const fresh = now - r.last.at < 1000;
-      text(c, r.last.saved ? ICON.tick : ICON.cross, x0 + 16, y + 1, { colour: r.last.saved ? PAL.good : PAL.bad });
-      if (fresh) rect(c, x0 + 16, y + 9, 5, 1, r.last.saved ? PAL.good : PAL.bad);
+      const tx = x0 + 9 + textWidth(tag) + 2;
+      text(c, r.last.saved ? ICON.tick : ICON.cross, tx, y + 1, { colour: r.last.saved ? PAL.good : PAL.bad });
+      if (fresh) rect(c, tx, y + 9, 5, 1, r.last.saved ? PAL.good : PAL.bad);
     }
   });
 }
 
 const DEMO_LOOP_MS = 1800;
+const HOLD_BEFORE_GO_MS = 1300; // in the last of the countdown the taker waits on his mark, as he will at go
 
 export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
@@ -419,9 +426,8 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   rect(c, 0, 0, PX_W, 320, PAL.night);
   drawStands(c);
-  drawGrass(c, 176);
-  rect(c, 0, 176, PX_W, 144, PAL.night);
-  rect(c, 0, 176, PX_W, 1, PAL.slate);
+  drawGrass(c, GRASS_BOTTOM);
+  rect(c, 0, GRASS_BOTTOM, PX_W, 1, PAL.slate);
   drawGoal(c);
   drawSpot(c);
 
@@ -430,7 +436,8 @@ export function drawPhone(c: C, v: PhoneView): void {
   let tNow = now;
   if (ready) {
     demo = true;
-    tNow = kickAt(0) - 600 + (v.clock % DEMO_LOOP_MS); // the end of a run-up, then the kick and the flight
+    const toGo = 10000 - v.clock; // ms to go, from the shared clock
+    tNow = toGo > 0 && toGo < HOLD_BEFORE_GO_MS ? runStart(0) - 100 : kickAt(0) - 600 + (v.clock % DEMO_LOOP_MS); // the end of a run-up, then the kick and the flight
   }
   const kk = demo ? 0 : k;
   const pl = s.plans[kk]!;
@@ -449,31 +456,36 @@ export function drawPhone(c: C, v: PhoneView): void {
     }
   }
 
-  // rivals' keepers diving in the mouth (the six most recent, dithered) until the shot is decided; every other
-  // dive, and all of them for a second after, a marker on the goal line where they dived
+  // Draw order: the net, the rivals' markers, the rivals' ghost keepers, your keeper, the taker, and last the
+  // shadow and the ball, so nothing ever covers the thing that is judged.
   const X = crossAt(k);
   const withDive = v.rivals.filter((r) => r.dive);
   for (const r of withDive) {
     if (r.asFigure && now < X) continue;
     if (now < X + 1000) marker(c, px(clamp(r.dive!.x, GOAL.l, GOAL.r)), LINE_Y - 3, r.player.colour);
   }
-  const figures = withDive.filter((r) => r.asFigure && now < X).sort((a, b) => a.dive!.y - b.dive!.y);
-  for (const r of figures) {
+  // the six ghosts stand in their slots from the countdown on and dive from them to their points
+  for (const r of v.rivals) {
+    if (!r.asFigure) continue;
+    const home = { x: GHOST_SLOTS[r.slot]!, y: KEEPER.y - 28 };
+    const diving = r.dive && now < X && !demo;
     const look = keeperLook({
-      dive: r.dive!, k, result: null, now, home: KEEPER, scale: 0.5, origin: { x: 0, y: 0 }, lineY: LINE_Y, view: 'back', character: r.player.character as CharacterId,
+      dive: diving ? r.dive : null, k, result: null, now: demo ? 0 : now, home, scale: 0.5, origin: { x: 0, y: 0 }, lineY: GHOST_LINE, view: 'back',
+      character: r.player.character as CharacterId,
     });
-    drawKeeper(c, look, r.player, { ghost: true, view: 'back' });
+    drawKeeper(c, look, r.player, { ghost: true, view: 'back', line: GHOST_LINE });
   }
 
-  // your keeper, then the ball (the ball is drawn last so it is always seen; after a save the gloves go over it)
+  // your keeper (and where he was sent; on a miss, where the ball really went, until the next run-up)
   const mine = s.dives[k] ?? null;
   const look = keeperLook({ dive: mine, k, result: result ?? null, now, home: KEEPER, scale: 0.5, origin: { x: 0, y: 0 }, lineY: LINE_Y, view: 'back', character: v.me.character as CharacterId });
   const saved = !!result?.saved;
-  drawKeeperAndTarget(c, look, v, mine, now, k);
+  drawKeeperAndTarget(c, look, v, mine, now, k, result ?? null);
+  drawTaker(c, pl, kk, tNow);
 
   // the ball: on the spot before the kick, then its flight, then in the net (a goal) or in the gloves (a save)
   const tK = kickAt(kk);
-  if (tNow >= runStart(kk) - TAKER_BACK_MS) {
+  if (tNow >= runStart(kk) - TAKER_BACK_MS || kk === 0) {
     if (tNow < tK) {
       drawProp(c, SPOT_PX.x, SPOT_PX.y, { kind: 'football', size: 3 });
       rect(c, SPOT_PX.x - 1, SPOT_PX.y + 2, 3, 1, PAL.ink);
@@ -484,24 +496,27 @@ export function drawPhone(c: C, v: PhoneView): void {
       if (!saved || now < crossAt(k) + 300) drawProp(c, at.x, at.y, { kind: 'football', size: 9 });
     }
   }
-  drawTaker(c, pl, kk, tNow);
 
-  // marks for the rivals, over everything: a tick or a cross just above their marker, stacked where markers meet
-  const placed: number[] = [];
+  // marks for the rivals: one row along the goal line, under the markers, spread so every one shows
+  const marks: Array<{ x: number; saved: boolean; colour: string }> = [];
   for (const r of v.rivals) {
-    if (!r.last || r.last.shot !== k + 1 || now - r.last.at >= 1000 || now - r.last.at < 0) continue;
-    const dv = r.dive;
-    if (!dv) continue;
-    const mx = px(clamp(dv.x, GOAL.l, GOAL.r));
-    const stack = placed.filter((o) => Math.abs(o - mx) < 6).length;
-    placed.push(mx);
-    mark(c, mx, LINE_Y - 12 - stack * 8, r.last.saved);
+    if (!r.last || r.last.shot !== k + 1 || now - r.last.at >= 1000 || now - r.last.at < 0 || !r.dive) continue;
+    marks.push({ x: px(clamp(r.dive.x, GOAL.l, GOAL.r)), saved: r.last.saved, colour: r.player.colour });
+  }
+  marks.sort((a, b) => a.x - b.x);
+  for (let i = 1; i < marks.length; i++) marks[i]!.x = Math.max(marks[i]!.x, marks[i - 1]!.x + 7);
+  const over0 = marks.length ? marks[marks.length - 1]!.x - (PX_W - 8) : 0;
+  for (const m of marks) {
+    const x = Math.max(6, m.x - Math.max(0, over0));
+    mark(c, x, MARKS_Y, m.saved);
+    rect(c, x - 2, MARKS_Y + 8, 5, 1, teamRamp(m.colour).mid);
   }
 
   // ---- words, rows and prompts
-  drawLabelAndNotes(c, v, now, k, tNow, demo, look);
+  const tags = initialsFor([v.me, ...v.rivals.map((r) => r.player)]);
+  drawLabelAndNotes(c, v, now, k, tNow, demo);
   drawPips(c, s, now, k, playing);
-  drawChips(c, v.rivals, now);
+  drawChips(c, v.rivals, now, tags);
 
   // ---- HUD and the rival strip (drawn last: nothing sits under them)
   rect(c, 0, 0, PX_W, 30, PAL.night);
@@ -510,13 +525,13 @@ export function drawPhone(c: C, v: PhoneView): void {
   text(c, saves, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
   drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'higher-wins', par: PAR_SCORE, parText: `${PAR_SAVES} SAVES`, gapText, w: 172 });
   text(c, `SHOT ${shotNumberAt(now)} OF ${SHOTS}`, 4, 23, { colour: PAL.white });
-  void ready;
 }
 
-function drawKeeperAndTarget(c: C, look: Look, v: PhoneView, mine: Dive | null, now: number, k: number): void {
+function drawKeeperAndTarget(c: C, look: Look, v: PhoneView, mine: Dive | null, now: number, k: number, result: ShotResult | null): void {
   drawKeeper(c, look, v.me, { view: 'back' });
-  // where your gloves are going, until the shot is decided
-  if (mine && now < crossAt(k)) {
+  const missed = !!mine && !!result && !result.saved && now >= crossAt(k);
+  // where your gloves are going, until the shot is decided (and after a miss, until the next run-up)
+  if (mine && (now < crossAt(k) || missed)) {
     const x = px(mine.x);
     const y = px(mine.y);
     const col = teamRamp(v.me.colour).light;
@@ -525,47 +540,52 @@ function drawKeeperAndTarget(c: C, look: Look, v: PhoneView, mine: Dive | null, 
     rect(c, x - 2, y, 5, 1, col);
     rect(c, x, y - 2, 1, 5, col);
   }
+  // the true point: a white ring, beside the tap
+  if (missed) {
+    const p = v.s.plans[k]!;
+    circle(c, px(p.x), px(p.y), 5, PAL.ink, false);
+    circle(c, px(p.x), px(p.y), 4, PAL.white, false);
+  }
 }
 
-const playingNow = (v: PhoneView): boolean => v.phase === 'playing';
+// A line of words at 1x on a panel, centred; one too wide for a panel (the screen is 180 px) is bare text on a shadow.
+function line1(c: C, top: number, str: string, colour: string): void {
+  if (textWidth(str) + 6 <= PX_W - 2) note(c, 90, top, str, colour);
+  else text(c, str, Math.round((PX_W - textWidth(str)) / 2), top + 2, { colour, shadow: true });
+}
 
-function drawLabelAndNotes(c: C, v: PhoneView, now: number, k: number, tNow: number, demo: boolean, look: Look): void {
+function drawLabelAndNotes(c: C, v: PhoneView, now: number, k: number, tNow: number, demo: boolean): void {
   const { s } = v;
   const playing = v.phase === 'playing';
   const over = v.phase === 'over';
-  void look;
-  // the outcome label: at 2x, under the goal, within 300 ms of the ball crossing (it is drawn at the crossing)
+  // the outcome label: at 2x in the band under the pitch, from the moment the ball crosses
   const r = s.results[k];
   const age = r ? now - crossAt(k) : -1;
   const last = k === SHOTS - 1;
-  let labelBox: { y: number; h: number } | null = null;
   if ((playing || over) && r && age >= 0 && age < LABEL_MS) {
-    const l = labelFor(r);
-    const h = callout(c, 90, LABEL_TOP, l.main, TONE[l.tone]);
+    const first = r.saved && s.results.slice(0, k).every((x) => !x?.saved);
+    const l = labelFor(r, { plan: s.plans[k]!, tap: s.dives[k] ?? null }, first);
+    callout(c, 90, LABEL_TOP, l.main, TONE[l.tone]);
     note(c, 90, SUB_TOP, l.sub, PAL.white);
-    labelBox = { y: LABEL_TOP, h };
   } else if (last && playing && now >= runStart(SHOTS - 1) && now < kickAt(SHOTS - 1) + 200) {
     callout(c, 90, LABEL_TOP, 'LAST PENALTY', PAL.yellow);
-    labelBox = { y: LABEL_TOP, h: 21 };
   } else if (over || s.finished) {
-    // the end card, in the empty space under the goal, once the last label has had its second
+    // the end card, once the last label has had its second
     const lastR = s.results[SHOTS - 1];
     if (lastR && now - crossAt(SHOTS - 1) >= LABEL_MS) callout(c, 90, LABEL_TOP, `${s.saves} ${s.saves === 1 ? 'SAVE' : 'SAVES'}`, PAL.yellow, 3);
   }
-  void labelBox;
 
-  // teaching notes (T2, T4, T6), each said once
-  if (demo || (playing && !s.everDived && k < 2)) {
-    note(c, 90, NOTE_TOP - 12, 'THE SHADOW SHOWS', PAL.yellow);
-    note(c, 90, NOTE_TOP, 'WHERE IT GOES', PAL.yellow);
-  } else if (playing && k === 2 && tNow >= runStart(2) && tNow < kickAt(2) + 300) {
-    note(c, 90, NOTE_TOP, 'THE RUN-UP HINTS THE SIDE', PAL.yellow);
-  } else if (playing && k === BEND_FROM && tNow >= runStart(BEND_FROM) && tNow < kickAt(BEND_FROM) + 600) {
-    note(c, 90, NOTE_TOP, 'SOME SHOTS BEND', PAL.yellow);
-  }
-
-  // the prompt
-  if (playing) {
+  if (demo) {
+    // the countdown: the hand says where, these two say when and what to follow
+    line1(c, NOTE_A, 'DIVE AS IT IS KICKED', PAL.yellow);
+    line1(c, NOTE_B, 'GO TO THE SHADOW, NOT THE BALL', PAL.yellow);
+  } else if (playing) {
+    const lines = teachLines(s.plans, s.results, k);
+    if (lines.length && tNow >= runStart(k) && tNow < crossAt(k)) {
+      const i = Math.min(lines.length - 1, Math.floor((tNow - runStart(k)) / 800));
+      line1(c, NOTE_A, lines[i]!, PAL.yellow);
+    }
+    // the prompt
     const dived = !!s.dives[k];
     const rest = now >= crossAt(k) || now < runStart(0);
     let str: string | null = null;
@@ -584,19 +604,13 @@ function drawLabelAndNotes(c: C, v: PhoneView, now: number, k: number, tNow: num
       str = 'DIVE NOW!';
       col = Math.floor(now / 250) % 2 === 0 ? PAL.yellow : PAL.white;
     }
-    if (str) note(c, 90, PROMPT_TOP, str, col);
-  } else if (demo) {
-    note(c, 90, PROMPT_TOP, 'TAP IN THE GOAL TO DIVE', PAL.white);
+    if (str) note(c, 90, NOTE_B, str, col);
   }
 
-  // the gesture hand: it presses where the shadow ends, on the goal itself
-  if (v.hint && !(k === SHOTS - 1 && playingNow(v) && now >= runStart(SHOTS - 1))) {
-    let target: Point;
-    if (demo || k < 2) {
-      const pl = s.plans[demo ? 0 : k]!;
-      target = { x: px(pl.x), y: px(pl.y) };
-    } else target = { x: 90, y: px(KEEPER.y) - 2 };
-    drawGestureHint(c, 'tap-spot', target.x, target.y, v.clock, 'TAP WHERE IT GOES');
+  // the gesture hand: it presses on the demonstration shadow's end, away from your keeper and the ghosts
+  if (v.hint) {
+    const at = demo || k >= 2 ? DEMO_POINT : s.plans[k]!;
+    drawGestureHint(c, 'tap-spot', px(at.x), px(at.y), v.clock, 'TAP WHERE IT GOES');
   }
 }
 
@@ -627,6 +641,7 @@ export interface StageRow {
   pips: Array<boolean | null>;
   leader: boolean;
   text: string;
+  tag: string;     // one letter, two where players share an initial
 }
 
 export interface StageView {
@@ -636,6 +651,7 @@ export interface StageView {
   board: StageRow[];
 }
 
+const SPREAD_PX = 5;
 const stageXf = (p: Point): Point => ({ x: sX(p.x), y: sY(p.y) });
 
 export function drawStageWorld(c: C, v: StageView): void {
@@ -662,8 +678,6 @@ export function drawStageWorld(c: C, v: StageView): void {
   rect(c, S_SPOT.x - 1, S_SPOT.y + 2, 3, 1, PAL.snow);
 
   // the ripple where a goal went in: the net shown in the same dark tone, a ring or two lighter
-  const goalIn = v.keepers.some((kp) => kp.result && !kp.result.saved);
-  void goalIn;
   const X = crossAt(k);
   if (now >= X && now < X + RIPPLE_MS) {
     const ring = 3 + Math.floor((now - X) / 110) * 3;
@@ -671,19 +685,34 @@ export function drawStageWorld(c: C, v: StageView): void {
     if (v.keepers.some((kp) => kp.result && !kp.result.saved && kp.result.at >= 0)) for (const rr of [ring, ring - 3]) if (rr > 1) circle(c, at.x, at.y, rr, PAL.slate, false);
   }
 
-  // keepers, back to front, the leader's last
-  const order = [...v.keepers].sort((a, b) => Number(a.leader) - Number(b.leader));
-  for (const kp of order) {
-    const dive = kp.dive;
+  // keepers in three depth rows (a few px apart in y, by order); any that stand within 10 u of each other are spread
+  // a few px apart in x so every head shows. Back row first, the leader's last, with his ring.
+  const placed = v.keepers.map((kp, i) => {
     const look = keeperLook({
-      dive, k, result: kp.result && kp.result.at >= 0 ? { saved: kp.result.saved } : null, now, home: kp.home, scale: STAGE_K, origin: SORIGIN,
+      dive: kp.dive, k, result: kp.result && kp.result.at >= 0 ? { saved: kp.result.saved } : null, now, home: kp.home, scale: STAGE_K, origin: SORIGIN,
       lineY: S_LINE, view: 'front', character: kp.player.character as CharacterId,
     });
-    shadow(c, look.x, S_LINE + 1, look.lying ? 22 : 14);
-    drawCharacter(c, look.x, look.y, {
+    return { kp, look, row: i % 3, x: look.x };
+  });
+  const byX = [...placed].sort((a, b) => a.look.x - b.look.x);
+  for (let g = 0; g < byX.length; ) {
+    let h = g + 1;
+    while (h < byX.length && byX[h]!.look.x - byX[h - 1]!.look.x < SPREAD_PX) h++;
+    const n = h - g;
+    if (n > 1) {
+      const mean = byX.slice(g, h).reduce((a, p) => a + p.look.x, 0) / n;
+      for (let j = 0; j < n; j++) byX[g + j]!.x = Math.round(mean + (j - (n - 1) / 2) * SPREAD_PX);
+    }
+    g = h;
+  }
+  placed.sort((a, b) => Number(a.kp.leader) - Number(b.kp.leader) || a.row - b.row);
+  for (const { kp, look, row, x } of placed) {
+    const dy = (row - 1) * 3;
+    shadow(c, x, S_LINE + 1 + dy, look.lying ? 22 : 14);
+    drawCharacter(c, x, look.y + dy, {
       character: kp.player.character as CharacterId, colour: kp.player.colour, anim: look.anim, t: look.t, view: 'front', facing: look.facing, prop: 'gloves',
     });
-    if (kp.leader) circle(c, look.x, look.y - 14, 10, PAL.yellow, false);
+    if (kp.leader) circle(c, x, look.y + dy - 14, 10, PAL.yellow, false);
   }
 
   // the taker, the ball and its shadow
@@ -707,6 +736,11 @@ export function drawStageWorld(c: C, v: StageView): void {
     drawProp(c, at.x, at.y, { kind: 'football', size: 9 });
   }
 
+  // LAST PENALTY in the band above the goal: never over the run-up, the ball or the mouth
+  if (now >= runStart(SHOTS - 1) && now < runStart(SHOTS - 1) + 2000) {
+    text(c, 'LAST PENALTY', STAGE_WORLD.w / 2, 0, { scale: 2, align: 'center', colour: PAL.yellow, shadow: true });
+  }
+
   // the shootout board: a row per player, the pips in order, in two columns past six players
   drawBoard(c, v.board);
 }
@@ -723,10 +757,10 @@ function drawBoard(c: C, rows: StageRow[]): void {
     const x0 = 2 + col * (colW + 2);
     const y = top + row * pitch;
     rect(c, x0, y, colW, pitch - 1, r.leader ? PAL.indigo : PAL.navy);
-    text(c, initial(r.player), x0 + 2, y + Math.floor((pitch - 8) / 2), { colour: teamRamp(r.player.colour).light });
+    text(c, r.tag, x0 + 2, y + Math.floor((pitch - 8) / 2), { colour: teamRamp(r.player.colour).light });
     const pw = cols === 2 ? 6 : 12;
     const gap = 1;
-    const px0 = x0 + 10;
+    const px0 = x0 + (rows.some((q) => q.tag.length > 1) ? 15 : 10);
     for (let j = 0; j < SHOTS; j++) {
       const p = r.pips[j];
       rect(c, px0 + j * (pw + gap), y + 1, pw, Math.max(2, pitch - 3), p === true ? PAL.good : p === false ? PAL.bad : PAL.slate);

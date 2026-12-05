@@ -4,9 +4,12 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
-import { keeperLook, labelFor, ballSize, flightFrame, takerAt, windowOf, gapText, LABEL_TOP, LINE_Y, GTOP } from '../../src/minigames/football/draw';
 import {
-  BEND_FROM, BEND_START, BODY_REACH, FIXED_SHOTS, GLOVE_REACH, GOAL, KEEPER, PAR_SCORE, SHOTS, ShootoutBook, ballAt, buildRound,
+  keeperLook, labelFor, ballSize, flightFrame, takerAt, windowOf, gapText, missWord, teachLines, straightShot, initialsFor, takerStart,
+  DEMO_POINT, FASTER_AT, GHOST_SLOTS, HARD_FROM, LABEL_TOP, LINE_Y, GTOP,
+} from '../../src/minigames/football/draw';
+import {
+  BEND_FROM, BEND_START, BODY_REACH, FIXED_SHOTS, GLOVE_REACH, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, SHOTS, ShootoutBook, ballAt, buildRound,
   clampToMouth, crossAt, createState, diveKind, diveMessage, diveMs, finishAt, flightMs, glovesAt, judge, kickAt, makeDive,
   parseDive, parseResult, press, qualityOf, restoreDive, restoreResult, resultMessage, resultSpec, runStart, shadowAt,
   shotNumberAt, step, windowAt, STEP_MS, type FootballState, type Point, type ShotPlan,
@@ -236,10 +239,90 @@ describe('judging', () => {
     expect(r.early).toBe(true);
     expect(labelFor(r)).toMatchObject({ main: 'TOO EARLY', tone: 'warn' });
     expect(labelFor(judge(plan(250, 240), null, k))).toMatchObject({ main: 'GOAL', sub: 'YOU DID NOT DIVE' });
-    expect(labelFor(judge(plan(250, 240), makeDive({ x: 70, y: 300 }, kickAt(k) + 100), k)).sub).toBe('WRONG SPOT');
+    const wrong = makeDive({ x: 70, y: 300 }, kickAt(k) + 100);
+    expect(labelFor(judge(plan(250, 240), wrong, k), { plan: { x: 250, y: 240 }, tap: wrong }).sub).toBe('TOO FAR LEFT');
     expect(labelFor(judge(plan(70, 300), makeDive({ x: 70, y: 300 }, kickAt(k) + 100), k))).toMatchObject({ main: 'SAVED' });
     // a guess that was right is a save like any other
     expect(judge(plan(70, 300), guess, k).saved).toBe(true);
+  });
+});
+
+describe('what the words say', () => {
+  it('par is six saves, in the rules and in the meta', () => {
+    expect(PAR_SAVES).toBe(6);
+    expect(MINIGAMES['football']!.par).toBe(60000);
+    expect(GLOVE_REACH).toBe(30);
+    expect(BODY_REACH).toBe(34);
+  });
+
+  it('names the biggest axis of a miss', () => {
+    const at = { x: 180, y: 260 };
+    expect(missWord(at, { x: 180, y: 230 })).toBe('TOO HIGH');
+    expect(missWord(at, { x: 180, y: 300 })).toBe('TOO LOW');
+    expect(missWord(at, { x: 100, y: 262 })).toBe('TOO FAR LEFT');
+    expect(missWord(at, { x: 260, y: 258 })).toBe('TOO FAR RIGHT');
+    expect(missWord(at, { x: 130, y: 280 })).toBe('TOO FAR LEFT'); // 50 across beats 20 down
+  });
+
+  it('the first save names the quality rule, later ones do not', () => {
+    const r = { saved: true, quality: 53, dived: true, early: false, late: false, at: 0 };
+    expect(labelFor(r, undefined, true).sub).toBe('+53 QUALITY (CLOSER = MORE)');
+    expect(labelFor(r, undefined, false).sub).toBe('+53 QUALITY');
+  });
+
+  it('teaches the shadow on shots 1 to 4, the run-up hint on shot 3, each rule once, never more than two lines', () => {
+    const plans = buildRound(9);
+    const none: Array<null> = new Array(SHOTS).fill(null);
+    expect(teachLines(plans, none, 0)).toEqual(['GO TO THE SHADOW, NOT THE BALL']);
+    expect(teachLines(plans, none, 1)).toEqual(['GO TO THE SHADOW, NOT THE BALL']);
+    expect(teachLines(plans, none, 3)).toContain('GO TO THE SHADOW, NOT THE BALL');
+    expect(teachLines(plans, none, 2)).toContain('THE RUN-UP HINTS THE SIDE');
+    expect(teachLines(plans, none, BEND_FROM)).toContain('SOME SHOTS BEND');
+    expect(teachLines(plans, none, FASTER_AT)).toContain('FASTER NOW');
+    expect(FASTER_AT).toBe(8); // shot 9
+    for (let seed = 0; seed < 100; seed++) {
+      const p = buildRound(seed);
+      const straight = straightShot(p);
+      const all: string[] = [];
+      for (let k = 0; k < SHOTS; k++) {
+        const lines = teachLines(p, none, k);
+        expect(lines.length).toBeLessThanOrEqual(2);
+        all.push(...lines);
+      }
+      expect(all.filter((l) => l === 'STRAIGHT AT YOU? STAY PUT').length).toBe(1);
+      expect(all.filter((l) => l === 'SOME SHOTS BEND').length).toBe(1);
+      expect(all.filter((l) => l === 'FASTER NOW').length).toBe(1);
+      if (Math.hypot(p[straight]!.x - KEEPER.x, p[straight]!.y - KEEPER.y) > BODY_REACH) expect(straight).toBe(2); // none in reach: shot 3
+    }
+  });
+
+  it('after a TOO LATE the next run-up says DIVE SOONER', () => {
+    const plans = buildRound(3);
+    const results = new Array(SHOTS).fill(null) as Array<ReturnType<typeof judge> | null>;
+    results[4] = { saved: false, quality: 0, dived: true, early: false, late: true, at: 0 };
+    expect(teachLines(plans, results, 5)[0]).toBe('DIVE SOONER');
+    expect(teachLines(plans, results, 6)).not.toContain('DIVE SOONER');
+  });
+
+  it('gives two letters where players share an initial', () => {
+    const m = initialsFor([{ id: 'a', name: 'Grandad' }, { id: 'b', name: 'Gran' }, { id: 'c', name: 'Mum' }]);
+    expect(m.get('a')).toBe('GR');
+    expect(m.get('b')).toBe('GR');
+    expect(m.get('c')).toBe('M');
+  });
+
+  it('the last third is orange, the ghosts stand either side of your keeper, the taker waits on his mark from the start', () => {
+    expect(HARD_FROM).toBe(8);
+    expect(GHOST_SLOTS).toHaveLength(6);
+    for (const x of GHOST_SLOTS) expect(Math.abs(x - KEEPER.x)).toBeGreaterThanOrEqual(30);
+    // the demonstration's shadow ends well away from the keeper (the hand never covers him)
+    expect(Math.hypot(DEMO_POINT.x - KEEPER.x, DEMO_POINT.y - KEEPER.y)).toBeGreaterThan(60);
+    const p = buildRound(1)[0]!;
+    for (const t of [0, 100, 399, 400, 999]) {
+      const at = takerAt(p, 0, t);
+      expect(at, `t ${t}`).not.toBeNull();
+      expect(at).toMatchObject({ x: takerStart(p).x, y: takerStart(p).y });
+    }
   });
 });
 

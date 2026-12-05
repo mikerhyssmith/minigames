@@ -16,7 +16,6 @@ declare global {
   }
 }
 
-const HINT_RETURN_MS = 3000;
 const FIGURES_SHOWN = 6; // at most this many rival keepers drawn as dithered figures; the rest are markers
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
@@ -29,16 +28,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const book = new ResultBook(ctx.players, resultSpec);
       const shoot = new ShootoutBook();
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
-      // The hint comes back for a shot after one with no dive of yours.
-      let lastDiveShot = -1;
-
       kit.input({
         // Judged at the touch: the press carries its own game time.
         hold: (down, at, _id, t) => {
           if (!down) return;
           const e = press(s, at, t);
           if (e && e.kind === 'dive') {
-            lastDiveShot = e.k;
             kit.send(diveMessage(e.k, e.dive));
             try {
               navigator.vibrate?.(10);
@@ -58,10 +53,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const r = parseResult(m.data);
           if (r) restoreResult(s, r);
           const d = parseDive(m.data);
-          if (d) {
-            restoreDive(s, d);
-            lastDiveShot = Math.max(lastDiveShot, d.shot - 1);
-          }
+          if (d) restoreDive(s, d);
         }
       });
 
@@ -71,23 +63,18 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           score: r.result?.score ?? null, text: r.result?.text ?? '',
         }));
 
-      // Every rival, always: a keeper figure (the six most recent dives of this shot), a marker (they dived), or a mark.
-      const rivalViews = (now: number): RivalView[] => {
-        const k = windowOf(now);
-        const dives = rivalPlayers.map((player) => {
+      // Every rival, always: the first six are ghost keepers in their slots, the rest markers when they dive.
+      const rivalViews = (now: number): RivalView[] =>
+        rivalPlayers.map((player, i) => {
+          const k = windowOf(now);
           const d = shoot.dive(player.id, k);
-          return { player, dive: d && d.ms <= now + 50 ? d : null };
-        });
-        const recent = dives.filter((d) => d.dive).sort((a, b) => b.dive!.ms - a.dive!.ms).slice(0, FIGURES_SHOWN).map((d) => d.player.id);
-        return dives.map(({ player, dive }) => {
           const li = shoot.lastResult(player.id);
           const r = li >= 0 ? shoot.result(player.id, li) : undefined;
           return {
-            player, dive, asFigure: recent.includes(player.id),
+            player, dive: d && d.ms <= now + 50 ? d : null, asFigure: i < FIGURES_SHOWN, slot: i < FIGURES_SHOWN ? i : -1,
             last: r ? { saved: r.saved, at: r.at, shot: r.shot } : null,
           };
         });
-      };
 
       // For scripted players (the e2e test, the skill test); the drawing never uses these.
       debug = {
@@ -98,7 +85,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const X = crossAt(windowOf(now));
           return rivalViews(now).map((r) => ({
             id: r.player.id,
-            kind: r.dive && r.asFigure && now < X ? ('ghost' as const) : r.dive ? ('marker' as const) : ('mark' as const),
+            kind: r.asFigure && !(r.dive && now >= X) ? ('ghost' as const) : r.dive ? ('marker' as const) : ('mark' as const),
           }));
         },
         // The current shot (the one whose ball has not yet crossed): its number, times and true crossing point.
@@ -136,9 +123,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const now = f.phase === 'over' ? f.t + f.overMs : f.t;
           const k = windowOf(now);
           const open = f.phase === 'playing' && now >= runStart(k) && now < crossAt(k) && !s.dives[k];
-          const noDive = k > 0 && lastDiveShot < k - 1 && open && now < kickAt(k) + 200 && s.everDived;
-          const hint = f.phase === 'ready' ||
-            (f.phase === 'playing' && ((!s.everDived && open) || noDive || (open && f.t - Math.max(s.inputAt, runStart(k)) > HINT_RETURN_MS && !s.everDived)));
+          // The hand: in the countdown and through shot 2, and again after a shot with no dive, up to shot 4.
+          const hint = f.phase === 'ready' || (f.phase === 'playing' && open && (k < 2 || (k < 4 && !s.dives[k - 1])));
           drawPhone(c, { s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(now), hint });
         },
 
