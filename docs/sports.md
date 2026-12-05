@@ -123,8 +123,8 @@ whole tutorial.
   (`docs/art.md`): prompts at 1x (at most 30 characters a line) on a solid
   panel or with the ink shadow, outcomes and announcements at 2x (at most
   14 characters a line). Your own figure at the rig's `normal` size (about
-  26 px, 52 u); rival figures at `far` (about 13 px), solid, with a name tag
-  (section 2). Anything a player must judge (a gate gap, a ring, the house,
+  30 px, 60 u); rival figures as in section 2 (dithered ghosts, at most six,
+  markers for the rest). Anything a player must judge (a gate gap, a ring, the house,
   the ball) has the strongest value contrast on screen.
 
 ### Pressure: builds, lasts, and can still turn at the end
@@ -172,16 +172,20 @@ helpers in section 5 do most of the shared work.
   Opponents the game simulates (defenders, pitcher, penalty taker) are the
   generic opponent, `character: 'npc'`, in charcoal, so colour always means
   "a person in this room".
-- **Rival figures are solid and small.** On a phone, rivals are drawn at the
-  rig's `far` size, solid (not translucent), with the ink outline and a name
-  tag in their team colour (the initial only, when more than six are on
-  screen). Your own figure is `normal`. `ALPHA.ghost` is used only where a
-  rival would cover your own figure. This replaces "ghosts" as translucent
-  avatars for figures: a translucent crowd over snow or track turns to mud.
-  Objects (a rival's stone, arrow mark, landing spot) are drawn as the object
-  in their colour with an ink outline.
-- **At most twelve full figures move on a phone at once** (counting `far`
-  figures as half); anything beyond that is a dot in team colour.
+- **Rival figures: six dithered ghosts, markers for the rest** (the art
+  bible's rule). Your own figure is `normal` (about 30 px, 60 u) and solid.
+  A rival figure is drawn with `drawCharacter(..., { ghost: true })` (a
+  checkerboard dither in true colours; never `alpha`, never `'crowd'`), at
+  most six on screen at once: the six that matter (nearest, or most recent).
+  Every other rival is a 3 x 3 block in their team `mid` with an ink
+  outline, or a name tag, where the figure would be. A rival who is far back
+  in depth (100 Metres' back lanes, Keirin's banking) may use the `far` size
+  (about 15 px), dithered or solid with a name tag; `far` is never your own
+  figure and never shows a rival's sport. Name tags on the nearest three.
+  Objects (a rival's stone, arrow mark, landing spot) are the object in their
+  colour with an ink outline (`drawProp` with `ghost: true` for one in
+  motion). Busy patterns (nets, crowds) behind ghosts are drawn in one dark
+  tone.
 - **Nothing grows smoothly towards the camera.** (Breakaway and Penalty Save
   use a fixed orthographic camera instead: no figure changes size at all.)
   Elsewhere a figure pops between `far`,
@@ -267,8 +271,8 @@ shows stones only. Your stones in your colour;
 the guard stone in neutral granite. Before each throw a curved arrow on your
 stone and the words `CURLS LEFT` or `CURLS RIGHT`. While aiming: Slide's
 90 u direction line, power ring and percentage, and the shot clock bar.
-Rivals: while their stone is moving, it slides up your sheet as a translucent
-stone in their colour (ghost); when it settles, each rival's best stone stays
+Rivals: while their stone is moving, it slides up your sheet as their stone,
+dithered (`ghost: true`, at most six; markers for the rest); when it settles, each rival's best stone stays
 in your house as a small coloured ring with their initial. The par stone (S5)
 is a dotted ring. The rival strip at the top.
 
@@ -281,7 +285,7 @@ or knock it out. Stone 4 is announced `FINAL STONE`.
 
 **Physics.** (Laid out for the pixel arena: HUD and rival strip in logical
 y 0 to 60, the sheet 60 to 540, the delivery cam 548 to 640.) Stone radius
-11 u. Hack at (180, 500); house centre (180, 176), rings 72 / 48 / 24 u,
+12 u (the art team's stone from above, 12 px across). Hack at (180, 500); house centre (180, 176), rings 72 / 48 / 24 u,
 button 8 u. Sheet x 50 to 310. Hog line y 390: a stone that stops before it
 fully crosses is removed (`HOG`). Past the back line (y 96) or touching a
 side line: removed (`OUT`). Constant friction 120 u/s^2, launch speed 3 u/s
@@ -294,7 +298,7 @@ One guard stone per round, seeded at y 270 to 300, 40 to 70 u off centre,
 side seeded.
 
 **Scoring.** Higher wins. When the last stone settles (or at time-up), each
-of your stones whose edge touches the house scores `round(100 * (1 - d / 83))`
+of your stones whose edge touches the house scores `round(100 * (1 - d / 84))`
 for its centre's distance d from the button; the score is the sum, 0 to 400.
 The HUD shows what the house is worth now, after every stone. Shown as
 `212 pts`. Ties are rare (continuous distances over four stones). Nobody is
@@ -321,7 +325,7 @@ your house, and on the stage all stones show.
 **Art.** Side view only: your curler in the delivery cam at `normal` size
 (`curlDeliver`, `sweep` with two figures, `cheer`, `slump`); the sheet shows
 stones only (the art team's stone from above, handle in team colour). Rival
-stones in motion use `ALPHA.ghost` (objects, not figures). The house rings
+stones in motion are dithered (`drawProp` with `ghost: true`). The house rings
 alternate strong values (the house is what players judge). When the back view
 lands, the delivery may move onto the sheet; not before.
 
@@ -465,11 +469,9 @@ lateral speed is over half the cap, `tackled` then `getUp` through the 1.2 s
 recycle, `tryDive`, `cheer`, `slump`). Defenders are the front-view opponent
 (`defendSet` in the line, `run`, `tackleLunge`), at most six. A tackle is the
 two figures overlapping: the defender's `tackleLunge` drawn over your
-`tackled`; no grappling sprite. Rival runners are back-view figures at
-`normal` size with `ALPHA.ghost`, dropping to `ALPHA.crowd` when more than six
-are on screen, name tags on the nearest three only (this game and Penalty Save
-are the exception to section 2's solid `far` rivals, because everyone shares
-the same depth). Ghost pose codes (R3) index this game's table of the anim
+`tackled`; no grappling sprite. Rival runners: the nearest six as back-view
+ghosts (`ghost: true`) at `normal` size, the rest as markers, name tags on the
+nearest three (section 2). Ghost pose codes (R3) index this game's table of the anim
 names above. Grass in two flat bands of stripes. The stage is side view
 (`carryRun`, `tryDive`, `fall`, `cheer`, `idle`).
 
@@ -510,7 +512,8 @@ seven times in ten): a newcomer can ignore it, a good keeper reads it for the
 fast late shots.
 
 **Numbers.** Goal mouth 240 x 100 u (x 60 to 300, y 220 to 320), sized to
-the keeper: about 52 u tall, 44 u arms wide, 64 u at full stretch. Dive time
+the keeper: about 60 u tall (the rig's `normal` figure is about 30 px), with
+the reach the dives give through `handAt`. Dive time
 150 ms plus distance / 900 u/s (about 290 ms to a corner). Save if the gloves
 are within 26 u of the ball as it crosses the line, or the ball is within
 30 u of the keeper's centre and he has not dived. A dive before the
@@ -543,8 +546,10 @@ A dive is not a free rotation: the game picks the pose of the five directions
 (low, mid, high, straight up, standing) nearest to the tap, plays take-off,
 full stretch, lying, and moves the figure so the gloves (`handAt`) reach the
 tapped point within the dive time. Rival keepers do exactly the same from
-their `['d', ...]` messages, at `normal` size with `ALPHA.ghost` (`ALPHA.crowd`
-when more than six), name tags on the nearest three. The taker is the
+their `['d', ...]` messages: the six most recent dives as ghosts
+(`ghost: true`) at `normal` size, shown from the dive until the shot is
+decided; every other rival as a 3 x 3 marker on the goal line where they
+dived. The net is drawn in one dark tone. The taker is the
 front-view opponent at `far` the whole time (`idle`, `kickRunUp`, `kick`):
 too small for a plant foot to read, so the tell is drawn on the ground, the
 run-up path as a dotted `mist` line whose angle is the cue. The ball is the
@@ -1070,9 +1075,9 @@ a meta number) asks me, and I make the edit.
 | Wave | Games | Why |
 | --- | --- | --- |
 | A | Curling | Lowest design risk (it is Slide plus), side view only, and the pathfinder: the first game in pixel mode, the first use of the characters, the results messages, the rival strip, the sports stage helper and the critic loop. I review its code before wave B copies the patterns. |
-| B | Archery, 100 Metres, Keirin (in parallel) | Side view only, so not waiting on art. Between them the other patterns: marks on a shared target (Archery), a lane race with ghosts and a synchronised start (100 Metres), a ghost race with a throttle (Keirin). |
-| C | Slalom, Home Run Derby (in parallel) | Need the back view of the player's character. |
-| D | Penalty Save, then Breakaway | Need the back view and the front-view opponent; Breakaway is also the most complex simulation, so it goes last with every pattern settled. |
+| B | Archery, 100 Metres, Keirin (in parallel) | Side view, released. Between them the other patterns: marks on a shared target (Archery), a lane race with ghosts and a synchronised start (100 Metres), a ghost race with a throttle (Keirin). |
+| C | Home Run Derby, Penalty Save (in parallel) | Released (side-view batter, back-view keeper and dives, front-view taker and pitcher). |
+| D | Breakaway, Slalom (in parallel) | Breakaway is the most complex simulation, so it comes with every pattern settled. Slalom waits for the art team's hand-drawn back-view skier; its builder may start on the course, gates and physics, and if the skier does not pass review, I redesign Slalom for a side-view skier. |
 
 At most three builders at once: they share the machine for typecheck,
 tests, builds and e2e runs. The critic for a game runs as soon as its builder
