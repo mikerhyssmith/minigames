@@ -210,18 +210,19 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'Tackled? Get up and go again.',
     gesture: 'drag',
     par: 20000,
+    scoreRange: [0, 50300], // at most 5 tries * 10000 + net metres (under 300)
     parked: true,
   },
   football: {
     id: 'football',
     title: 'Penalty Save',
-    instruction: 'Tap where the ball is going to dive and save it!',
+    instruction: 'Tap where the ball is going. Your keeper dives there!',
     icon: '🧤',
     durationMs: 40000,
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Watch the shadow. One dive.',
+    howTo: 'Dive as it leaves the boot.',
     gesture: 'tap-spot',
     par: 70000,
     scoreRange: [0, 121188], // 12 saves * 10000 + 12 * 99 quality

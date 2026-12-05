@@ -488,11 +488,13 @@ you see someone break past you or get stopped beside you. The rival strip:
 tries and metres.
 
 **How a round unfolds.** An attack starts 50 m out (1500 u, 1 m = 30 u). A
-tackle ends the phase: the ball is recycled where you were stopped and a new
-defensive line (seeded by phase number) sets up in front of you; you run
-again after 1.2 s. Crossing the line scores a try (`TRY!`, 1.5 s of
+tackle ends the phase: you are driven back 4 m (never past the attack's
+start), the ball is recycled there and a new defensive line (seeded by
+attack and phase) sets up 360 u in front of you; you run again after 1.2 s.
+Without the drive-back, a player who never touches the screen gains about
+185 u a phase, about two tries in 40 s, which is par. Crossing the line scores a try (`TRY!`, 1.5 s of
 celebration) and a new attack starts 50 m out. Running into touch is the same
-as a tackle (`TOUCH`). Attack 1 has two slow defenders; each new attack adds
+as a tackle (`TOUCH`), warned by `TOUCHLINE!` within 30 u. Attack 1 has two slow defenders; each new attack adds
 one, up to six, and adds faster and better-angled defenders. `LAST 10
 SECONDS` at 30 s.
 
@@ -502,8 +504,9 @@ turn-rate limit of 200 degrees a second, and chases the runner's position
 the defender has committed, beats him; one made early lets him adjust.
 Tackle when a defender's centre is within 22 u of the runner's.
 
-**Scoring.** Higher wins: `tries * 10000 + metres gained` (forward ground
-made over the round, in whole metres, under 300 in practice). Shown as
+**Scoring.** Higher wins: `tries * 10000 + metres` (net ground made: 50 per
+try plus how far up the current attack you are, drive-backs counted, in
+whole metres, under 300 in practice; `scoreRange` [0, 50300]). Shown as
 `3 tries, 212 m`. Ties: metres. Nobody is unfinished.
 
 **Skill.** Waiting for the defender to commit before stepping; using the
@@ -547,7 +550,10 @@ a great picture on the TV. (Shooting would be a guess against a scripted
 keeper.)
 
 **Intro card.** Title `Penalty Save`. Instruction: `Tap where the ball is
-going to dive and save it!` How: `Watch the shadow. One dive.` Gesture icon: tap-spot.
+going. Your keeper dives there!` How: `Dive as it leaves the boot.` Gesture
+icon: tap-spot (caption `TAP WHERE IT GOES`). The game teaches the rest:
+dive as it is kicked, go to the shadow's end not the ball, a ball straight
+at you is saved by staying put, and quality means closer (fix 1).
 
 **Control.** Press anywhere in the goal mouth: your keeper dives to that
 point, judged at the touch. One dive per shot; after it the keeper lies down
