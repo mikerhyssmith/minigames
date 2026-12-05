@@ -404,16 +404,24 @@ export function Reveal({ state, beat }: { state: RoomState; beat: BeatOf<'reveal
 // ---------------------------------------------------------------- awards
 
 function AwardCards({ awards, shown, players, compact }: { awards: Award[]; shown: number; players: Map<string, PlayerInfo>; compact?: boolean }) {
+  // The finale has room for one card: the latest award shown.
+  const list = compact ? awards.slice(Math.max(0, shown - 1), shown) : awards.slice(0, shown);
   return (
     <div class={compact ? 'awards compact' : 'awards'}>
-      {awards.slice(0, shown).map((a) => {
+      {list.map((a) => {
         const p = players.get(a.playerId) ?? FALLBACK;
         const ramp = teamRamp(p.colour);
         return (
           <div class="award cut" key={a.id} style={`--c:${ramp.mid}`}>
             <div class="award-title"><PixelText text={`${STAR} ${a.title}`} colour={PAL.yellow} /></div>
-            <div class="award-who"><Head p={p} /> <PixelText text={short(p.name, compact ? 9 : 12)} colour={PAL.white} /></div>
-            <Lines class="award-detail" text={a.detail} max={compact ? 14 : 16} colour={PAL.mist} />
+            {compact ? (
+              <div class="award-who"><Head p={p} /> <PixelText text={`${short(p.name, 10)}: ${a.detail}`} colour={PAL.white} /></div>
+            ) : (
+              <>
+                <div class="award-who"><Head p={p} /> <PixelText text={short(p.name, 12)} colour={PAL.white} /></div>
+                <Lines class="award-detail" text={a.detail} max={16} colour={PAL.mist} />
+              </>
+            )}
           </div>
         );
       })}
@@ -491,12 +499,13 @@ export function Finale({ state, beat, hostName, emotes }: { state: RoomState; be
   const rest = order.filter((s) => !onPodium.has(s.playerId));
   const lastAt = beat.startedAt + (times[groups.length - 1] ?? 0);
   const allShown = t >= (times[groups.length - 1] ?? 0);
-  const miniStride = order.length > 9 ? 12 : 13;
+  const miniStride = order.length > 10 ? 11 : order.length > 8 ? 12 : 13;
   return (
     <div class="screen finale">
       <Confetti count={60} loop />
       <h2 class="finale-title"><PixelText text={titleText} scale={titleScale} colour={PAL.yellow} shadow /></h2>
       <div class="finale-mid">
+        <div class="finale-left">
         <div class="scene">
           <div class="podium">
             {layout.map((g) => {
@@ -510,7 +519,7 @@ export function Finale({ state, beat, hostName, emotes }: { state: RoomState; be
                       const p = players.get(id) ?? { ...FALLBACK, id };
                       return (
                         <div class="step-person" key={id}>
-                          <NameTag name={p.name} colour={p.colour} max={g.ids.length > 1 ? 5 : 9} />
+                          {g.rank !== 1 && <NameTag name={p.name} colour={p.colour} max={g.ids.length > 1 ? 5 : 9} />}
                           <Figure p={p} anim={g.rank === 1 ? 'cheer' : 'idle'} startAt={beat.startedAt + revealAt} scale={sc} emote={emotes[id]} />
                         </div>
                       );
@@ -518,8 +527,7 @@ export function Finale({ state, beat, hostName, emotes }: { state: RoomState; be
                     {g.ids.length > 3 && <PixelText text={`+${g.ids.length - 3} more`} colour={PAL.mist} />}
                   </div>
                   <div class="step-block">
-                    <PixelText text={`${g.rank === 1 ? CROWN : ''}${g.rank}`} scale={2} colour={g.rank === 1 ? PAL.ink : PAL.white} />
-                    <PixelText text={`${players.get(g.ids[0]!)?.score ?? 0} pts`} colour={g.rank === 1 ? PAL.ink : PAL.mist} />
+                    <PixelText text={`${g.rank === 1 ? CROWN : ''}${g.rank}  ${players.get(g.ids[0]!)?.score ?? 0} pts`} colour={g.rank === 1 ? PAL.ink : PAL.white} />
                   </div>
                 </div>
               );
@@ -536,6 +544,8 @@ export function Finale({ state, beat, hostName, emotes }: { state: RoomState; be
             })}
           </div>
         </div>
+          <AwardCards awards={beat.awards} shown={shownAwards} players={players} compact />
+        </div>
         <div class="full-list" style={`--stride:${px(miniStride)}`}>
           {order.map((s) => {
             const p = players.get(s.playerId) ?? { ...FALLBACK, id: s.playerId };
@@ -550,7 +560,6 @@ export function Finale({ state, beat, hostName, emotes }: { state: RoomState; be
           })}
         </div>
       </div>
-      <AwardCards awards={beat.awards} shown={shownAwards} players={players} compact />
       <PixelText class="finale-foot" text={hostName ? `${short(hostName, 14)} can start another round from their phone` : 'The host can start another round from their phone'} colour={PAL.teal} shadow />
     </div>
   );

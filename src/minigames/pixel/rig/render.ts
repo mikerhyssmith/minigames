@@ -545,14 +545,32 @@ function ballSized(ctx: Ctx, kind: PropKind, cx: number, cy: number, size: numbe
 // ---------------------------------------------------------------- skis and bike
 
 // Seen from behind or the front, skis are two short tails under the boots.
+// Back view: two parallel skis seen from behind, running up the screen from the boots with the tips
+// showing beyond the knees. The edges are the dark tone; a leaning figure edges its skis (the dark
+// edge takes the lean side, the top face narrows). A fallen figure's skis splay with the shins.
 function drawSkisFlat(ctx: Ctx, pose: Pose): void {
+  const lean = Math.sign(Math.abs(pose.chest[0] - pose.hip[0]) >= 2 ? pose.chest[0] - pose.hip[0] : 0);
   for (const limb of [pose.legBack, pose.legFront]) {
-    const ax = limb[1][0];
-    const ay = limb[1][1] + 2;
-    for (let i = -1; i <= 0; i++) {
-      put(ctx, ax + i, ay, ctx.col('orange'));
-      put(ctx, ax + i, ay + 1, ctx.col('orange'));
-      put(ctx, ax + i, ay + 2, ctx.col('gold'));
+    const [kx, ky] = limb[0];
+    const [ax, ay] = limb[1];
+    // ankle to knee, blended with straight up, so a tumbling skier's skis splay
+    let dx = kx - ax;
+    let dy = ky - ay;
+    const n = Math.hypot(dx, dy) || 1;
+    dx = dx / n;
+    dy = dy / n;
+    dx = dx * 0.5;
+    dy = dy * 0.5 - 0.5;
+    const m = Math.hypot(dx, dy) || 1;
+    dx /= m;
+    dy /= m;
+    const tail: XY = [ax - dx * 2, ay + 2 - dy * 2];
+    const tip: XY = [ax + dx * 13, ay + dy * 13];
+    for (const p of stripPixels(tail, tip, 3, true)) {
+      const dark = lean === 0 ? p.across !== 1 : lean > 0 ? p.across >= 1 : p.across <= 1;
+      let name: ColourName = dark ? 'charcoal' : 'orange';
+      if (p.t > p.len - 2) name = 'gold';
+      put(ctx, p.x, p.y, ctx.col(name));
     }
   }
 }
@@ -753,7 +771,8 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
         continue;
       }
       if (kind === 'skiPoles' && pl.hand === 'both') {
-        for (const h of ['back', 'front'] as const) paintProp(ctx, kind, handOf(h), pl.dir);
+        // seen from behind the two poles splay out, right hand at pl.dir, left hand mirrored
+        for (const h of ['back', 'front'] as const) paintProp(ctx, kind, handOf(h), flat ? (h === 'front' ? pl.dir : (8 - pl.dir + 16) % 16) : pl.dir);
         continue;
       }
       paintProp(ctx, kind, anchorOf(pl), pl.dir, { arrowTo: kind === 'bow' ? nockOf() : undefined });

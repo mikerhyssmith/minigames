@@ -146,16 +146,19 @@ const bBatSwing = anim([
 ], [150, 90, 330], false);
 
 // skiing (back): skis shown as two short tails
-const bSkiTuck = fp({ chest: [16, 16], hip: [16, 22], head: [16, 12], rh: [20, 21], lh: [12, 21], rf: [19, 27], lf: [13, 27], kneeR: [1, 0], kneeL: [-1, 0], skis: true, props: [{ kind: 'skiPoles', hand: 'both', dir: 6 }] });
-const bSkiLeft = fp({ chest: [14, 13], hip: [16, 21], head: [13, 8], rh: [18, 20], lh: [8, 18], rf: [20, 27], lf: [12, 27], skis: true, props: [{ kind: 'skiPoles', hand: 'both', dir: 6 }] });
-const bSkiRight = fp({ chest: [18, 13], hip: [16, 21], head: [19, 8], rh: [24, 18], lh: [14, 20], rf: [20, 27], lf: [12, 27], skis: true, props: [{ kind: 'skiPoles', hand: 'both', dir: 6 }] });
+const SKI_POLES = (dir: number): PropPlacement => ({ kind: 'skiPoles', hand: 'both', dir });
+const bSkiTuck = fp({ chest: [16, 15], hip: [16, 21], head: [16, 11], rh: [21, 21], lh: [11, 21], rf: [18, 27], lf: [14, 27], kneeR: [0.5, 0], kneeL: [-0.5, 0], skis: true, props: [SKI_POLES(3)] });
+const bSkiUp = fp({ chest: [16, 13], hip: [16, 20], head: [16, 8], rh: [22, 19], lh: [10, 19], rf: [18, 27], lf: [14, 27], kneeR: [0.3, 0], kneeL: [-0.3, 0], skis: true, props: [SKI_POLES(3)] });
+const SKI_FEET: XY = [16, 27];
+const bSkiLeft = rotatePose(bSkiUp, -15, SKI_FEET);
+const bSkiRight = rotatePose(bSkiUp, 15, SKI_FEET);
 const bSkiPush = anim([
-  fp({ chest: [16, 14], hip: [16, 21], head: [16, 9], rh: [21, 17], lh: [11, 17], rf: [19, 27], lf: [13, 27], skis: true, props: [{ kind: 'skiPoles', hand: 'both', dir: 6 }] }),
-  fp({ chest: [16, 15], hip: [16, 21], head: [16, 11], rh: [22, 23], lh: [10, 23], rf: [19, 27], lf: [13, 27], skis: true, props: [{ kind: 'skiPoles', hand: 'both', dir: 5 }] }),
+  fp({ chest: [16, 14], hip: [16, 21], head: [16, 10], rh: [22, 17], lh: [10, 17], rf: [18, 27], lf: [14, 27], skis: true, props: [SKI_POLES(2)] }),
+  fp({ chest: [16, 15], hip: [16, 21], head: [16, 11], rh: [23, 22], lh: [9, 22], rf: [18, 27], lf: [14, 27], skis: true, props: [SKI_POLES(3)] }),
 ], [140, 160], false);
 const bSkiFall = anim([
   rotatePose(bSkiTuck, 35, HIPC, [2, 1]),
-  rotatePose({ ...bSkiTuck, skis: true }, 85, HIPC, [4, 9]),
+  rotatePose({ ...bSkiTuck, props: [] }, 85, HIPC, [4, 9]),
 ], [140, 900], false);
 
 // curling (back): the stone and broom are away from the camera, up the frame
