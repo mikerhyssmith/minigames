@@ -59,6 +59,7 @@ export const FOOTBALLER: CharacterDef = {
   },
   headExtraBack: { bitmap: { rows: ['.BB.', '.yy.', 'yyyy', 'yyyG', '.yG.', '.yG.', '..G.'], keys: { B: 'teamMid', y: 'hairBlond', G: 'gold' } }, dx: 3, dy: 2 },
   torsoBack: { along: [[0, 'teamMid']], pattern: 'number', patternColour: 'snow' },
+  headExtraFront: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
   skin: 'skin2',
   build: 'slim',
   torso: { along: [[0, 'teamMid']], pattern: 'number', patternColour: 'snow' },

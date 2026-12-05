@@ -56,6 +56,8 @@ export const CYCLIST: CharacterDef = {
   },
   torsoBack: { along: [[0, 'teamMid']], pattern: 'zip', patternColour: 'snow' },
   torsoFront: { along: [[0, 'teamMid']] },
+  headExtraBack: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
+  headExtraFront: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
   skin: 'skin4',
   mount: 'bike',
   build: 'slim',

@@ -65,6 +65,7 @@ export const SPRINTER: CharacterDef = {
   headExtraBack: { bitmap: { rows: ['ww', '.w'], keys: { w: 'snow' } }, dx: 4, dy: 4 },
   torsoBack: { along: [[0, 'teamMid']], pattern: 'bib', patternColour: 'ink' },
   torsoFront: { along: [[0, 'teamMid']], pattern: 'bib', patternColour: 'ink' },
+  headExtraFront: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
   skin: 'skin3',
   build: 'regular',
   torso: { along: [[0, 'teamMid']], pattern: 'bib', patternColour: 'ink' },

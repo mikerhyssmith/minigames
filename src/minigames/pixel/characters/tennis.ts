@@ -51,6 +51,8 @@ export const TENNIS: CharacterDef = {
     keys: { r: 'hairBrown', w: 'white', z: 'silver', s: 'skin2', d: 'skin2d', m: 'skin2d', k: 'ink' },
   },
   torsoBack: { along: [[0, 'snow']] },
+  headExtraBack: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
+  headExtraFront: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
   skin: 'skin2',
   build: 'slim',
   torso: { along: [[0, 'teamMid'], [0.12, 'snow']] },

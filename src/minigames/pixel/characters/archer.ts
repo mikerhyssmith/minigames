@@ -50,6 +50,8 @@ export const ARCHER: CharacterDef = {
     ],
     keys: { h: 'hairBlack', A: 'teamLight', B: 'teamMid', s: 'skin3', d: 'skin3d', m: 'skin3d', k: 'ink', C: 'teamDark' },
   },
+  headExtraBack: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
+  headExtraFront: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
   skin: 'skin3',
   build: 'regular',
   torso: { along: [[0, 'teamMid']] },
