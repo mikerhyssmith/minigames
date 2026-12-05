@@ -103,7 +103,7 @@ describe('cache keys', () => {
 });
 
 describe('every animation', () => {
-  const names = Object.keys(ANIMS) as Exclude<AnimName, 'wave'>[];
+  const names = Object.keys(ANIMS) as (keyof typeof ANIMS)[];
   it('has a duration per frame, and the planted feet on the ground', () => {
     for (const n of names) {
       const a = ANIMS[n];
@@ -118,7 +118,7 @@ describe('every animation', () => {
     const list = ['idle', 'run', 'cheer', 'slump', 'fall', 'catch', 'carry', 'pass', 'sprintSet', 'sprintStart', 'throw', 'pitch',
       'batSwing', 'kick', 'serve', 'dribble', 'jumpShot', 'bowDraw', 'bowHold', 'bowRelease', 'skiTuck', 'skiLeanLeft',
       'skiLeanRight', 'pedal', 'curlDeliver', 'sweep', 'swim', 'skate'];
-    for (const n of list) expect(ANIMS[n as keyof typeof ANIMS], n).toBeDefined();
+    for (const n of list) expect((ANIMS as Record<string, unknown>)[n], n).toBeDefined();
   });
   it('rasterises for every character, colour-swapped, and nothing is clipped at the sides or the bottom (a long prop swung overhead may use the top)', () => {
     for (const id of CHARACTER_IDS) {

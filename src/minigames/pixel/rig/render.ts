@@ -7,15 +7,16 @@
 // The pure part (rasterise, stripPixels, frameAt, cacheKey) has no DOM and is
 // unit-tested; only `spriteFor` and `drawCharacter` touch a canvas.
 
-import { PAL, teamRamp, type PalName, type TeamRamp } from '../palette';
-import { type CharacterId } from '../../../shared/characters';
+import { ALPHA, PAL, teamRamp, type PalName, type TeamRamp } from '../palette';
+import type { CharacterId } from '../../../shared/characters';
 import { getCharacterDef } from '../characters';
 import {
-  BIKE, FRAME, GROUND_ANKLE, arm as solveArm, hipJoint, pedalFeet, shoulder,
+  BIKE, FRAME, GROUND_ANKLE, arm as solveArm, flatHipDx, flatShoulderDx, hipJoint, mirrorPose, pedalFeet, shoulder,
 } from './geometry';
 import { ANIMS } from './poses';
+import { BACK, FRONT, SIDE_EXTRA } from './poses-extra';
 import type {
-  Anim, AnimName, Bitmap, CharacterDef, Limb, Pose, PropKind, PropPlacement, StripTexture, XY,
+  Anim, AnimName, Bitmap, CharacterDef, Limb, Pose, PropKind, PropPlacement, StripTexture, View, XY,
 } from './types';
 
 export { pedalFeet } from './geometry';
@@ -27,8 +28,8 @@ export const BUF = FRAME + PAD * 2;
 
 // ---------------------------------------------------------------- frame selection
 
-export function animLength(anim: AnimName | Anim, character?: CharacterId): number {
-  const a = resolveAnim(anim, character);
+export function animLength(anim: AnimName | Anim, character?: CharacterId | 'npc', view: View = 'side'): number {
+  const a = resolveAnim(anim, character, view);
   let total = 0;
   for (const ms of a.ms) total += ms;
   return total;
@@ -70,12 +71,19 @@ function onSkis(a: Anim): Anim {
   };
 }
 
-export function resolveAnim(anim: AnimName | Anim, character?: CharacterId): Anim {
+export function resolveAnim(anim: AnimName | Anim, character?: CharacterId | 'npc', view: View = 'side'): Anim {
   if (typeof anim !== 'string') return anim;
   const def = character ? getCharacterDef(character) : undefined;
+  if (view !== 'side') {
+    // back and front: separate keyframes. A front view is the back pose mirrored (the renderer does
+    // that), except the NPC's own front action poses.
+    const own = view === 'front' && def?.id === 'npc' ? FRONT[anim] : undefined;
+    return own ?? BACK[anim] ?? BACK.idle!;
+  }
   if (anim === 'wave') return def ? def.wave : ANIMS.idle;
-  if (def?.mount === 'bike' && MOUNTED.has(anim)) return ANIMS[BIKE_ANIM[anim] as Exclude<AnimName, 'wave'>];
-  const base = anim === 'idle' ? def?.idle ?? ANIMS.idle : ANIMS[anim];
+  const table = ANIMS as Record<string, Anim | undefined>;
+  if (def?.mount === 'bike' && MOUNTED.has(anim)) return table[BIKE_ANIM[anim] as string]!;
+  const base = anim === 'idle' ? def?.idle ?? ANIMS.idle : table[anim] ?? SIDE_EXTRA[anim] ?? ANIMS.idle;
   if (def?.mount === 'skis' && MOUNTED.has(anim)) {
     const key = `${character}|${anim}`;
     let m = mountCache.get(key);
@@ -351,11 +359,26 @@ function bar(ctx: Ctx, g: XY, d: XY, a0: number, a1: number, w: number, colour: 
 }
 
 // Draws one prop. `g` is the anchor (a hand, or a free prop's own anchor).
-function drawProp(ctx: Ctx, kind: PropKind, g: XY, dir: number, own: { arrowTo?: XY } = {}): void {
+function paintProp(ctx: Ctx, kind: PropKind, g: XY, dir: number, own: { arrowTo?: XY; top?: boolean } = {}): void {
   const d = dirVec(dir);
   const n: XY = [-d[1], d[0]];
   switch (kind) {
-    case 'own': case 'none': return;
+    case 'own': case 'none': case 'gloves': return;
+    case 'quiver': {
+      bar(ctx, g, d, -4, 5, 3, (t) => (t < 1 ? 'woodD' : 'leather'));
+      bar(ctx, [g[0] + n[0], g[1] + n[1]], d, 5, 8, 1, () => 'snow');
+      bar(ctx, [g[0] - n[0], g[1] - n[1]], d, 5, 7, 1, () => 'bad');
+      return;
+    }
+    case 'trackBike': { drawBike(ctx, 0); return; }
+    case 'derny': { drawDerny(ctx); return; }
+    case 'startingBlocks': {
+      const x = Math.floor(g[0]);
+      const y = Math.floor(g[1]);
+      for (let i = 0; i < 9; i++) put(ctx, x + i - 4, y - 1, ctx.col('steel'));
+      for (let j = 0; j < 4; j++) for (const bx of [-3, 2]) { put(ctx, x + bx + (j >> 1), y - 2 - j, ctx.col('silver')); put(ctx, x + bx + 1 + (j >> 1), y - 2 - j, ctx.col('mist')); }
+      return;
+    }
     case 'hockeyStick': {
       bar(ctx, g, d, -3, 12, 1, () => 'wood');
       // blade: bends to the figure's front
@@ -440,8 +463,15 @@ function drawProp(ctx: Ctx, kind: PropKind, g: XY, dir: number, own: { arrowTo?:
     case 'curlingStone': {
       const x = Math.floor(g[0]);
       const y = Math.floor(g[1]);
+      if (own.top) {
+        // from above: the granite disc with the handle across it in the team colour
+        disc(ctx, x + 0.5, y + 0.5, 4.2, (dx, dy) => (Math.hypot(dx, dy) > 3.2 ? 'steel' : dx + dy > 1.5 ? 'silver' : 'snowShade'));
+        for (let i = -2; i <= 2; i++) put(ctx, x + i, y, ctx.col('teamMid'));
+        for (let i = -2; i <= 2; i++) put(ctx, x + i, y + 1, ctx.col('teamDark'));
+        return;
+      }
       for (let i = -3; i < 3; i++) for (let j = 0; j < 4; j++) put(ctx, x + i, y + j - 1, ctx.col(j === 0 ? 'silver' : j === 3 ? 'charcoal' : 'steel'));
-      for (let i = -2; i < 2; i++) put(ctx, x + i, y - 2, ctx.col('bad'));
+      for (let i = -2; i < 2; i++) put(ctx, x + i, y - 2, ctx.col('teamMid'));
       return;
     }
     case 'bow': {
@@ -472,7 +502,66 @@ function drawProp(ctx: Ctx, kind: PropKind, g: XY, dir: number, own: { arrowTo?:
   }
 }
 
+// A ball at a given diameter, centred on (cx, cy): the football's 3, 5, 7 and 9 px sprites.
+function ballSized(ctx: Ctx, kind: PropKind, cx: number, cy: number, size: number | undefined, dir: number): void {
+  const dia = size ?? (kind === 'basketball' ? 6 : kind === 'football' ? 5 : 3);
+  const r = dia / 2 + 0.15;
+  const odd = dia % 2 === 1;
+  const ccx = cx + (odd ? 0.5 : 0);
+  const ccy = cy + (odd ? 0.5 : 0);
+  if (kind === 'rugbyBall') { paintProp(ctx, kind, [cx - Math.cos(0) * 3, cy], dir); return; }
+  disc(ctx, ccx, ccy, r, (dx, dy) => {
+    const k = Math.hypot(dx, dy);
+    if (kind === 'basketball') return Math.abs(dx) < 0.6 || Math.abs(dy) < 0.6 ? 'leather' : dx + dy > dia * 0.35 ? 'track' : 'ballOrange';
+    if (kind === 'baseball') return 'snow';
+    if (kind === 'tennisBall') return dx > 0 && dy < 0 ? 'white' : 'yellow';
+    // football: a centre patch and, when big enough, ring patches
+    if (k < Math.max(0.7, dia * 0.17)) return 'charcoal';
+    if (dia >= 7) {
+      for (let a = 0; a < 5; a++) {
+        const ang = (a * Math.PI * 2) / 5 - Math.PI / 2;
+        if (Math.hypot(dx - Math.cos(ang) * dia * 0.34, dy - Math.sin(ang) * dia * 0.34) < (dia >= 9 ? 1.1 : 0.8)) return 'charcoal';
+      }
+    }
+    return dx + dy > dia * 0.38 ? 'snowShade' : 'snow';
+  });
+}
+
 // ---------------------------------------------------------------- skis and bike
+
+// Seen from behind or the front, skis are two short tails under the boots.
+function drawSkisFlat(ctx: Ctx, pose: Pose): void {
+  for (const limb of [pose.legBack, pose.legFront]) {
+    const ax = limb[1][0];
+    const ay = limb[1][1] + 2;
+    for (let i = -1; i <= 0; i++) {
+      put(ctx, ax + i, ay, ctx.col('orange'));
+      put(ctx, ax + i, ay + 1, ctx.col('orange'));
+      put(ctx, ax + i, ay + 2, ctx.col('gold'));
+    }
+  }
+}
+
+// The derny: a pacing motorbike, drawn in frame coordinates, with its rider crouched on it.
+function drawDerny(ctx: Ctx): void {
+  const seg = (p: XY, q: XY, colour: ColourName, w = 1): void => {
+    for (const s of stripPixels(p, q, w, false)) put(ctx, s.x, s.y, ctx.col(colour));
+  };
+  ring(ctx, [6, 25], 5.7, 'steel');
+  ring(ctx, [26, 25], 5.7, 'steel');
+  seg([6, 25], [14, 24], 'charcoal', 2);
+  seg([13, 21], [22, 21], 'charcoal', 4);   // tank and engine
+  seg([22, 22], [26, 25], 'silver');
+  seg([22, 22], [24, 17], 'charcoal');
+  seg([23, 17], [26, 17], 'steel');
+  seg([8, 18], [16, 18], 'leather', 2);     // the seat
+  put(ctx, 6, 24, ctx.col('silver')); put(ctx, 26, 24, ctx.col('silver'));
+  // the rider: helmet, back, arms to the bars
+  seg([11, 17], [17, 10], 'charcoal', 4);
+  seg([17, 11], [24, 17], 'charcoal', 2);
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (!((i === 0 || i === 4) && (j === 0 || j === 4))) put(ctx, 15 + i, 5 + j, ctx.col(j === 2 && i > 2 ? 'ink' : 'silver'));
+}
+
 
 function drawSkis(ctx: Ctx, pose: Pose): void {
   for (const [limb, shaded] of [[pose.legBack, true], [pose.legFront, false]] as const) {
@@ -540,6 +629,7 @@ export function footTurn(limb: Limb): 0 | 1 | 3 {
 export interface RasterOptions {
   prop?: PropKind;      // everyone's tool, replacing 'own'
   silhouette?: boolean; // ink only (for checking shapes)
+  view?: View;          // default 'side'; 'front' is the back pose mirrored, with the front head and torso
 }
 
 function limbWidth(def: CharacterDef): number {
@@ -616,14 +706,20 @@ export function applyRest(pose: Pose, own: PropKind, override: PropKind | undefi
   return { ...pose, armFront, armBack, props };
 }
 
-// The whole figure, facing right, in a BUF x BUF raster (frame origin at PAD, PAD).
+// The whole figure in a BUF x BUF raster (frame origin at PAD, PAD): facing right for the side
+// view; for the back and front views drawn flat (no depth), with the front mirrored.
 export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: RasterOptions = {}): Raster {
+  const view = opts.view ?? 'side';
+  const flat = view !== 'side';
   const pose = applyTall(applyRest(pose0, def.prop, opts.prop), def.tall ?? 0);
   const ramp = teamRamp(colour);
   const ctx: Ctx = { r: new Raster(BUF, BUF), col: makeColourer(ramp), ox: PAD, oy: PAD, silhouette: !!opts.silhouette };
   const w = limbWidth(def);
-  const tw = torsoWidth(def);
+  const tw = torsoWidth(def) + (flat ? 2 : 0);
   const limbShade = w >= 3 ? 1 : 0;
+  const torsoTex = (view === 'back' ? def.torsoBack : view === 'front' ? def.torsoFront : undefined) ?? def.torso;
+  const headBm = (view === 'back' ? def.headBack : view === 'front' ? def.headFront : undefined) ?? def.head;
+  const headEx = (view === 'back' ? def.headExtraBack : view === 'front' ? def.headExtraFront : undefined) ?? def.headExtra;
   const shown = (pl: PropPlacement): PropKind => resolveProp(pl.kind, def.prop, opts.prop);
   const props = pose.props ?? [];
   const handOf = (h: 'front' | 'back'): XY => (h === 'front' ? pose.armFront[1] : pose.armBack[1]);
@@ -637,60 +733,197 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
     for (const pl of props) {
       if (layerOf(pl) !== layer) continue;
       const kind = shown(pl);
-      if (kind === 'skiPoles' && pl.hand === 'both') {
-        for (const h of ['back', 'front'] as const) drawProp(ctx, kind, handOf(h), pl.dir);
+      if (kind === 'gloves') {
+        if (layer === 'front') drawGloves(ctx, pose, flat);
         continue;
       }
-      drawProp(ctx, kind, anchorOf(pl), pl.dir, { arrowTo: kind === 'bow' ? nockOf() : undefined });
+      if (kind === 'skiPoles' && pl.hand === 'both') {
+        for (const h of ['back', 'front'] as const) paintProp(ctx, kind, handOf(h), pl.dir);
+        continue;
+      }
+      paintProp(ctx, kind, anchorOf(pl), pl.dir, { arrowTo: kind === 'bow' ? nockOf() : undefined });
     }
   };
 
   if (pose.bike) drawBike(ctx, pose.bike.crank);
-  if (pose.skis) drawSkis(ctx, pose);
+  if (pose.skis) (flat ? drawSkisFlat : drawSkis)(ctx, pose);
   drawProps('behind');
 
   const handColour = (): ColourName => {
     const last = alongColour(def.lowerArm, 1);
     return last === 'teamLight' || last === 'teamMid' || last === 'teamDark' ? def.skin : last;
   };
-  const drawArm = (limb: Limb, chest: XY, shaded: boolean): void => {
-    const sh = shoulder(chest);
-    drawStrip(ctx, sh, limb[0], w, def.upperArm, { shaded, shadeCols: shaded ? 0 : limbShade, front: !shaded });
+  const shoulderRoot = (right: boolean): XY => (flat ? [pose.chest[0] + (right ? 1 : -1) * flatShoulderDx(tw), pose.chest[1] + 1] : shoulder(pose.chest));
+  const hipRoot = (right: boolean): XY => (flat ? [pose.hip[0] + (right ? 1 : -1) * flatHipDx(tw), pose.hip[1]] : hipJoint(pose.hip, right));
+  const drawArm = (limb: Limb, right: boolean, shaded: boolean): void => {
+    drawStrip(ctx, shoulderRoot(right), limb[0], w, def.upperArm, { shaded, shadeCols: shaded ? 0 : limbShade, front: !shaded });
     drawStrip(ctx, limb[0], limb[1], w, def.lowerArm, { shaded, shadeCols: shaded ? 0 : limbShade, front: !shaded });
     // the hand: a 2 x 2 blob centred on the arm's end
     const [hx, hy] = limb[1];
     const hc = ctx.col(handColour(), shaded);
     for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]] as const) put(ctx, hx + dx, hy + dy, hc);
   };
-  const drawLeg = (limb: Limb, front: boolean): void => {
-    const root = hipJoint(pose.hip, front);
-    const shaded = !front;
-    drawStrip(ctx, root, limb[0], w, def.upperLeg, { shaded, shadeCols: shaded ? 0 : limbShade, front });
-    drawStrip(ctx, limb[0], limb[1], w, def.lowerLeg, { shaded, shadeCols: shaded ? 0 : limbShade, front });
+  const drawLeg = (limb: Limb, right: boolean, shaded: boolean): void => {
+    const root = hipRoot(right);
+    drawStrip(ctx, root, limb[0], w, def.upperLeg, { shaded, shadeCols: shaded ? 0 : limbShade, front: !shaded });
+    drawStrip(ctx, limb[0], limb[1], w, def.lowerLeg, { shaded, shadeCols: shaded ? 0 : limbShade, front: !shaded });
   };
   const drawFoot = (limb: Limb, shaded: boolean): void => {
+    if (flat) {
+      // heels: the foot sprite's first columns, as wide as the leg
+      const heel: Bitmap = { rows: def.foot.rows.map((r) => r.slice(0, w)), keys: def.foot.keys };
+      drawBitmap(ctx, heel, limb[1][0] - 1, limb[1][1], { shaded });
+      return;
+    }
     const turn = footTurn(limb);
     drawBitmap(ctx, def.foot, limb[1][0] - 1, limb[1][1] - (turn === 3 ? 2 : 0), { shaded, turn });
   };
+  const drawHeadAndGear = (): void => {
+    const hx = pose.head[0] - 5;
+    const hy = pose.head[1] - 5;
+    drawBitmap(ctx, headBm, hx, hy, { turn: pose.headTurn ?? 0 });
+    if (headEx) drawBitmap(ctx, headEx.bitmap, hx + headEx.dx, hy + headEx.dy, { turn: pose.headTurn ?? 0 });
+  };
+  const torsoOpts = { shaded: false, butt: true, shadeCols: 0, torso: true };
 
-  drawArm(pose.armBack, pose.chest, true);
-  drawLeg(pose.legBack, false);
-  drawFoot(pose.legBack, true);
-  // torso
-  drawStrip(ctx, pose.chest, pose.hip, tw, def.torso, { shaded: false, butt: true, shadeCols: tw >= 7 ? 2 : 1, torso: true });
-  if (def.back) drawBitmap(ctx, def.back.bitmap, pose.chest[0] + def.back.dx, pose.chest[1] + def.back.dy);
-  drawLeg(pose.legFront, true);
-  drawFoot(pose.legFront, false);
-  // head
-  const hx = pose.head[0] - 5;
-  const hy = pose.head[1] - 5;
-  drawBitmap(ctx, def.head, hx, hy, { turn: pose.headTurn ?? 0 });
-  if (def.headExtra) drawBitmap(ctx, def.headExtra.bitmap, hx + def.headExtra.dx, hy + def.headExtra.dy, { turn: pose.headTurn ?? 0 });
-  drawArm(pose.armFront, pose.chest, false);
+  if (flat) {
+    // flat: legs and feet, torso, the gear on the back, head, then both arms
+    drawLeg(pose.legBack, false, false);
+    drawFoot(pose.legBack, false);
+    drawLeg(pose.legFront, true, false);
+    drawFoot(pose.legFront, false);
+    drawStrip(ctx, pose.chest, pose.hip, tw, torsoTex, torsoOpts);
+    if (def.back && view === 'back') {
+      const bw = Math.max(...def.back.bitmap.rows.map((r) => r.length));
+      drawBitmap(ctx, def.back.bitmap, pose.chest[0] - (bw >> 1), pose.chest[1] + def.back.dy);
+    }
+    drawHeadAndGear();
+    drawArm(pose.armBack, false, false);
+    drawArm(pose.armFront, true, false);
+  } else {
+    drawArm(pose.armBack, false, true);
+    drawLeg(pose.legBack, false, true);
+    drawFoot(pose.legBack, true);
+    drawStrip(ctx, pose.chest, pose.hip, tw, torsoTex, torsoOpts);
+    if (def.back) drawBitmap(ctx, def.back.bitmap, pose.chest[0] + def.back.dx, pose.chest[1] + def.back.dy);
+    drawLeg(pose.legFront, true, false);
+    drawFoot(pose.legFront, false);
+    drawHeadAndGear();
+    drawArm(pose.armFront, true, false);
+  }
   drawProps('front');
 
   ctx.r.outline(PAL.ink);
-  return ctx.r;
+  return view === 'front' ? ctx.r.mirror() : ctx.r;
+}
+
+// Keeper gloves: 3 x 3 hands in `snow` with a team-colour cuff on the wrist side. Centred on the
+// hand's end joint, so they land within 2 px of handAt().
+function drawGloves(ctx: Ctx, pose: Pose, flat: boolean): void {
+  for (const limb of [pose.armBack, pose.armFront]) {
+    const [hx, hy] = limb[1];
+    const vx = hx - limb[0][0];
+    const vy = hy - limb[0][1];
+    const horizontal = Math.abs(vx) > Math.abs(vy);
+    // the cuff: a 3 px bar on the forearm side of the glove
+    const cx = hx - (horizontal ? Math.sign(vx) * 2 : 0);
+    const cy = hy - (horizontal ? 0 : Math.sign(vy) * 2);
+    for (let i = -1; i <= 1; i++) put(ctx, horizontal ? cx : cx + i, horizontal ? cy + i : cy, ctx.col('teamMid'));
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) put(ctx, hx + i, hy + j, ctx.col(i === 1 && j === 1 ? 'snowShade' : 'snow'));
+  }
+  void flat;
+}
+
+// ---------------------------------------------------------------- far: a 16 x 16 frame
+
+export const FAR_PAD = 8;
+export const FAR_BUF = 16 + FAR_PAD * 2;
+
+// A 10 x 10 bitmap as a 6 x 6 icon: each cell takes the commonest colour of the source pixels
+// it covers (ink only if nothing else is there), so the headgear colour survives.
+export function downsampleHead(bm: Bitmap, extra?: { bitmap: Bitmap; dx: number; dy: number }): (string | null)[][] {
+  const src: (string | null)[][] = Array.from({ length: 10 }, () => new Array<string | null>(10).fill(null));
+  const lay = (b: Bitmap, dx: number, dy: number): void => {
+    bitmapGrid(b).forEach((row, j) => row.forEach((k, i) => {
+      const name = b.keys[k as string];
+      if (k && k !== '.' && name && src[j + dy] && i + dx >= 0 && i + dx < 10) src[j + dy]![i + dx] = name;
+    }));
+  };
+  lay(bm, 0, 0);
+  if (extra) lay(extra.bitmap, extra.dx, extra.dy);
+  const out: (string | null)[][] = [];
+  for (let j = 0; j < 6; j++) {
+    const row: (string | null)[] = [];
+    for (let i = 0; i < 6; i++) {
+      const counts = new Map<string, number>();
+      for (let y = Math.floor((j * 10) / 6); y < Math.max(Math.floor((j * 10) / 6) + 1, Math.ceil(((j + 1) * 10) / 6)); y++) {
+        for (let x = Math.floor((i * 10) / 6); x < Math.max(Math.floor((i * 10) / 6) + 1, Math.ceil(((i + 1) * 10) / 6)); x++) {
+          const n = src[y]?.[x];
+          if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
+        }
+      }
+      let best: string | null = null;
+      let bn = 0;
+      for (const [n, c] of counts) {
+        const ink = n === 'ink' ? 0.5 : 1;
+        if (c * ink > bn) { bn = c * ink; best = n; }
+      }
+      row.push(best);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+// The same poses at half joint positions: 1 px limbs, a 6 x 6 head icon, no props. Identity is
+// the team colour and the headgear.
+export function rasteriseFar(def: CharacterDef, pose0: Pose, colour: string, opts: RasterOptions = {}): Raster {
+  const view = opts.view ?? 'side';
+  const flat = view !== 'side';
+  const pose = applyTall(applyRest(pose0, def.prop, opts.prop), def.tall ?? 0);
+  const ctx: Ctx = { r: new Raster(FAR_BUF, FAR_BUF), col: makeColourer(teamRamp(colour)), ox: FAR_PAD, oy: FAR_PAD, silhouette: !!opts.silhouette };
+  const half = (p: XY): XY => [Math.round(p[0] / 2), Math.round(p[1] / 2)];
+  const hl = (l: Limb): Limb => [half(l[0]), half(l[1])];
+  const chest = half(pose.chest);
+  const hip = half(pose.hip);
+  const torsoTex = (view === 'back' ? def.torsoBack : view === 'front' ? def.torsoFront : undefined) ?? def.torso;
+  const headBm = (view === 'back' ? def.headBack : view === 'front' ? def.headFront : undefined) ?? def.head;
+  const headEx = (view === 'back' ? def.headExtraBack : view === 'front' ? def.headExtraFront : undefined) ?? def.headExtra;
+  const tw = flat ? 4 : 3;
+  const limbs = { aF: hl(pose.armFront), aB: hl(pose.armBack), lF: hl(pose.legFront), lB: hl(pose.legBack) };
+  const sx = flat ? 1 : 0;
+  const skin = alongColour(def.lowerArm, 1);
+  const handName: ColourName = skin === 'teamLight' || skin === 'teamMid' || skin === 'teamDark' ? def.skin : skin;
+  const arm = (l: Limb, right: boolean, shaded: boolean): void => {
+    const root: XY = [chest[0] + (flat ? (right ? sx : -sx) : 0), chest[1]];
+    drawStrip(ctx, root, l[0], 1, def.upperArm, { shaded, shadeCols: 0 });
+    drawStrip(ctx, l[0], l[1], 1, def.lowerArm, { shaded, shadeCols: 0 });
+    put(ctx, l[1][0], l[1][1], ctx.col(handName, shaded));
+  };
+  const legs = (l: Limb, right: boolean, shaded: boolean): void => {
+    const root: XY = [hip[0] + (flat ? (right ? sx : -sx) : 0), hip[1]];
+    drawStrip(ctx, root, l[0], 1, def.upperLeg, { shaded, shadeCols: 0 });
+    drawStrip(ctx, l[0], l[1], 1, def.lowerLeg, { shaded, shadeCols: 0 });
+    const foot = def.foot.keys[def.foot.rows[0]?.[0] ?? ''] ?? def.foot.keys[def.foot.rows[1]?.[0] ?? ''];
+    const fc = foot ? ctx.col(foot, shaded) : ctx.col('charcoal', shaded);
+    const fx = flat ? l[1][0] - 1 : l[1][0];
+    put(ctx, fx, l[1][1], fc);
+    put(ctx, fx + 1, l[1][1], fc);
+  };
+  if (pose.skis) for (const l of [limbs.lB, limbs.lF]) for (let i = -2; i <= 3; i++) put(ctx, l[1][0] + i, l[1][1] + 1, ctx.col('orange'));
+  if (!flat) arm(limbs.aB, false, true);
+  legs(limbs.lB, false, !flat);
+  legs(limbs.lF, true, false);
+  drawStrip(ctx, chest, hip, tw, torsoTex, { shaded: false, butt: true, shadeCols: 0 });
+  // the head icon, centred on the halved head joint
+  const hc = half(pose.head);
+  downsampleHead(headBm, headEx).forEach((row, j) => row.forEach((name, i) => {
+    if (name) put(ctx, hc[0] - 3 + i, hc[1] - 3 + j, ctx.col(name as ColourName));
+  }));
+  if (flat) arm(limbs.aB, false, false);
+  arm(limbs.aF, true, false);
+  ctx.r.outline(PAL.ink);
+  return view === 'front' ? ctx.r.mirror() : ctx.r;
 }
 
 export function rasteriseHead(def: CharacterDef, colour: string): Raster {
@@ -714,8 +947,11 @@ function poseId(p: Pose): number {
   return id;
 }
 
-export function cacheKey(character: CharacterId, pose: Pose, colour: string, facing: 'right' | 'left', prop?: PropKind, silhouette = false): string {
-  return `${character}|${poseId(pose)}|${colour.toLowerCase()}|${facing}|${prop ?? ''}|${silhouette ? 's' : ''}`;
+export function cacheKey(
+  character: CharacterId | 'npc', pose: Pose, colour: string, facing: 'right' | 'left', prop?: PropKind, silhouette = false,
+  view: View = 'side', size: 'far' | 'normal' = 'normal',
+): string {
+  return `${character}|${poseId(pose)}|${colour.toLowerCase()}|${facing}|${prop ?? ''}|${silhouette ? 's' : ''}|${view}|${size}`;
 }
 
 type SpriteCanvas = HTMLCanvasElement | OffscreenCanvas;
@@ -746,12 +982,16 @@ function toCanvas(r: Raster): SpriteCanvas {
   return cv;
 }
 
-export function spriteFor(character: CharacterId, pose: Pose, colour: string, facing: 'right' | 'left', prop?: PropKind, silhouette = false): SpriteCanvas {
-  const key = cacheKey(character, pose, colour, facing, prop, silhouette);
+export function spriteFor(
+  character: CharacterId | 'npc', pose: Pose, colour: string, facing: 'right' | 'left', prop?: PropKind, silhouette = false,
+  view: View = 'side', size: 'far' | 'normal' = 'normal',
+): SpriteCanvas {
+  const key = cacheKey(character, pose, colour, facing, prop, silhouette, view, size);
   let cv = cache.get(key);
   if (!cv) {
     if (cache.size >= MAX_CACHE) cache.clear();
-    let r = rasterise(getCharacterDef(character), pose, colour, { prop, silhouette });
+    const def = getCharacterDef(character);
+    let r = (size === 'far' ? rasteriseFar : rasterise)(def, pose, colour, { prop, silhouette, view });
     if (facing === 'left') r = r.mirror();
     cv = toCanvas(r);
     cache.set(key, cv);
@@ -762,40 +1002,50 @@ export function spriteFor(character: CharacterId, pose: Pose, colour: string, fa
 // ---------------------------------------------------------------- drawing
 
 export interface DrawCharacterOptions {
-  character: CharacterId;
+  character: CharacterId | 'npc';
   colour: string;
   anim: AnimName | Anim;
   t: number;               // ms since this animation started, in game time
+  view?: View;             // default 'side'
   facing?: 'right' | 'left';
   prop?: PropKind;
-  alpha?: number;          // ALPHA.ghost for other players
+  alpha?: number;          // ALPHA.ghost for other players, ALPHA.crowd when more than six
+  size?: 'far' | 'normal'; // far: a 16 x 16 frame
   scale?: number;          // whole numbers only
   silhouette?: boolean;    // ink only, for checking shapes
 }
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-// x, y: the figure's feet, bottom centre (the line just under the soles).
-export function drawCharacter(c: Ctx2D, x: number, y: number, o: DrawCharacterOptions): void {
-  const anim = resolveAnim(o.anim, o.character);
-  const pose = anim.frames[frameAt(anim, o.t)] ?? anim.frames[0]!;
-  const facing = o.facing ?? 'right';
-  const scale = Math.max(1, Math.round(o.scale ?? 1));
-  const sprite = spriteFor(o.character, pose, o.colour, facing, o.prop, o.silhouette);
+function blit(c: Ctx2D, sprite: SpriteCanvas, dx: number, dy: number, w: number, h: number, alpha?: number): void {
   const prevSmooth = c.imageSmoothingEnabled;
   const prevAlpha = c.globalAlpha;
   c.imageSmoothingEnabled = false;
-  if (o.alpha !== undefined) c.globalAlpha = o.alpha;
-  const dx = Math.round(x) - (BUF / 2) * scale;
-  const dy = Math.round(y) - (PAD + GROUND_ANKLE + 2) * scale;
-  c.drawImage(sprite as CanvasImageSource, dx, dy, BUF * scale, BUF * scale);
+  if (alpha !== undefined) c.globalAlpha = alpha;
+  c.drawImage(sprite as CanvasImageSource, dx, dy, w, h);
   c.imageSmoothingEnabled = prevSmooth;
   c.globalAlpha = prevAlpha;
 }
 
+// x, y: the figure's feet, bottom centre (the line just under the soles).
+export function drawCharacter(c: Ctx2D, x: number, y: number, o: DrawCharacterOptions): void {
+  const view = o.view ?? 'side';
+  const anim = resolveAnim(o.anim, o.character, view);
+  const pose = anim.frames[frameAt(anim, o.t)] ?? anim.frames[0]!;
+  const facing = o.facing ?? 'right';
+  const scale = Math.max(1, Math.round(o.scale ?? 1));
+  const size = o.size ?? 'normal';
+  const sprite = spriteFor(o.character, pose, o.colour, facing, o.prop, o.silhouette, view, size);
+  if (size === 'far') {
+    blit(c, sprite, Math.round(x) - (FAR_BUF / 2) * scale, Math.round(y) - (FAR_PAD + 16) * scale, FAR_BUF * scale, FAR_BUF * scale, o.alpha);
+    return;
+  }
+  blit(c, sprite, Math.round(x) - (BUF / 2) * scale, Math.round(y) - (PAD + GROUND_ANKLE + 2) * scale, BUF * scale, BUF * scale, o.alpha);
+}
+
 // A character's 10 x 10 head (with its headgear and outline) for lists and name plates.
 // x, y: the top-left of the 10 x 10; the outline extends 1 px beyond it.
-export function drawHead(c: Ctx2D, x: number, y: number, o: { character: CharacterId; colour: string; scale?: number; alpha?: number }): void {
+export function drawHead(c: Ctx2D, x: number, y: number, o: { character: CharacterId | 'npc'; colour: string; scale?: number; alpha?: number }): void {
   const key = `head|${o.character}|${o.colour.toLowerCase()}`;
   let cv = cache.get(key);
   if (!cv) {
@@ -803,12 +1053,71 @@ export function drawHead(c: Ctx2D, x: number, y: number, o: { character: Charact
     cache.set(key, cv);
   }
   const scale = Math.max(1, Math.round(o.scale ?? 1));
-  const prevSmooth = c.imageSmoothingEnabled;
-  const prevAlpha = c.globalAlpha;
-  c.imageSmoothingEnabled = false;
-  if (o.alpha !== undefined) c.globalAlpha = o.alpha;
-  c.drawImage(cv as CanvasImageSource, Math.round(x) - 3 * scale, Math.round(y) - 3 * scale, 16 * scale, 16 * scale);
-  c.imageSmoothingEnabled = prevSmooth;
-  c.globalAlpha = prevAlpha;
+  blit(c, cv, Math.round(x) - 3 * scale, Math.round(y) - 3 * scale, 16 * scale, 16 * scale, o.alpha);
 }
 
+// ---------------------------------------------------------------- hand positions
+
+// The hands in the 32 x 32 frame for a frame of an animation, so a game can put the gloves on a
+// target (tap a spot, the keeper dives there). `front`/`back` are the pose's arms; in the front
+// view the pose is mirrored, so x is 32 - x.
+export function handAt(anim: AnimName | Anim, frame: number, view: View = 'side', character?: CharacterId | 'npc'): { front: XY; back: XY } {
+  const a = resolveAnim(anim, character, view);
+  let p = a.frames[Math.min(Math.max(0, frame), a.frames.length - 1)]!;
+  if (view === 'front') p = mirrorPose(p);
+  return { front: p.armFront[1], back: p.armBack[1] };
+}
+
+// ---------------------------------------------------------------- shared props on their own
+
+export interface DrawPropOptions {
+  kind: PropKind;
+  dir?: number;              // 16 steps, 0 = right (a held prop's axis); default 0
+  colour?: string;           // the team colour (a stone's handle, a glove's cuff)
+  size?: number;             // balls: the diameter in px (football 3, 5, 7 or 9)
+  view?: 'side' | 'top';     // the curling stone: from the side or from above
+  shadow?: number;           // y of a ground shadow row under a ball (1 px tall, as wide as the ball)
+  scale?: number;
+  alpha?: number;
+}
+
+const PROP_BUF = 64;
+
+export function rasterProp(o: DrawPropOptions): Raster {
+  const ctx: Ctx = { r: new Raster(PROP_BUF, PROP_BUF), col: makeColourer(teamRamp(o.colour ?? '#ff5a5f')), ox: PROP_BUF / 2, oy: PROP_BUF / 2, silhouette: false };
+  const k = o.kind;
+  if (k === 'football' || k === 'basketball' || k === 'rugbyBall' || k === 'baseball' || k === 'tennisBall') {
+    ballSized(ctx, k, 0, 0, o.size, o.dir ?? 0);
+  } else if (k === 'trackBike' || k === 'derny') {
+    // drawn in frame coordinates: frame bottom (y = 30) on the anchor, centre line x = 16 on the anchor
+    ctx.ox = PROP_BUF / 2 - 16;
+    ctx.oy = PROP_BUF / 2 - 30;
+    paintProp(ctx, k, [16, 30], o.dir ?? 0, {});
+  } else {
+    paintProp(ctx, k, [0, 0], o.dir ?? 0, { top: o.view === 'top' });
+  }
+  ctx.r.outline(PAL.ink);
+  return ctx.r;
+}
+
+const propCache = new Map<string, SpriteCanvas>();
+
+// x, y: the prop's anchor (a ball's centre; a bike's ground contact, bottom centre).
+export function drawProp(c: Ctx2D, x: number, y: number, o: DrawPropOptions): void {
+  const key = `${o.kind}|${o.dir ?? 0}|${o.colour ?? ''}|${o.size ?? 0}|${o.view ?? ''}`;
+  let cv = propCache.get(key);
+  if (!cv) {
+    cv = toCanvas(rasterProp(o));
+    propCache.set(key, cv);
+  }
+  const scale = Math.max(1, Math.round(o.scale ?? 1));
+  if (o.shadow !== undefined && o.size) {
+    const wdt = o.size * scale;
+    const prev = c.globalAlpha;
+    c.globalAlpha = ALPHA.shadow;
+    c.fillStyle = PAL.ink;
+    c.fillRect(Math.round(x) - (wdt >> 1), Math.round(o.shadow), wdt, scale);
+    c.globalAlpha = prev;
+  }
+  blit(c, cv, Math.round(x) - (PROP_BUF / 2) * scale, Math.round(y) - (PROP_BUF / 2) * scale, PROP_BUF * scale, PROP_BUF * scale, o.alpha);
+}

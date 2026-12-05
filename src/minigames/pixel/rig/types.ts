@@ -34,7 +34,8 @@ export type PropKind =
   | 'own' | 'none'
   | 'hockeyStick' | 'broom' | 'skiPoles' | 'rugbyBall' | 'football' | 'bow' | 'arrow'
   | 'bat' | 'baseball' | 'racket' | 'tennisBall' | 'basketball' | 'curlingStone'
-  | 'puck'; // added by builder B: the hockey slapshot's puck, a free prop
+  | 'puck'  // added by builder B: the hockey slapshot's puck, a free prop
+  | 'gloves' | 'quiver' | 'trackBike' | 'derny' | 'startingBlocks'; // shared props (keeper gloves are both hands)
 
 export interface PropPlacement {
   kind: PropKind;
@@ -75,6 +76,16 @@ export interface Anim {
   loop: boolean;       // false: holds the last frame after it ends
 }
 
+// Poses of the second wave (docs/art.md, "Pose list"). Some exist for the side view only, some for
+// the back view, some for the NPC's front view; `resolveAnim` picks by view.
+export type ExtraAnimName =
+  | 'dip' | 'stumble' | 'carryRun' | 'carryIdle' | 'batStance' | 'pitchWindup' | 'skiPushOff' | 'pedalSprint'
+  | 'sidestepLeft' | 'sidestepRight' | 'tackled' | 'getUp' | 'tryDive'
+  | 'keeperSet' | 'keeperDiveLow' | 'keeperDiveMid' | 'keeperDiveHigh' | 'keeperJump' | 'keeperDown'
+  | 'skiFall' | 'defendSet' | 'tackleLunge' | 'kickRunUp' | 'catcherCrouch';
+
+export type View = 'side' | 'back' | 'front';
+
 // Every pose the rig must provide. Game builders ask for these by name.
 export type AnimName =
   | 'idle' | 'run' | 'sprintSet' | 'sprintStart' | 'throw' | 'pitch' | 'batSwing' | 'kick'
@@ -83,6 +94,7 @@ export type AnimName =
   | 'swim' | 'skate' | 'dribble' | 'serve' | 'jumpShot' | 'pass'
   | 'bikeIdle' | 'bikeArmsUp' | 'bikeSlump'  // cycling: on the bike (a mounted cyclist uses them for idle, cheer, slump)
   | 'sprintMarks'
+  | ExtraAnimName
   | 'wave';            // resolves to the character's own signature wave (CharacterDef.wave)
 
 // ---------------------------------------------------------------- characters
@@ -108,7 +120,7 @@ export interface StripTexture {
 }
 
 export interface CharacterDef {
-  id: CharacterId;
+  id: CharacterId | 'npc';
   // 10 x 10 head, facing right, with its headgear (cap, helmet and cage, goggles, toque).
   head: Bitmap;
   // Hair or headgear that sticks out beyond the 10 x 10 (a ponytail, a pompom, a cap bill),

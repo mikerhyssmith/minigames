@@ -9,7 +9,7 @@
 // poses.
 
 import { GROUND_ANKLE, arm, leg, pedalFeet } from './geometry';
-import type { Anim, AnimName, Limb, Pose, PropPlacement, XY } from './types';
+import type { Anim, AnimName, ExtraAnimName, Limb, Pose, PropPlacement, XY } from './types';
 
 const G = GROUND_ANKLE;
 
@@ -506,7 +506,7 @@ function skateFrame(k: number): Pose {
 
 // ---------------------------------------------------------------- the table
 
-export const ANIMS: Record<Exclude<AnimName, 'wave'>, Anim> = {
+export const ANIMS: Record<Exclude<AnimName, 'wave' | ExtraAnimName>, Anim> = {
   idle: anim([idleA, idleB], 500, true),
   run: anim([0, 1, 2, 3, 4, 5].map((k) => runFrame(k, false)), 80, true),
   carry: anim([0, 1, 2, 3, 4, 5].map((k) => runFrame(k, true)), 80, true),

@@ -1,5 +1,4 @@
 import type { CharacterDef } from '../rig/types';
-import type { CharacterId } from '../../../shared/characters';
 import { WAVES } from '../rig/waves';
 
 // The generic opponent: charcoal kit, steel trim, a plain face. Not selectable and never
@@ -8,7 +7,7 @@ import { WAVES } from '../rig/waves';
 const KEYS = { h: 'charcoal', H: 'steel', s: 'skin2', d: 'skin2d', k: 'ink' } as const;
 
 export const NPC: CharacterDef = {
-  id: 'npc' as unknown as CharacterId,
+  id: 'npc',
   head: {
     rows: [
       '..hhhhhh..',

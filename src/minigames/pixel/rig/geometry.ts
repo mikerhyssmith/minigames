@@ -2,7 +2,7 @@
 // two-bone limb solving (so poses are authored as hip, foot and a bend hint
 // instead of by hand-placed knees), and the bike's pedals.
 
-import type { Limb, XY } from './types';
+import type { Limb, Pose, XY } from './types';
 
 export const FRAME = 32;
 
@@ -82,5 +82,53 @@ export function pedalFeet(crank: number): { front: XY; back: XY } {
   return {
     front: [Math.round(px) - 1, Math.round(py) - 1],
     back: [Math.round(qx) - 1, Math.round(qy) - 1],
+  };
+}
+
+// ---------------------------------------------------------------- back and front views
+
+// Seen from behind or the front the torso is 2 px wider and the limbs attach at its sides.
+// These are the attach offsets for a regular build (an 8 px torso): the pose helpers solve with
+// them, and the renderer uses the same formula from the character's real torso width.
+export function flatShoulderDx(torsoW: number): number {
+  return Math.max(2, Math.round(torsoW / 2) - 1);
+}
+export function flatHipDx(torsoW: number): number {
+  return Math.max(2, Math.floor(torsoW / 4));
+}
+export const FLAT_TORSO = 8;
+
+// Rotate a pose about `pivot` by `deg` degrees clockwise on screen, then shift it: dives and falls
+// are poses with rotated joints, drawn fresh so pixels stay square (docs/art.md, "Views").
+// The head sprite turns in whole quarter turns only.
+export function rotatePose(p: Pose, deg: number, pivot: XY, shift: XY = [0, 0]): Pose {
+  const r = (deg * Math.PI) / 180;
+  const c = Math.cos(r);
+  const sn = Math.sin(r);
+  const pt = (q: XY): XY => {
+    const dx = q[0] - pivot[0];
+    const dy = q[1] - pivot[1];
+    return [Math.round(pivot[0] + dx * c - dy * sn + shift[0]), Math.round(pivot[1] + dx * sn + dy * c + shift[1])];
+  };
+  const limb = (l: Limb): Limb => [pt(l[0]), pt(l[1])];
+  const turns = ((Math.round(deg / 90) % 4) + 4) % 4;
+  const steps = Math.round(deg / 22.5);
+  return {
+    ...p,
+    head: pt(p.head), chest: pt(p.chest), hip: pt(p.hip),
+    armFront: limb(p.armFront), armBack: limb(p.armBack), legFront: limb(p.legFront), legBack: limb(p.legBack),
+    headTurn: ((((p.headTurn ?? 0) + turns) % 4) as 0 | 1 | 2 | 3),
+    props: p.props?.map((pl) => ({ ...pl, dir: pl.dir + steps, ...(pl.at ? { at: pt(pl.at) } : {}) })),
+  };
+}
+
+// Mirror a pose left to right about the frame's centre line (front views are back poses mirrored).
+export function mirrorPose(p: Pose): Pose {
+  const m = (q: XY): XY => [32 - q[0], q[1]];
+  const limb = (l: Limb): Limb => [m(l[0]), m(l[1])];
+  return {
+    ...p, head: m(p.head), chest: m(p.chest), hip: m(p.hip),
+    armFront: limb(p.armFront), armBack: limb(p.armBack), legFront: limb(p.legFront), legBack: limb(p.legBack),
+    props: p.props?.map((pl) => ({ ...pl, dir: ((8 - pl.dir) % 16 + 16) % 16, ...(pl.at ? { at: m(pl.at) } : {}) })),
   };
 }
