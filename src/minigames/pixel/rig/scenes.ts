@@ -23,7 +23,18 @@ export function renderScene(el: HTMLElement, kind: string): void {
   c.fillStyle = '#2f8f4e';
   c.fillRect(0, 0, W, H);
   const t = 0;
-  if (kind === 'breakaway') {
+  if (kind === 'props') {
+    c.fillStyle = PAL.night;
+    c.fillRect(0, 0, W, H);
+    [6, 8, 10, 12].forEach((n, i) => drawProp(c, 20 + i * 24, 20, { kind: 'curlingStone', view: 'top', size: n, colour: '#ff5a5f' }));
+    drawProp(c, 30, 46, { kind: 'curlingStone', colour: '#4d8dff' });
+    drawProp(c, 70, 46, { kind: 'startingBlocks' });
+    drawProp(c, 40, 100, { kind: 'trackBike' });
+    drawProp(c, 40, 150, { kind: 'derny' });
+    drawProp(c, 85, 22, { kind: 'gloves', colour: '#ff5a5f' });
+    drawCharacter(c, 80, 100, { character: 'archer', colour: '#7ed957', anim: 'idle', t, view: 'back' });
+    void 0;
+  } else if (kind === 'breakaway') {
     // mown stripes and a halfway line
     for (let y = 0; y < H; y += 24) { c.fillStyle = (y / 24) % 2 ? '#2a8447' : '#34994f'; c.fillRect(0, y, W, 12); }
     c.fillStyle = '#e8f0e8';

@@ -374,7 +374,7 @@ function bar(ctx: Ctx, g: XY, d: XY, a0: number, a1: number, w: number, colour: 
 }
 
 // Draws one prop. `g` is the anchor (a hand, or a free prop's own anchor).
-function paintProp(ctx: Ctx, kind: PropKind, g: XY, dir: number, own: { arrowTo?: XY; top?: boolean } = {}): void {
+function paintProp(ctx: Ctx, kind: PropKind, g: XY, dir: number, own: { arrowTo?: XY; top?: boolean; size?: number } = {}): void {
   const d = dirVec(dir);
   const n: XY = [-d[1], d[0]];
   switch (kind) {
@@ -388,10 +388,18 @@ function paintProp(ctx: Ctx, kind: PropKind, g: XY, dir: number, own: { arrowTo?
     case 'trackBike': { drawBike(ctx, 0); return; }
     case 'derny': { drawDerny(ctx); return; }
     case 'startingBlocks': {
+      // 12 x 5: a rail with two angled foot plates, the pads facing the runner (right)
       const x = Math.floor(g[0]);
       const y = Math.floor(g[1]);
-      for (let i = 0; i < 9; i++) put(ctx, x + i - 4, y - 1, ctx.col('steel'));
-      for (let j = 0; j < 4; j++) for (const bx of [-3, 2]) { put(ctx, x + bx + (j >> 1), y - 2 - j, ctx.col('silver')); put(ctx, x + bx + 1 + (j >> 1), y - 2 - j, ctx.col('mist')); }
+      for (let i = 0; i < 12; i++) put(ctx, x + i - 6, y - 1, ctx.col(i === 0 || i === 11 ? 'charcoal' : 'steel'));
+      for (const bx of [-5, 0]) {
+        for (let j = 0; j < 4; j++) {
+          const px = bx + 3 - j;       // the pad leans back as it rises
+          put(ctx, px, y - 2 - j, ctx.col('steel'));
+          put(ctx, px + 1, y - 2 - j, ctx.col('silver'));
+          put(ctx, px + 2, y - 2 - j, ctx.col('mist'));
+        }
+      }
       return;
     }
     case 'hockeyStick': {
@@ -478,6 +486,14 @@ function paintProp(ctx: Ctx, kind: PropKind, g: XY, dir: number, own: { arrowTo?
     case 'curlingStone': {
       const x = Math.floor(g[0]);
       const y = Math.floor(g[1]);
+      if (own.top && own.size) {
+        // from above at 6, 8, 10 or 12 px across: the disc, a 2 px handle across it in the team colour
+        const n2 = Math.max(4, Math.round(own.size / 2) * 2);
+        disc(ctx, x, y, n2 / 2, (dx, dy) => (Math.hypot(dx, dy) > n2 / 2 - 1.1 ? 'steel' : dx + dy > 0 ? 'silver' : 'snowShade'));
+        const len = n2 - 2;
+        for (let i = 0; i < len; i++) { put(ctx, x - len / 2 + i, y - 1, ctx.col('teamMid')); put(ctx, x - len / 2 + i, y, ctx.col('teamDark')); }
+        return;
+      }
       if (own.top) {
         // from above: the granite disc with the handle across it in the team colour
         disc(ctx, x + 0.5, y + 0.5, 4.2, (dx, dy) => (Math.hypot(dx, dy) > 3.2 ? 'steel' : dx + dy > 1.5 ? 'silver' : 'snowShade'));
@@ -1158,7 +1174,7 @@ export function rasterProp(o: DrawPropOptions): Raster {
     ctx.oy = PROP_BUF / 2 - 30;
     paintProp(ctx, k, [16, 30], o.dir ?? 0, {});
   } else {
-    paintProp(ctx, k, [0, 0], o.dir ?? 0, { top: o.view === 'top' });
+    paintProp(ctx, k, [0, 0], o.dir ?? 0, { top: o.view === 'top', size: o.view === 'top' ? o.size : undefined });
   }
   ctx.r.outline(PAL.ink);
   return ctx.r;

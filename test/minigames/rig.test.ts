@@ -253,3 +253,17 @@ describe('own props in back view', () => {
     }
   });
 });
+
+describe('shared props', () => {
+  it('draws the curling stone from above at 6, 8, 10 and 12 px, and starting blocks 12 wide', async () => {
+    const { rasterProp } = await import('../../src/minigames/pixel/rig/render');
+    const width = (o: Parameters<typeof rasterProp>[0]): number => {
+      const r = rasterProp(o);
+      let lo = r.w, hi = 0;
+      r.px.forEach((c, i) => { if (c) { lo = Math.min(lo, i % r.w); hi = Math.max(hi, i % r.w); } });
+      return hi - lo + 1;
+    };
+    for (const n of [6, 8, 10, 12]) expect(width({ kind: 'curlingStone', view: 'top', size: n })).toBe(n + 2); // plus the outline
+    expect(width({ kind: 'startingBlocks' })).toBe(14);
+  });
+});
