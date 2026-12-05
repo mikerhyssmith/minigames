@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { CHARACTERS } from '../shared/characters';
 import { MAX_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH } from '../shared/constants';
 import type { Beat, PlayerInfo, RoomState } from '../shared/protocol';
 import { MINIGAMES, formatScore } from '../minigames/meta';
@@ -17,6 +18,7 @@ interface Ctx {
   round: RoundController;
   view: RoundView;
   onLeave: () => void;
+  onCharacter: (id: string) => void;
 }
 
 function Screen(props: { children: ComponentChildren; class?: string }) {
@@ -134,7 +136,33 @@ function startPlaylist(): string[] | undefined {
   }
 }
 
-function Lobby({ state, me, host, send, onLeave }: Ctx) {
+// Plain text picker: taken characters are marked and cannot be tapped.
+function CharacterPicker(props: { players: PlayerInfo[]; me: PlayerInfo | undefined; onPick: (id: string) => void }) {
+  return (
+    <ul class="characters" aria-label="Pick your character">
+      {CHARACTERS.map((c) => {
+        const owner = props.players.find((p) => p.character === c.id);
+        const mine = !!owner && owner.id === props.me?.id;
+        const taken = !!owner && !mine;
+        return (
+          <li key={c.id}>
+            <button
+              type="button"
+              class={`character ${mine ? 'mine' : ''} ${taken ? 'taken' : ''}`}
+              aria-pressed={mine}
+              disabled={taken}
+              onClick={() => props.onPick(c.id)}
+            >
+              {c.name}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Lobby({ state, me, host, send, onLeave, onCharacter }: Ctx) {
   const [waved, setWaved] = useState(0);
   const isHost = !!me?.isHost;
   return (
@@ -144,6 +172,7 @@ function Lobby({ state, me, host, send, onLeave }: Ctx) {
         <p class="lead small">{state.players.length} of {MAX_PLAYERS} players in room {state.code}</p>
       </header>
       <PlayerChips players={state.players} meId={me?.id} />
+      <CharacterPicker players={state.players} me={me} onPick={onCharacter} />
       <div class="actions">
         <button
           key={waved}

@@ -1,6 +1,7 @@
 import '../../shared/theme.css';
 import './dev.css';
 import { PLAYER_COLOURS } from '../../shared/constants';
+import { CHARACTER_IDS } from '../../shared/characters';
 import { MINIGAMES, formatScore } from '../meta';
 import { loaders } from '../index';
 import { stageViews } from '../stage-views';
@@ -42,6 +43,7 @@ const FAKE_PLAYERS: MinigamePlayer[] = FAKE_NAMES.map((name, i) => ({
   id: `p${i + 1}`,
   name,
   colour: PLAYER_COLOURS[i]!,
+  character: CHARACTER_IDS[i]!,
 }));
 const playerCount = Math.min(12, Math.max(1, Math.round(Number(params.get('players') ?? 1)) || 1));
 const players = FAKE_PLAYERS.slice(0, playerCount);

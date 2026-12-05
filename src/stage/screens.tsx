@@ -14,7 +14,7 @@ import { StageView, hasStageView, viewStatusText, type StageViewStatus } from '.
 
 type BeatOf<K extends Beat['kind']> = Extract<Beat, { kind: K }>;
 
-const FALLBACK: PlayerInfo = { id: '', name: '?', colour: '#8a86b8', isHost: false, connected: false, score: 0 };
+const FALLBACK: PlayerInfo = { id: '', name: '?', colour: '#8a86b8', isHost: false, connected: false, score: 0, character: 'swimmer' };
 
 function Avatar({ p, wave }: { p: PlayerInfo; wave?: number }) {
   return (
@@ -121,7 +121,7 @@ export function Live({ state, beat, progress, channel }: { state: RoomState; bea
   const hasView = hasStageView(beat.game);
   const showBars = !hasView || viewStatus !== 'ready';
   const roundPlayers = useMemo(
-    () => state.roundPlayers.flatMap((id) => state.players.filter((p) => p.id === id).map((p) => ({ id: p.id, name: p.name, colour: p.colour }))),
+    () => state.roundPlayers.flatMap((id) => state.players.filter((p) => p.id === id).map((p) => ({ id: p.id, name: p.name, colour: p.colour, character: p.character }))),
     [state.roundPlayers.join(), beat.round],
   );
   const players = nameMap(state.players);

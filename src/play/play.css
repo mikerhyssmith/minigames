@@ -187,6 +187,28 @@ h1, p { margin: 0; }
 .chip i { width: calc(var(--u) * 4); height: calc(var(--u) * 4); border-radius: 50%; flex: none; }
 .chip small { font-size: 0.65em; color: var(--yellow); text-transform: uppercase; }
 .chip.away { opacity: 0.45; }
+.characters {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(var(--u) * 1.5);
+  flex: none;
+}
+.character {
+  width: 100%;
+  padding: calc(var(--u) * 2) calc(var(--u) * 1);
+  border: 2px solid transparent;
+  border-radius: calc(var(--u) * 2);
+  background: var(--surface-raised);
+  color: inherit;
+  font: inherit;
+  font-size: calc(var(--u) * 4.5);
+}
+.character.mine { border-color: var(--yellow); }
+.character.taken { opacity: 0.35; text-decoration: line-through; }
 .actions {
   width: 100%;
   display: flex;

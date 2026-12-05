@@ -80,7 +80,7 @@ export function App() {
 
     const c = connectRoom({
       url: roomSocketUrl(code),
-      hello: { type: 'hello', role: 'player', name, token: store.token() },
+      hello: { type: 'hello', role: 'player', name, token: store.token(), ...(store.character() ? { character: store.character() } : {}) },
       onStatus: (s) => session.current === mine && setStatus(s),
       onMessage: (msg: ServerMessage) => {
         if (session.current !== mine) return;
@@ -174,6 +174,10 @@ export function App() {
         round={round.current}
         view={round.current.view}
         onLeave={leave}
+        onCharacter={(id) => {
+          store.saveCharacter(id);
+          c.send({ type: 'character', character: id });
+        }}
       />
     );
   } else if (view === 'joining') {

@@ -1,7 +1,7 @@
 // Fake players for testing the room server. Plain Node 22 ESM, no dependencies.
 //
 //   node scripts/bots.mjs --url http://localhost:8801 [--create | --room CODE] --count 4
-//        [--host] [--playlist tiles,beam,rail] [--start-after 2000] [--stage] [--stay] [--emote] [--timeout 300]
+//        [--host] [--character ID] [--playlist tiles,beam,rail] [--start-after 2000] [--stage] [--stay] [--emote] [--timeout 300]
 import { randomBytes } from 'node:crypto';
 import { loadLogic } from './game-logic.mjs';
 
@@ -20,6 +20,7 @@ function parseArgs(argv) {
     else if (a === '--count') opts.count = Number(argv[++i]);
     else if (a === '--start-after') opts.startAfter = Number(argv[++i]);
     else if (a === '--timeout') opts.timeout = Number(argv[++i]);
+    else if (a === '--character') opts.character = argv[++i];
     else if (a === '--playlist') opts.playlist = argv[++i].split(',').map((id) => id.trim()).filter(Boolean);
     else if (['--create', '--host', '--stage', '--stay', '--emote'].includes(a)) opts.flags.add(a.slice(2));
     else fail(`unknown argument ${a}`);
@@ -475,7 +476,7 @@ class Conn {
 
 class Bot extends Conn {
   constructor(name, isStarter) {
-    super(name, { type: 'hello', role: 'player', name, token: randomBytes(12).toString('hex') });
+    super(name, { type: 'hello', role: 'player', name, token: randomBytes(12).toString('hex'), ...(opts.character ? { character: opts.character } : {}) });
     this.isStarter = isStarter;
     this.handledRound = -1;
     this.game = { batches: 0, items: 0, bytes: 0 }; // what the game channel delivered to this bot

@@ -53,7 +53,7 @@ describe('GhostBook', () => {
   });
 });
 
-const P = (n: number): MinigamePlayer => ({ id: `p${n}`, name: `Player${n}`, colour: '#ff0000' });
+const P = (n: number): MinigamePlayer => ({ id: `p${n}`, name: `Player${n}`, colour: '#ff0000', character: 'swimmer' });
 
 function setup() {
   const sent: { data: unknown; volatile: boolean }[] = [];
