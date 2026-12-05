@@ -49,7 +49,7 @@ export const HOCKEY: CharacterDef = {
     ],
     keys: { h: 'teamMid', H: 'teamLight', b: 'silver', s: 'skin2', d: 'skin2d', k: 'ink' },
   },
-  torsoBack: { along: [[0, 'teamMid'], [0.82, 'snow'], [0.92, 'teamMid']], pattern: 'number', patternColour: 'snow' },
+  torsoBack: { along: [[0, 'teamMid'], [0.82, 'snow'], [0.92, 'teamMid']], pattern: 'number', patternColour: 'snow', number: 4 },
   torsoFront: { along: [[0, 'teamMid'], [0.82, 'snow'], [0.92, 'teamMid']] },
   skin: 'skin2',
   build: 'bulky',

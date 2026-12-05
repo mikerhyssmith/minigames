@@ -50,7 +50,7 @@ export const BATTER: CharacterDef = {
     ],
     keys: { B: 'teamMid', A: 'teamLight', C: 'teamDark', h: 'hairBlack', s: 'skin1', d: 'skin1d', m: 'skin1d', k: 'ink' },
   },
-  torsoBack: { along: [[0, 'snow']], pattern: 'number', patternColour: 'teamMid' },
+  torsoBack: { along: [[0, 'snow']], pattern: 'number', patternColour: 'teamMid', number: 3 },
   headExtraBack: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
   headExtraFront: { bitmap: { rows: ['.'], keys: {} }, dx: 0, dy: 0 },
   skin: 'skin1',
