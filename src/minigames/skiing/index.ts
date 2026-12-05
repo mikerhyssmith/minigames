@@ -15,8 +15,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
   const instance = mountGame(
     container,
     ctx,
-    () => ({
-      update() {},
+    (kit) => ({
+      update(_dt, t) {
+        kit.progress(t / ctx.durationMs); // the stage's race count needs some progress
+      },
       draw(c, f) {
         lastT = f.t;
         c.fillStyle = PAL.night;
@@ -28,11 +30,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     }),
     { pixel: true },
   );
-  window.__skiing = { stub: true, t: () => lastT, rivals: () => [] };
+  const debug = { stub: true, t: () => lastT, rivals: () => [] };
+  window.__skiing = debug;
   return {
     ...instance,
     destroy() {
-      delete window.__skiing;
+      if (window.__skiing === debug) delete window.__skiing; // a later mount's object stays
       instance.destroy();
     },
   };

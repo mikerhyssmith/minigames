@@ -66,6 +66,15 @@ interface MinigameContext {
   Tile, Beam Jump, Stack) and `race` where it means they finished.
 - `minPlayers: number`: the game is only picked when at least this many
   players are connected.
+- `howTo?: string`: the second line of the intro card, at most 30 characters.
+- `gesture?`: one of `pull-release`, `hold-sides`, `drag`, `tap-spot`,
+  `hold-drag-release`, `tap-timing`, `hold-modulate`, `tap-rhythm` (the exported
+  type `Gesture`): the animated hand shown on the intro card and, with
+  `drawGestureHint`, in the game's ready state.
+- `par?: number`: the solo target in score units, for the rival strip and for
+  drawing in the world.
+- `parked?: boolean`: the Director never picks the game at random; an explicit
+  playlist (and the dev page) may still name it. New games start parked.
 
 The phone shell shows the game under a 3-2-1 that sits at the top, small, so
 the game's ready state (hints, targets) stays readable. When a game ends

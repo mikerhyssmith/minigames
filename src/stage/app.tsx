@@ -5,7 +5,9 @@ import { GameChannel } from '../client/gamechannel';
 import { hasStageView, loadStageView } from './stageview';
 import { createAudio } from './audio';
 import { createCues } from './cues';
-import { Countdown, Finale, Intro, Live, Lobby, Reveal, Standings } from './screens';
+import { PixelText } from '../ui/pixel-text';
+import { PAL } from '../minigames/pixel';
+import { Backdrop, Countdown, Finale, Intro, Live, Lobby, Reveal, Standings, type Emotes } from './screens';
 import { setClock, subscribe } from './ticker';
 
 declare global {
@@ -36,7 +38,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>('start');
   const [state, setState] = useState<RoomState | null>(null);
   const [progress, setProgress] = useState<{ round: number; values: Record<string, number> }>({ round: -1, values: {} });
-  const [emotes, setEmotes] = useState<Record<string, number>>({});
+  const [emotes, setEmotes] = useState<Emotes>({});
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [error, setError] = useState('');
   const [muted, setMuted] = useState(audio.muted);
@@ -45,6 +47,17 @@ export function App() {
   const stateRef = useRef<RoomState | null>(null);
   const roundPoints = useRef<Record<string, number>>({});
   const channel = useRef<GameChannel | null>(null); // the game channel of the live round, for its stage view
+
+  useEffect(() => {
+    // One art px = a whole number of CSS px, so the 320 x 180 grid always fits.
+    const size = (): void => {
+      const n = Math.max(1, Math.floor(Math.min(innerWidth / 320, innerHeight / 180)));
+      document.documentElement.style.setProperty('--px', `${n}px`);
+    };
+    size();
+    window.addEventListener('resize', size);
+    return () => window.removeEventListener('resize', size);
+  }, []);
 
   useEffect(() => {
     setClock(() => conn.current?.serverNow() ?? Date.now());
@@ -100,7 +113,8 @@ export function App() {
       if (channel.current?.round === msg.round) channel.current.receive(msg.items, msg.replay === true);
     } else if (msg.type === 'emote') {
       cues.emote();
-      setEmotes((e) => ({ ...e, [msg.playerId]: (e[msg.playerId] ?? 0) + 1 }));
+      const at = conn.current?.serverNow() ?? Date.now(); // the wave plays from the server time it arrived
+      setEmotes((e) => ({ ...e, [msg.playerId]: { at, n: (e[msg.playerId]?.n ?? 0) + 1 } }));
     } else if (msg.type === 'error' && msg.code === 'room-not-found') {
       void createRoom();
     } else if (msg.type === 'error') {
@@ -167,39 +181,38 @@ export function App() {
   if (!state || !beat || phase !== 'running') {
     screen = (
       <div class="screen centered start">
-        <div class="big-icon">🎉</div>
-        <h1 class="game-title">Party Minigames</h1>
+        <h1 class="game-title"><PixelText text="Party Minigames" scale={3} colour={PAL.yellow} shadow /></h1>
         <button class="start-btn" onClick={start} disabled={phase === 'joining'}>
-          {phase === 'joining' ? 'Connecting…' : urlRoom ? `Resume party ${urlRoom}` : 'Start a party'}
+          <PixelText text={phase === 'joining' ? 'Connecting...' : urlRoom ? `Resume party ${urlRoom}` : 'Start a party'} scale={2} colour={phase === 'joining' ? PAL.mist : PAL.ink} />
         </button>
-        {error && <p class="error">{error}</p>}
+        {error && <p class="error"><PixelText text={error.slice(0, 60)} colour={PAL.bad} shadow /></p>}
       </div>
     );
   } else if (beat.kind === 'lobby') screen = <Lobby state={state} emotes={emotes} joinText={joinText} />;
   else if (beat.kind === 'intro') screen = <Intro beat={beat} />;
-  else if (beat.kind === 'countdown') screen = <Countdown beat={beat} />;
+  else if (beat.kind === 'countdown') screen = <Countdown state={state} beat={beat} />;
   else if (beat.kind === 'live') screen = <Live state={state} beat={beat} progress={progress.round === beat.round ? progress.values : {}} channel={channel.current} />;
   else if (beat.kind === 'reveal') screen = <Reveal state={state} beat={beat} />;
-  else if (beat.kind === 'standings') screen = <Standings state={state} beat={beat} roundPoints={roundPoints.current} />;
-  else screen = <Finale state={state} beat={beat} hostName={host?.name ?? ''} />;
+  else if (beat.kind === 'standings') screen = <Standings state={state} beat={beat} roundPoints={roundPoints.current} emotes={emotes} />;
+  else screen = <Finale state={state} beat={beat} hostName={host?.name ?? ''} emotes={emotes} />;
 
   const showBadge = state && beat && beat.kind !== 'lobby';
   return (
     <div class="stage">
-      <div class="blob b1" />
-      <div class="blob b2" />
-      <div class="blob b3" />
-      <div class="screen-host" key={key}>{screen}</div>
-      {showBadge && (
-        <div class="badge">
-          <span>Join at {joinText}</span>
-          <b>{state.code}</b>
+      <div class="grid">
+        <Backdrop />
+        <div class="screen-host" key={key}>{screen}</div>
+        {showBadge && (
+          <div class="badge">
+            <PixelText text={`Join at ${joinText}`} colour={PAL.mist} />
+            <PixelText text={state.code} colour={PAL.yellow} />
+          </div>
+        )}
+        {phase === 'running' && status === 'reconnecting' && <div class="reconnecting"><PixelText text="reconnecting..." colour={PAL.white} /></div>}
+        <div class="controls">
+          <button onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} title="Mute (M)"><PixelText text={muted ? 'Muted' : 'Sound'} colour={PAL.mist} /></button>
+          <button onClick={toggleFullscreen} aria-label="Fullscreen" title="Fullscreen (F)"><PixelText text="Full" colour={PAL.mist} /></button>
         </div>
-      )}
-      {phase === 'running' && status === 'reconnecting' && <div class="reconnecting">reconnecting…</div>}
-      <div class="controls">
-        <button onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'} title="Mute (M)">{muted ? '🔇' : '🔊'}</button>
-        <button onClick={toggleFullscreen} aria-label="Fullscreen" title="Fullscreen (F)">⛶</button>
       </div>
     </div>
   );
