@@ -410,19 +410,21 @@ reach of one thumb.
 **How a round unfolds.** A 1 s push-off from the start gate at go (the
 skier accelerates by itself; holding steers already). 36 gates; the first
 is 600 u below the start. Gates 1 to 4 are wide (140 u gap), gently offset
-and fixed (not seeded); then 100 u gaps with seeded offsets that grow; the
+and fixed (not seeded), gates 5 and 6 wide too, offsets at most 50 u through
+gate 8; then 100 u gaps with seeded offsets that grow; the
 last eight gates are the tightest rhythm. `FINAL GATES` at
 gate 29. The finish banner; `FINISHED 31.42s`.
 
 **Physics.** Forward speed: tucking adds 110 u/s^2 up to 520 u/s; carving
 subtracts 70 u/s^2 down to 260 u/s. Lateral speed: holding pushes it
-towards plus or minus 240 u/s at 700 u/s^2; released, it returns to 0 at 500
-u/s^2. Gate spacing 300 u along the course; gate centre x = 180 +- (40 to
+towards plus or minus 240 u/s at 1200 u/s^2 (fix 1; at 700 a reversal took
+longer than a gate interval); released, it returns to 0 at 900 u/s^2. Gate spacing 300 u along the course; gate centre x = 180 +- (40 to
 84 as built: at 50 to 120 even a perfect line skipped gates), alternating
 sides, seeded. Course length about 11 200 u: a clean, fast
 run is about 27 to 29 s, a cautious newcomer's 36 to 41 s with two or three
 misses, always finishing inside the 45 s round (fix 1). A gate is missed when the skier's
-centre passes its line outside the gap: `MISSED +2s` on the gate, and the
+boots pass its line more than 4 u outside the gap (the gap flashes green or
+red at the crossing): `MISSED +2s` on the gate, and the
 course goes on. Netting at x 20 and 340: hitting it zeroes lateral speed and
 cuts forward speed by 40% (`NETS`).
 
@@ -570,7 +572,8 @@ save or goal on that shot. A shot counter `Shot 4 of 12`.
 
 **How a round unfolds.** 12 shots, one every 3.2 s on a shared schedule
 starting 1.0 s after go: run-up 1.0 s, kick, flight, result. Shots 1 and 2 are slow and low to the
-middle-left and middle-right (fixed, T3). From shot 3 targets are seeded over
+middle-left and middle-right (fixed, T3). From shot 3 (at most one per game within reach of a keeper who stays put)
+targets are seeded over
 the whole goal; flight time falls from 700 ms to 440 ms; from shot 8 some
 shots bend in the last 40% of their flight (the shadow shows the true line).
 `LAST PENALTY` on shot 12. The run-up angle hints at the side (seeded, true
@@ -881,8 +884,9 @@ with footprints alternating left and right. Before the gun: `ON YOUR MARKS`,
 
 **How a round unfolds.** Three race windows of 14 s from go (at 0.5, 14.5,
 28.5 s). In each: marks at the window's start, set at 1.5 s, the gun 0.8 to
-1.5 s after set (seeded per race, the same for everyone), the cut-off 10.5 s
-after the gun; the result shows over the next window's marks. Presses before
+1.5 s after set (seeded per race, the same for everyone), the cut-off 12 s
+after the gun (fix 3, in a 15 s window; the countdown says
+`FINISH INSIDE 12 S`); the result shows over the next window's marks. Presses before
 set are ignored. A press between set and the gun is a false start: `FALSE START +0.5s`, and your runner starts 0.5 s after
 the gun. Race 1 is the forgiving one: the stride window is wider (+-80 ms).
 Race 3 is announced `FINAL`.
@@ -910,8 +914,11 @@ perfect 24.2 s; a strong player (±35 ms) 26.4 s; all good 26.9 s; a weak one
 (presses three beats in four, ±60 ms, a false start one race in three)
 32.6 s; a newcomer pressing 60% of beats under 37 s; mashing at any rate from 5
 to 17 taps a second slower than 12 s. Par stays 10 s a race (30 000), a
-target a decent newcomer reaches once the rhythm clicks. Cut-off 10.5 s
-after the gun.
+target a decent newcomer reaches once the rhythm clicks. Cut-off 12 s
+after the gun. The first stride after any shift is free (a slip on it
+costs nothing), and at most one down-shift happens in any four strides, so
+shifts never start a cascade. Race 3's good window is +-50 ms
+(`FINAL: SMALLER WINDOW`).
 
 **Scoring.** Lower wins: the sum of three race times (gun to line, ms, with
 reaction time and false-start penalties included). A race not finished by
