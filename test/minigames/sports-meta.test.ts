@@ -2,11 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { loaders } from '../../src/minigames/index';
 import { stageViews } from '../../src/minigames/stage-views';
+import { hasGlyph } from '../../src/minigames/pixel/font';
 
 const SPORTS = ['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint'];
 const GESTURES = ['pull-release', 'hold-sides', 'drag', 'tap-spot', 'hold-drag-release', 'tap-timing', 'hold-modulate', 'tap-rhythm'];
 
 describe('the eight sports games', () => {
+  it('use only characters the pixel font can draw on their intro cards', () => {
+    // A missing glyph draws as '?': "scores; closer" once read "scores? closer" on Curling's card.
+    for (const id of SPORTS) {
+      const m = MINIGAMES[id]!;
+      for (const line of [m.title, m.instruction, m.howTo ?? '']) {
+        for (const ch of line.toUpperCase()) {
+          if (ch !== ' ') expect(hasGlyph(ch), `${id}: "${ch}" in "${line}"`).toBe(true);
+        }
+      }
+    }
+  });
+
   it('have complete, parked meta entries', () => {
     for (const id of SPORTS) {
       const m = MINIGAMES[id]!;
