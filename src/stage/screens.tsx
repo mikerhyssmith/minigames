@@ -114,6 +114,7 @@ function Figure({ p, anim, startAt = 0, scale = 1, emote, ghost }: { p: PlayerIn
       startAt={waving ? emote!.at : startAt}
       now={serverTime}
       scale={scale * unit}
+      unit="css"
       ghost={ghost}
       label={p.name}
     />

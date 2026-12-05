@@ -5,63 +5,71 @@
 
 import { useEffect, useRef } from 'preact/hooks';
 import type { CharacterId } from '../shared/characters';
-import { ALPHA } from '../minigames/pixel/palette';
 import { drawCharacter, frameAt, resolveAnim } from '../minigames/pixel/rig/render';
-import type { Anim, AnimName, PropKind } from '../minigames/pixel/rig/types';
+import type { Anim, AnimName, PropKind, View } from '../minigames/pixel/rig/types';
 
 export interface CharacterSpriteProps {
-  character: CharacterId;
+  character: CharacterId | 'npc';
   colour: string;
   anim?: AnimName | Anim;       // default 'idle'
+  view?: View;                  // default 'side'
   startAt?: number;             // clock time the animation started (default 0)
   now?: () => number;           // the clock: serverNow() in the shell and stage (default: performance.now)
-  scale?: number;               // CSS px per art px, whole numbers (default 4)
+  // Whole numbers; see `unit`.
+  scale?: number;               // default 4
   facing?: 'right' | 'left';
   prop?: PropKind;
-  ghost?: boolean;
+  // 'px' (default): the canvas is sized in `--px` steps, 32 x scale of them (1 CSS px each where --px is
+  // unset, as in the gallery). 'css': `scale` is CSS px per art px, for a caller that sizes itself (the stage).
+  unit?: 'px' | 'css';
+  ghost?: boolean | 'crowd';    // another player: a dithered figure (crowd: one pixel in four)
+  size?: 'far' | 'normal';      // far: the 16 x 16 icon
   label?: string;               // aria-label
 }
 
-const FRAME = 32;
-
 export function CharacterSprite(p: CharacterSpriteProps) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const live = useRef(p);
+  live.current = p; // the effect reads the latest clock and options, so a new `now` function each render does not restart it
   const scale = Math.max(1, Math.round(p.scale ?? 4));
-  const size = FRAME * scale;
+  const far = p.size === 'far';
+  const frame = far ? 16 : 32;
+  const side = frame * scale;
 
   useEffect(() => {
     const cv = ref.current;
     const c = cv?.getContext('2d');
     if (!cv || !c) return;
-    const anim = resolveAnim(p.anim ?? 'idle', p.character);
-    const clock = p.now ?? (() => performance.now());
+    const anim = resolveAnim(p.anim ?? 'idle', p.character, p.view ?? 'side');
     let raf = 0;
     let lastKey = '';
     const paint = (): void => {
-      const t = clock() - (p.startAt ?? 0);
+      const o = live.current;
+      const t = (o.now ?? (() => performance.now()))() - (o.startAt ?? 0);
       const key = `${frameAt(anim, t)}|${scale}`;
       if (key !== lastKey) {
         lastKey = key;
-        c.clearRect(0, 0, size, size);
-        drawCharacter(c, size / 2, size - scale, {
-          character: p.character, colour: p.colour, anim, t, scale, facing: p.facing, prop: p.prop,
-          alpha: p.ghost ? ALPHA.ghost : undefined,
+        c.clearRect(0, 0, side, side);
+        drawCharacter(c, side / 2, far ? side : side - scale, {
+          character: o.character, colour: o.colour, anim, t, scale, facing: o.facing, prop: o.prop,
+          view: o.view, ghost: o.ghost || undefined, size: o.size,
         });
       }
       if (anim.frames.length > 1) raf = requestAnimationFrame(paint);
     };
     paint();
     return () => cancelAnimationFrame(raf);
-  }, [p.character, p.colour, p.anim, p.startAt, p.now, p.facing, p.prop, p.ghost, scale, size]);
+  }, [p.character, p.colour, p.anim, p.view, p.startAt, p.facing, p.prop, p.ghost, p.size, scale, side, far]);
 
+  const css = p.unit === 'css' ? `${side}px` : `calc(var(--px, 1px) * ${side})`;
   return (
     <canvas
       ref={ref}
-      width={size}
-      height={size}
+      width={side}
+      height={side}
       role="img"
       aria-label={p.label ?? p.character}
-      style={{ width: `${size}px`, height: `${size}px`, imageRendering: 'pixelated' }}
+      style={{ width: css, height: css, imageRendering: 'pixelated' }}
     />
   );
 }
