@@ -56,7 +56,7 @@ export async function play({ role }) {
   };
   // The press waits for the game's own clock: kit.t, the time the phone itself judges the touch by.
   const at = async (time) => {
-    while (!T.gone() && dbg().t() < time - 4) await T.sleep(2);
+    while (!T.gone() && dbg().t() < time) await T.sleep(2);
   };
 
   let startedRace = -1;
