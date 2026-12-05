@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  DURATION_MS, PAR_MS, PROGRESS_EVERY_MS, RACE_M, applyOwnResult, catchUp, dnfScore, createState, parseProgress, parseResult, progressMessage, type CyclingEvent, type Progress, projectMs, poseCode, reachNow, resultMessage,
+  DURATION_MS, PAR_MS, PROGRESS_EVERY_MS, RACE_M, STEP_MS, applyOwnResult, catchUp, dnfScore, createState, parseProgress, parseResult, progressMessage, type CyclingEvent, type Progress, projectMs, poseCode, reachNow, resultMessage,
   resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, tellAt, type CyclingState,
 } from './logic';
 
@@ -143,8 +143,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             lateFinish = null;
           }
           let events: CyclingEvent[];
-          if (restore !== null) {
-            // A reload mid-race: back to the last 'p' this rider sent, then on with no input to the game clock.
+          if (restore !== null && t >= restore.t - STEP_MS) {
+            // A reload mid-race: when the catch-up reaches the last 'p' this rider sent, rebuild from it and ride on with
+            // no input to the game clock (the steps before it were idle ones, which the rebuild replaces).
             restoredFrom = { ...restore, at: s.t, upd: t };
             events = catchUp(s, restore, Math.max(s.t, t));
             restoredFrom.pos2 = s.pos;
