@@ -194,7 +194,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Let go to tuck and speed up.',
     gesture: 'hold-sides',
-    par: 34000,
+    par: 40000,
     scoreRange: [21000, 283200], // 11 200 u at 520 u/s is over 21 s; DNF 200000 + 11200 + 36 * 2000
     parked: true,
   },

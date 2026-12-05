@@ -502,6 +502,43 @@ describe('skill', () => {
     const n60 = totals(newcomer60);
     const p90 = totals(player90);
     const mashes = MASH_RATES.map((rate) => ({ rate, all: totals(mash(rate)), first: [1, 2, 3].map((sd) => play(sd, mash(rate), sd).s.total) }));
+    let strongBeatsWeak = 0;
+    SEEDS.forEach((_, i) => {
+      if (strongs[i]! < weaks[i]!) strongBeatsWeak++;
+    });
+    // eslint-disable-next-line no-console
+    console.log(
+      `all perfect ${allPerfect}, all good ${good}, strong median ${median(strongs)}, rhythm tapper median ${median(rhythm)}, weak (3 beats in 4) median ${median(weaks)}, newcomer at 60% ${median(n60)}, player at 90% ${median(p90)}, idle ${idle};` +
+      ` mash medians ${mashes.map((m) => `${m.rate}/s ${median(m.all)}`).join(', ')}; strong beats weak ${strongBeatsWeak}/40`,
+    );
+    // strong: 25.5 to 26.5 s, at least 1.5 s slower than all perfect (room at the top)
+    expect(median(strongs)).toBeGreaterThanOrEqual(25500);
+    expect(median(strongs)).toBeLessThanOrEqual(26500);
+    expect(median(strongs)).toBeGreaterThanOrEqual(allPerfect + 1500);
+    // weak: about 32 s, above par
+    expect(median(weaks)).toBeGreaterThan(PAR_TOTAL_MS);
+    expect(median(weaks)).toBeGreaterThanOrEqual(31500);
+    expect(median(weaks)).toBeLessThanOrEqual(33000);
+    expect(median(n60)).toBeLessThan(37000);
+    expect(median(p90)).toBeLessThan(median(weaks));
+    expect(median(p90)).toBeGreaterThan(median(strongs));
+    expect(strongBeatsWeak / 40).toBeGreaterThanOrEqual(0.9);
+    expect(median(weaks)).toBeLessThan(idle);
+    // mashing loses, at every rate: more than 45 s on seeds 1 to 3 and in the median
+    for (const m of mashes) {
+      for (const t of m.first) expect(t).toBeGreaterThan(45000);
+      expect(median(m.all)).toBeGreaterThan(45000);
+    }
+    // a steady tapper on the beat (+-40 ms) beats every masher, and the weak player
+    for (const m of mashes) expect(median(rhythm)).toBeLessThan(median(m.all));
+    expect(median(rhythm)).toBeLessThan(median(weaks));
+    expect(median(strongs)).toBeLessThanOrEqual(median(rhythm));
+    // the par: a decent newcomer, who finds the rhythm, is between strong and weak
+    expect(PAR_TOTAL_MS).toBeGreaterThan(median(strongs));
+    expect(PAR_TOTAL_MS).toBeLessThan(median(weaks));
+  });
+
+  it('newcomers finish: a 60% newcomer all three races on 30 of 40 seeds; one who misses the two beats after every shift up, on every seed', () => {
     const finishers = (p: Policy): number => SEEDS.filter((seed) => play(seed, p, seed).s.dnfs.every((d) => !d)).length;
     const weakFinish = finishers(weak);
     const n60Finish = finishers(newcomer60);
@@ -523,44 +560,12 @@ describe('skill', () => {
       };
     };
     const afterRuns = SEEDS.map((seed) => play(seed, afterShift(), seed).s);
+    console.log('AFTER', JSON.stringify(afterRuns.map((x, i) => [i + 1, x.times, x.dnfs]).filter((x) => (x[2] as boolean[]).some(Boolean))));
     const afterFinish = afterRuns.filter((x) => x.dnfs.every((d) => !d)).length;
-    let strongBeatsWeak = 0;
-    SEEDS.forEach((_, i) => {
-      if (strongs[i]! < weaks[i]!) strongBeatsWeak++;
-    });
     // eslint-disable-next-line no-console
-    console.log(
-      `all perfect ${allPerfect}, all good ${good}, strong median ${median(strongs)}, rhythm tapper median ${median(rhythm)}, weak (3 beats in 4) median ${median(weaks)}, newcomer at 60% ${median(n60)}, player at 90% ${median(p90)}, idle ${idle};` +
-      ` mash medians ${mashes.map((m) => `${m.rate}/s ${median(m.all)}`).join(', ')}; strong beats weak ${strongBeatsWeak}/40;` +
-      ` all three races finished: weak ${weakFinish}/40, 60% ${n60Finish}/40, after-shift newcomer ${afterFinish}/40 (median ${median(afterRuns.map((x) => x.total))})`,
-    );
-    // strong: 25.5 to 26.5 s, at least 1.5 s slower than all perfect (room at the top)
-    expect(median(strongs)).toBeGreaterThanOrEqual(25500);
-    expect(median(strongs)).toBeLessThanOrEqual(26500);
-    expect(median(strongs)).toBeGreaterThanOrEqual(allPerfect + 1500);
-    // weak: about 32 s, above par
-    expect(median(weaks)).toBeGreaterThan(PAR_TOTAL_MS);
-    expect(median(weaks)).toBeGreaterThanOrEqual(31500);
-    expect(median(weaks)).toBeLessThanOrEqual(33000);
-    expect(median(n60)).toBeLessThan(37000);
+    console.log(`all three races finished: weak ${weakFinish}/40, 60% ${n60Finish}/40, after-shift newcomer ${afterFinish}/40 (median ${median(afterRuns.map((x) => x.total))})`);
     expect(n60Finish).toBeGreaterThanOrEqual(30);
-    expect(afterFinish).toBe(40); // a newcomer who misses the two beats after every shift up still finishes every race
-    expect(median(p90)).toBeLessThan(median(weaks));
-    expect(median(p90)).toBeGreaterThan(median(strongs));
-    expect(strongBeatsWeak / 40).toBeGreaterThanOrEqual(0.9);
-    expect(median(weaks)).toBeLessThan(idle);
-    // mashing loses, at every rate: more than 45 s on seeds 1 to 3 and in the median
-    for (const m of mashes) {
-      for (const t of m.first) expect(t).toBeGreaterThan(45000);
-      expect(median(m.all)).toBeGreaterThan(45000);
-    }
-    // a steady tapper on the beat (+-40 ms) beats every masher, and the weak player
-    for (const m of mashes) expect(median(rhythm)).toBeLessThan(median(m.all));
-    expect(median(rhythm)).toBeLessThan(median(weaks));
-    expect(median(strongs)).toBeLessThanOrEqual(median(rhythm));
-    // the par: a decent newcomer, who finds the rhythm, is between strong and weak
-    expect(PAR_TOTAL_MS).toBeGreaterThan(median(strongs));
-    expect(PAR_TOTAL_MS).toBeLessThan(median(weaks));
+    expect(afterFinish).toBe(40);
   });
 
   it('the final race can still turn a 0.3 s lead: a perfect runner flies and a merely good one does not', () => {

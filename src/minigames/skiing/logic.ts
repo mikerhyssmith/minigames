@@ -20,11 +20,12 @@ export const START_X = 180;
 export const NET_L = 20;
 export const NET_R = 340;
 export const WIDE_GAP = 140;       // gates 1 to 6: wide (1 to 4 are also fixed and gently offset: T3, not seeded)
-export const GAP = 100;            // every later gate
+export const GAP = 120;            // every later gate
 export const FIXED_GATES = 4;
 export const WIDE_GATES = 6;       // gates 1 to 6 have the wide gap (no gate-5 trap)
 export const EASY_GATES = 8;       // offsets stay at most EASY_OFFSET through this gate, then grow to OFFSET_MAX
 export const EASY_OFFSET = 50;
+export const OFFSET_CURVE = 1;     // offsets grow as k^OFFSET_CURVE from gate 9 to 36 (more than 1: easy for longer)
 export const GATE_TOL = 4;        // u of tolerance either side of the gap, for the skier's boots
 export const FINAL_GATE = 29;      // FINAL GATES: the leader reaching this gate (the last eight)
 export const OFFSET_MIN = 40;      // gate centre = 180 +- (OFFSET_MIN to OFFSET_MAX), alternating sides
@@ -32,7 +33,7 @@ export const OFFSET_MAX = 84;
 const FIXED_CENTRES = [210, 140, 225, 125]; // gates 1 to 4 (offsets 30, 40, 45, 55: they alternate)
 
 export const DURATION_MS = 45000;  // meta.durationMs (test/minigames/skiing.test.ts checks)
-export const PAR_MS = 34000;       // meta.par: the solo yardstick (the test checks they agree)
+export const PAR_MS = 40000;       // meta.par: the weak person's median (the test checks they agree)
 export const STEP_MS = 1000 / 60;  // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 
@@ -86,7 +87,7 @@ export function buildCourse(seed: number): Gate[] {
       off = Math.round(Math.max(OFFSET_MIN, Math.min(EASY_OFFSET, base + (rng.next() - 0.5) * 2 * 6)));
     } else {
       const k = (n - EASY_GATES - 1) / (GATES - EASY_GATES - 1); // 0..1
-      const base = EASY_OFFSET + (OFFSET_MAX - EASY_OFFSET) * k;
+      const base = EASY_OFFSET + (OFFSET_MAX - EASY_OFFSET) * Math.pow(k, OFFSET_CURVE);
       const jitter = (rng.next() - 0.5) * 2 * 10 * (1 - 0.5 * k);
       off = Math.round(Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, base + jitter)));
     }
@@ -537,28 +538,38 @@ export interface PersonOpts {
   startAhead: number;
   letGo: number;
   aimSd: number;
+  cut: number;          // u it aims towards the next gate's side of the centre (0: the centre)
+  anticipate: boolean;  // lets go early enough for its own coasting to carry it to the line (a practised skier)
 }
-export const WEAK_PERSON: PersonOpts = { reactMs: 300, reactSd: 80, startAhead: 250, letGo: 20, aimSd: 15 };
+export const WEAK_PERSON: PersonOpts = { reactMs: 300, reactSd: 80, startAhead: 250, letGo: 20, aimSd: 15, cut: 0, anticipate: false };
+export const STRONG_PERSON: PersonOpts = { reactMs: 150, reactSd: 30, startAhead: 450, letGo: 6, aimSd: 6, cut: 24, anticipate: true };
 
 export function personPolicy(seed: number, o: PersonOpts = WEAK_PERSON): (c: Core, gates: Gate[]) => Hold {
   const rng = createRng((seed * 7919 + 13) >>> 0);
   const gauss = (): number => Math.sqrt(-2 * Math.log(1 - rng.next())) * Math.cos(2 * Math.PI * rng.next());
   let lastNext = -1;
   let noticeAt = 0;
-  let aim = START_X;
-  let cur: Hold = 0;
+  let pendingAim = START_X;
+  let aim = START_X;     // the line it is steering for now (the old gate's until it notices the new one)
+  let aimGate = -1;      // index of the gate that line belongs to
   return (c, gates) => {
     const time = c.step * STEP_MS;
-    const g = gates[c.next];
     if (c.next !== lastNext) {
       lastNext = c.next;
       noticeAt = time + Math.max(120, o.reactMs + o.reactSd * gauss());
-      aim = (g ? g.cx : START_X) + o.aimSd * gauss();
+      const gn = gates[c.next];
+      const gm = gates[c.next + 1];
+      pendingAim = (gn ? gn.cx + (gm ? Math.sign(gm.cx - gn.cx) * o.cut : 0) : START_X) + o.aimSd * gauss();
     }
-    if (time < noticeAt) return cur;
-    if (!g || g.d - c.d > o.startAhead) return (cur = 0);
-    const e = aim - c.x;
-    return (cur = Math.abs(e) <= o.letGo ? 0 : e > 0 ? 1 : -1);
+    if (time >= noticeAt && aimGate !== c.next) {
+      aimGate = c.next;
+      aim = pendingAim;
+    }
+    const g = gates[aimGate];
+    if (!g || g.d - c.d > o.startAhead) return 0;
+    const at = o.anticipate ? c.x + (c.vx * Math.abs(c.vx)) / (2 * LAT_BRAKE) : c.x;
+    const e = aim - at;
+    return Math.abs(e) <= o.letGo ? 0 : e > 0 ? 1 : -1;
   };
 }
 

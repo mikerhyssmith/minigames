@@ -62,19 +62,19 @@ export function raceAt(t: number): number {
 // test/minigames/sprint.test.ts: all perfect about 8 s, all good about 9 s, a newcomer (three beats in four) about
 // 10.5 s, and mashing slower than 15 s a race at any rate.
 export const GEAR_PERIOD = [520, 440, 370, 310, 270] as const;
-export const GEAR_SPEED = [10, 11.5, 12.2, 12.6, 13] as const;
+export const GEAR_SPEED = [10.2, 10.3, 10.5, 12.9, 13.4] as const;
 export const GEARS = GEAR_PERIOD.length;
 export const TOP_GEAR = GEARS - 1;
 export const FLY_PERIOD = 250;
 export const FLY_SPEED = 17;
 export const TOP_SPEED = FLY_SPEED;   // the speed bar's full scale
-export const EASE = 0.6;              // each stride the speed covers this part of the gap to the gear's target
-export const START_SPEED = 4;         // m/s the instant the runner leaves the blocks
+export const EASE = 0.75;              // each stride the speed covers this part of the gap to the gear's target
+export const START_SPEED = 3.6;          // m/s the instant the runner leaves the blocks
 export const SHIFT_HITS = 3;          // hits in a row (good or perfect) to shift up a gear
 export const FLY_PERFECTS = 6;        // perfects in a row, once in top gear: FLYING
 export const WINDOW_GOOD = [80, 60, 50] as const; // a press within this of the beat is a hit (race 1 is the forgiving one, race 3 the tightest)
 export const WINDOW_PERFECT = 25;
-export const MISS_DECAY = 0.93;       // a beat with no press: speed x this, down a gear
+export const MISS_DECAY = 0.98;       // a beat with no press: speed x this, down a gear
 export const STUMBLE_FACTOR = 0.85;   // a press outside the window, or a second one in it: speed x this, down a gear
 export const STUMBLE_MS = 380;        // the stumble pose (cosmetic)
 export const DIP_M = 2;               // the dip at the line: the last 2 m (cosmetic)
