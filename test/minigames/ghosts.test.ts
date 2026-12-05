@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GHOST_DELAY_MS, GHOST_FADE_MS, GHOST_SILENCE_MS, GhostBook, createGhosts,
+  GHOST_DELAY_MS, GHOST_EXTRAPOLATE_MS, GHOST_FADE_MS, GHOST_SILENCE_MS, GhostBook, createGhosts,
 } from '../../src/minigames/kit/ghosts';
 import type { MinigamePlayer } from '../../src/minigames/types';
 
@@ -17,12 +17,30 @@ describe('GhostBook', () => {
     expect(b.pose('p2', 1250 + GHOST_DELAY_MS - 62.5)!.y).toBeCloseTo(250);
   });
 
-  it('holds the first position before it, and the last one after it', () => {
+  it('holds the first position before it; after the last one, carries on briefly, then holds', () => {
     const b = new GhostBook();
     b.push('p2', 1000, 10, 20);
     b.push('p2', 1125, 30, 40);
     expect(b.pose('p2', 1000)).toMatchObject({ x: 10, y: 20 });
-    expect(b.pose('p2', 1500)).toMatchObject({ x: 30, y: 40 });
+    // 50 ms past the newest sample at 0.16 units/ms in x and y
+    const p = b.pose('p2', 1125 + GHOST_DELAY_MS + 50)!;
+    expect(p.x).toBeCloseTo(38);
+    expect(p.y).toBeCloseTo(48);
+    const far = b.pose('p2', 1500)!; // 225 ms past it: stops after GHOST_EXTRAPOLATE_MS
+    expect(far.x).toBeCloseTo(30 + 0.16 * GHOST_EXTRAPOLATE_MS);
+    expect(b.pose('p2', 1600)).toMatchObject({ x: far.x, y: far.y });
+  });
+
+  it('holds a single sample, a ghost that has stopped, and samples too close together to give a speed', () => {
+    const b = new GhostBook();
+    b.push('p2', 1000, 10, 20);
+    expect(b.pose('p2', 1400)).toMatchObject({ x: 10, y: 20 });
+    b.push('p3', 1000, 50, 50);
+    b.push('p3', 1125, 50, 50);
+    expect(b.pose('p3', 1400)).toMatchObject({ x: 50, y: 50 });
+    b.push('p4', 1000, 0, 0);
+    b.push('p4', 1010, 100, 0); // two samples that arrived together: no speed from 10 ms
+    expect(b.pose('p4', 1300)).toMatchObject({ x: 100, y: 0 });
   });
 
   it('stays solid up to 1.5 s of silence, then fades out, then is gone', () => {

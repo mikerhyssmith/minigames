@@ -305,7 +305,9 @@ is never marked OUT.
 Arena games broadcast the avatar's position eight times a second as volatile
 messages (`['g', x, y]`, whole logical units) and draw the other players as
 translucent avatars with their initial, interpolated 150 ms behind, with no
-collisions. A ghost that has sent nothing for 1.5 s fades out (over 0.4 s), and
+collisions. When the next sample is late, a ghost carries on at its last
+velocity for up to 100 ms past the newest one and then holds, instead of
+freezing (`docs/netcode.md`, iteration 2). A ghost that has sent nothing for 1.5 s fades out (over 0.4 s), and
 a game can drop one at once (`kit.ghosts.drop`). The kit owns this
 (`kit.ghosts`: `publish(x, y)` every step, which sends at most eight a second;
 `draw(c)`; `poses()` for games that draw them their own way). Used by Last

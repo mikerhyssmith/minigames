@@ -129,3 +129,56 @@ batch), ghost lag 151 ms (all of it the 150 ms interpolation delay).
   few percent of one core per room.
 - Sending everything at once gained nothing more for normal messages and cost
   3.5x the messages; volatile messages are the subject of the next iteration.
+
+### 2. Ghosts that freeze
+
+- **KPI**: ghost frozen frames on phones, `mixed`, keeping ghost lag no worse.
+  Why: the ghosts are the one thing every arena game shows all the time, and
+  nearly half the frames showed a rival standing still while they moved, then
+  jumping. The cause is arithmetic: a ghost is drawn 150 ms behind the server
+  time `at`, samples come every 125 ms, so the next sample must arrive within
+  150 - 125 = 25 ms of its `at` or the interpolator has nothing to move
+  towards. The volatile batch alone (0 to 50 ms) breaks that, before any
+  downlink delay. Even on `lan` 6.8 % of frames were frozen.
+- **Baseline**: 44.1 % frozen (after iteration 1); lag 233 / 433 / 549 ms.
+- **Options**, first in an offline model of the same pipeline (sender, link
+  model, batch, receiver; `ghostsim.mjs`, kept out of the repo), positional
+  error against the true position in arena units on wifi / frozen % on wifi /
+  frozen % on mobile uplink + bad downlink:
+
+  | option | error p50 / p95 | frozen wifi | frozen mobile/bad |
+  |---|---|---|---|
+  | as is (batch 50, server time, 150 ms) | 27.6 / 44.2 | 34 % | 68 % |
+  | volatile not batched | 26.3 / 36.9 | 8 % | 53 % |
+  | sender timestamps, fixed 150 ms | 25.6 / 44.2 | 56 % | 72 % |
+  | sender timestamps, 250 ms | 33.5 / 47.7 | 7 % | 61 % |
+  | adaptive delay (p90 of lateness + 125 ms) | 35.5 / 52.5 | 6 % | 22 % (delay 400 ms) |
+  | 15 Hz samples, adaptive delay | 30.4 / 41.3 | 6 % | 18 % (delay 400 ms) |
+  | **extrapolate up to 100 ms past the newest sample** | **26.2 / 37.7** | **6 %** | **37 %** |
+  | sender timestamps + extrapolation | 22.8 / 34.2 | 7 % | 61 % |
+
+  An adaptive delay (a jitter buffer) is the textbook fix and does remove the
+  freezes on bad links, but only by drawing rivals up to 400 ms late, and the
+  stage's Last Tile board is drawn a fixed 150 ms back to line up with the
+  avatars, so it would have to follow. Sender timestamps help a good link and
+  hurt a bad one, and change the ghost message. Extrapolation is local to the
+  kit, keeps the message and the delay, and wins on every link.
+- Then in the harness (`mixed`, 2 rounds):
+
+  | change | frozen | lag p50 / p95 / p99 | server msgs/s | CPU ms/s | phone KB/s |
+  |---|---|---|---|---|---|
+  | iteration 1 | 44.1 % | 233 / 433 / 549 | 400 | 75 | 7.2 |
+  | extrapolation + volatile batch 16 ms | 12.4 % | 203 / 368 / 488 | 651 | 96 | 7.9 |
+  | **extrapolation, batch stays 50 ms** | **13.5 %** | **206 / 360 / 460** | **399** | **80** | **7.0** |
+
+- **Change**: `GhostBook.pose` carries a ghost on at its last velocity (taken
+  over at least 60 ms of samples) for up to `GHOST_EXTRAPOLATE_MS` = 100 ms past
+  the newest sample, then holds. The 50 ms volatile batch stays: shortening it
+  to one frame cost 60 % more server messages for one point of frozen frames.
+- **Result**: frozen frames 44.1 % -> 13.5 %; ghost lag p50 233 -> 206 ms, p95
+  433 -> 360 ms (the extrapolated ghost is nearer the truth). The stage's
+  picture gets the same (199 ms p50). What is left frozen is mostly the three
+  `bad` phones, whose stalls last longer than any sensible extrapolation.
+- **Cost**: none on the wire. A ghost that stops dead overshoots by at most
+  100 ms of its speed (about 20 units at full drag speed, a little over one
+  avatar radius) and then slides back as the next sample arrives.

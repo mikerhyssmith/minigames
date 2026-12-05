@@ -130,13 +130,15 @@ describe('game channel: batching, order and time', () => {
   it('holds volatile messages until the flush, then sends one batch in arrival order', () => {
     toLive();
     say('a', ['g', 1, 1], true);
-    h.advance(20);
+    h.advance(5);
     say('b', ['g', 2, 2], true);
-    h.advance(20);
+    h.advance(5);
     say('c', ['g', 3, 3], true);
     say('a', ['g', 4, 4], true);
     expect(gameMsgs('stage')).toEqual([]);
-    h.advance(10);
+    h.advance(GAME_FLUSH_MS - 11);
+    expect(gameMsgs('stage')).toEqual([]);
+    h.advance(1);
     expect(gameMsgs('stage')).toHaveLength(1);
     expect(gameMsgs('stage')[0]!.items.map((i) => i.data)).toEqual([['g', 1, 1], ['g', 2, 2], ['g', 3, 3], ['g', 4, 4]]);
     expect(gameMsgs('stage')[0]!.items.map((i) => i.from)).toEqual([pid('a'), pid('b'), pid('c'), pid('a')]);
@@ -146,7 +148,7 @@ describe('game channel: batching, order and time', () => {
   it('sends a normal message at once, with the volatile ones waiting before it, in order', () => {
     toLive();
     say('a', ['g', 1, 1], true);
-    h.advance(20);
+    h.advance(5);
     say('b', ['throw']);
     expect(gameMsgs('stage')).toHaveLength(1);
     expect(gameMsgs('stage')[0]!.items.map((i) => i.data)).toEqual([['g', 1, 1], ['throw']]);
@@ -326,9 +328,9 @@ describe('game channel: replay', () => {
 
   it('keeps relaying to the time-up of the round: the grace period is still live', () => {
     toLive();
-    h.advance(30_000 + RESULT_GRACE_MS - 10);
+    h.advance(30_000 + RESULT_GRACE_MS - 5);
     say('a', ['grace'], true);
-    h.advance(GAME_FLUSH_MS - 20); // the round ends 10 ms in; the batch goes out with it
+    h.advance(10); // the round ends 5 ms in, before the batch is due; the batch goes out with it
     expect(h.state('stage').beat.kind).toBe('reveal');
     expect(items('stage').map((i) => i.data)).toEqual([['grace']]);
   });
