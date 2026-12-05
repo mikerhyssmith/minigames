@@ -69,16 +69,17 @@ function mark(c: C, x: number, y: number, colour: string, kind: 'mine' | 'mineOl
     rect(c, x - 2, y - 2, 5, 1, ramp.light);
     return;
   }
+  if (kind === 'rivalOld') {
+    // an earlier arrow of someone else: a checkered 3 x 3 with no outline, so this arrow's marks read first
+    for (const [dx, dy] of [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]] as const) rect(c, x + dx, y + dy, 1, 1, ramp.mid);
+    return;
+  }
   rect(c, x - 2, y - 2, 5, 5, PAL.ink);
   if (kind === 'mineOld') {
     rect(c, x - 1, y - 1, 3, 3, ramp.mid);
     return;
   }
-  if (kind === 'rival') {
-    rect(c, x - 1, y - 1, 3, 3, ramp.mid);
-    return;
-  }
-  for (const [dx, dy] of [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]] as const) rect(c, x + dx, y + dy, 1, 1, ramp.mid);
+  rect(c, x - 1, y - 1, 3, 3, ramp.mid);
 }
 
 const marker = (c: C, x: number, y: number, colour: string): void => {

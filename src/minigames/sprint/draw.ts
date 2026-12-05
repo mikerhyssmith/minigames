@@ -98,13 +98,13 @@ function drawStands(c: C, l: Lanes, myD: number, final: boolean): void {
 }
 
 // The advertising boards along the back of the track (every 5 m, two shades) and the foreground rail.
-function drawWall(c: C, l: Lanes, myD: number): void {
+function drawWall(c: C, l: Lanes, myD: number, final: boolean): void {
   const y = l.trackTop - WALL_H;
   const first = Math.floor((myD - ME_X / PX_PER_M) / 5) - 1;
   for (let i = first; i <= first + 12; i++) {
     const x0 = screenX(i * 5, myD);
-    rect(c, x0, y, 20, WALL_H, i % 2 === 0 ? PAL.indigo : PAL.slate);
-    rect(c, x0, y, 20, 1, PAL.lavender);
+    rect(c, x0, y, 20, WALL_H, final ? (i % 2 === 0 ? PAL.gold : PAL.orange) : i % 2 === 0 ? PAL.indigo : PAL.slate);
+    rect(c, x0, y, 20, 1, final ? PAL.yellow : PAL.lavender);
   }
   rect(c, 0, l.trackTop - 1, PX_W, 1, PAL.ink);
 }
@@ -149,7 +149,7 @@ function drawLines(c: C, l: Lanes, myD: number): void {
     rect(c, fx, y, 2, 2, i % 2 === 0 ? PAL.white : PAL.ink);
     rect(c, fx + 2, y, 2, 2, i % 2 === 0 ? PAL.ink : PAL.white);
   }
-  if (fx > -30 && fx < PX_W + 30) tag(c, fx - 14, l.trackTop - WALL_H - 10, 'FINISH', PAL.yellow);
+  if (fx > -30 && fx < PX_W + 30) tag(c, fx - 14, l.trackTop - 10, 'FINISH', PAL.yellow);
 }
 
 function drawBlocks(c: C, l: Lanes, myD: number): void {
@@ -303,7 +303,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const sched = s.sched[s.k]!;
 
   drawStands(c, l, v.myD, s.k === RACES - 1);
-  drawWall(c, l, v.myD);
+  drawWall(c, l, v.myD, s.k === RACES - 1);
   drawTrack(c, l, v.myD);
   drawLines(c, l, v.myD);
   drawBlocks(c, l, v.myD);

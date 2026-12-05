@@ -168,7 +168,9 @@ export function setHolding(s: CyclingState, down: boolean, t: number): void {
 }
 
 // What the race is worth if it is stopped now: unfinished riders score 44000 + 20 ms per metre left.
-export const dnfScore = (pos: number): number => Math.round(DURATION_MS + 20 * Math.max(0, RACE_M - pos));
+// Counted in whole decimetres (2 ms each), the distance the ghosts carry, so a stage that has only seen the ghosts
+// can say the same number the phone will send.
+export const dnfScore = (pos: number): number => DURATION_MS + 2 * Math.max(0, RACE_M * 10 - Math.round(pos * 10));
 export const gapNow = (s: CyclingState): number => pacerPosAt(s.pacer, s.t) - s.pos;
 
 // ---------------------------------------------------------------- the model

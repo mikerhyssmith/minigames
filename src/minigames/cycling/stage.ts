@@ -7,7 +7,7 @@ import type { StageContext, StageViewInstance } from '../types';
 import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { PAL, drawCharacter, drawHead, circle, dither, rect, tag, teamRamp, text } from '../pixel';
 import {
-  BELL_M, DURATION_MS, LAP_M, RACE_M, buildPacer, gapText, liveScore, liveText, pacerPosAt, parseResult, pedalTime, poseName,
+  BELL_M, DURATION_MS, LAP_M, RACE_M, buildPacer, dnfScore, gapText, liveScore, liveText, pacerPosAt, parseResult, pedalTime, poseName,
   resultSpec, resultText,
 } from './logic';
 
@@ -63,12 +63,14 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const ghosts = new GhostBook();
   const dropAt = new Map<string, number>();
   const lastD = new Map<string, number>();
+  const lastRaw = new Map<string, number>(); // the newest ghost distance heard, in decimetres
 
   ctx.onMessage((m) => {
     const d = m.data;
     if (!Array.isArray(d)) return;
     if (d[0] === 'g' && typeof d[2] === 'number') {
       ghosts.push(m.from, m.at, d[1] as number, d[2], typeof d[3] === 'number' ? d[3] : undefined);
+      lastRaw.set(m.from, d[2]);
     } else if (parseResult(d) !== null) {
       book.push(m);
       dropAt.set(m.from, m.at + GHOST_DELAY_MS + 60);
@@ -101,6 +103,10 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       if (res) {
         score = res.score;
         txt = res.text;
+      } else if (t >= DURATION_MS && lastRaw.has(r.id)) {
+        // Time is up and the result has not arrived yet: it will be the did-not-finish score for where they stopped.
+        score = dnfScore(lastRaw.get(r.id)! / 10);
+        txt = 'DNF';
       } else if (t > 0) {
         score = liveScore(r.d);
         txt = liveText(r.d);

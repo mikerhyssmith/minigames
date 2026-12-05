@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  DURATION_MS, PAR_MS, RACE_M, applyOwnResult, createState, liveScore, liveText, parseResult, poseCode, reachNow, resultMessage,
+  DURATION_MS, PAR_MS, RACE_M, applyOwnResult, dnfScore, createState, liveScore, liveText, parseResult, poseCode, reachNow, resultMessage,
   resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, tellAt, type CyclingState,
 } from './logic';
 
@@ -191,7 +191,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         },
 
         // At time-up (if the last step has not already said): the did-not-finish score.
-        score: () => s.score ?? Math.round(DURATION_MS + 20 * Math.max(0, RACE_M - s.pos)),
+        score: () => s.score ?? dnfScore(s.pos),
       };
     },
     { pixel: true },

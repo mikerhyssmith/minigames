@@ -324,7 +324,8 @@ describe('the finish and did-not-finish', () => {
     const s = run(3, idlePolicy);
     expect(s.finished).toBe(true);
     expect(s.t).toBeCloseTo(DURATION_MS, 3);
-    expect(s.score).toBe(Math.round(DURATION_MS + 20 * (RACE_M - s.pos)));
+    expect(s.score).toBe(dnfScore(s.pos));
+    expect(Math.abs(s.score! - (DURATION_MS + 20 * (RACE_M - s.pos)))).toBeLessThanOrEqual(1);
     expect(dnfScore(380)).toBe(44000 + 2000);
     expect(s.score!).toBeGreaterThan(DURATION_MS);
   });

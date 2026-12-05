@@ -34,17 +34,18 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       score: r.result?.score ?? null, text: r.result?.text ?? '',
     }));
   };
-  const status = (): string => `Arrow ${arrowAt(Math.max(0, ctx.now())) + 1} of ${ARROWS}`;
+  // The last arrow is announced in the header, not over the face: the face is what the room is watching.
+  const status = (): string => {
+    const k = arrowAt(Math.max(0, ctx.now()));
+    const since = ctx.now() - windowStart(ARROWS - 1);
+    return since >= 0 && since < BANNER_MS ? `LAST ARROW (${ARROWS} of ${ARROWS})` : `Arrow ${k + 1} of ${ARROWS}`;
+  };
 
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
     direction: resultSpec.direction,
     rows,
     status,
-    banner: () => {
-      const since = ctx.now() - windowStart(ARROWS - 1);
-      return since >= 0 && since < BANNER_MS ? 'LAST ARROW' : null;
-    },
     drawWorld(c, t) {
       drawStageWorld(c, {
         t,
