@@ -299,9 +299,13 @@ go: aim (up to 6.5 s), travel (2 to 3.5 s), result (the rest of the window).
 An untaken stone scores nothing and the next window starts on time. Stone 1:
 the guard sits to one side, the centre line is open, the curl is gentle.
 Stones 3 and 4 have your own earlier stones in play, so you can promote one
-or knock it out, and a second guard stands on the centre line in front of
-the house (placed when stone 3's window opens), so the last third is the
-hardest. Stone 4 is announced `FINAL STONE`. Every change to the house is
+or knock it out, and a second guard stands in front of the house on the
+other side from the first (placed when stone 3's window opens): the
+straight draw down the middle stays open, the curled and angled lines a
+skilled player uses get narrower, so the last third is the hardest for the
+player taking the hard lines and no harder for a newcomer. (A guard on the
+centre line was tried and dropped: it gave a newcomer's straight draw 0 in
+one round in eight and halved the weak score.) Stone 4 is announced `FINAL STONE`. Every change to the house is
 said in words where it happens: the thrown stone's value, and `HOUSE +52` /
 `-40` when the total moves by something else (a raise, a knock-out); during
 the result `NEXT STONE IN 5` counts down.
@@ -318,10 +322,11 @@ perpendicular to travel, about 37 u of drift on a draw. Sweeping:
 friction 80 u/s^2 and curl at 40% while held. Stones collide as equal discs
 (restitution 0.9) in the same fixed steps, so takeouts and promotions happen.
 One guard stone per round, seeded at y 270 to 300, 40 to 70 u off centre,
-side seeded. A centre guard appears when stone 3's window opens: seeded y
-300 to 330, x 180 +- 6; if it would overlap a stone, it moves down the
-centre line in 4 u steps to the first free spot (the same on every phone
-that has the same stones, and pictures only for everyone else).
+side seeded. A second guard appears when stone 3's window opens, on the
+other side: seeded y 300 to 330, 45 to 60 u off centre; if it would overlap
+a stone, it moves away from the centre line in 4 u steps to the first free
+spot (the same on every phone that has the same stones, and pictures only
+for everyone else).
 
 **Scoring.** Higher wins. When the last stone settles (or at time-up), each
 of your stones whose edge touches the house scores `round(100 * (1 - d / 84))`
