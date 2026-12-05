@@ -9,5 +9,5 @@ export { CELL_W, CELL_H, GLYPH_W, GLYPH_H, GLYPHS, ICON, hasGlyph } from './font
 export { panel, button, bar, tag, nameTag, inkOn, type PanelOpts, type ButtonOpts, type Box } from './ui';
 export { drawGestureHint, gestureFrame, gestureLength, GESTURES, HINT_EXTENT, type GestureId, type GestureFrame, type HandState } from './hand';
 export { frameAt, blink, popStep } from './anim';
-// The rig (builder B): drawCharacter, drawHead and animLength are re-exported
-// here once rig/index.ts exists. animLength for a bare Anim is ./anim.
+// The rig (builder B): characters, animation lengths for named or bare anims.
+export { drawCharacter, drawHead, animLength, CHARACTER_DEFS, type DrawCharacterOptions } from './rig';
