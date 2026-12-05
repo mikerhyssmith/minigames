@@ -40,7 +40,7 @@ export async function play({ role }) {
   // of the pitches (the others it treats as a fastball of the current speed). The errors are fixed per pitch so a run
   // is steady: good misses two pitches on purpose (about 10 HR before jitter), poor is off by 25 to 55 ms now and then.
   const goodErr = [8, -14, 12, -9, 55, 6, -12, 10, -60, 7, -15, 10];
-  const poorErr = [20, -45, 30, -12, 15, 40, -25, 55, -35, 18, -50, 28];
+  const poorErr = [30, -45, 38, -40, 15, 40, -45, 55, -35, 45, -50, 40];
   const poorSees = [1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0];
   const fastball = (k) => (k < 2 ? 600 : Math.round(500 - (80 * (k - 2)) / 9));
   // The game clock window.__baseball.t() is continuous (the kit's session clock), so a tap is aimed at it directly:
@@ -49,10 +49,6 @@ export async function play({ role }) {
   // time at dispatch, the event's own stamp, and the t the game judged (the swing's touch).
   let stamp = 0;
   window.addEventListener('pointerdown', (e) => { stamp = e.timeStamp; }, true);
-  const longTasks = [];
-  try {
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) longTasks.push([Math.round(e.startTime - dbg().t() * 0 ), Math.round(e.duration)]); }).observe({ entryTypes: ['longtask'] });
-  } catch { /* not supported */ }
   const log = [];
   const seed = dbg().state.seed;
   const tapAt = (target) => new Promise((resolve) => {
@@ -82,7 +78,9 @@ export async function play({ role }) {
     }
     const sees = role === 'good' || p.flight === fastball(p.k) || poorSees[p.k] === 1;
     const flight = sees ? p.flight : fastball(p.k);
-    const aim = p.windupEnd + flight - SWING + (role === 'good' ? goodErr[p.k] : poorErr[p.k]);
+    // LEAD: a tap is only ever late (the page's own long frames delay the dispatch, never advance it), so both players
+    // aim 8 ms early to centre the delays on the window.
+    const aim = p.windupEnd + flight - SWING + (role === 'good' ? goodErr[p.k] : poorErr[p.k]) - 8;
     while (!T.gone() && dbg() && dbg().t() < aim - 150) await T.sleep(5);
     if (T.gone() || !dbg()) break;
     done.add(p.k);
@@ -97,5 +95,5 @@ export async function play({ role }) {
     });
   }
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);
-  return { log, seed, longTasks };
+  return { log, seed };
 }
