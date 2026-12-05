@@ -9,11 +9,39 @@ export interface RoomConnection {
   readonly status: ConnectionStatus;
 }
 
-const SYNC_PINGS = 5;
-const SYNC_SPACING_MS = 150;
-const RESYNC_MS = 30_000;
+// Clock sync (docs/netcode.md, iteration 3): a burst of pings when the socket opens, then one ping
+// every SYNC_EVERY_MS. The offset comes from the sample with the smallest round trip among the last
+// SYNC_WINDOW, the one least delayed by queueing. Samples are kept across pings, so the estimate only
+// gets better while the socket lives; a new socket starts afresh, as the path may have changed.
+const SYNC_PINGS = 8;
+const SYNC_SPACING_MS = 100;
+const SYNC_EVERY_MS = 5000;
+const SYNC_WINDOW = 24;
 const BACKOFF_START_MS = 500;
 const BACKOFF_MAX_MS = 5000;
+
+// The clock offset estimate: server time minus local time, from the sync sample with the smallest
+// round trip among the last SYNC_WINDOW. Pure, so it is unit tested.
+export class ClockSync {
+  private samples: { rtt: number; offset: number }[] = [];
+  offset = 0;
+
+  // t0: local send time, t1: server time in the reply, now: local receive time.
+  add(t0: number, t1: number, now: number): void {
+    const rtt = now - t0;
+    if (!(rtt >= 0) || !Number.isFinite(t1)) return;
+    this.samples.push({ rtt, offset: t1 - (t0 + rtt / 2) });
+    if (this.samples.length > SYNC_WINDOW) this.samples.shift();
+    let best = this.samples[0]!;
+    for (const x of this.samples) if (x.rtt < best.rtt) best = x;
+    this.offset = best.offset;
+  }
+
+  // A new socket: forget the samples (the path may have changed) but keep the offset until new ones come.
+  restart(): void {
+    this.samples = [];
+  }
+}
 
 export function roomSocketUrl(code: string, origin?: string): string {
   const base = origin ?? location.origin;
@@ -29,8 +57,7 @@ export function connectRoom(opts: {
   let ws: WebSocket | null = null;
   let status: ConnectionStatus = 'connecting';
   let stopped = false;
-  let offset = 0;
-  let bestRtt = Infinity;
+  const clock = new ClockSync();
   let backoff = BACKOFF_START_MS;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let syncTimers: ReturnType<typeof setTimeout>[] = [];
@@ -51,24 +78,22 @@ export function connectRoom(opts: {
     syncTimers = [];
   }
 
+  function ping(socket: WebSocket): void {
+    if (socket.readyState === 1) rawSend(socket, { type: 'sync', t0: Date.now() });
+  }
+
   function runSync(socket: WebSocket): void {
     clearSyncTimers();
-    bestRtt = Infinity; // forget old samples: the path may have changed
+    clock.restart();
     for (let i = 0; i < SYNC_PINGS; i++) {
       syncTimers.push(
-        setTimeout(() => {
-          if (socket.readyState === 1) rawSend(socket, { type: 'sync', t0: Date.now() });
-        }, i * SYNC_SPACING_MS),
+        setTimeout(() => ping(socket), i * SYNC_SPACING_MS),
       );
     }
   }
 
   function onSyncReply(msg: Extract<ServerMessage, { type: 'sync' }>): void {
-    const rtt = Date.now() - msg.t0;
-    if (rtt < bestRtt) {
-      bestRtt = rtt;
-      offset = msg.t1 - (msg.t0 + rtt / 2);
-    }
+    clock.add(msg.t0, msg.t1, Date.now());
   }
 
   function connect(): void {
@@ -83,9 +108,7 @@ export function connectRoom(opts: {
       rawSend(socket, opts.hello);
       runSync(socket);
       if (resyncTimer) clearInterval(resyncTimer);
-      resyncTimer = setInterval(() => {
-        if (socket.readyState === 1) runSync(socket);
-      }, RESYNC_MS);
+      resyncTimer = setInterval(() => ping(socket), SYNC_EVERY_MS);
     };
 
     socket.onmessage = (ev) => {
@@ -170,7 +193,7 @@ export function connectRoom(opts: {
     send(msg) {
       if (status === 'open' && ws && ws.readyState === 1) rawSend(ws, msg);
     },
-    serverNow: () => Date.now() + offset,
+    serverNow: () => Date.now() + clock.offset,
     close() {
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
       shutdown();

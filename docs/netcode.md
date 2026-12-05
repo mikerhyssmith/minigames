@@ -182,3 +182,35 @@ batch), ghost lag 151 ms (all of it the 150 ms interpolation delay).
 - **Cost**: none on the wire. A ghost that stops dead overshoots by at most
   100 ms of its speed (about 20 units at full drag speed, a little over one
   avatar radius) and then slides back as the next sample arrives.
+
+### 3. Clock error and start spread
+
+- **KPI**: start error, p95 over all phones (how far a phone's start of the
+  game is from the true `goAt`), `mixed`. Why: the whole design rests on every
+  phone starting at the same moment and judging time the same way; start
+  spread is the fairness of a race, and the clock also places every ghost and
+  every Crossfire circle. The e2e test allows 100 ms.
+- **Baseline** (4 rounds, lobby 1.5 s): start error 5 / 28 / 36 ms (p50 / p95
+  / max), start spread 45 ms mean, clock error p95 26.5 ms. With a 45 s lobby
+  (2 rounds), the case of a real party: start error p95 32 ms, spread 48.5 ms.
+  A longer lobby did not help, because every resync (every 30 s, 5 pings)
+  threw the earlier samples away.
+- **Change** (`src/client/connection.ts`): 8 pings 100 ms apart when the socket
+  opens, then one ping every 5 s (instead of 5 every 30 s: about the same
+  traffic), and the offset comes from the smallest round trip among the last 24
+  samples, kept across pings and forgotten only when a new socket opens. The
+  estimator is a small pure class, `ClockSync`, with unit tests.
+- **Result**:
+
+  | | start error p50 / p95 / max | start spread mean | clock error p95 |
+  |---|---|---|---|
+  | baseline, lobby 1.5 s (4 rounds) | 5 / 28 / 36 | 45 | 26.5 |
+  | new, lobby 1.5 s (4 rounds) | 3 / 18 / 29 | 26 | 12.5 |
+  | baseline, lobby 45 s (2 rounds) | 8 / 32 / 47 | 48.5 | 29 |
+  | **new, lobby 45 s (2 rounds)** | **3 / 10 / 18** | **20** | **10** |
+
+- **Cost**: none measurable (0.2 sync messages a second per phone, as before).
+- **What it cannot fix**: an asymmetric link. On `asym` (70 ms up, 20 ms down)
+  every phone is 25 ms early, which is (up - down) / 2 and invisible to any
+  ping-based sync. It is the same for every phone with the same kind of link,
+  so it moves the start more than it spreads it.

@@ -6,6 +6,7 @@
 //   node scripts/netbench.mjs                       12 phones + stage, profile "mixed", one round
 //   node scripts/netbench.mjs --profile wifi        every link the same profile (see PROFILES)
 //   node scripts/netbench.mjs --players 6 --runs 3  fewer phones, three rounds pooled
+//   node scripts/netbench.mjs --lobby 45                 sit 45 s in the lobby first (clock sync has longer)
 //   node scripts/netbench.mjs --drop                one phone loses its socket mid-round
 //   node scripts/netbench.mjs --url http://127.0.0.1:8787   use a running server (no CPU figure)
 //   node scripts/netbench.mjs --json out.json       also write the raw summary
@@ -46,6 +47,7 @@ const GAME = opt('--game', 'tiles');
 const DROP = flag('--drop');
 const JSON_OUT = opt('--json');
 const QUIET = flag('--quiet');
+const LOBBY_MS = Number(opt('--lobby', '1.5')) * 1000; // how long everyone sits in the lobby before the host starts
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => !QUIET && console.log('[netbench]', ...a);
@@ -174,7 +176,7 @@ async function oneRound(base, run) {
     if (i === 1) await c.wait('joined'); // the first player is the host
   }
   await Promise.all(phones.slice(1).map((c) => c.wait('joined')));
-  await sleep(1500); // let every phone finish its first clock sync, as a real lobby would
+  await sleep(LOBBY_MS); // a real lobby lasts a minute or two; --lobby to model that
   const metrics = [stage, ...phones].map((c) => c.wait('metrics', 90000));
   phones[0].send({ type: 'start', playlist: [GAME] });
   const round = await phones[0].wait('round');
@@ -231,6 +233,7 @@ function summarise(runs) {
     echoMs: { p50: pct(echo, 50), p95: pct(echo, 95), p99: pct(echo, 99) },
     clockErrMs: { p50: pct(clock, 50), p95: pct(clock, 95), max: Math.max(...clock) },
     startSpreadMs: { mean: spread.reduce((a, b) => a + b, 0) / spread.length, max: Math.max(...spread) },
+    startErrMs: { p50: pct(starts.flat().map(Math.abs), 50), p95: pct(starts.flat().map(Math.abs), 95), max: Math.max(...starts.flat().map(Math.abs)) },
     joinMs: { p50: pct(joins, 50), max: Math.max(...joins) },
     drop: drops.length ? { welcomeMs: Math.max(...drops.map((d) => d.welcomeMs ?? Infinity)), ghostsMs: Math.max(...drops.map((d) => d.ghostsMs ?? Infinity)) } : null,
     phoneRxBps: { mean: avg(rate(phones, 'rxBytes')), max: Math.max(...rate(phones, 'rxBytes')) },
@@ -256,6 +259,7 @@ function print(s) {
   L('echo to sender p50/p95/p99 ms', `${f0(s.echoMs.p50)} / ${f0(s.echoMs.p95)} / ${f0(s.echoMs.p99)}`);
   L('clock error |ms| p50/p95/max', `${f1(s.clockErrMs.p50)} / ${f1(s.clockErrMs.p95)} / ${f1(s.clockErrMs.max)}`);
   L('start spread ms mean/max', `${f1(s.startSpreadMs.mean)} / ${f1(s.startSpreadMs.max)}`);
+  L('start error |ms| p50/p95/max', `${f1(s.startErrMs.p50)} / ${f1(s.startErrMs.p95)} / ${f1(s.startErrMs.max)}`);
   L('join (socket to welcome) ms p50/max', `${f0(s.joinMs.p50)} / ${f0(s.joinMs.max)}`);
   if (s.drop) L('dropped socket: welcome / ghosts ms', `${f0(s.drop.welcomeMs)} / ${f0(s.drop.ghostsMs)}`);
   L('phone rx B/s mean/max', `${f0(s.phoneRxBps.mean)} / ${f0(s.phoneRxBps.max)}  (${f1(s.phoneRxMsgsPerS)} msg/s)`);
