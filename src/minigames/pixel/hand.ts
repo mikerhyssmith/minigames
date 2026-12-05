@@ -21,9 +21,9 @@ export type GestureId = (typeof GESTURES)[number];
 // A game may pass its own caption in play; this is the one the cards and the dev pages use.
 export const GESTURE_CAPTIONS: Record<GestureId, string> = {
   'pull-release': 'PULL BACK, LET GO',
-  'hold-sides': 'HOLD A SIDE',
+  'hold-sides': 'HOLD A SIDE TO TURN',
   drag: 'DRAG ACROSS',
-  'tap-spot': 'TAP THE SPOT',
+  'tap-spot': 'TAP WHERE IT GOES',
   'hold-drag-release': 'HOLD, DRAG, LET GO',
   'tap-timing': 'TAP IN TIME',
   'hold-modulate': 'HOLD AND LET GO',
@@ -76,10 +76,10 @@ const SCRIPTS: Record<GestureId, Script> = {
     start: [0, 0], reach: 0,
     segs: [[1000, 'up', 0, 0], [200, 'press', 0, 0], [200, 'release', 0, 0], [800, 'up', 0, 0]],
   },
-  // Hold, nudge up and down.
+  // Hold (the gauge fills), lift (it drains), hold again: the thumb stays where it is.
   'hold-modulate': {
     start: [0, 0], reach: 8,
-    segs: [[320, 'up', 0, 0], [360, 'hold', 0, 0], [360, 'hold', 0, -8], [520, 'hold', 0, 8], [360, 'hold', 0, 0], [200, 'release', 0, 0], [280, 'up', 0, 0]],
+    segs: [[120, 'up', 0, 0], [760, 'hold', 0, 0], [160, 'release', 0, 0], [280, 'up', 0, 0], [760, 'hold', 0, 0], [160, 'release', 0, 0], [160, 'up', 0, 0]],
   },
   // Two taps in a row, a pause, again.
   'tap-rhythm': {
@@ -296,8 +296,19 @@ function drawDemo(c: C, gesture: GestureId, t: number): void {
       const gx = px + 22;
       rect(c, gx - 2, py - 12, 5, 26, PAL.ink);
       rect(c, gx - 1, py - 11, 3, 24, PAL.navy);
-      const level = py + f.dy;
-      rect(c, gx - 1, level, 3, py + 13 - level, PAL.teal);
+      // The gauge follows the thumb: up while it is down, down while it is lifted.
+      // (One whole loop first, so the level is the same at the end of a loop as at its start.)
+      let power = 0;
+      for (const upTo of [Infinity, f.loopT]) {
+        let at = 0;
+        for (const [ms, state] of script.segs) {
+          const dt = Math.min(ms, Math.max(0, upTo - at));
+          power = Math.max(0, Math.min(1, power + (state === 'press' || state === 'hold' ? dt / 700 : -dt / 600)));
+          at += ms;
+        }
+      }
+      const level = py + 13 - Math.round(power * 24);
+      rect(c, gx - 1, level, 3, py + 13 - level, down ? PAL.teal : PAL.lavender);
       rect(c, gx - 3, level, 7, 1, PAL.white);
       break;
     }
