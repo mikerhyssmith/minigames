@@ -1,3 +1,552 @@
-// Breakaway: the rules go here (pure, no DOM). Replaced by the game's builder.
+// Breakaway rules: pure, seeded, no DOM and no kit. A runner runs up the pitch on his own at 190 u/s; the player's
+// drag moves him sideways (relative drag, capped at 280 u/s, applied in the same step, the excess dropped). A line of
+// defenders sets up 360 u ahead and chases him; each turns at most 200 degrees a second, so a sidestep made late,
+// when a defender has committed, beats him, and one made early lets him adjust. A tackle drives the runner back 4 m
+// and he goes again after a 1.2 s recycle; crossing the line is a try and a new attack starts 50 m out.
+//
+// Units are the arena's logical units (360 x 640), 1 m = 30 u. `y` is how far up the pitch the runner is in the
+// current attack (0 to ATTACK_LEN); the try line is at ATTACK_LEN. The phone draws the pitch scrolling with him.
+// Rivals are pictures: nothing here reads another player's message (see the result helpers at the end).
 
-export const STUB = true;
+import { createRng, type Rng } from '../../shared/rng';
+import type { GameMessage } from '../types';
+import type { PlayerResult, ResultSpec } from '../kit/sports';
+
+// ---------------------------------------------------------------- the numbers
+export const DURATION_MS = 40000;
+export const STEP_MS = 1000 / 60;
+export const M = 30;                    // units in a metre
+export const ATTACK_LEN = 1500;         // 50 m
+export const FIELD_L = 20;              // the touchlines
+export const FIELD_R = 340;
+export const START_X = 180;
+export const RUN_SPEED = 190;
+export const RUN_UP_MS = 400;           // he sets off from standing (the mark, or getting up) and reaches full speed in this long
+export const DRAG_CAP = 280;            // u/s
+export const LINE_GAP = 360;            // a new line sets up this far in front of the runner
+export const TACKLE_R = 22;
+export const DRIVE_BACK = 4 * M;        // 120 u
+export const RECYCLE_MS = 1200;
+export const TRY_PAUSE_MS = 1500;
+export const TOUCH_WARN = 30;           // TOUCHLINE! within this many u of a touchline
+export const TOUCH_RESTART = 90;        // after touch the ball is brought this far in
+export const TURN_RATE = (200 * Math.PI) / 180; // rad/s
+export const LEAD_SMOOTH_S = 0.2;       // the lateral speed defenders lead by is smoothed over about this long
+export const POSE_SMOOTH_S = 0.08;      // the sidestep pose reads a quicker smoothing
+export const LEAD_S = 0.3;              // a defender aims at where the runner will be in 0.3 s
+export const MAX_DEFENDERS = 6;
+export const LAST_TEN_MS = 30000;
+export const LAST_TEN_LABEL_MS = 2000;
+export const TRY_LABEL_MS = 1500;
+export const TACKLE_LABEL_MS = RECYCLE_MS;
+export const GETUP_AT_MS = 480;         // the recycle: `tackled` until here, then `getUp` (720 ms) to the end
+export const DIVE_MS = 800;             // the try pause: `tryDive` until here, then `cheer`
+export const BACK_STEPS = 4;            // the drive-back is shown in this many steps
+export const BACK_STEP_MS = 75;
+export const FORM_MS = 180;             // a new line is drawn dithered this long, then solid
+export const HINT_RETURN_MS = 3000;     // the drag hint comes back after this long without a drag
+export const MORE_NOTE_MS = 3000;       // attack 2's `MORE TACKLERS EACH TRY`
+export const PAR_TRIES = 2;
+export const PAR_SCORE = 20000;         // meta.par (test/minigames/rugby.test.ts checks they agree)
+export const SIDESTEP_POSE = DRAG_CAP / 2;
+export const SCORE_MAX = 50300;         // meta.scoreRange[1]
+
+// The very first line is two defenders standing still in the middle, the same on every phone and every seed: he must go
+// round them, but nothing can cost anything for the first two seconds, the time he needs to reach them (T3). Every
+// other line is seeded.
+export const FIRST_LINE_X = [164, 212] as const;
+
+// ---------------------------------------------------------------- poses
+// Ghost pose codes: this table indexes the rig's anim names (the code is what a ghost's `s` carries).
+export const POSES = ['carryIdle', 'carryRun', 'sidestepLeft', 'sidestepRight', 'tackled', 'getUp', 'tryDive', 'cheer', 'slump'] as const;
+export type PoseName = (typeof POSES)[number];
+export const poseCodeOf = (name: PoseName): number => POSES.indexOf(name);
+export const poseName = (code: number): PoseName => POSES[Math.max(0, Math.min(POSES.length - 1, Math.round(code)))]!;
+
+// ---------------------------------------------------------------- the line
+export const defendersIn = (attack: number): number => Math.min(MAX_DEFENDERS, attack + 1);
+
+// Defender speed range by attack (u/s): slow in attack 1, nearer the top of 150 to 210 from attack 3.
+export function speedRange(attack: number): [number, number] {
+  if (attack <= 1) return [150, 156];
+  if (attack === 2) return [154, 170];
+  if (attack === 3) return [198, 210];
+  return [206, 210];
+}
+
+// Half the width of the line, about the middle of the pitch: the line closes in each attack, so the gaps are small
+// and a sidestep has to be bigger to get round it (the line's angles tighten).
+export const halfWidthOf = (attack: number): number => [140, 126, 92, 78, 68, 60][Math.min(5, Math.max(0, attack - 1))]!;
+
+// How far the line is staggered in depth (half the range, u): later lines come at him in waves, so a second defender
+// arrives soon after the first.
+export const depthOf = (attack: number): number => [24, 30, 80, 90, 100, 100][Math.min(5, Math.max(0, attack - 1))]!;
+
+// How loosely the line is spread: a fraction of the slot width. Tighter (more even, smaller gaps) each attack.
+export function spreadOf(attack: number): number {
+  return attack <= 1 ? 0.5 : attack === 2 ? 0.4 : attack === 3 ? 0.05 : 0.02;
+}
+
+export interface Defender {
+  id: number;
+  x: number;
+  y: number;
+  a: number;          // heading in radians: 0 is straight down the pitch at the runner, positive towards +x
+  speed: number;      // u/s
+  fixed: boolean;     // stands still (the first line)
+  passed: boolean;    // the runner is past: it runs on off the bottom and stops mattering
+  born: number;       // game time the line formed
+  lungeAt: number | null;
+}
+
+// A seed for one line: (seed, attack, line) always gives the same line.
+export function lineSeed(seed: number, attack: number, line: number): number {
+  let h = (seed >>> 0) ^ 0x9e3779b9;
+  h = Math.imul(h ^ (attack * 0x85ebca6b), 0xc2b2ae35) >>> 0;
+  h = Math.imul(h ^ (line * 0x27d4eb2f), 0x165667b1) >>> 0;
+  return (h ^ (h >>> 15)) >>> 0;
+}
+
+export interface LineSpec {
+  x: number;
+  dy: number;        // depth offset from the line's base, u
+  speed: number;
+  fixed: boolean;
+}
+
+// The line for (seed, attack, line): where each defender stands and how fast he runs. Pure.
+export function lineSpecs(seed: number, attack: number, line: number): LineSpec[] {
+  if (attack === 1 && line === 1) return FIRST_LINE_X.map((x) => ({ x, dy: 0, speed: 0, fixed: true }));
+  const rng: Rng = createRng(lineSeed(seed, attack, line));
+  const n = defendersIn(attack);
+  const half = halfWidthOf(attack);
+  const lo = START_X - half;
+  const hi = START_X + half;
+  const slot = (hi - lo) / n;
+  const spread = spreadOf(attack);
+  const [s0, s1] = speedRange(attack);
+  const xs: number[] = [];
+  for (let i = 0; i < n; i++) xs.push(lo + slot * (i + 0.5) + (rng.next() - 0.5) * 2 * slot * spread * 0.5);
+  // never closer than 30 u side by side
+  for (let i = 1; i < n; i++) if (xs[i]! - xs[i - 1]! < 30) xs[i] = xs[i - 1]! + 30;
+  return xs.map((x) => ({ x: Math.round(x), dy: Math.round((rng.next() - 0.5) * 2 * depthOf(attack)), speed: Math.round(s0 + rng.next() * (s1 - s0)), fixed: false }));
+}
+
+// ---------------------------------------------------------------- the state
+export type Tone = 'good' | 'warn' | 'bad';
+export type Mode = 'run' | 'recycle' | 'try' | 'over';
+
+export interface Label {
+  text: string;
+  sub: string;
+  tone: Tone;
+  at: number;
+  life: number;
+}
+
+export interface AttackLog {
+  attack: number;
+  startedAt: number;
+  triedAt: number | null;
+}
+
+export interface RugbyState {
+  seed: number;
+  t: number;
+  steps: number;
+  mode: Mode;
+  modeAt: number;           // game time this mode began
+  runFrom: number;          // game time he last set off (the run-up counts from here)
+  resumeAt: number;         // a phone that reloaded holds the world still until here
+  x: number;
+  y: number;
+  vx: number;               // lateral speed applied in the last step, u/s
+  vxs: number;              // the same, smoothed over about 0.08 s (the sidestep pose)
+  vxl: number;              // the same, smoothed over about 0.2 s (what the defenders lead by)
+  pending: number;          // drag since the last step
+  attack: number;
+  line: number;             // the line in front of the runner (1-based within the attack)
+  tries: number;
+  defenders: Defender[];    // the line he is facing
+  gone: Defender[];         // lines he has passed, still running off the bottom
+  nextId: number;
+  tackler: Defender | null; // the defender who made the last tackle (drawn lunging over the runner)
+  tackleY: number;          // where the last tackle happened (before the drive-back)
+  backU: number;            // how far it drove him back
+  phaseStartY: number;
+  draggedThisPhase: boolean;
+  everDragged: boolean;
+  lastDragAt: number;       // game time of the last drag (the hint comes back after 3 s without one)
+  hint: boolean;            // the drag hint is up
+  labels: Label[];
+  moreAt: number | null;    // when attack 2's note began
+  attacks: AttackLog[];
+  tackles: number;
+  touches: number;
+  lastEventAt: number;
+}
+
+export function createState(seed: number): RugbyState {
+  const s: RugbyState = {
+    seed, t: 0, steps: 0, mode: 'run', modeAt: 0, runFrom: 0, resumeAt: 0,
+    x: START_X, y: 0, vx: 0, vxs: 0, vxl: 0, pending: 0, attack: 1, line: 1, tries: 0,
+    defenders: [], gone: [], nextId: 1, tackler: null, tackleY: 0, backU: 0, phaseStartY: 0,
+    draggedThisPhase: false, everDragged: false, lastDragAt: 0, hint: true, labels: [], moreAt: null,
+    attacks: [{ attack: 1, startedAt: 0, triedAt: null }], tackles: 0, touches: 0, lastEventAt: -1e9,
+  };
+  spawnLine(s);
+  return s;
+}
+
+// A new line of defenders LINE_GAP ahead of the runner, standing set at the moment it forms.
+export function spawnLine(s: RugbyState): void {
+  const base = s.y + LINE_GAP;
+  s.defenders = lineSpecs(s.seed, s.attack, s.line).map((sp) => {
+    const y = base + sp.dy;
+    const a = sp.fixed ? 0 : Math.atan2(s.x - sp.x, y - s.y);
+    return { id: s.nextId++, x: sp.x, y, a, speed: sp.speed, fixed: sp.fixed, passed: false, born: s.t, lungeAt: null };
+  });
+  s.phaseStartY = s.y;
+}
+
+// ---------------------------------------------------------------- scoring
+// Net ground in whole metres: 50 per try plus how far up the current attack he is (drive-backs count against it).
+export const groundU = (s: RugbyState): number => (s.mode === 'try' ? 0 : s.y);
+export const metresOf = (s: RugbyState): number => s.tries * 50 + Math.max(0, Math.floor(groundU(s) / M));
+export const scoreOf = (s: RugbyState): number => s.tries * 10000 + metresOf(s);
+export const dLineOf = (s: RugbyState): number => (s.mode === 'try' ? 0 : Math.max(0, Math.round(ATTACK_LEN - s.y)));
+export const scoreFrom = (tries: number, metres: number): number => tries * 10000 + metres;
+// The score of someone `dLine` units from the line in an attack, with `tries` so far (a rival's live score).
+export const liveScore = (tries: number, dLine: number): number =>
+  scoreFrom(tries, tries * 50 + Math.max(0, Math.min(50, Math.floor((ATTACK_LEN - dLine) / M))));
+export const triesWord = (n: number): string => (n === 1 ? 'try' : 'tries');
+export const scoreText = (score: number): string => `${Math.floor(score / 10000)} ${triesWord(Math.floor(score / 10000))} ${score % 10000}m`;
+
+export function poseOf(s: RugbyState): PoseName {
+  if (s.mode === 'recycle') return s.t - s.modeAt < GETUP_AT_MS ? 'tackled' : 'getUp';
+  if (s.mode === 'try') return s.t - s.modeAt < DIVE_MS ? 'tryDive' : 'cheer';
+  if (s.mode === 'over') return s.tries > 0 ? 'cheer' : 'slump';
+  if (s.vxs > SIDESTEP_POSE) return 'sidestepRight';
+  if (s.vxs < -SIDESTEP_POSE) return 'sidestepLeft';
+  return 'carryRun';
+}
+
+// His speed now: 190 u/s, built up over RUN_UP_MS from the moment he sets off.
+export const runSpeed = (s: RugbyState): number => RUN_SPEED * Math.max(0, Math.min(1, (s.t - s.runFrom) / RUN_UP_MS));
+
+// ---------------------------------------------------------------- input
+// Relative drag: the finger's horizontal movement since the last step. The runner follows it at once, up to the cap;
+// whatever is beyond the cap is dropped, not stored.
+export function addDrag(s: RugbyState, dx: number): void {
+  if (s.mode === 'run') s.pending += dx;
+}
+
+// ---------------------------------------------------------------- labels
+const LABEL_KEEP = 4;
+
+function say(s: RugbyState, text: string, sub: string, tone: Tone, life: number): void {
+  s.labels.push({ text, sub, tone, at: s.t, life });
+  if (s.labels.length > LABEL_KEEP) s.labels.shift();
+}
+
+// The one banner showing now (the newest that is still alive), or null: a newer one replaces an older one.
+export function bannerAt(s: RugbyState, now: number): Label | null {
+  for (let i = s.labels.length - 1; i >= 0; i--) {
+    const l = s.labels[i]!;
+    if (now >= l.at && now - l.at < l.life) return l;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- events
+export type RugbyEvent =
+  | { kind: 'tackle'; touch: boolean; gained: number; back: number }
+  | { kind: 'try' }
+  | { kind: 'attack' }
+  | { kind: 'line' }
+  | { kind: 'timeup' };
+
+const wrap = (a: number): number => {
+  let d = a;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return d;
+};
+
+// One defender's step: runs on his heading at his speed, turning towards the runner's place 0.3 s ahead at no more
+// than the turn rate. A defender with the runner behind him keeps his heading.
+export function stepDefender(d: Defender, rx: number, ry: number, rvx: number, dt: number, chase: boolean): void {
+  if (d.fixed) return;
+  if (chase) {
+    const tx = rx + rvx * LEAD_S;
+    const ty = ry + RUN_SPEED * LEAD_S;
+    const dy = d.y - ty;
+    if (dy > 4) {
+      const want = Math.atan2(tx - d.x, dy);
+      const diff = wrap(want - d.a);
+      const lim = TURN_RATE * dt;
+      d.a += Math.max(-lim, Math.min(lim, diff));
+    }
+  }
+  d.x += Math.sin(d.a) * d.speed * dt;
+  d.y -= Math.cos(d.a) * d.speed * dt;
+}
+
+function beginRecycle(s: RugbyState, touch: boolean): void {
+  const yBefore = s.y;
+  const back = Math.min(DRIVE_BACK, s.y);
+  s.tackleY = yBefore;
+  s.backU = back;
+  s.y = yBefore - back;
+  const gained = Math.round((yBefore - s.phaseStartY) / M);
+  if (touch) s.x = Math.max(FIELD_L + TOUCH_RESTART, Math.min(FIELD_R - TOUCH_RESTART, s.x));
+  s.vx = 0;
+  s.vxs = 0;
+  s.vxl = 0;
+  s.pending = 0;
+  s.mode = 'recycle';
+  s.modeAt = s.t;
+  s.hint = s.hint || !s.draggedThisPhase;
+  const backM = Math.round(back / M);
+  const ground = `${gained >= 0 ? '+' : ''}${gained} m${backM > 0 ? `, BACK ${backM} m` : ''}`;
+  say(s, touch ? 'TOUCH' : 'TACKLED', touch ? `OUT WIDE, ${backM > 0 ? `BACK ${backM} m` : 'AT THE START'}` : ground, 'bad', TACKLE_LABEL_MS);
+  s.gone = s.gone.filter((d) => d.y > s.y - 400);
+  // The next line forms now, standing, and starts to run when he does.
+  s.line += 1;
+  spawnLine(s);
+  s.draggedThisPhase = false;
+}
+
+// Advances one step of dtMs; `t` is game time at the end of the step. Returns what happened. Call addDrag first.
+export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
+  const events: RugbyEvent[] = [];
+  s.steps++;
+  s.t = s.steps * STEP_MS;
+  const dt = dtMs / 1000;
+  if (s.mode === 'over') return events;
+  if (s.t < s.resumeAt) {
+    s.pending = 0;
+    return events;
+  }
+  // ---- the clock: time up
+  if (s.t >= DURATION_MS - 1e-6) {
+    if (s.mode === 'try') s.y = 0; // the try is counted already
+    s.mode = 'over';
+    s.modeAt = s.t;
+    s.pending = 0;
+    s.vx = s.vxs = s.vxl = 0;
+    events.push({ kind: 'timeup' });
+    return events;
+  }
+  // ---- last ten seconds
+  if (s.t >= LAST_TEN_MS && s.t - dtMs < LAST_TEN_MS) say(s, 'LAST 10 SECONDS', '', 'warn', LAST_TEN_LABEL_MS);
+
+  // old lines run on, off the bottom
+  for (const d of s.gone) stepDefender(d, 0, 0, 0, dt, false);
+  s.gone = s.gone.filter((d) => d.y > s.y - 400 && d.x > -60 && d.x < 420);
+
+  if (s.mode === 'recycle') {
+    if (s.t - s.modeAt >= RECYCLE_MS - 1e-6) {
+      s.mode = 'run';
+      s.modeAt = s.t;
+      s.runFrom = s.t;
+      s.tackler = null;
+      events.push({ kind: 'line' });
+    }
+    return events;
+  }
+  if (s.mode === 'try') {
+    if (s.t - s.modeAt >= TRY_PAUSE_MS - 1e-6) {
+      s.attack += 1;
+      s.line = 1;
+      s.y = 0;
+      s.x = START_X;
+      s.vx = s.vxs = s.vxl = 0;
+      s.mode = 'run';
+      s.modeAt = s.t;
+      s.runFrom = s.t;
+      s.gone = [];
+      s.tackler = null;
+      s.draggedThisPhase = false;
+      s.attacks.push({ attack: s.attack, startedAt: s.t, triedAt: null });
+      spawnLine(s);
+      if (s.attack === 2) s.moreAt = s.t;
+      events.push({ kind: 'attack' });
+    }
+    return events;
+  }
+
+  // ---- running
+  const allowed = DRAG_CAP * dt;
+  const move = Math.max(-allowed, Math.min(allowed, s.pending));
+  s.pending = 0;
+  if (move !== 0) {
+    s.draggedThisPhase = true;
+    s.everDragged = true;
+    s.lastDragAt = s.t;
+    s.hint = false;
+  }
+  s.x = Math.max(FIELD_L, Math.min(FIELD_R, s.x + move));
+  s.vx = move / dt;
+  s.vxs += (s.vx - s.vxs) * (1 - Math.exp(-dt / POSE_SMOOTH_S));
+  s.vxl += (s.vx - s.vxl) * (1 - Math.exp(-dt / LEAD_SMOOTH_S));
+  s.y += runSpeed(s) * dt;
+
+  for (const d of s.defenders) stepDefender(d, s.x, s.y, s.vxl, dt, !d.passed);
+
+  // try first: the ball is over the line
+  if (s.y >= ATTACK_LEN) {
+    s.y = ATTACK_LEN;
+    s.tries += 1;
+    s.mode = 'try';
+    s.modeAt = s.t;
+    s.vx = s.vxs = s.vxl = 0;
+    s.gone.push(...s.defenders);
+    s.defenders = [];
+    s.attacks[s.attacks.length - 1]!.triedAt = s.t;
+    s.lastEventAt = s.t;
+    say(s, 'TRY!', '+1 TRY', 'good', TRY_LABEL_MS);
+    events.push({ kind: 'try' });
+    return events;
+  }
+  // a tackle: a defender's centre within 22 u
+  for (const d of s.defenders) {
+    if (d.passed) continue;
+    if (Math.hypot(d.x - s.x, d.y - s.y) <= TACKLE_R) {
+      d.lungeAt = s.t;
+      s.tackler = d;
+      s.tackles += 1;
+      const yBefore = s.y;
+      const gained = Math.round((yBefore - s.phaseStartY) / M);
+      beginRecycle(s, false);
+      s.lastEventAt = s.t;
+      events.push({ kind: 'tackle', touch: false, gained, back: Math.round(s.backU / M) });
+      return events;
+    }
+  }
+  // touch: the centre reaches a touchline
+  if (s.x <= FIELD_L || s.x >= FIELD_R) {
+    s.touches += 1;
+    s.tackler = null;
+    const gained = Math.round((s.y - s.phaseStartY) / M);
+    beginRecycle(s, true);
+    s.lastEventAt = s.t;
+    events.push({ kind: 'tackle', touch: true, gained, back: Math.round(s.backU / M) });
+    return events;
+  }
+  // passed defenders stop mattering; when the whole line is behind him the next one forms
+  let all = s.defenders.length > 0;
+  for (const d of s.defenders) {
+    if (!d.passed && d.y < s.y - TACKLE_R) d.passed = true;
+    if (!d.passed) all = false;
+  }
+  if (all) {
+    s.gone.push(...s.defenders);
+    s.line += 1;
+    spawnLine(s);
+    s.draggedThisPhase = false;
+    events.push({ kind: 'line' });
+  }
+  return events;
+}
+
+// The runner is within TOUCH_WARN of a touchline (the words TOUCHLINE! show).
+export const nearTouch = (s: RugbyState): boolean => s.mode === 'run' && (s.x - FIELD_L < TOUCH_WARN || FIELD_R - s.x < TOUCH_WARN);
+
+// The defender who has picked him out: the nearest one still to come.
+export function pickedOut(s: RugbyState): Defender | null {
+  let best: Defender | null = null;
+  let bd = Infinity;
+  for (const d of s.defenders) {
+    if (d.passed || d.fixed || d.y < s.y) continue;
+    const dist = Math.hypot(d.x - s.x, d.y - s.y);
+    if (dist < bd) {
+      bd = dist;
+      best = d;
+    }
+  }
+  return best;
+}
+
+// Where the display puts the runner's y while the drive-back plays out (stepped, not smooth): `backU` units behind
+// his real place at the tackle, in BACK_STEPS steps to nothing.
+export function viewBack(s: RugbyState, now: number): number {
+  if (s.mode !== 'recycle') return 0;
+  const k = Math.min(BACK_STEPS, Math.floor((now - s.modeAt) / BACK_STEP_MS));
+  return s.backU * (1 - k / BACK_STEPS);
+}
+
+// ---------------------------------------------------------------- results on the channel
+// ['r', tries, metres, total, attack, line, y, final?]: on every tackle, touch and try, and once at the end of the
+// round (final = 1). attack, line and y are where the round carries on from (after a try the next attack at 0).
+export const RESULT_TAG = 'r';
+
+export function resultMessage(s: RugbyState, final = false): unknown[] {
+  const afterTry = s.mode === 'try' && !final;
+  const attack = afterTry ? s.attack + 1 : s.attack;
+  const line = afterTry ? 1 : s.line;
+  const y = afterTry ? 0 : Math.round(s.y);
+  const metres = metresOf(s);
+  const msg: unknown[] = [RESULT_TAG, s.tries, metres, scoreFrom(s.tries, metres), attack, line, y];
+  if (final) msg.push(1);
+  return msg;
+}
+
+export interface ParsedResult {
+  tries: number;
+  metres: number;
+  total: number;
+  attack: number;
+  line: number;
+  y: number;
+  final: boolean;
+}
+
+export function parseResult(data: unknown): ParsedResult | null {
+  if (!Array.isArray(data) || data[0] !== RESULT_TAG) return null;
+  const [, tries, metres, total, attack, line, y, final] = data as unknown[];
+  for (const v of [tries, metres, total]) if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  const n = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : d);
+  return {
+    tries: Math.round(tries as number), metres: Math.round(metres as number), total: Math.round(total as number),
+    attack: Math.max(1, n(attack, 1)), line: Math.max(1, n(line, 1)), y: Math.max(0, Math.min(ATTACK_LEN, n(y, 0))), final: final === 1,
+  };
+}
+
+export const resultSpec: ResultSpec = {
+  direction: 'higher-wins',
+  fold(prev: PlayerResult | undefined, m: GameMessage): PlayerResult | undefined {
+    const r = parseResult(m.data);
+    if (!r) return undefined;
+    if (prev?.done) return undefined; // the final result stands
+    return { score: r.total, text: `${r.tries} ${triesWord(r.tries)} ${r.metres}m`, attempts: r.attack, done: r.final };
+  },
+};
+
+// A phone that reloads mid-round: rebuild from this player's latest own result (the channel's replay carries them).
+// The tries, the attack, the line and the place come back, and the world holds still until `nowMs` (where the shared
+// clock is now) and then the runner goes again from a recycle, so the catch-up never sends a result again and never
+// reports less than he had. Call it before the first step.
+export function restoreFromResult(s: RugbyState, r: ParsedResult, nowMs: number): void {
+  if (s.steps > 0 || r.final) return;
+  s.tries = r.tries;
+  s.attack = r.attack;
+  s.line = r.line;
+  s.y = r.y;
+  s.x = START_X;
+  s.vx = s.vxs = s.vxl = 0;
+  s.mode = 'recycle';
+  s.modeAt = nowMs;
+  s.runFrom = nowMs;
+  s.resumeAt = nowMs;
+  s.backU = 0;
+  s.everDragged = true; // he has played already
+  s.hint = false;
+  s.gone = [];
+  s.tackler = null;
+  s.attacks = [{ attack: r.attack, startedAt: nowMs, triedAt: null }];
+  s.moreAt = null;
+  s.labels = [];
+  // the line he would have met next
+  spawnLine(s);
+}

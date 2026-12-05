@@ -1,8 +1,75 @@
 // rugby: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
-// A stub: it reports nothing until time-up and scores 0.
+// A bot runs attacks of 50 m: it says where it is (['g', x, metres-to-the-line in units, pose code], volatile), says a
+// result when it scores a try (['r', tries, metres, total, attack, line, y], the message src/minigames/rugby/logic.ts
+// builds) and a final result at time-up. Self-contained: the few constants mirror logic.ts (ATTACK_LEN, metres are
+// 50 per try plus the ground made in the attack in hand, 30 u to the metre, pose codes carryRun = 1, sidestepLeft = 2,
+// sidestepRight = 3, tackled = 4, tryDive = 6, cheer = 7).
 
-// What a bot does over a round of durationMs: when it reports, what score, and its progress
-// (0..1) on the way. Returns { at, score, progress }.
+const ATTACK_LEN = 1500;
+const M = 30;
+
+// A small seeded generator so the plan and the sender agree without sharing state.
+function lcg(seed) {
+  let a = (Number(String(seed).replace(/\D/g, '').slice(0, 9)) || 1) >>> 0;
+  return () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
+}
+
 export function plan(durationMs, { rand, randInt }) {
-  return { at: durationMs + randInt(0, 80), score: 0, progress: 0 }; // reports just after time-up
+  const r = rand();
+  const tries = r < 0.1 ? 0 : r < 0.35 ? 1 : r < 0.7 ? 2 : r < 0.95 ? 3 : 4;
+  const extra = randInt(0, 44); // net metres into the attack in hand
+  const score = tries * 10000 + tries * 50 + extra;
+  return { at: durationMs + randInt(0, 80), score, progress: 1, tries, extra };
+}
+
+export function sender({ plan: p, seed, durationMs }) {
+  const rand = lcg(seed);
+  const total = durationMs ?? 40000;
+  const tries = p.tries ?? Math.floor(p.score / 10000);
+  const extra = p.extra ?? Math.max(0, (p.score % 10000) - tries * 50);
+  const lag = 1500 + rand() * 1500; // the first set-off
+  // each attack takes about the same time, with a share of tackles on the way (the runner steps back now and then)
+  const period = tries > 0 ? (total - 3000 - lag) / (tries + extra / 50) : total;
+  const phase = rand() * 6;
+  const triesAt = Array.from({ length: tries }, (_, k) => lag + (k + 1) * period * (0.92 + 0.08 * rand()));
+  const sent = new Set();
+  const whereAt = (t) => {
+    // attack number and progress through it
+    let k = 0;
+    while (k < tries && t >= triesAt[k]) k++;
+    const start = k === 0 ? lag : triesAt[k - 1] + 1500;
+    const end = k < tries ? triesAt[k] : start + period * (extra / 50);
+    const u = t < start ? 0 : Math.min(1, (t - start) / Math.max(1, end - start));
+    const y = k < tries ? u * ATTACK_LEN : u * extra * M;
+    const saw = Math.sin(t / 700 + phase) > 0.97 ? 1 : 0;
+    const moving = t >= start;
+    const justScored = k > 0 && t >= triesAt[k - 1] && t < triesAt[k - 1] + 1500;
+    return { k, y: justScored ? 0 : Math.max(0, y - 60 * saw), moving, justScored };
+  };
+  let ended = false;
+  return {
+    tick(elapsed, say) {
+      if (ended || elapsed < 0) return;
+      const w = whereAt(elapsed);
+      for (let k = 0; k < tries; k++) {
+        if (elapsed >= triesAt[k] && !sent.has(k)) {
+          sent.add(k);
+          const metres = (k + 1) * 50;
+          say(['r', k + 1, metres, (k + 1) * 10000 + metres, k + 2, 1, 0]);
+        }
+      }
+      const x = Math.round(180 + 120 * Math.sin(elapsed / 1100 + phase));
+      const code = w.justScored ? (elapsed - triesAt[w.k - 1] < 800 ? 6 : 7) : !w.moving ? 0 : Math.cos(elapsed / 1100 + phase) > 0.6 ? 2 : Math.cos(elapsed / 1100 + phase) < -0.6 ? 3 : 1;
+      say(['g', x, w.justScored ? 0 : Math.round(ATTACK_LEN - w.y), code], true);
+    },
+    finish(say) {
+      if (ended) return;
+      ended = true;
+      const metres = tries * 50 + extra;
+      say(['r', tries, metres, tries * 10000 + metres, tries + 1, 1, extra * M, 1]);
+    },
+    result() {
+      return { score: p.score, progress: 1 };
+    },
+  };
 }
