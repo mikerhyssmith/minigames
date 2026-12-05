@@ -231,7 +231,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       shadow(c, x, feetOf(lane) + 1, big ? 14 : 8);
       drawCharacter(c, x, feetOf(lane), { character: p.character as never, colour: p.colour, anim: POSE_ANIM[r.code], t: r.animT, view: 'side', size });
       // up to six runners carry their name; beyond that the lane graphic on the left is the name
-      if (big) tags.push({ x: x - Math.floor((textWidth(p.name.slice(0, 8)) + 4) / 2), y: feetOf(lane) - 36, label: p.name.slice(0, 8).toUpperCase(), colour: teamRamp(p.colour).mid });
+      if (big) tags.push({ x: Math.max(X0 - 4, x - Math.floor((textWidth(p.name.slice(0, 8)) + 4) / 2)), y: feetOf(lane) - 36, label: p.name.slice(0, 8).toUpperCase(), colour: teamRamp(p.colour).mid });
     });
     const taken: Array<[number, number, number, number]> = [];
     for (const g of tags.reverse()) {
