@@ -1,3 +1,534 @@
-// 100 Metres: the rules go here (pure, no DOM). Replaced by the game's builder.
+// 100 Metres rules: pure, seeded, no DOM and no kit. Three races on a shared schedule (the same set and gun on every
+// phone), each judged from the presses alone: the first press after the gun starts the runner, then every press is a
+// stride that should land on the beat. A runner's speed changes only at a beat (a hit pushes it up, a missed beat
+// decays it, a press off the beat stumbles), so a press is judged at the moment it was made: `press(s, at)` first
+// runs the race up to `at`, whichever frame the touch was noticed in.
+//
+// Rivals never enter these rules (S6): the only things here that read the channel are `restore` (your own finished
+// races, from your own replayed results) and the result helpers at the end, which the strip and the stage use.
 
-export const STUB = true;
+import { createRng } from '../../shared/rng';
+import type { GameMessage } from '../types';
+import type { PlayerResult, ResultSpec } from '../kit/sports';
+
+// ---------------------------------------------------------------- the schedule (game time, ms)
+export const RACES = 3;
+export const WINDOW_MS = 14000;       // race k's window opens at FIRST_WINDOW + k * WINDOW_MS, on every phone at once
+export const FIRST_WINDOW = 500;
+export const SET_AFTER_MS = 1500;     // ON YOUR MARKS from the window's start; SET this long after it
+export const GUN_MIN_MS = 800;        // the gun comes 800 to 1500 ms after SET, seeded per race
+export const GUN_SPAN_MS = 700;
+export const CUTOFF_MS = 10500;       // a race is over this long after the gun, finished or not
+export const STEP_MS = 1000 / 60;     // the kit's fixed step (test/minigames/sprint.test.ts checks)
+export const FALSE_START_MS = 500;    // a false-starter's runner leaves this long after the gun
+export const FINAL_BANNER_MS = 2000;
+
+export const TRACK_M = 100;
+export const OVERRUN_M = 12;          // the track goes on past the line, for the slowing down
+
+export const windowStart = (k: number): number => FIRST_WINDOW + k * WINDOW_MS;
+
+export interface RaceTimes {
+  start: number;   // the window opens: ON YOUR MARKS
+  set: number;     // SET
+  gun: number;
+  cutoff: number;  // gun + CUTOFF_MS
+  end: number;     // the next window opens (the last race: the end of the round)
+}
+
+// The same on every phone and on the stage. Only the gun's delay is seeded.
+export function buildSchedule(seed: number): RaceTimes[] {
+  const rng = createRng(seed);
+  const out: RaceTimes[] = [];
+  for (let k = 0; k < RACES; k++) {
+    const start = windowStart(k);
+    const set = start + SET_AFTER_MS;
+    const gun = set + GUN_MIN_MS + rng.int(GUN_SPAN_MS + 1);
+    out.push({ start, set, gun, cutoff: gun + CUTOFF_MS, end: start + WINDOW_MS });
+  }
+  return out;
+}
+
+// Which race's window game time t is in (0..2; before the first it is 0, the last runs on to the end of the round).
+export function raceAt(t: number): number {
+  return Math.min(RACES - 1, Math.max(0, Math.floor((t - FIRST_WINDOW + 1e-6) / WINDOW_MS)));
+}
+
+// ---------------------------------------------------------------- the stride model
+// A tap is a stride. The period between beats falls linearly with speed: PERIOD_STILL at a standstill, PERIOD_TOP at
+// TOP_SPEED. Distances and times are tuned in test/minigames/sprint.test.ts: all perfect about 8.0 s, all good about
+// 9.0 s, a weak player about 10 s.
+export const TOP_SPEED = 15;          // m/s: perfect strides push towards this (docs/sports.md says 12, which cannot give an 8 s race)
+export const GOOD_SPEED = 12;         // good strides push towards this (so a run of good strides is the brief's top 12 m/s)
+export const START_SPEED = 3;             // m/s the instant the runner leaves the blocks
+export const PERIOD_STILL = 520;
+export const PERIOD_TOP = 260;
+export const WINDOW_GOOD = [80, 60, 60] as const; // a press within this of the beat is a hit (race 1 is the forgiving one)
+export const WINDOW_PERFECT = 25;
+export const PUSH_PERFECT = 0.3;      // a perfect hit moves the speed this fraction of the way to TOP_SPEED
+export const PUSH_GOOD = 0.9;         // a good hit, this fraction of the way to GOOD_SPEED (never slows you down)
+export const MISS_DECAY = 0.88;       // a beat with no press: speed x this
+export const STUMBLE_FACTOR = 0.85;   // a press outside the window: speed x this
+export const STUMBLE_MS = 380;        // the stumble pose (cosmetic)
+export const DIP_M = 2;               // the dip at the line: the last 2 m (cosmetic)
+
+export const beatWindow = (k: number): number => WINDOW_GOOD[Math.min(k, RACES - 1)]!;
+export const periodAt = (v: number): number => PERIOD_STILL - (PERIOD_STILL - PERIOD_TOP) * Math.min(1, Math.max(0, v / TOP_SPEED));
+export const dnfTime = (dist: number): number => Math.round(CUTOFF_MS + 150 * Math.max(0, TRACK_M - dist));
+
+// The par runner (S5): the opponent character in the lane behind yours, 10.0 s a race, from the gun. A smooth
+// start: d = V (t - T0 (1 - e^(-t/T0))), with V chosen so that it is exactly 100 m at PAR_RACE_MS.
+export const PAR_RACE_MS = 10000;
+export const PAR_TOTAL_MS = 30000;
+const PAR_T0 = 1.6;
+const PAR_V = TRACK_M / (PAR_RACE_MS / 1000 - PAR_T0 * (1 - Math.exp(-PAR_RACE_MS / 1000 / PAR_T0)));
+export function parDistance(msSinceGun: number): number {
+  if (msSinceGun <= 0) return 0;
+  const t = msSinceGun / 1000;
+  const d = PAR_V * (t - PAR_T0 * (1 - Math.exp(-t / PAR_T0)));
+  if (d < TRACK_M) return d;
+  // past the line it eases off for a few metres, like everyone
+  const over = (msSinceGun - PAR_RACE_MS) / 1000;
+  return TRACK_M + Math.min(OVERRUN_M - 2, 7 * Math.min(1, over / 1.2) * (1 - 0.5 * Math.min(1, over / 1.2)) * 1.4);
+}
+
+// ---------------------------------------------------------------- pose codes (on the wire, in ghosts)
+export const POSE = { marks: 0, set: 1, start: 2, run: 3, stumble: 4, dip: 5, idle: 6, cheer: 7, slump: 8 } as const;
+export type PoseCode = (typeof POSE)[keyof typeof POSE];
+export const POSE_ANIM = ['sprintMarks', 'sprintSet', 'sprintStart', 'run', 'stumble', 'dip', 'idle', 'cheer', 'slump'] as const;
+export type PoseAnim = (typeof POSE_ANIM)[number];
+
+// ---------------------------------------------------------------- the state
+export type Mode = 'wait' | 'run' | 'done';
+export type Tone = 'good' | 'warn' | 'bad';
+
+export interface RaceState {
+  k: number;
+  mode: Mode;
+  falseStart: boolean;
+  startAt: number | null;   // when the runner left the blocks (the start press, or the gun + 500 after a false start)
+  reaction: number | null;  // the start press minus the gun
+  v: number;                // m/s
+  dist: number;             // m
+  due: number | null;       // when the next beat is due (game ms)
+  lastBeat: number | null;  // when the last beat was due (the marker sweeps from here)
+  strides: number;          // beats resolved so far (hit or missed): drives the legs and the footprints
+  hits: number;
+  perfects: number;
+  stumbles: number;
+  stumbleAt: number;        // game time of the last stumble (cosmetic), -Infinity before one
+  finishAt: number | null;  // when the line was crossed (or the cut-off)
+  timeMs: number | null;
+  dnf: boolean;
+}
+
+// A word label (T5), drawn from the game time `at`.
+export interface Label {
+  lines: string[];
+  tone: Tone;
+  at: number;
+  race: number;
+}
+
+// What the meter flashes after a beat: PERFECT, GOOD, MISS, STUMBLE.
+export interface Flash {
+  text: string;
+  tone: Tone | 'gold';
+  at: number;
+}
+
+export interface SprintState {
+  seed: number;
+  sched: RaceTimes[];
+  steps: number;
+  t: number;                // game ms at the end of the last step
+  clock: number;            // the time the rules have run to (a press can take it a little past t)
+  k: number;                // the race whose window it is
+  race: RaceState;
+  times: Array<number | null>; // each race's time, once it is over (ms)
+  dnfs: boolean[];
+  total: number;            // the sum of the finished races
+  everStarted: boolean;     // the player has made a start press or a stride at least once (the hint goes away)
+  strideEver: boolean;      // ... a stride (a press after the start)
+  inputAt: number;          // game time of the last press (for bringing the hint back)
+  labels: Label[];
+  flash: Flash | null;
+  phase: 'play' | 'done';
+  doneAt: number | null;    // when the last race ended
+}
+
+export type SprintEvent =
+  | { kind: 'false'; race: number; at: number }
+  | { kind: 'start'; race: number; at: number; reaction: number }
+  | { kind: 'hit'; race: number; at: number; perfect: boolean; err: number }
+  | { kind: 'miss'; race: number; at: number }
+  | { kind: 'stumble'; race: number; at: number }
+  | { kind: 'finish'; race: number; at: number; ms: number; dnf: boolean };
+
+function freshRace(k: number): RaceState {
+  return {
+    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, dist: 0, due: null, lastBeat: null,
+    strides: 0, hits: 0, perfects: 0, stumbles: 0, stumbleAt: -Infinity, finishAt: null, timeMs: null, dnf: false,
+  };
+}
+
+export function createState(seed: number): SprintState {
+  return {
+    seed, sched: buildSchedule(seed), steps: 0, t: 0, clock: 0, k: 0, race: freshRace(0),
+    times: Array<number | null>(RACES).fill(null), dnfs: Array<boolean>(RACES).fill(false), total: 0,
+    everStarted: false, strideEver: false, inputAt: 0, labels: [], flash: null, phase: 'play', doneAt: null,
+  };
+}
+
+const sumTimes = (s: SprintState): number => s.times.reduce<number>((n, v) => n + (v ?? 0), 0);
+
+function say(s: SprintState, lines: string[], tone: Tone, at: number, race: number): void {
+  s.labels.push({ lines, tone, at, race });
+  if (s.labels.length > 6) s.labels.shift();
+}
+
+// The race the state is in, finished already if the player's own result for it has been heard (a reload).
+function openRace(s: SprintState, k: number): void {
+  s.k = k;
+  s.race = freshRace(k);
+  const known = s.times[k];
+  if (known !== null && known !== undefined) markDone(s, s.race, known, known >= CUTOFF_MS && s.dnfs[k] === true);
+}
+
+function markDone(s: SprintState, r: RaceState, ms: number, dnf: boolean): void {
+  r.mode = 'done';
+  r.timeMs = ms;
+  r.dnf = dnf;
+  r.finishAt = s.sched[r.k]!.gun + (dnf ? CUTOFF_MS : ms);
+  r.dist = dnf ? r.dist : TRACK_M;
+  r.v = r.v || 0;
+  s.times[r.k] = ms;
+  s.dnfs[r.k] = dnf;
+  s.total = sumTimes(s);
+}
+
+// ---------------------------------------------------------------- running the race
+type Ev =
+  | { kind: 'startRun'; at: number }
+  | { kind: 'miss'; at: number }
+  | { kind: 'finish'; at: number }
+  | { kind: 'cutoff'; at: number }
+  | { kind: 'next'; at: number };
+
+function nextEvent(s: SprintState): Ev | null {
+  const r = s.race;
+  const sched = s.sched[r.k]!;
+  let best: Ev | null = null;
+  const offer = (e: Ev): void => {
+    if (e.at < s.clock) e = { ...e, at: s.clock } as Ev;
+    if (!best || e.at < best.at) best = e;
+  };
+  if (r.mode === 'done') {
+    if (r.k < RACES - 1) offer({ kind: 'next', at: s.sched[r.k + 1]!.start });
+    return best;
+  }
+  if (r.mode === 'wait' && r.falseStart) offer({ kind: 'startRun', at: sched.gun + FALSE_START_MS });
+  if (r.mode === 'run') {
+    if (r.v > 0) offer({ kind: 'finish', at: s.clock + ((TRACK_M - r.dist) / r.v) * 1000 });
+    if (r.due !== null) offer({ kind: 'miss', at: r.due + beatWindow(r.k) });
+  }
+  // ties go to the finish: at the cut-off a runner on the line has finished
+  const cut: Ev = { kind: 'cutoff', at: sched.cutoff };
+  if (!best || cut.at < (best as Ev).at) best = cut;
+  return best;
+}
+
+function integrate(s: SprintState, to: number): void {
+  const r = s.race;
+  if (r.mode === 'run' && to > s.clock) r.dist = Math.min(TRACK_M, r.dist + (r.v * (to - s.clock)) / 1000);
+  s.clock = Math.max(s.clock, to);
+}
+
+function endRace(s: SprintState, out: SprintEvent[], at: number, ms: number, dnf: boolean): void {
+  const r = s.race;
+  markDone(s, r, ms, dnf);
+  r.finishAt = at;
+  if (dnf) r.dist = Math.min(r.dist, TRACK_M - 1e-6);
+  out.push({ kind: 'finish', race: r.k, at, ms, dnf });
+  say(s, dnf ? ['NO FINISH', (ms / 1000).toFixed(2)] : [(ms / 1000).toFixed(2)], dnf ? 'bad' : ms <= PAR_RACE_MS ? 'good' : 'warn', at, r.k);
+  if (r.k === RACES - 1) {
+    s.phase = 'done';
+    s.doneAt = at;
+  }
+}
+
+function process(s: SprintState, e: Ev, out: SprintEvent[]): void {
+  const r = s.race;
+  const sched = s.sched[r.k]!;
+  switch (e.kind) {
+    case 'startRun':
+      r.mode = 'run';
+      r.startAt = e.at;
+      r.reaction = null;
+      r.v = START_SPEED;
+      r.lastBeat = e.at;
+      r.due = e.at + periodAt(r.v);
+      out.push({ kind: 'start', race: r.k, at: e.at, reaction: FALSE_START_MS });
+      break;
+    case 'miss': {
+      // The beat has gone by with no press: speed decays, the next beat is a period after this one.
+      r.v *= MISS_DECAY;
+      r.lastBeat = r.due;
+      r.due = r.due! + periodAt(r.v);
+      r.strides++;
+      s.flash = { text: 'MISSED', tone: 'bad', at: e.at };
+      out.push({ kind: 'miss', race: r.k, at: e.at });
+      break;
+    }
+    case 'finish':
+      r.dist = TRACK_M;
+      endRace(s, out, e.at, Math.round(e.at - sched.gun), false);
+      break;
+    case 'cutoff':
+      endRace(s, out, e.at, dnfTime(r.dist), true);
+      break;
+    case 'next':
+      openRace(s, r.k + 1);
+      break;
+  }
+}
+
+// Run the rules up to game time `to`, in order, whatever happens on the way.
+function runTo(s: SprintState, to: number, out: SprintEvent[]): void {
+  for (let guard = 0; guard < 400; guard++) {
+    if (s.clock >= to) return;
+    const e = nextEvent(s);
+    if (!e || e.at > to) {
+      integrate(s, to);
+      return;
+    }
+    integrate(s, e.at);
+    process(s, e, out);
+  }
+}
+
+// One fixed step. Returns what happened, in order.
+export function step(s: SprintState, _dtMs = STEP_MS): SprintEvent[] {
+  s.steps++;
+  s.t = (s.steps * 1000) / 60;
+  const out: SprintEvent[] = [];
+  if (s.phase === 'done' && s.race.mode === 'done') {
+    s.clock = Math.max(s.clock, s.t);
+    return out;
+  }
+  runTo(s, s.t, out);
+  return out;
+}
+
+// A press at game time `at` (the touch's own time): the start, a false start, a stride or a stumble.
+export function press(s: SprintState, at: number): SprintEvent[] {
+  const out: SprintEvent[] = [];
+  if (at > s.clock) runTo(s, at, out);
+  const r = s.race;
+  const sched = s.sched[r.k]!;
+  const when = Math.max(at, s.clock);
+  if (r.mode === 'done' || when < sched.set) return out;
+  s.inputAt = when;
+  if (r.mode === 'wait') {
+    if (when < sched.gun) {
+      if (!r.falseStart) {
+        r.falseStart = true;
+        s.everStarted = true;
+        say(s, ['FALSE START', '+0.5s'], 'bad', when, r.k);
+        out.push({ kind: 'false', race: r.k, at: when });
+      }
+      return out;
+    }
+    if (r.falseStart) return out; // already counted: nothing to press for the start
+    r.mode = 'run';
+    r.startAt = when;
+    r.reaction = when - sched.gun;
+    r.v = START_SPEED;
+    r.lastBeat = when;
+    r.due = when + periodAt(r.v);
+    s.everStarted = true;
+    out.push({ kind: 'start', race: r.k, at: when, reaction: r.reaction });
+    return out;
+  }
+  // running: judged against the beat that is due
+  s.strideEver = true;
+  const err = when - r.due!;
+  if (Math.abs(err) <= beatWindow(r.k)) {
+    const perfect = Math.abs(err) <= WINDOW_PERFECT;
+    if (perfect) r.v += PUSH_PERFECT * (TOP_SPEED - r.v);
+    else if (r.v < GOOD_SPEED) r.v += PUSH_GOOD * (GOOD_SPEED - r.v);
+    r.lastBeat = r.due;
+    r.due = r.due! + periodAt(r.v);
+    r.strides++;
+    r.hits++;
+    if (perfect) r.perfects++;
+    s.flash = { text: perfect ? 'PERFECT' : 'GOOD', tone: perfect ? 'gold' : 'good', at: when };
+    out.push({ kind: 'hit', race: r.k, at: when, perfect, err });
+  } else {
+    r.v *= STUMBLE_FACTOR;
+    r.stumbles++;
+    r.stumbleAt = when;
+    s.flash = { text: 'STUMBLE', tone: 'bad', at: when };
+    out.push({ kind: 'stumble', race: r.k, at: when });
+  }
+  return out;
+}
+
+// Your own finished race, heard on the channel (the echo of what was sent, or the replay after a reload).
+// A race that is already over here is left as it is.
+export function restore(s: SprintState, race: number, ms: number): void {
+  const k = race - 1;
+  if (!Number.isInteger(k) || k < 0 || k >= RACES || !Number.isFinite(ms)) return;
+  if (s.times[k] !== null) return;
+  const dnf = ms >= CUTOFF_MS;
+  s.times[k] = Math.round(ms);
+  s.dnfs[k] = dnf;
+  s.total = sumTimes(s);
+  if (s.k === k && s.race.mode !== 'done') markDone(s, s.race, Math.round(ms), dnf);
+  if (k === RACES - 1) {
+    s.phase = 'done';
+    s.doneAt = s.sched[k]!.gun + Math.min(ms, CUTOFF_MS);
+  }
+}
+
+// What the round is worth if it ended now: the finished races, the one in progress as a cut-off would count it,
+// the others not yet run as the worst they can be.
+export function score(s: SprintState): number {
+  let total = 0;
+  for (let k = 0; k < RACES; k++) {
+    const known = s.times[k];
+    if (known !== null && known !== undefined) total += known;
+    else if (k === s.k) total += dnfTime(s.race.dist);
+    else total += dnfTime(0);
+  }
+  return Math.round(total);
+}
+
+// ---------------------------------------------------------------- what the runner looks like
+export interface RunnerView {
+  dist: number;     // metres, the overrun after the line included
+  pose: PoseCode;
+  animT: number;    // ms into the pose's animation
+}
+
+// Past the line the runner slows to a stop over about 1.2 s and then stands.
+const SLOW_MS = 1200;
+export function overrun(v: number, sinceMs: number): number {
+  const a = Math.min(sinceMs, SLOW_MS) / SLOW_MS;
+  return Math.min(OVERRUN_M - 2, v * (SLOW_MS / 1000) * (a - 0.5 * a * a));
+}
+
+export const RUN_STEP_MS = 240; // the run cycle's time per stride (two strides to a cycle of six frames of 80 ms)
+
+// The runner's pose and place at game time t. `better` says whether anyone known to have finished this race was
+// faster (the finish is a slump then, a cheer otherwise).
+export function runnerView(s: SprintState, t: number, better: boolean): RunnerView {
+  const r = s.race;
+  const sched = s.sched[r.k]!;
+  if (r.mode === 'wait') {
+    if (t < sched.set) return { dist: 0, pose: POSE.marks, animT: 0 };
+    return { dist: 0, pose: POSE.set, animT: t - sched.set };
+  }
+  if (r.mode === 'run') {
+    const since = t - (r.startAt ?? t);
+    if (r.dist >= TRACK_M - DIP_M) return { dist: r.dist, pose: POSE.dip, animT: 0 };
+    if (t - r.stumbleAt < STUMBLE_MS) return { dist: r.dist, pose: POSE.stumble, animT: t - r.stumbleAt };
+    if (since < 180) return { dist: r.dist, pose: POSE.start, animT: since };
+    return { dist: r.dist, pose: POSE.run, animT: strideClock(r, t) };
+  }
+  // done
+  const at = r.finishAt ?? sched.gun;
+  const since = Math.max(0, t - at);
+  if (r.dnf) return { dist: r.dist, pose: POSE.slump, animT: since };
+  const speed = r.v > 0 ? r.v : 8;
+  const dist = TRACK_M + overrun(speed, since);
+  if (since < 400) return { dist, pose: POSE.dip, animT: since };
+  return { dist, pose: better ? POSE.slump : POSE.cheer, animT: since - 400 };
+}
+
+// The legs follow your beat: half a cycle per stride, advancing smoothly between beats.
+export function strideClock(r: RaceState, t: number): number {
+  if (r.lastBeat === null || r.due === null) return t;
+  const span = Math.max(1, r.due - r.lastBeat);
+  const f = Math.min(1, Math.max(0, (t - r.lastBeat) / span));
+  return (r.strides + f) * RUN_STEP_MS;
+}
+
+// ---------------------------------------------------------------- results on the channel
+// ['s', race] when you false-start; ['f', race, ms, total] when a race is over (or cut off). Race is 1..3.
+export const FALSE_TAG = 's';
+export const FINISH_TAG = 'f';
+
+export const finishMessage = (race: number, ms: number, total: number): unknown[] => [FINISH_TAG, race, ms, total];
+
+export interface ParsedFinish {
+  race: number; // 1..3
+  ms: number;
+  total: number;
+}
+
+export function parseFinish(data: unknown): ParsedFinish | null {
+  if (!Array.isArray(data) || data[0] !== FINISH_TAG) return null;
+  const [, race, ms, total] = data;
+  if (typeof race !== 'number' || typeof ms !== 'number' || typeof total !== 'number') return null;
+  if (!Number.isInteger(race) || race < 1 || race > RACES || !Number.isFinite(ms) || !Number.isFinite(total)) return null;
+  return { race, ms: Math.round(ms), total: Math.round(total) };
+}
+
+// The strip, the leaderboards and the stage: a player's score is the total of their latest finished race, `29.8`.
+export const resultSpec: ResultSpec = {
+  direction: 'lower-wins',
+  fold(prev: PlayerResult | undefined, m: GameMessage): PlayerResult | undefined {
+    const f = parseFinish(m.data);
+    if (!f) return undefined;
+    if (prev && (prev.attempts ?? 0) > f.race) return undefined; // an older race's result arriving late
+    return { score: f.total, text: (f.total / 1000).toFixed(1), attempts: f.race, done: f.race >= RACES };
+  },
+};
+
+// Every player's time in every race, from the same stream: the photo finish, and who is faster than you.
+export class RaceBook {
+  private times = new Map<string, Array<number | null>>();
+
+  push(m: GameMessage): boolean {
+    const f = parseFinish(m.data);
+    if (!f) return false;
+    let row = this.times.get(m.from);
+    if (!row) this.times.set(m.from, (row = Array<number | null>(RACES).fill(null)));
+    if (row[f.race - 1] !== null) return false;
+    row[f.race - 1] = f.ms;
+    return true;
+  }
+
+  time(id: string, race: number): number | null {
+    return this.times.get(id)?.[race] ?? null;
+  }
+
+  // Who has a time in this race, fastest first.
+  places(race: number): Array<{ id: string; ms: number }> {
+    const out: Array<{ id: string; ms: number }> = [];
+    for (const [id, row] of this.times) if (row[race] !== null && row[race] !== undefined) out.push({ id, ms: row[race]! });
+    return out.sort((a, b) => a.ms - b.ms);
+  }
+
+  count(race: number): number {
+    return this.places(race).length;
+  }
+
+  // Is anyone known to have beaten `ms` in this race?
+  beatenBy(race: number, ms: number, except: string): boolean {
+    for (const [id, row] of this.times) if (id !== except && row[race] !== null && row[race] !== undefined && row[race]! < ms) return true;
+    return false;
+  }
+}
+
+// The live standing of a rival in a race in progress: their finished total, plus the race as it now looks.
+// Both you and they are estimated the same way (the time so far plus the distance left at a steady pace), so a
+// strip can order them; a race they have a result for counts as it was.
+export const PACE_MS_PER_M = 80;
+export function liveScore(finishedTotal: number, sinceGunMs: number, dist: number): number {
+  return Math.round(finishedTotal + Math.max(0, sinceGunMs) + Math.max(0, TRACK_M - dist) * PACE_MS_PER_M);
+}
+
+// A gap in ms as the strip says it: `0.41s`.
+export const gapText = (diffMs: number): string => `${(Math.abs(diffMs) / 1000).toFixed(2)}s`;

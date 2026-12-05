@@ -1,0 +1,581 @@
+// Archery drawing: the target face (shared by the phone and the stage at different scales), the phone's HUD, wind,
+// sight, prompts, labels and shooting line, and the stage's world. Everything is in whole art pixels from the pixel
+// kit's palette (docs/art.md); every moving thing is a function of the state and the game clock.
+//
+// Layout of the phone (px, 180 x 320): HUD and rival strip y 0..30; a band with the arrow count, the wind and the
+// flag y 30..64; the face y 65..185 (centre 90, 125, 1 px = 2 u); the pace note and the prompt under it; the
+// shooting line y 270..304 with your archer and, beside you, the rivals.
+
+import type { MinigamePlayer } from '../types';
+import {
+  PAL, PX_W, bar, circle, dither, drawCharacter, drawGestureHint, line, panel, rect, shadow, teamRamp, text, textWidth,
+} from '../pixel';
+import { drawRivalStrip, type RivalRow } from '../kit';
+import {
+  ARROWS, CENTRE, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_CALM_MS, WIND_PUSH, WINDOW_MS,
+  ArrowBook, arrowAt, deadline, isX, swayAmplitude, windOf, windowStart,
+  type ArcherAnim, type ArcheryState, type LandedArrow, type Label, type Point, type Round,
+} from './logic';
+
+type C = CanvasRenderingContext2D;
+
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const initial = (p: { name: string }): string => (Array.from(p.name.trim())[0] ?? '?').toUpperCase();
+
+// ---------------------------------------------------------------- the face
+export interface Xf {
+  cx: number;
+  cy: number;
+  k: number;   // px per u
+}
+export const PHONE_XF: Xf = { cx: 90, cy: 125, k: 0.5 };
+export const PHONE_FACE_TOP = 65;
+export const PHONE_FACE_BOTTOM = 185;
+const FX = (xf: Xf, u: number): number => Math.round(xf.cx + u * xf.k);
+const FY = (xf: Xf, u: number): number => Math.round(xf.cy + u * xf.k);
+const RR = (xf: Xf, u: number): number => Math.round(u * xf.k);
+
+// The standard colours, outside in: white (1, 2), black (3, 4), blue (5, 6), red (7, 8), gold (9, 10), and the X.
+const RINGS: Array<[number, string]> = [
+  [120, PAL.snow], [96, PAL.charcoal], [72, PAL.blue], [48, PAL.bad], [24, PAL.yellow], [6, PAL.gold],
+];
+
+function dottedRing(c: C, cx: number, cy: number, r: number, colour: string): void {
+  const n = Math.max(12, Math.round(2 * Math.PI * r));
+  for (let i = 0; i < n; i++) {
+    if (i % 3 !== 0) continue;
+    const a = (i / n) * Math.PI * 2;
+    rect(c, Math.round(cx + Math.sin(a) * r), Math.round(cy - Math.cos(a) * r), 1, 1, colour);
+  }
+}
+
+// The face with its rim and, optionally, the dotted pace ring on the border of blue and red.
+export function drawFace(c: C, xf: Xf, pace: boolean): void {
+  const cx = xf.cx;
+  const cy = xf.cy;
+  circle(c, cx, cy, RR(xf, 120) + 1, PAL.ink);
+  for (const [r, colour] of RINGS) circle(c, cx, cy, Math.max(2, RR(xf, r)), colour);
+  if (pace) dottedRing(c, cx, cy, RR(xf, PAR_RING_R), PAL.snow);
+}
+
+// ---------------------------------------------------------------- marks
+// An arrow in the face: a block in the shooter's colour with an ink outline. Yours is bigger (7 x 7 with the
+// outline); a rival's is 5 x 5, and from an earlier arrow it is checkered.
+function mark(c: C, x: number, y: number, colour: string, kind: 'mine' | 'mineOld' | 'rival' | 'rivalOld', hot = false): void {
+  const ramp = teamRamp(colour);
+  if (kind === 'mine') {
+    rect(c, x - 3, y - 3, 7, 7, PAL.ink);
+    rect(c, x - 2, y - 2, 5, 5, hot ? ramp.light : ramp.mid);
+    rect(c, x - 2, y - 2, 5, 1, ramp.light);
+    return;
+  }
+  rect(c, x - 2, y - 2, 5, 5, PAL.ink);
+  if (kind === 'mineOld') {
+    rect(c, x - 1, y - 1, 3, 3, ramp.mid);
+    return;
+  }
+  if (kind === 'rival') {
+    rect(c, x - 1, y - 1, 3, 3, ramp.mid);
+    return;
+  }
+  for (const [dx, dy] of [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]] as const) rect(c, x + dx, y + dy, 1, 1, ramp.mid);
+}
+
+const marker = (c: C, x: number, y: number, colour: string): void => {
+  rect(c, x - 2, y - 2, 5, 5, PAL.ink);
+  rect(c, x - 1, y - 1, 3, 3, teamRamp(colour).mid);
+};
+
+// ---------------------------------------------------------------- scenery
+function drawScene(c: C): void {
+  rect(c, 0, 30, PX_W, 170, PAL.indigo);
+  dither(c, 0, 30, PX_W, 4, PAL.night, PAL.indigo);
+  rect(c, 0, 200, PX_W, 120, PAL.grassD);
+  dither(c, 0, 200, PX_W, 4, PAL.indigo, PAL.grassD);
+  for (let y = 214; y < 300; y += 22) rect(c, 0, y, PX_W, 8, PAL.grass);
+  rect(c, 0, 303, PX_W, 2, PAL.snow); // the shooting line
+  rect(c, 0, 305, PX_W, 15, PAL.grassD);
+}
+
+function drawStand(c: C, xf: Xf): void {
+  const top = FY(xf, 40) + 0;
+  void top;
+  const legTop = PHONE_FACE_BOTTOM - 20;
+  rect(c, 43, legTop, 3, 200 - legTop, PAL.woodD);
+  rect(c, 134, legTop, 3, 200 - legTop, PAL.woodD);
+  rect(c, 43, legTop, 1, 200 - legTop, PAL.wood);
+  rect(c, 134, legTop, 1, 200 - legTop, PAL.wood);
+}
+
+// ---------------------------------------------------------------- the wind
+const WIND_X = 164;
+
+function windArrow(c: C, x: number, y: number, dir: 1 | -1, colour: string): void {
+  // 7 px wide, 5 tall, pointing the way the wind blows
+  const tip = dir > 0 ? x + 6 : x;
+  const tail = dir > 0 ? x : x + 6;
+  rect(c, Math.min(tip, tail), y + 2, 7, 1, colour);
+  rect(c, tip - dir * 1, y + 1, 1, 3, colour);
+  rect(c, tip - dir * 2, y, 1, 5, colour);
+}
+
+function drawWindPanel(c: C, wind: number): void {
+  const word = wind === 0 ? 'CALM' : `${Math.abs(wind)}`;
+  const w = 6 * 5 + textWidth(word) + (wind === 0 ? 0 : 10) + 8;
+  panel(c, 4, 43, w, 13);
+  text(c, 'WIND', 8, 46, { colour: PAL.mist });
+  text(c, word, 8 + 30, 46, { colour: wind === 0 ? PAL.good : PAL.yellow });
+  if (wind !== 0) windArrow(c, 8 + 30 + textWidth(word) + 4, 47, wind > 0 ? 1 : -1, PAL.yellow);
+}
+
+// The flag on its pole beside the face: the cloth points with the wind, longer when it is stronger.
+function drawFlag(c: C, wind: number, t: number): void {
+  rect(c, WIND_X, 36, 2, 164, PAL.silver);
+  rect(c, WIND_X - 1, 196, 4, 4, PAL.steel);
+  rect(c, WIND_X, 34, 2, 2, PAL.snow);
+  const s = Math.abs(wind);
+  if (s === 0) {
+    rect(c, WIND_X + 2, 38, 5, 9, PAL.orange);
+    rect(c, WIND_X + 2, 38, 5, 2, PAL.snow);
+    return;
+  }
+  const dir = wind > 0 ? 1 : -1;
+  const len = Math.min(15, 5 + 2 * s);
+  for (let i = 0; i < len; i++) {
+    const flutter = Math.floor(t / 140 + i / 3) % 2;
+    const h = Math.max(3, 8 - Math.floor((i * 4) / len));
+    const x = dir > 0 ? WIND_X + 2 + i : WIND_X - 1 - i;
+    rect(c, x, 37 + flutter, 1, h, i % 6 < 3 ? PAL.orange : PAL.snow);
+  }
+}
+
+// ---------------------------------------------------------------- labels (T5)
+const TONE = { good: PAL.good, warn: PAL.yellow, bad: PAL.bad } as const;
+const LABEL_MS = 1600;
+
+// A word at 2x on a solid panel, centred on cx, top at `top`.
+function callout(c: C, cx: number, top: number, str: string, colour: string, scale = 2, pad = 4): void {
+  const w = textWidth(str, scale) + pad * 2;
+  const h = 7 * scale + 7;
+  const x = clamp(Math.round(cx - w / 2), 1, PX_W - w - 1);
+  panel(c, x, top, w, h, { raised: true });
+  text(c, str, x + pad, top + 3, { scale, colour });
+}
+
+// Beside the face on the side the arrow landed, level with it, never over it. A word too wide for the margin (MISS,
+// TIME) goes in the band above the face.
+function drawLabel(c: C, l: Label, now: number): void {
+  const age = now - l.at;
+  if (age < 0 || age > LABEL_MS) return;
+  if (age > LABEL_MS - 300 && Math.floor(age / 100) % 2 === 0) return;
+  const colour = TONE[l.tone];
+  if (l.x === null || l.y === null || l.text.length > 2) {
+    callout(c, 104, 38, l.text, colour);
+    return;
+  }
+  const w = textWidth(l.text, 2) + 6;
+  const top = clamp(FY(PHONE_XF, l.y) - 7, 68, 170);
+  const x = l.x >= 0 ? 180 - w - 1 : 1;
+  panel(c, x, top, w, 21, { raised: true });
+  text(c, l.text, x + 3, top + 3, { scale: 2, colour });
+}
+
+// ---------------------------------------------------------------- the sight
+function drawSight(c: C, x: number, y: number, full: boolean, t: number): void {
+  const col = full ? PAL.white : Math.floor(t / 200) % 2 === 0 ? PAL.mist : PAL.slate;
+  circle(c, x, y, 4, PAL.ink, false);
+  circle(c, x, y, 2, PAL.ink, false);
+  circle(c, x, y, 3, col, false);
+  rect(c, x, y, 1, 1, col);
+}
+
+// The wind's push, drawn from the sight: a short yellow arrow the length of the drift, so what the wind will do is
+// in front of the player (T6).
+function drawDrift(c: C, sx: number, sy: number, wind: number): void {
+  if (wind === 0) return;
+  const dir = wind > 0 ? 1 : -1;
+  const len = Math.round(Math.abs(wind) * WIND_PUSH * PHONE_XF.k);
+  const x0 = sx + dir * 5;
+  const x1 = sx + dir * (5 + len);
+  rect(c, Math.min(x0, x1), sy - 1, Math.abs(x1 - x0) + 1, 3, PAL.ink);
+  rect(c, Math.min(x0, x1), sy, Math.abs(x1 - x0) + 1, 1, PAL.yellow);
+  rect(c, x1 - dir, sy - 2, 1, 5, PAL.ink);
+  rect(c, x1 + dir * 0, sy - 1, 1, 3, PAL.yellow);
+  rect(c, x1 + dir * 1, sy, 1, 1, PAL.yellow);
+}
+
+// ---------------------------------------------------------------- the shooting line
+const ME_X = 28;
+const FEET_Y = 300;
+const BOW_X = ME_X + 13;
+const BOW_Y = FEET_Y - 19;
+
+export interface RivalFigure {
+  player: MinigamePlayer;
+  anim: ArcherAnim;
+  t: number;
+  asFigure: boolean;     // drawn as a dithered archer (at most six); the rest are markers
+}
+
+export interface RivalMarks {
+  player: MinigamePlayer;
+  arrows: LandedArrow[]; // those that have landed
+}
+
+function drawLine(c: C, rivals: RivalFigure[]): void {
+  let fi = 0;
+  let mi = 0;
+  const nFig = rivals.filter((r) => r.asFigure).length;
+  for (const r of rivals) {
+    if (r.asFigure) {
+      const x = 68 + fi * 15;
+      fi++;
+      shadow(c, x, FEET_Y + 1, 10);
+      drawCharacter(c, x, FEET_Y, {
+        character: r.player.character as never, colour: r.player.colour, anim: r.anim, t: r.t, prop: 'bow', ghost: true, size: 'far',
+      });
+      text(c, initial(r.player), x - 2, FEET_Y - 25, { colour: teamRamp(r.player.colour).light, shadow: true });
+    } else {
+      marker(c, 68 + nFig * 15 + 3 + mi * 7, FEET_Y - 3, r.player.colour);
+      mi++;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the phone
+export interface PhoneView {
+  s: ArcheryState;
+  t: number;                 // the frame's game time (0 in the ready state)
+  now: number;               // game time right now (continuous), for the sight and the archer
+  clock: number;             // a clock that runs in the countdown too, for the hand and the figure
+  phase: 'ready' | 'playing' | 'over';
+  overMs: number;
+  me: MinigamePlayer;
+  rows: RivalRow[];
+  rivals: RivalFigure[];
+  marks: RivalMarks[];
+  hint: boolean;
+}
+
+function myAnim(v: PhoneView): { anim: ArcherAnim; t: number } {
+  const { s, now } = v;
+  if (v.phase === 'ready') return { anim: 'idle', t: v.clock };
+  if (s.draw) {
+    const since = now - s.draw.pressT;
+    return since < 440 ? { anim: 'bowDraw', t: Math.max(0, since) } : { anim: 'bowHold', t: since - 440 };
+  }
+  let last: { ring: number; at: number; x: number | null } | null = null;
+  for (const sh of s.shots) if (sh && sh.x !== null && (!last || sh.at > last.at)) last = sh;
+  if (last) {
+    const since = now - last.at;
+    if (since < FLIGHT_MS) return { anim: 'bowRelease', t: Math.max(0, since) };
+    if (since < FLIGHT_MS + 1400) return { anim: last.ring >= 9 ? 'cheer' : last.ring <= 4 ? 'slump' : 'idle', t: since - FLIGHT_MS };
+  }
+  return { anim: 'idle', t: v.clock };
+}
+
+const TONE_FOR_PIP = (ring: number): string => (ring >= 9 ? PAL.good : ring >= 5 ? PAL.yellow : ring >= 1 ? PAL.orange : PAL.bad);
+
+function drawPips(c: C, s: ArcheryState, t: number): void {
+  for (let i = 0; i < ARROWS; i++) {
+    const x = 4 + i * 12;
+    const y = 22;
+    const sh = s.shots[i];
+    const current = i === arrowAt(t) && !sh;
+    rect(c, x, y, 10, 6, PAL.ink);
+    const fill = sh && sh.landed ? TONE_FOR_PIP(sh.ring) : sh ? PAL.white : current ? (Math.floor(t / 400) % 2 === 0 ? PAL.yellow : PAL.white) : PAL.slate;
+    rect(c, x + 1, y + 1, 8, 4, fill);
+  }
+}
+
+// The one-line prompt under the face: what to do now, or what is coming and when. It shows every time it applies.
+function promptFor(v: PhoneView): { text: string; colour: string } | null {
+  const { s, t } = v;
+  if (v.phase === 'ready') return { text: 'GET READY', colour: PAL.yellow };
+  if (v.phase === 'over') return null;
+  const k = arrowAt(t);
+  const left = deadline(k) - t;
+  const done = s.shots[k];
+  if (!done) {
+    const urgent = left < 3000;
+    if (s.draw) {
+      const held = v.now - s.draw.pressT;
+      if (urgent) return { text: `SHOOT NOW ${Math.max(1, Math.ceil(left / 1000))}`, colour: PAL.bad };
+      if (held < FULL_DRAW_MS) return { text: 'KEEP HOLDING', colour: PAL.yellow };
+      return { text: 'SLIDE TO AIM, LET GO', colour: PAL.good };
+    }
+    if (v.hint) return null; // the demonstration says it
+    return { text: urgent ? `HOLD TO DRAW ${Math.max(1, Math.ceil(left / 1000))}` : 'HOLD TO DRAW', colour: urgent ? PAL.bad : PAL.yellow };
+  }
+  if (k >= ARROWS - 1) return { text: 'ALL ARROWS SHOT', colour: PAL.mist };
+  const wait = Math.max(1, Math.ceil((windowStart(k + 1) - t) / 1000));
+  return { text: `${done.x === null ? 'TIME UP. ' : ''}NEXT ARROW IN ${wait}`, colour: done.x === null ? PAL.bad : PAL.mist };
+}
+
+export function drawPhone(c: C, v: PhoneView): void {
+  const { s } = v;
+  const playing = v.phase === 'playing';
+  const k = v.phase === 'ready' ? 0 : arrowAt(v.t);
+  const wind = windOf(s.round, k);
+  const xf = PHONE_XF;
+
+  drawScene(c);
+  drawStand(c, xf);
+  drawFace(c, xf, true);
+  text(c, 'DOTS = PAR PACE', 90, 189, { align: 'center', colour: PAL.mist, shadow: true });
+  drawFlag(c, wind, v.clock);
+
+  // the arrows in the face: rivals' older, rivals' now, yours older, yours now
+  const cur = k;
+  for (const r of v.marks) {
+    for (const a of r.arrows) if (a.x !== null && a.y !== null && a.arrow - 1 !== cur) mark(c, FX(xf, a.x), FY(xf, a.y), r.player.colour, 'rivalOld');
+  }
+  for (const r of v.marks) {
+    for (const a of r.arrows) {
+      if (a.x === null || a.y === null || a.arrow - 1 !== cur) continue;
+      const x = FX(xf, a.x);
+      const y = FY(xf, a.y);
+      mark(c, x, y, r.player.colour, 'rival');
+      const age = v.now - a.landAt;
+      if (age >= 0 && age < 300) circle(c, x, y, 4 + Math.floor(age / 100), PAL.snow, false);
+    }
+  }
+  const px = (u: number, ax: 'x' | 'y'): number => (ax === 'x' ? FX(xf, u) : FY(xf, u));
+  const myShots = s.shots.map((sh, i) => ({ sh, i })).filter((e) => e.sh && e.sh.landed && e.sh.x !== null);
+  for (const e of myShots) {
+    const sh = e.sh!;
+    if (e.i === cur) continue;
+    mark(c, clamp(px(sh.x!, 'x'), 3, 176), clamp(px(sh.y!, 'y'), 66, 196), v.me.colour, 'mineOld');
+  }
+  for (const e of myShots) {
+    const sh = e.sh!;
+    if (e.i !== cur) continue;
+    const age = v.now - sh.landAt;
+    mark(c, clamp(px(sh.x!, 'x'), 3, 176), clamp(px(sh.y!, 'y'), 66, 196), v.me.colour, 'mine', age < 1000 && Math.floor(age / 150) % 2 === 0);
+  }
+  // your arrow in the air
+  for (const sh of s.shots) {
+    if (!sh || sh.x === null || sh.y === null || sh.landed) continue;
+    const f = clamp((v.now - sh.at) / FLIGHT_MS, 0, 1);
+    const tx = clamp(px(sh.x, 'x'), 3, 176);
+    const ty = clamp(px(sh.y, 'y'), 66, 196);
+    const ax = Math.round(BOW_X + (tx - BOW_X) * f);
+    const ay = Math.round(BOW_Y + (ty - BOW_Y) * f);
+    const len = Math.hypot(tx - BOW_X, ty - BOW_Y) || 1;
+    const dx = (tx - BOW_X) / len;
+    const dy = (ty - BOW_Y) / len;
+    line(c, ax - dx * 5 + 1, ay - dy * 5 + 1, ax + dx * 3 + 1, ay + dy * 3 + 1, PAL.ink);
+    line(c, ax - dx * 5, ay - dy * 5, ax + dx * 3, ay + dy * 3, PAL.snow);
+    rect(c, Math.round(ax + dx * 3), Math.round(ay + dy * 3), 1, 1, PAL.yellow);
+  }
+
+  // the sight, while drawing
+  if (playing && s.draw) {
+    const held = v.now - s.draw.pressT;
+    const sw = { x: s.draw.offset.x, y: s.draw.offset.y };
+    const sway = swayFor(s.round, s.draw.k, held);
+    const sx = clamp(FX(xf, sw.x + sway.x), 4, 175);
+    const sy = clamp(FY(xf, sw.y + sway.y), 66, 190);
+    drawSight(c, sx, sy, held >= FULL_DRAW_MS, v.clock);
+    drawDrift(c, sx, sy, windOf(s.round, s.draw.k));
+  }
+
+  // the shooting line
+  drawLine(c, v.rivals);
+  const me = myAnim(v);
+  shadow(c, ME_X, FEET_Y + 1, 18);
+  drawCharacter(c, ME_X, FEET_Y, { character: v.me.character as never, colour: v.me.colour, anim: me.anim, t: me.t, prop: 'bow' });
+  text(c, 'YOU', ME_X - 8, FEET_Y - 40, { colour: teamRamp(v.me.colour).light, shadow: true });
+  if (playing && s.draw) drawDrawMeter(c, v.now - s.draw.pressT);
+
+  // the HUD and the rival strip
+  rect(c, 0, 0, PX_W, 30, PAL.night);
+  text(c, 'ARCHERY', 4, 2, { colour: PAL.mist });
+  const total = String(s.points);
+  text(c, total, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
+  text(c, 'PTS', 176 - textWidth(total) - 4, 2, { align: 'right', colour: PAL.mist });
+  if (s.lastGain && v.now - s.lastGain.at < 1500 && v.now >= s.lastGain.at) {
+    text(c, `+${s.lastGain.value}`, 176 - textWidth(total) - 4 - textWidth('PTS') - 5, 2, { align: 'right', colour: s.lastGain.value > 0 ? PAL.good : PAL.bad, shadow: true });
+  }
+  drawRivalStrip(c, 4, 10, v.rows, v.me.id, {
+    direction: 'higher-wins', par: PAR_SCORE, parText: String(PAR_SCORE / 1000), w: 172, gapText: (d) => String(Math.max(1, Math.round(d / 1000))),
+  });
+  drawPips(c, s, v.t);
+  if (playing) {
+    const left = deadline(k) - v.t;
+    const open = !s.shots[k];
+    const urgent = open && left < 3000;
+    const secs = Math.max(0, Math.ceil(left / 1000));
+    text(c, urgent ? `CLOCK ${secs}` : 'CLOCK', 80, 22, { colour: urgent ? PAL.bad : PAL.mist });
+    bar(c, 118, 22, 58, 6, open ? clamp(left / SHOT_MS, 0, 1) : 0, urgent && Math.floor(v.t / 250) % 2 === 0 ? PAL.bad : v.me.colour);
+  } else {
+    text(c, 'CLOCK', 80, 22, { colour: PAL.mist });
+    bar(c, 118, 22, 58, 6, 1, v.me.colour);
+  }
+
+  // the band: which arrow, and the wind in words
+  text(c, `ARROW ${Math.min(ARROWS, k + 1)} OF ${ARROWS}`, 4, 33, { colour: PAL.white, shadow: true });
+  drawWindPanel(c, wind);
+
+  // teaching and prompts, all beside or below the face (T5)
+  if (v.hint) {
+    drawGestureHint(c, 'hold-drag-release', 90, 216, v.clock, 'HOLD, AIM, LET GO');
+  }
+  const pr = promptFor(v);
+  if (pr) {
+    const w = textWidth(pr.text) + 8;
+    const x = Math.round((PX_W - w) / 2);
+    panel(c, x, 203, w, 13);
+    text(c, pr.text, x + 4, 206, { colour: pr.colour });
+  }
+  if (playing && k === 1 && !s.shots[1] && !s.draw) {
+    const w = textWidth('AIM OFF FOR THE WIND') + 8;
+    panel(c, Math.round((PX_W - w) / 2), 220, w, 13, { raised: true });
+    text(c, 'AIM OFF FOR THE WIND', Math.round((PX_W - w) / 2) + 4, 223, { colour: PAL.yellow });
+  }
+  if (playing && k === ARROWS - 1 && v.t - windowStart(ARROWS - 1) < 2000) callout(c, 90, 222, 'LAST ARROW', PAL.yellow);
+
+  if (playing || v.phase === 'over') for (const l of s.labels) drawLabel(c, l, v.now);
+
+  if (v.phase === 'over' && s.shots.every((x) => x && x.landed) && v.overMs > 0) {
+    callout(c, 90, 222, `${s.points} PTS`, PAL.yellow, 2);
+  }
+}
+
+// What the sway does, with the first 2.5 s steady (the same function the rules use).
+function swayFor(round: Round, k: number, heldMs: number): Point {
+  return swayAtPhone(round, k, heldMs);
+}
+import { swayAt as swayAtPhone } from './logic';
+
+// The draw meter over your archer: filling to full draw, then how steady the arm still is (the sway grows once
+// the arm tires, T6).
+function drawDrawMeter(c: C, held: number): void {
+  const x = 6;
+  const y = 250;
+  const w = 44;
+  let frac: number;
+  let word: string;
+  let colour: string;
+  if (held < FULL_DRAW_MS) {
+    frac = held / FULL_DRAW_MS;
+    word = 'DRAW';
+    colour = PAL.yellow;
+  } else if (held < SWAY_CALM_MS) {
+    frac = 1;
+    word = 'STEADY';
+    colour = PAL.good;
+  } else {
+    const amp = swayAmplitude(held);
+    frac = clamp(1 - (amp - 14) / 26, 0, 1);
+    word = 'TIRING';
+    colour = frac > 0.4 ? PAL.orange : PAL.bad;
+  }
+  text(c, word, x, y - 9, { colour, shadow: true });
+  bar(c, x, y, w, 6, frac, colour);
+}
+
+// ---------------------------------------------------------------- the stage
+export const STAGE_WORLD = { w: 212, h: 166 };
+const SX: Xf = { cx: 106, cy: 58, k: 0.46 };
+const S_FEET = 155;
+const S_POLE = 196;
+
+export interface StageArcher {
+  player: MinigamePlayer;
+  anim: ArcherAnim;
+  t: number;
+  arrows: LandedArrow[];       // every arrow of theirs heard of (landed or in the air)
+}
+
+export interface StageView {
+  t: number;
+  round: Round;
+  archers: StageArcher[];
+}
+
+function stageSlot(i: number, n: number): number {
+  return Math.round(((i + 0.5) * STAGE_WORLD.w) / n);
+}
+
+export function drawStageWorld(c: C, v: StageView): void {
+  const w = STAGE_WORLD.w;
+  const h = STAGE_WORLD.h;
+  const k = clamp(arrowAt(v.t), 0, ARROWS - 1);
+  const wind = windOf(v.round, k);
+  rect(c, 0, 0, w, 124, PAL.indigo);
+  dither(c, 0, 0, w, 4, PAL.night, PAL.indigo);
+  rect(c, 0, 124, w, h - 124, PAL.grassD);
+  dither(c, 0, 124, w, 4, PAL.indigo, PAL.grassD);
+  rect(c, 0, 138, w, 10, PAL.grass);
+  rect(c, 0, 158, w, 2, PAL.snow); // the shooting line
+  // the stand
+  rect(c, 106 - 40, 92, 3, 32, PAL.woodD);
+  rect(c, 106 + 38, 92, 3, 32, PAL.woodD);
+  drawFace(c, SX, false);
+  // the wind: flag and words
+  rect(c, S_POLE, 20, 2, 104, PAL.silver);
+  if (wind === 0) rect(c, S_POLE + 2, 22, 4, 8, PAL.orange);
+  else {
+    const dir = wind > 0 ? 1 : -1;
+    const len = Math.min(14, 4 + 2 * Math.abs(wind));
+    for (let i = 0; i < len; i++) {
+      const flutter = Math.floor(v.t / 140 + i / 3) % 2;
+      rect(c, dir > 0 ? S_POLE + 2 + i : S_POLE - 1 - i, 22 + flutter, 1, Math.max(3, 7 - Math.floor((i * 4) / len)), i % 6 < 3 ? PAL.orange : PAL.snow);
+    }
+  }
+  const word = wind === 0 ? 'CALM' : `${Math.abs(wind)}`;
+  const pw = 6 * 5 + textWidth(word) + (wind === 0 ? 0 : 10) + 6;
+  panel(c, w - pw - 1, 2, pw, 13);
+  text(c, 'WIND', w - pw + 3, 5, { colour: PAL.mist });
+  text(c, word, w - pw + 3 + 30, 5, { colour: wind === 0 ? PAL.good : PAL.yellow });
+  if (wind !== 0) windArrow(c, w - pw + 3 + 30 + textWidth(word) + 4, 6, wind > 0 ? 1 : -1, PAL.yellow);
+
+  const n = Math.max(1, v.archers.length);
+  const far = n > 6;
+  // arrows in the face: earlier ends dithered and small, the current end bright with initials
+  for (const a of v.archers) {
+    for (const r of a.arrows) {
+      if (r.x === null || r.y === null || r.landAt > v.t || r.arrow - 1 === k) continue;
+      mark(c, FX(SX, r.x), FY(SX, r.y), a.player.colour, 'rivalOld');
+    }
+  }
+  for (const a of v.archers) {
+    for (const r of a.arrows) {
+      if (r.x === null || r.y === null || r.landAt > v.t || r.arrow - 1 !== k) continue;
+      const x = FX(SX, r.x);
+      const y = FY(SX, r.y);
+      const ramp = teamRamp(a.player.colour);
+      rect(c, x - 3, y - 4, 7, 9, PAL.ink);
+      rect(c, x - 2, y - 3, 5, 7, ramp.mid);
+      text(c, initial(a.player), x - 2, y - 3, { colour: PAL.ink });
+    }
+  }
+  // the shooting line: every archer, and their arrows in the air
+  v.archers.forEach((a, i) => {
+    const x = stageSlot(i, n);
+    shadow(c, x, S_FEET + 1, far ? 10 : 18);
+    drawCharacter(c, x, S_FEET, {
+      character: a.player.character as never, colour: a.player.colour, anim: a.anim, t: a.t, prop: 'bow', ...(far ? { size: 'far' as const } : {}),
+    });
+    const name = far ? initial(a.player) : a.player.name.toUpperCase().slice(0, 5);
+    text(c, name, x, S_FEET + 4, { align: 'center', colour: teamRamp(a.player.colour).light, shadow: true });
+    const bx = x + (far ? 5 : 11);
+    const by = S_FEET - (far ? 10 : 19);
+    for (const r of a.arrows) {
+      if (r.x === null || r.y === null || v.t < r.at || v.t >= r.landAt) continue;
+      const f = clamp((v.t - r.at) / FLIGHT_MS, 0, 1);
+      const tx = FX(SX, r.x);
+      const ty = FY(SX, r.y);
+      const ax = Math.round(bx + (tx - bx) * f);
+      const ay = Math.round(by + (ty - by) * f);
+      const len = Math.hypot(tx - bx, ty - by) || 1;
+      const dx = (tx - bx) / len;
+      const dy = (ty - by) / len;
+      line(c, ax - dx * 5 + 1, ay - dy * 5 + 1, ax + dx * 3 + 1, ay + dy * 3 + 1, PAL.ink);
+      line(c, ax - dx * 5, ay - dy * 5, ax + dx * 3, ay + dy * 3, teamRamp(a.player.colour).light);
+    }
+  });
+}
+
+export { ArrowBook, isX, CENTRE, WINDOW_MS };
