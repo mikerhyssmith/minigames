@@ -622,8 +622,12 @@ let go to shoot.` How: `Aim off for the wind.` Gesture icon:
 hold-drag-release.
 
 **Control.** Press and hold anywhere to draw the bow (full draw at 0.6 s).
-While held, the sight sways on the target; slide the thumb (relative drag,
-1:1, offset capped at 100 u) to move your aim against the sway. Let go to
+The sight comes up where the bow is raised: away from the gold, at a seeded
+point 60 to 90 u from the centre (arrow 1: fixed, 70 u straight below), the
+same for everyone. While held, it sways; slide the thumb (relative drag,
+1:1, offset capped at 100 u from the centre) to bring it onto the gold and
+hold it there against the sway. Aiming is the skill: a sight that started on
+the gold would make the slide matter only for the wind. Let go to
 shoot. Releasing before full draw sends a weak arrow that drops 40 u low.
 
 **What the player sees.** The target face large in the upper half, a wind
@@ -641,8 +645,11 @@ Sway grows with fatigue: the longer you hold past 2.5 s, the wider it gets.
 
 **Numbers.** Target centre (180, 260), radius 120 u, ten rings of 12 u; an
 inner X ring of 6 u. Sway: a seeded smooth figure (two sines per axis),
-amplitude 14 u for the first 2.5 s held, then growing by 8 u/s to 40 u. Wind
-moves the impact 4 u sideways per point (24 u = two rings at 6).
+amplitude 14 u for the first 2.5 s held, then growing by 8 u/s to 40 u (the
+build's 40 u from the start was a stand-in for the missing aim). Wind moves
+the impact 5 u sideways per point (30 u, two and a half rings, at 6). Tune so
+a weak player (slides roughly onto the gold, ignores the wind) scores about
+36 to 40 points, a strong one about 48 to 52; par stays 42.
 
 **Scoring.** Higher wins: `points * 1000 + closeness`, points the sum of
 ring scores (0 to 60), closeness the sum over arrows of `max(0, 120 - d)`
