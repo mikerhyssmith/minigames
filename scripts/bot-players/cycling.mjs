@@ -31,6 +31,7 @@ export function sender({ plan: p, seed }) {
   const rand = lcg(seed);
   const jitter = (rand() - 0.5) * 1200;
   const bell = BELL_MS + jitter;
+  const lag = rand() * 10;
   const dnf = p.score > DURATION_MS;
   const end = dnf ? RACE_M - (p.score - DURATION_MS) / 20 : RACE_M;
   const finishAt = dnf ? DURATION_MS : p.score;
@@ -38,8 +39,10 @@ export function sender({ plan: p, seed }) {
     if (t <= 0) return 0;
     if (t >= finishAt) return end;
     if (t < bell) {
-      const u = t / bell;
-      return BELL_M * (0.7 * u + 0.3 * u * u);
+      // the bunch sits behind the pacer: its ramp from 9 to 12.5 m/s over 9 s, then a steady pace to the bell, each
+      // bot a few metres back (0 to 10 m, closing up towards the bell)
+      const ramp = t < 9000 ? 9 * (t / 1000) + (3.5 / 18) * (t / 1000) ** 2 : 97.4 + ((BELL_M - 97.4) * (t - 9000)) / (bell - 9000);
+      return Math.max(0, ramp - lag * (1 - t / bell));
     }
     const u = (t - bell) / (finishAt - bell);
     return BELL_M + (end - BELL_M) * (0.7 * u + 0.3 * u * u);
