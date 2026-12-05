@@ -49,6 +49,10 @@ export async function play({ role }) {
   // time at dispatch, the event's own stamp, and the t the game judged (the swing's touch).
   let stamp = 0;
   window.addEventListener('pointerdown', (e) => { stamp = e.timeStamp; }, true);
+  const longTasks = [];
+  try {
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) longTasks.push([Math.round(e.startTime - dbg().t() * 0 ), Math.round(e.duration)]); }).observe({ entryTypes: ['longtask'] });
+  } catch { /* not supported */ }
   const log = [];
   const seed = dbg().state.seed;
   const tapAt = (target) => new Promise((resolve) => {
@@ -93,5 +97,5 @@ export async function play({ role }) {
     });
   }
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);
-  return { log, seed };
+  return { log, seed, longTasks };
 }
