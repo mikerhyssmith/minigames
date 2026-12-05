@@ -411,7 +411,7 @@ reach of one thumb.
 skier accelerates by itself; holding steers already). 36 gates; the first
 is 600 u below the start. Gates 1 to 4 are wide (140 u gap), gently offset
 and fixed (not seeded), gates 5 and 6 wide too, offsets at most 50 u through
-gate 8; then 100 u gaps with seeded offsets that grow; the
+gate 8; then 120 u gaps (fix 1; 100 as first designed) with seeded offsets that grow; the
 last eight gates are the tightest rhythm. `FINAL GATES` at
 gate 29. The finish banner; `FINISHED 31.42s`.
 
@@ -449,7 +449,7 @@ the pose code (R3): 0 tuck facing right, 1 tuck facing left, 2 carve facing
 right, 3 carve facing left, 4 push-off, 5 fallen, 6 finished (cheer). Normal
 `['x', gate]` on a missed gate and `['f', ms]` at the finish.
 
-**One player and twelve.** Solo: the par ghost (par: the weak median, set in fix 1). Twelve: the six
+**One player and twelve.** Solo: the par ghost (par 40 s, the weak median). Twelve: the six
 nearest as dithered ghosts, name tags on the three nearest, markers for the
 rest.
 
@@ -460,8 +460,9 @@ opponent (`'npc'`) at `normal`, dithered, labelled `PAR` in `mist`. Snow is
 flat white with sparse dither; gates are the strongest contrast on screen
 (red and blue poles, the gap shaded).
 
-**Starting numbers.** 45 s, 36 gates, 2 s per miss, par 34 000 ms until
-fix 1 sets it to the weak median. As built, the skier sits at 110 px of the
+**Starting numbers.** 45 s, 36 gates, 2 s per miss, par 40 000 ms (fix 1:
+a newcomer reacting 300 ms late rides about 40.5 s with three misses; strong
+27.4 s, perfect 23 s). As built, the skier sits at 110 px of the
 320 px buffer, so about 1050 u of course shows ahead, and labels go above
 the skier, over course already skied.
 
