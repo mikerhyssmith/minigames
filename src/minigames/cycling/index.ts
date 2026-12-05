@@ -7,7 +7,7 @@ import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
   DURATION_MS, PAR_MS, RACE_M, applyOwnResult, createState, liveScore, liveText, parseResult, poseCode, reachNow, resultMessage,
-  resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, type CyclingState,
+  resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, tellAt, type CyclingState,
 } from './logic';
 
 declare global {
@@ -34,6 +34,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const lastD = new Map<string, number>(); // metres: where each rival was last seen
       let ownResult: number | null = null;     // from the replay after a reload
       let sent = false;
+      // A change in the order, said in words for 2 s: who passed whom.
+      let note: { text: string; tone: 'good' | 'warn' | 'bad'; until: number } | null = null;
+      let lastAhead = new Set<string>();
+      let lastCheck = 0;
 
       kit.input({ hold: (down, _at, _id, t) => setHolding(s, down, t) });
 
@@ -106,6 +110,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         pacerSpeed: () => pacerSpeedAt(s.pacer, s.t),
         pacerSpeedAhead: (ms: number) => pacerSpeedAt(s.pacer, s.t + ms),
         reach: () => reachNow(s),
+        tell: () => tellAt(s.pacer, s.t + 300),
         bellMs: s.pacer.bellMs,
         PAR_MS,
       };
@@ -142,6 +147,23 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               }
             }
           }
+          if (!s.finished && t - lastCheck >= 250 && t > 3000) {
+            lastCheck = t;
+            const ahead = new Set<string>();
+            for (const p of rivalPlayers) {
+              const g = kit.ghosts.poses().find((x) => x.player.id === p.id);
+              const d = g ? g.y / 10 : lastD.get(p.id);
+              if (d !== undefined && d > s.pos + 0.5) ahead.add(p.id);
+            }
+            if (lastAhead.size > 0 || t > 6000) {
+              for (const p of rivalPlayers) {
+                const name = p.name.toUpperCase().slice(0, 10);
+                if (ahead.has(p.id) && !lastAhead.has(p.id) && t > 6000) note = { text: `${name} PASSES YOU`, tone: 'bad', until: t + 2000 };
+                else if (!ahead.has(p.id) && lastAhead.has(p.id)) note = { text: `YOU PASS ${name}`, tone: 'good', until: t + 2000 };
+              }
+            }
+            lastAhead = ahead;
+          }
           if (!s.finished && Math.floor(t / 250) !== Math.floor((t - dt) / 250)) kit.progress(Math.min(1, s.pos / RACE_M));
           for (const [id, at] of dropAt) {
             if (kit.t >= at) {
@@ -164,6 +186,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           drawPhone(c, {
             s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(), hint, won,
             solo: rivalPlayers.length === 0,
+            note: note && f.t < note.until ? note : null,
           });
         },
 

@@ -60,6 +60,9 @@ export interface Point {
 // ---------------------------------------------------------------- the round, from the seed
 export interface Round {
   guard: Point;
+  // The centre guard that joins when stone 3's window opens, where the seed puts it (it moves down the centre line
+  // if a stone is in the way: see placeCentreGuard).
+  guard2: Point;
   // Signed curl acceleration per stone: positive curls right, negative left. Stone 1 is fixed.
   curl: number[];
 }
@@ -73,11 +76,18 @@ export function buildRound(seed: number): Round {
   const gside = rng.next() < 0.5 ? -1 : 1;
   const curl = [FIRST_CURL];
   for (let k = 1; k < STONES; k++) curl.push((rng.next() < 0.5 ? -1 : 1) * CURL);
-  return { guard: { x: BUTTON.x + gside * off, y: gy }, curl };
+  // Drawn last, so every value above is what it was before the centre guard existed.
+  const g2y = 300 + rng.int(31);
+  const g2x = BUTTON.x - 6 + rng.int(13);
+  return { guard: { x: BUTTON.x + gside * off, y: gy }, guard2: { x: g2x, y: g2y }, curl };
 }
 
 // ---------------------------------------------------------------- bodies and physics
-export const GUARD_ID = -1;
+export const GUARD_ID = -1;        // the seeded side guard, on the sheet from the start
+export const GUARD2_ID = -2;       // the centre guard that joins when stone 3's window opens
+export const GUARD2_WINDOW = 2;    // ... the window (0-based) it joins in
+export const GUARD2_STEP = 4;      // u it moves down the centre line per try, if a stone is in the way
+export const isGuard = (id: number): boolean => id < 0;
 
 // A stone on the sheet. A thrown stone is `curling`: it slides along its launch direction (vx, vy, friction acts
 // on that) and gathers sideways speed vl along (lx, ly) at the curl acceleration. A collision turns it into a
@@ -250,7 +260,16 @@ export function stoneValue(p: Point): number {
 
 export const houseScore = (stones: Point[]): number => stones.reduce((n, p) => n + stoneValue(p), 0);
 
-const mine = (bodies: Body[]): Body[] => bodies.filter((b) => b.id !== GUARD_ID);
+const mine = (bodies: Body[]): Body[] => bodies.filter((b) => !isGuard(b.id));
+
+// Where the centre guard stands: the seeded spot, or the first free one down the centre line in 4 u steps if any
+// stone on the sheet is in the way. The same on every phone that has the same stones.
+export function placeCentreGuard(round: Round, bodies: Body[]): Body {
+  let { x, y } = round.guard2;
+  const free = (): boolean => bodies.every((b) => Math.hypot(b.x - x, b.y - y) >= 2 * STONE_R);
+  while (!free() && y < HACK.y - 4 * STONE_R) y += GUARD2_STEP;
+  return restBody(GUARD2_ID, x, y);
+}
 
 // ---------------------------------------------------------------- the round's state
 export type Phase = 'aim' | 'travel' | 'result' | 'done';
@@ -262,8 +281,12 @@ export interface Label {
   text: string;
   tone: Tone;
   x: number;
-  y: number;
+  y: number;       // where it happened (u); used when row is null
   at: number;
+  // A label near the house goes in a row of open ice just below it (0 first, the next under it), so it never
+  // covers a stone; row null keeps it at x, y.
+  row: number | null;
+  last: boolean;   // stone 4's: stays solid a little longer, then the end card takes over
 }
 
 export interface CurlingState {
@@ -287,6 +310,9 @@ export interface CurlingState {
   points: Array<number | null>;
   outcomes: Array<Outcome | null>;
   labels: Label[];
+  guard2At: number | null; // game time the centre guard joined (announced once)
+  sweptEver: boolean;      // the player has swept at least once (the sweep prompt goes away)
+  sweptEarly: boolean;     // swept within 1 s of the throw, on this stone
 }
 
 export type CurlingEvent =
@@ -302,7 +328,7 @@ export function createState(seed: number): CurlingState {
     launchedAt: 0, resultAt: 0, inputAt: 0, everThrown: false, total: 0,
     points: Array<number | null>(STONES).fill(null),
     outcomes: Array<Outcome | null>(STONES).fill(null),
-    labels: [],
+    labels: [], guard2At: null, sweptEver: false, sweptEarly: false,
   };
 }
 
@@ -347,16 +373,31 @@ export function releaseFinger(s: CurlingState, at = s.t): void {
 }
 
 // ---------------------------------------------------------------- the round
-function label(s: CurlingState, text: string, tone: Tone, x: number, y: number): void {
-  s.labels.push({ text, tone, x: Math.round(x), y: Math.round(y), at: s.t });
+export const LABEL_SOLID_MS = 1100;  // a label is solid this long, then blinks out (stone 4's does not blink)
+export const LABEL_MS = 1500;
+export const LAST_LABEL_MS = 1300;   // stone 4's labels end here, and the end card takes their place
+export const LABEL_H_U = 42;         // a 2x label is 21 px, 42 u, tall
+export const SWEEP_EARLY_MS = 1000;
+
+export const labelLife = (l: Label): number => (l.last ? LAST_LABEL_MS : LABEL_MS);
+
+// A word on the sheet. Near the house it goes in the next free row below it; elsewhere it stays where it happened.
+function label(s: CurlingState, text: string, tone: Tone, x: number, y: number, inRow = false): void {
+  const lx = Math.round(Math.min(SHEET_R - 40, Math.max(SHEET_L + 40, x)));
+  const top = y - 18;
+  const nearHouse = inRow || (top + LABEL_H_U > BACK_Y && top < HOUSE_LABEL_TOP + LABEL_H_U);
+  const alive = s.labels.filter((l) => l.row !== null && s.t - l.at < labelLife(l)).length;
+  s.labels.push({ text, tone, x: lx, y: Math.round(y), at: s.t, row: nearHouse ? alive : null, last: s.k === STONES - 1 });
   if (s.labels.length > 8) s.labels.shift();
 }
+
+export const HOUSE_LABEL_TOP = 262;  // u: the open ice just below the house, where the labels go
 
 const toneOf = (value: number): Tone => (value >= 50 ? 'good' : value > 0 ? 'warn' : 'bad');
 
 function removedLabel(s: CurlingState, r: Removed): void {
   // Where it left the sheet, kept inside it so the word can be read.
-  label(s, 'OUT', 'bad', Math.min(SHEET_R - 40, Math.max(SHEET_L + 40, r.x)), Math.max(BACK_Y + 20, Math.min(HACK.y, r.y)));
+  label(s, 'OUT', 'bad', r.x, Math.max(BACK_Y + 20, Math.min(HACK.y, r.y)));
 }
 
 // What became of the thrown stone, once everything on the sheet is still. Removes it on a hog.
@@ -370,6 +411,7 @@ export function settle(bodies: Body[], thrown: Body | null): { outcome: Outcome;
 }
 
 function resolve(s: CurlingState, outcome: Outcome, value: number, at: Point): CurlingEvent {
+  const before = s.total;
   s.points[s.k] = value;
   s.outcomes[s.k] = outcome;
   s.total = houseScore(mine(s.bodies));
@@ -377,9 +419,12 @@ function resolve(s: CurlingState, outcome: Outcome, value: number, at: Point): C
   s.sweeping = false;
   s.pulling = false;
   s.resultAt = s.t;
-  if (outcome === 'rest') label(s, `+${value}`, toneOf(value), at.x, at.y - 22);
+  if (outcome === 'rest') label(s, `+${value}`, toneOf(value), at.x, 0, true);
   else if (outcome === 'hog') label(s, 'HOG', 'bad', at.x, at.y - 22);
   else if (outcome === 'slow') label(s, 'TOO SLOW', 'bad', HACK.x, HACK.y - 56);
+  // Every change to the house is said in words: the stone's own value above, anything else here.
+  const delta = s.total - before;
+  if (delta !== value) label(s, `HOUSE ${delta >= 0 ? '+' : '-'}${Math.abs(delta)}`, delta >= 0 ? 'good' : 'bad', at.x, 0, true);
   s.phase = s.k === STONES - 1 ? 'done' : 'result';
   return { kind: 'result', k: s.k, outcome, value };
 }
@@ -404,6 +449,7 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
         s.thrown = body;
         s.phase = 'travel';
         s.launchedAt = s.t;
+        s.sweptEarly = false;
         s.everThrown = true;
         s.sweeping = false;
         events.push({ kind: 'launch', k: s.k });
@@ -415,9 +461,12 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
   }
 
   if (s.phase === 'travel') {
+    if (s.sweeping) {
+      s.sweptEver = true;
+      if (s.t - s.launchedAt <= SWEEP_EARLY_MS) s.sweptEarly = true;
+    }
     for (const r of stepBodies(s.bodies, s.thrown, s.sweeping, dtMs)) {
-      if (r.id === s.k) label(s, 'OUT', 'bad', Math.min(SHEET_R - 40, Math.max(SHEET_L + 40, r.x)), Math.max(BACK_Y + 20, Math.min(HACK.y, r.y)));
-      else removedLabel(s, r);
+      removedLabel(s, r);
     }
     // The next window opens on time: a stone still sliding is brought to a stop where it is.
     const last = s.t + EPS >= windowEnd(s.k);
@@ -434,6 +483,10 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
   if (s.t + EPS >= windowEnd(s.k)) {
     s.k++;
     s.phase = 'aim';
+    if (s.k === GUARD2_WINDOW) {
+      s.bodies.push(placeCentreGuard(s.round, s.bodies));
+      s.guard2At = s.t;
+    }
     s.pulling = false;
     s.pull = { x: 0, y: 0 };
     s.releasedAt = null;
@@ -501,6 +554,28 @@ export function parseResult(data: unknown): ParsedResult | null {
   return { stone, total: Math.round(total), stones };
 }
 
+// A phone that reloads mid-round: rebuild this player's state from their latest own result (the channel's replay
+// carries it). The stones in play, the total and the stones done come back, and the round resumes in the result
+// phase of the last reported stone, so the catch-up starts at the next window and never reports a stone again.
+// Call it before the first step. Which stone each position was is not in the message: they are numbered in order.
+export function restoreFromResult(s: CurlingState, r: ParsedResult): void {
+  if (s.steps > 0 || r.stone < 1 || r.stone > STONES) return;
+  const k = r.stone - 1;
+  s.k = k;
+  s.phase = k === STONES - 1 ? 'done' : 'result';
+  s.total = r.total;
+  s.bodies = [s.bodies[0]!, ...r.stones.map((p, i) => restBody(i, p.x, p.y))];
+  if (k >= GUARD2_WINDOW) {
+    s.bodies.push(placeCentreGuard(s.round, s.bodies));
+    s.guard2At = null; // it was announced before the reload
+  }
+  s.thrown = null;
+  s.everThrown = true;
+  s.sweptEver = true;
+  s.outcomes = s.outcomes.map((_, i) => (i <= k ? 'rest' : null));
+  s.resultAt = windowEnd(k);
+}
+
 // The leaderboard and strip: a player's score is the total of their latest result, shown as the number alone.
 export const resultSpec: ResultSpec = {
   direction: 'higher-wins',
@@ -516,6 +591,7 @@ export const resultSpec: ResultSpec = {
 // ResultBook (phones and stage alike).
 export class HouseBook {
   private houses = new Map<string, ParsedResult>();
+  private times = new Map<string, number>();
 
   push(m: GameMessage): boolean {
     const r = parseResult(m.data);
@@ -523,7 +599,13 @@ export class HouseBook {
     const prev = this.houses.get(m.from);
     if (prev && prev.stone > r.stone) return false;
     this.houses.set(m.from, r);
+    this.times.set(m.from, m.at);
     return true;
+  }
+
+  // When the player's latest result came (the stage draws the most recent on top).
+  updatedAt(id: string): number {
+    return this.times.get(id) ?? -1;
   }
 
   stones(id: string): Point[] {

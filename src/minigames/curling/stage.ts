@@ -6,7 +6,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld } from './draw';
-import { HouseBook, STONES, WINDOW_MS, buildRound, resultSpec, stoneAt, windowStart } from './logic';
+import { BUTTON, HOUSE_REACH, HouseBook, STONES, STONE_R, buildRound, resultSpec, stoneAt, windowStart, type Point } from './logic';
 
 declare global {
   interface Window {
@@ -15,6 +15,20 @@ declare global {
 }
 
 const BANNER_MS = 2000;
+
+// The stone closest to the button that touches the house (at most one).
+function bestOf(stones: Point[]): Point[] {
+  let best: Point | null = null;
+  let bd = HOUSE_REACH;
+  for (const p of stones) {
+    const d = Math.hypot(p.x - BUTTON.x, p.y - BUTTON.y);
+    if (d < bd) {
+      bd = d;
+      best = p;
+    }
+  }
+  return best ? [best] : [];
+}
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
   const round = buildRound(ctx.seed);
@@ -61,15 +75,24 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
           dropAt.delete(id);
         }
       }
+      // The leader's every stone, and the best stone of everyone else: twelve players stay readable.
+      const leader = rows().reduce<RivalRow | null>((a, r) => (r.score !== null && (!a || r.score > (a.score ?? -1)) ? r : a), null);
+      const reported: Point[] = [];
+      const players = ctx.players.map((player) => {
+        const pose = movingSince.has(player.id) ? ghosts.pose(player.id, t) : null;
+        const all = houses.stones(player.id);
+        reported.push(...all);
+        const stones = leader && leader.id === player.id ? all : bestOf(all);
+        return { player, stones, at: houses.updatedAt(player.id), moving: pose ? { x: pose.x, y: pose.y } : null };
+      });
+      // The phones may have moved the guards: the side guard is where the seed says until stone 3 opens; the
+      // centre guard is drawn from then on only if no reported stone is near it (a phone may have moved it).
+      const g2 = round.guard2;
+      const g2Free = !reported.some((p) => Math.hypot(p.x - g2.x, p.y - g2.y) < 4 * STONE_R);
       drawStageWorld(c, {
-        t,
-        round,
-        // The phones may have moved the guard by stone 3: until it opens it is where the seed says.
-        guard: t < 2 * WINDOW_MS,
-        players: ctx.players.map((player) => {
-          const pose = movingSince.has(player.id) ? ghosts.pose(player.id, t) : null;
-          return { player, stones: houses.stones(player.id), moving: pose ? { x: pose.x, y: pose.y } : null };
-        }),
+        t, round, players,
+        guard: t < windowStart(2),
+        guard2: t >= windowStart(2) && g2Free ? g2 : null,
       });
     },
   });

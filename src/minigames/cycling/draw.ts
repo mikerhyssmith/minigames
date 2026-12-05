@@ -56,6 +56,7 @@ export interface PhoneView {
   hint: boolean;
   won: boolean;            // nobody seen has beaten your time
   solo: boolean;
+  note: { text: string; tone: 'good' | 'warn' | 'bad' } | null; // a change in the order, said in words (1x, line B)
 }
 
 const TONE = { good: PAL.good, warn: PAL.yellow, bad: PAL.bad } as const;
@@ -216,7 +217,7 @@ function drawRivals(c: C, v: PhoneView, me: number): void {
   const par = clamp((RACE_M * Math.max(0, v.phase === 'ready' ? 0 : t)) / PAR_MS, 0, RACE_M);
   const parX = xOf(par, me);
   const parRow = 1;
-  const parLabel = `PAR ${(PAR_MS / 1000).toFixed(0)}s PACE`;
+  const parLabel = `BEAT PAR ${(PAR_MS / 1000).toFixed(0)}s`;
   if (parX >= -8 && parX <= PX_W + 8) {
     drawCharacter(c, parX - 4, ROW_FEET[parRow], { character: 'npc', colour: PAL.mist, anim: v.phase === 'playing' ? 'pedal' : 'bikeIdle', t: pedalTime(par), view: 'side', size: 'far' });
     const w = textWidth(parLabel) + 4;
@@ -290,6 +291,20 @@ function drawMe(c: C, v: PhoneView, me: number): void {
   drawCharacter(c, x + wob, GY, { character: v.me.character as never, colour: v.me.colour, anim, t, view: 'side' });
 }
 
+// The last lap looks harder (P3): a red band under the stands, the boards in warning colours, and speed streaks
+// along the track that lengthen with your speed.
+function drawLastLap(c: C, s: CyclingState, me: number, t: number): void {
+  rect(c, 0, 54, PX_W, 2, PAL.bad);
+  const n = Math.round(s.speed / 3);
+  for (let i = 0; i < n; i++) {
+    const lane = (i * 7) % 5;
+    const y = TRACK_TOP + 6 + lane * 7 + (i % 2);
+    const len = 4 + Math.round(s.speed / 2);
+    const x = ((((i * 37) - Math.floor(me * PX_PER_M * 2.2 + t * 0.0)) % 200) + 200) % 200 - 10;
+    rect(c, x, y, len, 1, PAL.woodD);
+  }
+}
+
 // ---------------------------------------------------------------- the HUD
 function lapText(s: CyclingState): string {
   if (s.actTwo) return 'BELL LAP';
@@ -331,9 +346,9 @@ function drawPanels(c: C, v: PhoneView): void {
   const low = s.stamina < 25;
   const colour = s.legs ? PAL.bad : low ? PAL.orange : PAL.teal;
   text(c, 'LEGS', 4, 152, { colour: PAL.mist });
-  bar(c, 28, 150, 96, 8, s.stamina / 100, colour);
+  bar(c, 28, 150, 80, 8, s.stamina / 100, colour);
   const pct = `${Math.round(s.stamina)}%`;
-  text(c, pct, 128, 152, { colour: s.legs ? PAL.bad : PAL.white });
+  text(c, pct, 112, 152, { colour: s.legs ? PAL.bad : PAL.white });
   const kmh = `${Math.round(s.speed * 3.6)}km/h`;
   text(c, kmh, 176, 152, { align: 'right', colour: PAL.mist });
 
@@ -381,7 +396,10 @@ function drawPanels(c: C, v: PhoneView): void {
   let b = '';
   let bc: string = PAL.mist;
   const left = DURATION_MS - s.t;
-  if (ready) b = 'RACE STARTS AT GO';
+  if (v.note && !ready && !s.finished) {
+    b = v.note.text;
+    bc = TONE[v.note.tone];
+  } else if (ready) b = 'RACE STARTS AT GO';
   else if (playing && !s.finished && left <= 3000) {
     b = `TIME UP IN ${Math.max(1, Math.ceil(left / 1000))}`;
     bc = Math.floor(s.t / 250) % 2 === 0 ? PAL.bad : PAL.white;
@@ -389,7 +407,7 @@ function drawPanels(c: C, v: PhoneView): void {
   else if (!s.actTwo) {
     const toBell = Math.max(0, s.pacer.bellMs - s.t);
     if (toBell <= 3000) {
-      b = `PACER LEAVES IN ${Math.max(1, Math.ceil(toBell / 1000))}`;
+      b = `DERNY PULLS OFF IN ${Math.max(1, Math.ceil(toBell / 1000))}`;
       bc = Math.floor(s.t / 250) % 2 === 0 ? PAL.yellow : PAL.white;
     } else {
       const laps = Math.max(1, Math.ceil((BELL_M - pacerPosAt(s.pacer, s.t)) / LAP_M));
@@ -397,19 +415,23 @@ function drawPanels(c: C, v: PhoneView): void {
     }
   } else {
     const since = s.t - (s.bellAt ?? 0);
-    b = since < 2200 ? 'PACER HAS PULLED OFF: GO WHEN READY' : `${Math.max(0, Math.round(RACE_M - s.pos))}m TO THE LINE`;
+    b = since < 2200 ? 'DERNY HAS PULLED OFF: YOUR LAP' : `${Math.max(0, Math.round(RACE_M - s.pos))}m TO THE LINE`;
     bc = since < 2200 ? PAL.yellow : PAL.mist;
   }
   if (b !== '') line1(c, 176, b, bc);
+}
 
-  // line C: the throttle, always said
-  const held = s.holding && !s.finished && s.touchedMs <= 0;
-  if (!s.finished) {
-    const holdWord = s.actTwo ? 'HOLD TO SPRINT' : 'HOLD TO PEDAL HARD';
-    const word = held ? (s.actTwo ? 'SPRINTING: LEGS DRAINING' : 'PEDALLING HARD') : holdWord;
-    panel(c, 4, 190, 172, 12, { raised: held });
-    text(c, word, 90, 192, { align: 'center', colour: held ? PAL.yellow : PAL.white });
-  }
+// The pad: the thing you press (anywhere on the screen works; this is where the hand shows it). It always says what
+// the throttle is doing and what holding does now.
+function drawPad(c: C, v: PhoneView): void {
+  const { s } = v;
+  if (s.finished) return;
+  const held = s.holding && s.touchedMs <= 0;
+  panel(c, 4, 206, 172, 108, { raised: held });
+  const head = held ? (s.actTwo ? 'SPRINTING!' : 'PEDALLING!') : 'HOLD TO PEDAL';
+  text(c, head, 90, 211, { align: 'center', scale: 2, colour: held ? PAL.yellow : PAL.white, shadow: true });
+  const sub = s.actTwo ? (held ? 'LEGS DRAIN: LET GO TO EASE' : 'HOLD TO SPRINT: WATCH THE FLAG') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
+  text(c, sub, 90, 229, { align: 'center', colour: PAL.mist });
 }
 
 // ---------------------------------------------------------------- labels and the end card
@@ -427,7 +449,7 @@ function drawLabel(c: C, l: Label, now: number): void {
 
 function drawEndCard(c: C, v: PhoneView): void {
   const { s } = v;
-  if (!s.finished || s.score === null || v.phase !== 'over' || v.overMs < 500) return;
+  if (!s.finished || s.score === null || v.phase !== 'over' || v.overMs < 1000) return;
   const dnf = s.score > DURATION_MS;
   const big = dnf ? 'DID NOT FINISH' : `${(s.score / 1000).toFixed(2)}s`;
   const small = dnf ? `${Math.round(RACE_M - s.pos)}m SHORT` : v.won ? 'FASTEST SEEN' : 'YOUR TIME';
@@ -450,6 +472,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawVenue(c, me);
   drawBoards(c, me);
   drawFinish(c, me);
+  if (s.actTwo) drawLastLap(c, s, me, t);
   drawRivals(c, v, me);
   drawZone(c, s, t, me);
   drawDerny(c, s, t, me, v.clock);
@@ -458,13 +481,13 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawZoneWord(c, s, t, me);
   drawHud(c, v, me);
   drawPanels(c, v);
-  // the gesture hint, below the panels (clear of the track and the bar)
-  if (v.hint) drawGestureHint(c, 'hold-modulate', 90, 262, v.clock, 'HOLD = FASTER');
+  drawPad(c, v);
+  if (v.hint) drawGestureHint(c, 'hold-modulate', 78, 262, v.clock, 'HOLD = FASTER');
   // the bell, said in words at the moment and for two seconds
   if (playing && s.bellAt !== null && s.t - s.bellAt < 2000) {
     const w = textWidth('SPRINT WHEN THE FLAG IS GREEN') + 6;
-    panel(c, Math.round((PX_W - w) / 2), 206, w, 12, { raised: true });
-    text(c, 'SPRINT WHEN THE FLAG IS GREEN', 90, 208, { align: 'center', colour: PAL.yellow });
+    panel(c, Math.round((PX_W - w) / 2), 242, w, 12, { raised: true });
+    text(c, 'SPRINT WHEN THE FLAG IS GREEN', 90, 244, { align: 'center', colour: PAL.yellow });
   }
   if (playing || v.phase === 'over') drawLabels(c, s, s.t);
   drawEndCard(c, v);

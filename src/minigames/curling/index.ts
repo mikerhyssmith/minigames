@@ -6,8 +6,8 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  HouseBook, STONES, addPull, createState, isMoving, predict, pressDown, releaseFinger, resultMessage, resultSpec, step,
-  windowStart,
+  HouseBook, STONES, addPull, createState, isMoving, parseResult, predict, pressDown, releaseFinger, restoreFromResult,
+  resultMessage, resultSpec, step, windowStart,
 } from './logic';
 
 declare global {
@@ -45,6 +45,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         if (d[0] === 'g') {
           if (m.from !== ctx.me.id && !movingSince.has(m.from)) movingSince.set(m.from, m.at);
         } else if (d[0] === 'r') {
+          // A reload: the channel's replay hands back our own results before the first step. Pick the round up
+          // from the latest, so the catch-up never reports a stone again.
+          if (m.from === ctx.me.id && s.steps === 0) {
+            const mine = parseResult(d);
+            if (mine && mine.stone > s.k + (s.phase === 'aim' ? 0 : 1)) restoreFromResult(s, mine);
+          }
           book.push(m);
           houses.push(m);
           if (m.from !== ctx.me.id) {

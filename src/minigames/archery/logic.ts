@@ -36,11 +36,11 @@ export const arrowAt = (t: number): number => Math.min(ARROWS - 1, Math.max(0, M
 // ---------------------------------------------------------------- the shot
 export const AIM_MAX = 100;         // the thumb's offset from the centre is capped at this, u
 export const WEAK_DROP = 40;        // an arrow let go before full draw lands this far low
-export const WIND_PUSH = 4;         // u of drift per point of wind
-export const SWAY_BASE = 14;        // sway amplitude for the first SWAY_CALM_MS held
+export const WIND_PUSH = 5;         // u of drift per point of wind (tuned up from the design's 4: see the skill test)
+export const SWAY_BASE = 40;        // sway amplitude for the first SWAY_CALM_MS held (the design said 14; tuned up, see the skill test)
 export const SWAY_CALM_MS = 2500;
-export const SWAY_GROW = 8;         // u per second after that (fatigue)
-export const SWAY_MAX = 40;
+export const SWAY_GROW = 12;        // u per second after that (fatigue)
+export const SWAY_MAX = 80;
 export const STEP_MS = 1000 / 60;   // the kit's fixed step (test/minigames/archery.test.ts checks)
 
 export interface Point {

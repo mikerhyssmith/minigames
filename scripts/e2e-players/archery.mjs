@@ -1,16 +1,15 @@
 // archery: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// A stub: it scores 0 for everyone and the generic sports checks are skipped. The game's builder
-// replaces `play` (and drops `stub`) so the checks run: see README, "End-to-end test".
+// Six arrows on a shared 6.8 s schedule. 'good' presses early in each window and, while holding, slides the sight so
+// that sway and wind cancel (reading the game's own sway function through the debug object, with a few units of
+// hand error), then lets go 1.4 s in; 'poor' draws, ignores the sway and the wind and lets go 0.9 s in, so it scores a
+// plausible weak round; 'idle' never touches the screen (and the phone still sends one TIME result per arrow).
 
-// The same shape as an entry of GAMES in scripts/e2e.mjs, plus `sports` (the debug object on the
-// phone and the stage's object: rivals(), standings(), status()) and optionally `stub`.
 export const game = {
   ms: 42000,
   dir: 'higher',
-  mid: 8000,
-  order: [['good', 'poor', 'idle']],
+  mid: 12000,
+  order: [['good'], ['poor'], ['idle']],
   sports: { debug: '__archery', stage: '__archeryStage' },
-  stub: true,
 };
 
 // Mirrors formatScore in src/minigames/meta.ts.
@@ -21,4 +20,51 @@ export function scoreText(score) {
 // Runs INSIDE the phone page (serialised by Playwright: self-contained, no imports). role is
 // 'good', 'poor' or 'idle'. Touch helpers: window.__e2eTouch. Resolve when the game is over, or
 // with { error } to fail the test.
-export async function play({ role }) {}
+export async function play({ role }) {
+  const T = window.__e2eTouch;
+  const dbg = () => window.__archery;
+  const deadline = Date.now() + 60000;
+
+  while (!T.started()) await T.sleep(50);
+  while (!dbg()) {
+    if (Date.now() > deadline) return { error: 'archery: no debug object' };
+    await T.sleep(50);
+  }
+  if (role === 'idle') {
+    while (!T.gone() && Date.now() < deadline) await T.sleep(250);
+    return;
+  }
+
+  const WINDOW = 6800;
+  for (let k = 0; k < 6 && !T.gone() && Date.now() < deadline; k++) {
+    const press = k * WINDOW + (role === 'good' ? 300 : 700);
+    while (!T.gone() && dbg().t() < press) await T.sleep(20);
+    if (T.gone()) break;
+    const s = dbg().state;
+    let fx = 180;
+    let fy = 450;
+    T.down(1, fx, fy);
+    const t0 = dbg().t();
+    if (role === 'good') {
+      const hold = 1400 + k * 40;
+      const jitter = () => (Math.random() * 2 - 1) * 4;
+      while (!T.gone() && dbg().t() - t0 < hold) {
+        const held = dbg().t() - t0;
+        const sway = dbg().swayAt(k, held);
+        const wind = dbg().windOf(k) * dbg().windPush;
+        const target = { x: -sway.x - wind + jitter(), y: -sway.y + jitter() };
+        const o = s.draw ? s.draw.offset : { x: 0, y: 0 };
+        fx += target.x - o.x;
+        fy += target.y - o.y;
+        T.move(1, fx, fy);
+        await T.sleep(16);
+      }
+    } else {
+      while (!T.gone() && dbg().t() - t0 < 900) await T.sleep(20);
+    }
+    T.up(1, fx, fy);
+    // wait for the window to pass
+    while (!T.gone() && dbg().t() < (k + 1) * WINDOW - 200 && k < 5) await T.sleep(40);
+  }
+  while (!T.gone() && Date.now() < deadline) await T.sleep(250);
+}

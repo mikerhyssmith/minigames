@@ -1,16 +1,15 @@
 // sprint: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// A stub: it scores 0 for everyone and the generic sports checks are skipped. The game's builder
-// replaces `play` (and drops `stub`) so the checks run: see README, "End-to-end test".
+// Three 100 m races on a shared 14 s schedule. 'good' reads the game's debug object (window.__sprint): it starts on the
+// gun after a 190 ms reaction and presses each beat as the state's own `due` time arrives. 'poor' reacts slowly,
+// presses about two beats in three a little off the beat (some of them outside the window) and false-starts the
+// second race. 'idle' never touches the screen (the phone still sends a result for every race).
 
-// The same shape as an entry of GAMES in scripts/e2e.mjs, plus `sports` (the debug object on the
-// phone and the stage's object: rivals(), standings(), status()) and optionally `stub`.
 export const game = {
   ms: 43000,
   dir: 'lower',
-  mid: 8000,
-  order: [['good', 'poor', 'idle']],
+  mid: 9000,
+  order: [['good'], ['poor'], ['idle']],
   sports: { debug: '__sprint', stage: '__sprintStage' },
-  stub: true,
 };
 
 // Mirrors formatScore in src/minigames/meta.ts.
@@ -21,4 +20,65 @@ export function scoreText(score) {
 // Runs INSIDE the phone page (serialised by Playwright: self-contained, no imports). role is
 // 'good', 'poor' or 'idle'. Touch helpers: window.__e2eTouch. Resolve when the game is over, or
 // with { error } to fail the test.
-export async function play({ role }) {}
+export async function play({ role }) {
+  const T = window.__e2eTouch;
+  const dbg = () => window.__sprint;
+  const deadline = Date.now() + 60000;
+
+  while (!T.started()) await T.sleep(50);
+  while (!dbg()) {
+    if (Date.now() > deadline) return { error: 'sprint: no debug object' };
+    await T.sleep(50);
+  }
+  if (role === 'idle') {
+    while (!T.gone() && Date.now() < deadline) await T.sleep(250);
+    return;
+  }
+
+  const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+  const tap = async () => {
+    const x = 180, y = 520;
+    T.down(1, x, y);
+    await T.sleep(12);
+    T.up(1, x, y);
+  };
+  // The press waits for the game's own clock: kit.t, the time the phone itself judges the touch by.
+  const at = async (time) => {
+    while (!T.gone() && dbg().t() < time - 4) await T.sleep(2);
+  };
+
+  let startedRace = -1;
+  let lastDue = -1;
+  let planned = null; // the poor player's plan for the current beat
+  while (!T.gone() && Date.now() < deadline) {
+    const s = dbg().state;
+    if (s.phase === 'done') break;
+    const r = s.race;
+    const sc = s.sched[s.k];
+    if (r.mode === 'wait') {
+      if (role === 'poor' && s.k === 1 && !r.falseStart) {
+        // jump the gun in the second race
+        await at(sc.gun - 120);
+        if (dbg().state.k === 1 && dbg().state.race.mode === 'wait') await tap();
+      } else if (startedRace !== s.k && !r.falseStart) {
+        await at(sc.gun + (role === 'good' ? 190 : 330));
+        if (dbg().state.k === s.k && dbg().state.race.mode === 'wait') await tap();
+        startedRace = s.k;
+      }
+    } else if (r.mode === 'run' && r.due !== null && r.due !== lastDue) {
+      lastDue = r.due;
+      if (role === 'good') {
+        await at(r.due);
+        if (dbg().state.race.due === r.due) await tap();
+      } else {
+        // poor: skips a third of the beats, and is off the beat by up to ~90 ms on the rest
+        if (Math.random() < 0.67) {
+          await at(r.due + Math.round(gauss() * 70));
+          if (dbg().state.k === s.k && dbg().state.race.mode === 'run') await tap();
+        }
+      }
+    }
+    await T.sleep(3);
+  }
+  while (!T.gone() && Date.now() < deadline) await T.sleep(250);
+}

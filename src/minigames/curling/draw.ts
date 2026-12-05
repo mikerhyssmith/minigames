@@ -12,9 +12,10 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  AIM_LINE, AIM_MS, BACK_Y, BUTTON, BUTTON_R, HACK, HOG_Y, MIN_PULL, PAR_RADIUS, PAR_SCORE, RING_INNER, RING_MID,
-  RING_OUTER, SHEET_L, SHEET_R, STONES, STONE_R, aimDirection, curlSide, isMoving, pullLength, pullPower, windowStart,
-  type Body, type CurlingState, type Label, type Point, type Round, GUARD_ID,
+  AIM_LINE, AIM_MS, BACK_Y, BUTTON, BUTTON_R, HACK, HOG_Y, HOUSE_LABEL_TOP, HOUSE_REACH, LABEL_SOLID_MS,
+  LAST_LABEL_MS, MIN_PULL, PAR_RADIUS, PAR_SCORE, RING_INNER, RING_MID, RING_OUTER, SHEET_L, SHEET_R, STONES, STONE_R,
+  SWEEP_EARLY_MS, aimDirection, curlSide, isGuard, isMoving, labelLife, pullLength, pullPower, windowEnd, windowStart,
+  type Body, type CurlingState, type Label, type Point, type Round,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -81,20 +82,29 @@ function dottedRing(c: C, cx: number, cy: number, r: number, colour: string): vo
   }
 }
 
-// The par: a dotted ring round the button. A stone inside it beats the par pace of 45 points a stone.
-export function drawPar(c: C, xf: Xf): void {
+// The par: a dotted ring round the button. A stone inside it beats the par pace of 45 points a stone. `BEAT PAR`
+// stands on the ice to the left of the house, clear of every ring (two lines where the sheet is narrow).
+export function drawPar(c: C, xf: Xf, stacked = true): void {
   const cx = X(xf, BUTTON.x);
   const cy = Y(xf, BUTTON.y);
-  const r = R(xf, PAR_RADIUS);
-  dottedRing(c, cx, cy, r, PAL.ink);
-  text(c, 'PAR', cx, cy - r - 8, { align: 'center', colour: PAL.mist, shadow: true });
+  dottedRing(c, cx, cy, R(xf, PAR_RADIUS), PAL.ink);
+  const left = X(xf, SHEET_L) + 2;
+  if (stacked) {
+    text(c, 'BEAT', left, cy - 9, { colour: PAL.white, shadow: true });
+    text(c, 'PAR', left, cy - 1, { colour: PAL.white, shadow: true });
+  } else {
+    text(c, 'BEAT PAR', left, cy - 4, { colour: PAL.white, shadow: true });
+  }
 }
 
+// The hack: two small dark blocks with an ink outline, one each side of the centre line.
 function drawHack(c: C, xf: Xf): void {
   const x = X(xf, HACK.x);
   const y = Y(xf, HACK.y);
-  rect(c, x - 9, y + 5, 5, 2, PAL.charcoal);
-  rect(c, x + 5, y + 5, 5, 2, PAL.charcoal);
+  for (const bx of [x - 14, x + 9]) {
+    rect(c, bx, y + 3, 6, 5, PAL.ink);
+    rect(c, bx + 1, y + 4, 4, 3, PAL.charcoal);
+  }
 }
 
 export function drawStone(c: C, xf: Xf, x: number, y: number, colour: string, ghost = false): void {
@@ -103,7 +113,8 @@ export function drawStone(c: C, xf: Xf, x: number, y: number, colour: string, gh
 
 // ---------------------------------------------------------------- labels (T5)
 const TONE = { good: PAL.good, warn: PAL.yellow, bad: PAL.bad } as const;
-const LABEL_MS = 1500;
+const LABEL_H = 21;       // a 2x label on its panel, px
+const ROW_STEP = LABEL_H + 2;
 
 // A 2x word on a solid panel, centred on cx, top at `top`.
 function callout(c: C, cx: number, top: number, str: string, colour: string, scale = 2): void {
@@ -114,16 +125,49 @@ function callout(c: C, cx: number, top: number, str: string, colour: string, sca
   text(c, str, x + 4, top + 3, { scale, colour });
 }
 
-function drawLabels(c: C, xf: Xf, s: CurlingState, now: number): void {
-  for (const l of s.labels) drawLabel(c, xf, l, now);
+export interface LabelBox {
+  label: Label;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
-function drawLabel(c: C, xf: Xf, l: Label, now: number): void {
-  const age = now - l.at;
-  if (age < 0 || age > LABEL_MS) return;
-  if (age > LABEL_MS - 300 && Math.floor(age / 100) % 2 === 0) return; // blinks out
-  const rise = Math.min(4, Math.floor(age / 100));
-  callout(c, X(xf, l.x), Y(xf, l.y) - rise - 9, l.text, TONE[l.tone]);
+// The open ice under the house: the labels' first row starts at 262 u, or lower if a stone in the house reaches
+// below that (`marks` are the rivals' stones drawn in it as rings).
+export function labelRowTop(s: CurlingState, marks: Point[] = []): number {
+  let bottom = HOUSE_LABEL_TOP;
+  for (const b of s.bodies) {
+    if (isGuard(b.id) || Math.hypot(b.x - BUTTON.x, b.y - BUTTON.y) > HOUSE_REACH + STONE_R) continue;
+    bottom = Math.max(bottom, b.y + STONE_R + 2);
+  }
+  for (const p of marks) bottom = Math.max(bottom, p.y + 12);
+  return Y(PHONE_XF, bottom);
+}
+
+// Where every label that is showing at game time `now` sits, in px (pure: the test checks it clears the house).
+export function labelBoxes(s: CurlingState, now: number, marks: Point[] = []): LabelBox[] {
+  const rowTop = labelRowTop(s, marks);
+  const out: LabelBox[] = [];
+  for (const l of s.labels) {
+    const age = now - l.at;
+    if (age < 0 || age >= labelLife(l)) continue;
+    const w = textWidth(l.text, 2) + 8;
+    const x = clamp(Math.round(X(PHONE_XF, l.x) - w / 2), 1, PX_W - w - 1);
+    const y = l.row !== null ? rowTop + l.row * ROW_STEP : Math.min(Y(PHONE_XF, l.y) - 9, 160);
+    out.push({ label: l, x, y, w, h: LABEL_H });
+  }
+  return out;
+}
+
+function drawLabels(c: C, s: CurlingState, now: number, marks: Point[]): LabelBox[] {
+  const boxes = labelBoxes(s, now, marks);
+  for (const b of boxes) {
+    const age = now - b.label.at;
+    if (!b.label.last && age > LABEL_SOLID_MS && Math.floor(age / 100) % 2 === 0) continue; // blinks out
+    callout(c, b.x + b.w / 2, b.y, b.label.text, TONE[b.label.tone]);
+  }
+  return boxes;
 }
 
 // ---------------------------------------------------------------- the phone
@@ -266,10 +310,11 @@ function drawPips(c: C, s: CurlingState, t: number): void {
     const x = 4 + i * 12;
     const y = 22;
     const v = s.points[i];
-    const current = i === s.k && s.phase !== 'done' && v === null;
+    const current = i === s.k && s.phase !== 'done' && v === null && s.outcomes[i] === null;
     rect(c, x, y, 10, 6, PAL.ink);
     const fill =
-      v !== null ? (v >= 50 ? PAL.good : v > 0 ? PAL.orange : PAL.bad)
+      v === null && s.outcomes[i] !== null && s.outcomes[i] !== undefined ? PAL.mist
+      : v !== null ? (v >= 50 ? PAL.good : v > 0 ? PAL.orange : PAL.bad)
       : current ? (Math.floor(t / 400) % 2 === 0 ? PAL.yellow : PAL.white)
       : PAL.slate;
     rect(c, x + 1, y + 1, 8, 4, fill);
@@ -339,16 +384,40 @@ function drawCam(c: C, v: PhoneView): void {
 }
 
 // ---------------------------------------------------------------- the whole phone screen
+const PROMPT_TOP = 183;   // px: the 1x prompt sits just above the hog line (px 195)
+const CARD_TOP = 133;     // px: the end card, in the open ice between the house and the hog line
+
+// The end card's box in px: 3x text on a panel, between the house and the hog line.
+export function endCardBox(total: number): { x: number; y: number; w: number; h: number } {
+  const w = textWidth(`${total} pts`, 3) + 8;
+  return { x: clamp(Math.round(90 - w / 2), 1, PX_W - w - 1), y: CARD_TOP, w, h: 7 * 3 + 7 };
+}
+const GUARD_NOTICE_MS = 2500;
+
+const intersects = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+// A small 1x line on a panel, centred on cx.
+function note(c: C, cx: number, top: number, str: string, colour: string): { x: number; y: number; w: number; h: number } {
+  const w = textWidth(str) + 6;
+  const x = clamp(Math.round(cx - w / 2), 1, PX_W - w - 1);
+  panel(c, x, top, w, 11);
+  text(c, str, x + 3, top + 2, { colour });
+  return { x, y: top, w, h: 11 };
+}
+
 export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
   const playing = v.phase === 'playing';
   drawSheet(c, PHONE_XF, 0, SHEET_TOP, PX_W, SHEET_BOTTOM + 2);
   drawHack(c, PHONE_XF);
   drawPar(c, PHONE_XF);
+  // the hog line's name, on the ice just above it at the left
+  text(c, 'HOG', X(PHONE_XF, SHEET_L) + 2, Y(PHONE_XF, HOG_Y) - 9, { colour: PAL.white, shadow: true });
 
-  // every stone on the sheet: the guard in neutral granite, the player's in their colour
+  // every stone on the sheet: the guards in neutral granite, the player's in their colour
   const sorted = [...s.bodies].sort((a, b) => b.y - a.y);
-  for (const b of sorted) if (b !== s.thrown) drawStone(c, PHONE_XF, b.x, b.y, b.id === GUARD_ID ? PAL.steel : v.me.colour);
+  for (const b of sorted) if (b !== s.thrown) drawStone(c, PHONE_XF, b.x, b.y, isGuard(b.id) ? PAL.steel : v.me.colour);
 
   // rivals: their best stones in the house, then their stones on the way
   for (const r of v.rivals) if (r.best) drawMark(c, PHONE_XF, r.best, r.player);
@@ -382,24 +451,48 @@ export function drawPhone(c: C, v: PhoneView): void {
   text(c, 'HOUSE', 176 - textWidth(total) - 4, 2, { align: 'right', colour: PAL.mist });
   drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'higher-wins', par: PAR_SCORE, parText: String(PAR_SCORE), w: 172 });
   drawPips(c, s, v.t);
-  if (playing && s.phase === 'aim') {
-    const left = 1 - (s.t - windowStart(s.k)) / AIM_MS;
-    bar(c, 52, 22, 124, 6, Math.max(0, left), left < 0.3 ? PAL.bad : v.me.colour);
-  }
+  if (playing && s.phase === 'aim') drawShotClock(c, s, v);
 
-  // teaching (T2 to T5): the gesture hint, the sweep prompt, the last stone
+  // teaching (T2 to T5): the gesture hint, the sweep prompt, the last stone, the new guard
   if (v.hint) {
-    // The hand pulls down and lets go beside the hack; the caption sits above it, clear of the stone and its curl words.
-    drawGestureHint(c, 'pull-release', 128, 196, v.clock);
-    text(c, 'PULL BACK, LET GO', 90, 176, { align: 'center', colour: PAL.yellow, shadow: true });
+    // The hand's press starts on the stone at the hack and pulls back from it; the caption is above the stone.
+    drawGestureHint(c, 'pull-release', X(PHONE_XF, HACK.x), Y(PHONE_XF, HACK.y), v.clock);
+    text(c, 'PULL BACK, LET GO', 90, 220, { align: 'center', colour: PAL.yellow, shadow: true });
   }
-  if (playing && s.phase === 'travel' && s.k === 0) callout(c, 90, 256, 'HOLD TO SWEEP', PAL.yellow);
+  if (playing && s.phase === 'travel' && s.thrown && isMoving(s.thrown) && !s.sweeping &&
+      (!s.sweptEver || (!s.sweptEarly && s.t - s.launchedAt >= SWEEP_EARLY_MS))) {
+    callout(c, 90, 256, 'HOLD TO SWEEP', PAL.yellow);
+  }
   if (playing && s.k === STONES - 1 && s.t - windowStart(STONES - 1) < 2000 && s.phase === 'aim') callout(c, 90, 138, 'FINAL STONE', PAL.yellow);
-  if (playing || v.phase === 'over') drawLabels(c, PHONE_XF, s, v.phase === 'over' ? s.t : s.t);
+  if (playing && s.guard2At !== null && s.t - s.guard2At < GUARD_NOTICE_MS) note(c, 90, PROMPT_TOP - 14, 'GUARD ON THE CENTRE LINE', PAL.yellow);
 
-  if (s.phase === 'done' && v.phase === 'over' && v.overMs > 500) {
-    callout(c, 90, 120, `${s.total} pts`, PAL.yellow, 3);
+  // the words for what just happened, then (in the result) the countdown to the next stone
+  const marks = v.rivals.flatMap((r) => (r.best ? [r.best] : []));
+  const boxes = playing || v.phase === 'over' ? drawLabels(c, s, v.t, marks) : [];
+  if (playing && s.phase === 'result' && s.k < STONES - 1) {
+    const secs = Math.max(1, Math.ceil((windowEnd(s.k) - s.t) / 1000));
+    const text1 = `NEXT STONE IN ${secs}`;
+    const w = textWidth(text1) + 6;
+    const box = { x: clamp(Math.round(90 - w / 2), 1, PX_W - w - 1), y: PROMPT_TOP, w, h: 11 };
+    if (!boxes.some((b) => intersects(b, box))) note(c, 90, PROMPT_TOP, text1, PAL.white);
   }
+
+  // The end card: in the empty ice, once stone 4's words have had their time.
+  if (s.phase === 'done') {
+    const since = v.t - s.resultAt + (v.phase === 'over' ? v.overMs : 0);
+    if (since >= LAST_LABEL_MS) callout(c, 90, CARD_TOP, `${s.total} pts`, PAL.yellow, 3);
+  }
+}
+
+// The shot clock: its name, the whole seconds left in the last three, and the bar, which flashes then (2 Hz).
+function drawShotClock(c: C, s: CurlingState, v: PhoneView): void {
+  const leftMs = windowStart(s.k) + AIM_MS - s.t;
+  const left = Math.max(0, Math.min(1, leftMs / AIM_MS));
+  const urgent = leftMs <= 3000;
+  const flash = urgent && Math.floor(s.t / 250) % 2 === 0;
+  text(c, 'THROW', 52, 21, { colour: PAL.mist });
+  if (urgent) text(c, String(Math.max(1, Math.ceil(leftMs / 1000))), 76, 21, { colour: flash ? PAL.white : PAL.bad, shadow: true });
+  bar(c, 84, 22, 92, 6, left, urgent ? (flash ? PAL.white : PAL.bad) : v.me.colour);
 }
 
 // Two brush heads just ahead of a stone that is being swept: stepped side to side, so they scrub.
@@ -423,7 +516,8 @@ export const STAGE_WORLD = { w: 212, h: 166 };
 
 export interface StageStones {
   player: MinigamePlayer;
-  stones: Point[];
+  stones: Point[];         // the stones to draw for this player (the leader's all, everyone else's best)
+  at: number;              // when their latest result arrived: the most recent is drawn on top
   moving: Point | null;
 }
 
@@ -431,26 +525,30 @@ export interface StageView {
   t: number;
   round: Round;
   players: StageStones[];
-  guard: boolean;      // draw the guard from the seed (until stone 3 opens)
+  guard: boolean;          // draw the side guard from the seed (until stone 3 opens)
+  guard2: Point | null;    // the centre guard, if it is to be drawn
 }
+
+// A stone's initial is hidden when a later stone lies over its middle.
+const COVERED_U = 20;
 
 export function drawStageWorld(c: C, v: StageView): void {
   const w = STAGE_WORLD.w;
   const h = STAGE_WORLD.h;
   const xf = STAGE_XF;
   drawSheet(c, xf, 0, 0, w, h);
-  drawPar(c, xf);
+  drawPar(c, xf, false);
   if (v.guard) drawStone(c, xf, v.round.guard.x, v.round.guard.y, PAL.steel);
-  // the stones at rest, nearest the button last so the best are on top
-  const all: Array<{ who: MinigamePlayer; p: Point; d: number }> = [];
-  for (const pl of v.players) for (const p of pl.stones) all.push({ who: pl.player, p, d: Math.hypot(p.x - BUTTON.x, p.y - BUTTON.y) });
-  all.sort((a, b) => b.d - a.d);
-  for (const s of all) {
+  if (v.guard2) drawStone(c, xf, v.guard2.x, v.guard2.y, PAL.steel);
+  // the stones at rest: the least recent first, so the newest is on top; within a player, the best last
+  const all: Array<{ who: MinigamePlayer; p: Point; at: number; d: number }> = [];
+  for (const pl of v.players) for (const p of pl.stones) all.push({ who: pl.player, p, at: pl.at, d: Math.hypot(p.x - BUTTON.x, p.y - BUTTON.y) });
+  all.sort((a, b) => a.at - b.at || b.d - a.d);
+  all.forEach((s, i) => {
     drawStone(c, xf, s.p.x, s.p.y, s.who.colour);
-    const x = X(xf, s.p.x);
-    const y = Y(xf, s.p.y);
-    text(c, initial(s.who), x - 2, y - 3, { colour: PAL.ink });
-  }
+    const covered = all.slice(i + 1).some((o) => Math.hypot(o.p.x - s.p.x, o.p.y - s.p.y) < COVERED_U);
+    if (!covered) text(c, initial(s.who), X(xf, s.p.x) - 2, Y(xf, s.p.y) - 3, { colour: PAL.ink });
+  });
   // the stones on their way, in their colour, with their initial
   for (const pl of v.players) {
     if (!pl.moving) continue;

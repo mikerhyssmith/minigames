@@ -12,7 +12,7 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  ARROWS, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_CALM_MS, WIND_PUSH,
+  ARROWS, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_BASE, SWAY_CALM_MS, SWAY_MAX, WIND_PUSH,
   arrowAt, deadline, swayAmplitude, swayAt, windOf, windowStart,
   type ArcherAnim, type ArcheryState, type LandedArrow, type Label, type Round,
 } from './logic';
@@ -87,11 +87,13 @@ const marker = (c: C, x: number, y: number, colour: string): void => {
 };
 
 // ---------------------------------------------------------------- scenery
-function drawScene(c: C): void {
-  rect(c, 0, 30, PX_W, 170, PAL.indigo);
-  dither(c, 0, 30, PX_W, 4, PAL.night, PAL.indigo);
+// The last two arrows are shot at dusk: the sky darkens as the wind rises (P3).
+function drawScene(c: C, late: boolean): void {
+  const sky = late ? PAL.night : PAL.indigo;
+  rect(c, 0, 30, PX_W, 170, sky);
+  dither(c, 0, 30, PX_W, 4, PAL.night, sky);
   rect(c, 0, 200, PX_W, 120, PAL.grassD);
-  dither(c, 0, 200, PX_W, 4, PAL.indigo, PAL.grassD);
+  dither(c, 0, 200, PX_W, 4, sky, PAL.grassD);
   for (let y = 214; y < 300; y += 22) rect(c, 0, y, PX_W, 8, PAL.grass);
   rect(c, 0, 303, PX_W, 2, PAL.snow); // the shooting line
   rect(c, 0, 305, PX_W, 15, PAL.grassD);
@@ -119,11 +121,13 @@ function windArrow(c: C, x: number, y: number, dir: 1 | -1, colour: string): voi
 
 function drawWindPanel(c: C, wind: number): void {
   const word = wind === 0 ? 'CALM' : `${Math.abs(wind)}`;
-  const w = 6 * 5 + textWidth(word) + (wind === 0 ? 0 : 10) + 8;
+  const strong = Math.abs(wind) >= 4;
+  const w = 6 * 5 + textWidth(word) + (wind === 0 ? 0 : 10) + 8 + (strong ? 6 * 7 : 0);
   panel(c, 4, 43, w, 13);
   text(c, 'WIND', 8, 46, { colour: PAL.mist });
-  text(c, word, 8 + 30, 46, { colour: wind === 0 ? PAL.good : PAL.yellow });
-  if (wind !== 0) windArrow(c, 8 + 30 + textWidth(word) + 4, 47, wind > 0 ? 1 : -1, PAL.yellow);
+  text(c, word, 8 + 30, 46, { colour: wind === 0 ? PAL.good : strong ? PAL.orange : PAL.yellow });
+  if (wind !== 0) windArrow(c, 8 + 30 + textWidth(word) + 4, 47, wind > 0 ? 1 : -1, strong ? PAL.orange : PAL.yellow);
+  if (strong) text(c, 'STRONG', 8 + 30 + textWidth(word) + 18, 46, { colour: PAL.orange });
 }
 
 // The flag on its pole beside the face: the cloth points with the wind, longer when it is stronger.
@@ -232,7 +236,7 @@ function drawLine(c: C, rivals: RivalFigure[]): void {
       drawCharacter(c, x, FEET_Y, {
         character: r.player.character as never, colour: r.player.colour, anim: r.anim, t: r.t, prop: 'bow', ghost: true, size: 'far',
       });
-      text(c, initial(r.player), x - 2, FEET_Y - 25, { colour: teamRamp(r.player.colour).light, shadow: true });
+      text(c, initial(r.player), x - 2, FEET_Y - 23, { colour: teamRamp(r.player.colour).light, shadow: true });
     } else {
       marker(c, 68 + nFig * 15 + 3 + mi * 7, FEET_Y - 3, r.player.colour);
       mi++;
@@ -289,7 +293,7 @@ function drawPips(c: C, s: ArcheryState, t: number): void {
 // The one-line prompt under the face: what to do now, or what is coming and when. It shows every time it applies.
 function promptFor(v: PhoneView): { text: string; colour: string } | null {
   const { s, t } = v;
-  if (v.phase === 'ready') return { text: 'GET READY', colour: PAL.yellow };
+  if (v.phase === 'ready') return null; // the demonstration and the countdown say it
   if (v.phase === 'over') return null;
   const k = arrowAt(t);
   const left = deadline(k) - t;
@@ -317,10 +321,12 @@ export function drawPhone(c: C, v: PhoneView): void {
   const wind = windOf(s.round, k);
   const xf = PHONE_XF;
 
-  drawScene(c);
+  drawScene(c, k >= ARROWS - 2);
   drawStand(c);
   drawFace(c, xf, true);
-  text(c, 'DOTS = PAR PACE', 90, 189, { align: 'center', colour: PAL.mist, shadow: true });
+  const sign = 'INSIDE DOTS BEATS PAR';
+  panel(c, Math.round((PX_W - textWidth(sign) - 8) / 2), 187, textWidth(sign) + 8, 13);
+  text(c, sign, 90, 190, { align: 'center', colour: PAL.mist });
   drawFlag(c, wind, v.clock);
 
   // the arrows in the face: rivals' older, rivals' now, yours older, yours now
@@ -405,10 +411,10 @@ export function drawPhone(c: C, v: PhoneView): void {
     const urgent = open && left < 3000;
     const secs = Math.max(0, Math.ceil(left / 1000));
     text(c, urgent ? `CLOCK ${secs}` : 'CLOCK', 80, 22, { colour: urgent ? PAL.bad : PAL.mist });
-    bar(c, 118, 22, 58, 6, open ? clamp(left / SHOT_MS, 0, 1) : 0, urgent && Math.floor(v.t / 250) % 2 === 0 ? PAL.bad : v.me.colour);
+    bar(c, 126, 22, 50, 6, open ? clamp(left / SHOT_MS, 0, 1) : 0, urgent ? (Math.floor(v.t / 250) % 2 === 0 ? PAL.bad : PAL.orange) : PAL.good);
   } else {
     text(c, 'CLOCK', 80, 22, { colour: PAL.mist });
-    bar(c, 118, 22, 58, 6, 1, v.me.colour);
+    bar(c, 126, 22, 50, 6, 1, PAL.good);
   }
 
   // the band: which arrow, and the wind in words
@@ -417,7 +423,7 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // teaching and prompts, all beside or below the face (T5)
   if (v.hint) {
-    drawGestureHint(c, 'hold-drag-release', 90, 216, v.clock, 'HOLD, AIM, LET GO');
+    drawGestureHint(c, 'hold-drag-release', 100, 224, v.clock, 'HOLD, AIM, LET GO');
   }
   const pr = promptFor(v);
   if (pr) {
@@ -459,7 +465,7 @@ function drawDrawMeter(c: C, held: number): void {
     colour = PAL.good;
   } else {
     const amp = swayAmplitude(held);
-    frac = clamp(1 - (amp - 14) / 26, 0, 1);
+    frac = clamp(1 - (amp - SWAY_BASE) / (SWAY_MAX - SWAY_BASE), 0, 1);
     word = 'TIRING';
     colour = frac > 0.4 ? PAL.orange : PAL.bad;
   }
@@ -470,7 +476,7 @@ function drawDrawMeter(c: C, held: number): void {
 // ---------------------------------------------------------------- the stage
 export const STAGE_WORLD = { w: 212, h: 166 };
 const SX: Xf = { cx: 106, cy: 58, k: 0.46 };
-const S_FEET = 155;
+const S_FEET = 153;
 const S_POLE = 196;
 
 export interface StageArcher {
@@ -500,7 +506,7 @@ export function drawStageWorld(c: C, v: StageView): void {
   rect(c, 0, 124, w, h - 124, PAL.grassD);
   dither(c, 0, 124, w, 4, PAL.indigo, PAL.grassD);
   rect(c, 0, 138, w, 10, PAL.grass);
-  rect(c, 0, 158, w, 2, PAL.snow); // the shooting line
+  rect(c, 0, 156, w, 2, PAL.snow); // the shooting line
   // the stand
   rect(c, 106 - 40, 92, 3, 32, PAL.woodD);
   rect(c, 106 + 38, 92, 3, 32, PAL.woodD);
@@ -551,7 +557,7 @@ export function drawStageWorld(c: C, v: StageView): void {
       character: a.player.character as never, colour: a.player.colour, anim: a.anim, t: a.t, prop: 'bow', ...(far ? { size: 'far' as const } : {}),
     });
     const name = far ? initial(a.player) : a.player.name.toUpperCase().slice(0, 5);
-    text(c, name, x, S_FEET + 4, { align: 'center', colour: teamRamp(a.player.colour).light, shadow: true });
+    text(c, name, x, S_FEET + 6, { align: 'center', colour: teamRamp(a.player.colour).light, shadow: true });
     const bx = x + (far ? 5 : 11);
     const by = S_FEET - (far ? 10 : 19);
     for (const r of a.arrows) {

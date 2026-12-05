@@ -7,7 +7,7 @@ import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalFigure, type RivalMarks } from './draw';
 import {
   ARROWS, ArrowBook, LandingFeed, STEP_MS, adoptOwn, addDrag, arrowAt, createState, deadline, drawMessage, parseDraw, parseResult,
-  pressDown, release, resultMessage, resultSpec, scoreNow, step, swayAt, windOf, windowStart,
+  pressDown, release, resultMessage, resultSpec, scoreNow, step, swayAt, windOf, windowStart, WIND_PUSH,
 } from './logic';
 
 declare global {
@@ -85,6 +85,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         windOf: (k: number) => windOf(s.round, k),
         windowStart,
         deadline,
+        windPush: WIND_PUSH,
         STEP_MS,
       };
       window.__archery = debug;
