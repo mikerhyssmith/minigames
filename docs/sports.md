@@ -410,8 +410,9 @@ reach of one thumb.
 **How a round unfolds.** A 1 s push-off from the start gate at go (the
 skier accelerates by itself; holding steers already). 36 gates; the first
 is 600 u below the start. Gates 1 to 4 are wide (140 u gap), gently offset
-and fixed (not seeded), gates 5 and 6 wide too, offsets at most 50 u through
-gate 8; then 120 u gaps (fix 1; 100 as first designed) with seeded offsets that grow; the
+and fixed (not seeded), gates 5 to 8 wide too but offset 65 to 75 u, so skiing straight misses
+them and momentum is learnt on wide gates (fix 2); offsets grow by at most
+10 u a gate from gate 26 to 30; then 120 u gaps (fix 1; 100 as first designed) with seeded offsets that grow; the
 last eight gates are the tightest rhythm. `FINAL GATES` at
 gate 29. The finish banner; `FINISHED 31.42s`.
 
