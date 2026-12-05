@@ -495,8 +495,8 @@ function drawShotClock(c: C, s: CurlingState, v: PhoneView): void {
   const urgent = leftMs <= 3000;
   const flash = urgent && Math.floor(s.t / 250) % 2 === 0;
   text(c, 'THROW', 52, 21, { colour: PAL.mist });
-  if (urgent) text(c, String(Math.max(1, Math.ceil(leftMs / 1000))), 76, 21, { colour: flash ? PAL.white : PAL.bad, shadow: true });
-  bar(c, 84, 22, 92, 6, left, urgent ? (flash ? PAL.white : PAL.bad) : v.me.colour);
+  if (urgent) text(c, String(Math.max(1, Math.ceil(leftMs / 1000))), 84, 21, { colour: flash ? PAL.white : PAL.bad, shadow: true });
+  bar(c, 92, 22, 84, 6, left, urgent ? (flash ? PAL.white : PAL.bad) : v.me.colour);
 }
 
 // Two brush heads just ahead of a stone that is being swept: stepped side to side, so they scrub.

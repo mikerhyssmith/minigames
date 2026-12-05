@@ -63,6 +63,7 @@ export async function play({ role }) {
 
   let handled = -1;
   while (!T.gone() && Date.now() < deadline) {
+    if (!dbg()) break; // the game has left the screen
     const s = dbg().state;
     if (s.phase === 'done') break;
     if (s.phase === 'aim' && s.k !== handled && !s.pulling) {
@@ -81,7 +82,7 @@ export async function play({ role }) {
       // Wait for the launch, then sweep from SWEEP_FROM until it stops.
       let launchedAt = null;
       while (!T.gone() && Date.now() < deadline) {
-        const ph = dbg().state.phase;
+        const ph = dbg()?.state.phase;
         if (ph === 'travel') {
           launchedAt = Date.now();
           break;
@@ -91,9 +92,9 @@ export async function play({ role }) {
       }
       if (sweep && launchedAt !== null) {
         await T.sleep(Math.max(0, SWEEP_FROM - (Date.now() - launchedAt)));
-        if (dbg().state.phase === 'travel') {
+        if (dbg()?.state.phase === 'travel') {
           T.down(2, 180, 450);
-          while (!T.gone() && dbg().state.phase === 'travel') await T.sleep(20);
+          while (!T.gone() && dbg()?.state.phase === 'travel') await T.sleep(20);
           T.up(2, 180, 450);
         }
       }
