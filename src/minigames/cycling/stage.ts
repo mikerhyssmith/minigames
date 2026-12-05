@@ -30,7 +30,8 @@ const STRAIGHT = CX2 - CX1;
 const PERIM = 2 * STRAIGHT + 2 * Math.PI * R;
 const CAM_Y = 116;
 const CAM_FEET = 166;
-const CAM_PX_PER_M = 3;
+const CAM_PX_PER_M = 5; // gaps scaled up: a 0.2 s gap (about 3 m) is 15 px
+const CAM_ROW_FEET = [150, 158, 166] as const; // three depth rows, far to near
 
 // The point on the oval for a distance `s` px along the centre line from the finish line (bottom middle), going
 // anticlockwise on screen, pushed `off` px outwards.
@@ -112,10 +113,10 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
         if (ms !== null && ms > DURATION_MS) {
           // projected past the time limit: they will not make it, so show the did-not-finish score for where they are
           score = dnfScore(lastRaw.has(r.id) ? lastRaw.get(r.id)! / 10 : r.d);
-          txt = 'DNF?';
+          txt = 'DNF';
         } else if (ms !== null) {
-          score = ms;
-          txt = `${(ms / 1000).toFixed(1)}?`;
+          score = Math.round(ms / 100) * 100; // a tenth of a second: equal paces tie, they do not swap every frame
+          txt = (ms / 1000).toFixed(1);
         }
       }
       return { id: r.id, name: r.player.name, colour: r.player.colour, character: r.player.character, score, text: txt };
@@ -198,12 +199,22 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       text(c, 'D', Math.round(p.x) - 2, Math.round(p.y) - 3, { colour: PAL.ink });
     }
     // the riders still racing: heads, leader last so they are on top; spread over the width of the track
-    const racing = rs.filter((r) => !r.finished).sort((a, b) => a.d - b.d);
-    const idx = new Map(ctx.players.map((p, i) => [p.id, i]));
-    for (const r of racing) {
-      const lane = (((idx.get(r.id) ?? 0) % 3) - 1) * 5;
-      const p = ovalPoint(lapPx(r.d), lane);
-      drawHead(c, Math.round(p.x) - 5, Math.round(p.y) - 5, { character: r.player.character as never, colour: r.player.colour });
+    // Riders within 2 m of the one ahead are spread over the track width (inner, middle, outer by order), so heads do
+    // not pile up. The leader is drawn last with a 1 px yellow ring.
+    const racing = rs.filter((r) => !r.finished).sort((a, b) => b.d - a.d); // leader first
+    const lanes = new Map<string, number>();
+    let k = 0;
+    racing.forEach((r, i) => {
+      k = i > 0 && racing[i - 1]!.d - r.d < 2 ? k + 1 : 0;
+      lanes.set(r.id, [0, -6, 6][k % 3]!);
+    });
+    for (let i = racing.length - 1; i >= 0; i--) {
+      const r = racing[i]!;
+      const p = ovalPoint(lapPx(r.d), lanes.get(r.id) ?? 0);
+      const x = Math.round(p.x) - 5;
+      const y = Math.round(p.y) - 5;
+      if (i === 0) rect(c, x - 1, y - 1, 12, 12, PAL.yellow);
+      drawHead(c, x, y, { character: r.player.character as never, colour: r.player.colour });
     }
     // the bell
     if (t >= pacer.bellMs && t < pacer.bellMs + BANNER_MS) rect(c, 0, 0, 0, 0, PAL.ink);
@@ -238,14 +249,16 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       let d = r.d;
       if (r.finished) {
         const tau = Math.max(0, (t - (r.score ?? 0)) / 1000);
-        d = RACE_M + Math.max(0, Math.min(14, 16 * tau - 3 * tau * tau));
+        d = RACE_M + Math.max(0, Math.min(9, 16 * tau - 3 * tau * tau));
       }
       return { r, i, d };
     });
-    placed.sort((a, b) => (a.i % 3) - (b.i % 3) || b.i - a.i);
+    // the leader is on the near row, the next on the middle one, then the far one, and round again; far rows first
+    const rowOf = (i: number): number => 2 - (i % 3);
+    placed.sort((a, b) => rowOf(a.i) - rowOf(b.i) || b.i - a.i);
     for (const { r, i, d } of placed) {
       const x = Math.round(X0 + (d - camD) * CAM_PX_PER_M) - 9;
-      const y = CAM_FEET - 2 + (i % 3) * 2 - 2;
+      const y = CAM_ROW_FEET[rowOf(i)]!;
       if (x < -20 || x > w + 20) continue;
       drawCharacter(c, x, y, {
         character: r.player.character as never, colour: r.player.colour,

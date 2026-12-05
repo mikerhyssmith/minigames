@@ -17,8 +17,8 @@ declare global {
 }
 
 const HINT_RETURN_MS = 3000; // the hint comes back after this long with no input in act one
-const NEAR_M = 11;
-const FAR_M = 17;
+const NEAR_M = 15;
+const FAR_M = 19;
 const FIGURES = 5;           // rival figures at once (and the par rider makes the art bible's six)
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
@@ -59,7 +59,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         const now = kit.phase === 'playing' ? kit.t : 0;
         const proj = (d: number | undefined): { score: number | null; text: string } => {
           const ms = d === undefined ? null : projectMs(now, d);
-          return ms === null ? { score: null, text: '' } : { score: ms, text: (ms / 1000).toFixed(1) };
+          // to a tenth of a second: riders on the same pace tie instead of swapping places every frame
+          return ms === null ? { score: null, text: '' } : { score: Math.round(ms / 100) * 100, text: (ms / 1000).toFixed(1) };
         };
         return ctx.players.map((player) => {
           const r = book.get(player.id);

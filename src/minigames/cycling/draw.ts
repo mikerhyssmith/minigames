@@ -20,8 +20,8 @@ import {
 
 type C = CanvasRenderingContext2D;
 
-export const FRONT_X = 70;   // px: your front hub
-export const PX_PER_M = 6;
+export const FRONT_X = 80;   // px: your front hub
+export const PX_PER_M = 5;
 export const GY = 162;       // the ground under the wheels
 const WALL_TOP = 56;
 const TRACK_TOP = 76;
@@ -29,8 +29,8 @@ const TRACK_BOT = 184;
 const WHEEL_R = 6;           // the rig's wheel, px (so a gap of g metres is 6 g px between the tyres)
 const ROW_FEET = [96, 114, 132] as const; // the three banking rows' feet (far, middle, near)
 const LABEL_TOP = 31;
-const NEAR_M = 11;           // a rival this far behind or ...
-const FAR_M = 17;            // ... ahead is on the screen; beyond that an edge marker
+const NEAR_M = 15;           // a rival this far behind or ...
+const FAR_M = 19;            // ... ahead is on the screen; beyond that an edge marker
 const FIGURES = 5;           // rival figures at once; with the par rider that is the six ghosts of the art bible
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
