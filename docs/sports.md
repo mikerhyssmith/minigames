@@ -370,8 +370,9 @@ course goes on. Netting at x 20 and 340: hitting it zeroes lateral speed and
 cuts forward speed by 40% (`NETS`).
 
 **Scoring.** Lower wins: finish time in ms plus 2000 per missed gate. Shown
-as `31.42s` (with `+2 missed` in the reveal line when any). Did not finish:
-`45000 + 3 * units left + 2000 * missed`. Ties: ms resolution.
+as `31.42s`. Did not finish: `200000 + units left + 2000 * missed`, shown
+`Did not finish` (a finisher's score is at most 45000 + 36 * 2000, so every
+finisher ranks above every non-finisher). Ties: ms resolution.
 
 **Skill.** Starting each turn early so the momentum carries you through;
 tucking between gates; taking the tight line rather than the safe wide one.
