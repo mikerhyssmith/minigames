@@ -76,7 +76,7 @@ function weakPolicy(seed = 0): Policy {
     if (s.t >= until) {
       const rel = s.speed - pacerSpeedAt(s.pacer, s.t);
       held = rel <= 0 ? gapNow(s) - rel * 0.5 > 1.5 : gapNow(s) - (rel + 0.8) ** 2 / 1.1 > 1.1;
-      until = s.t + 200 + rnd() * 215;
+      until = s.t + 200 + rnd() * 212;
     }
     return held;
   };
