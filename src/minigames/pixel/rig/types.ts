@@ -66,6 +66,8 @@ export interface Pose {
   props?: readonly PropPlacement[];
   // The skis and the bike are fixed to the feet and drawn by the renderer when set.
   skis?: boolean;
+  // Back view only: the hand-drawn ski body (rig/skiset.ts) replaces the joints' body; the joints still place the hands.
+  skiSet?: 'tuck' | 'left' | 'right' | 'push' | 'fall';
   bike?: { crank: number }; // crank angle in 8 steps; feet must sit on the pedals (renderer helper pedalFeet)
 }
 

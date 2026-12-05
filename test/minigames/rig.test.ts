@@ -267,3 +267,16 @@ describe('shared props', () => {
     expect(width({ kind: 'startingBlocks' })).toBe(14);
   });
 });
+
+describe('back-view ski set', () => {
+  it('is used by drawCharacter for the ski anims, with the lean mirrored and each character keeping its head', () => {
+    const px = (id: typeof CHARACTER_IDS[number], name: AnimName) => rasterise(getCharacterDef(id), resolveAnim(name, id, 'back').frames[0]!, '#ff5a5f', { view: 'back' });
+    const l = px('skier', 'skiLeanLeft');
+    const r = px('skier', 'skiLeanRight');
+    expect(l.px.filter(Boolean).length).toBe(r.px.filter(Boolean).length);
+    expect(l.px.join()).not.toBe(r.px.join());
+    expect(l.px.join()).not.toBe(px('skier', 'skiTuck').px.join());
+    // the head differs between characters
+    expect(px('hockey', 'skiTuck').px.join()).not.toBe(px('tennis', 'skiTuck').px.join());
+  });
+});

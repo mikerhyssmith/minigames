@@ -15,6 +15,7 @@ import {
 } from './geometry';
 import { ANIMS } from './poses';
 import { BACK, FRONT, SIDE_EXTRA } from './poses-extra';
+import { SKI_SETS } from './skiset';
 import type {
   Anim, AnimName, Bitmap, CharacterDef, Limb, Pose, PropKind, PropPlacement, StripTexture, View, XY,
 } from './types';
@@ -594,6 +595,36 @@ function drawSkisFlat(ctx: Ctx, pose: Pose): void {
   }
 }
 
+// The back-view ski set: the hand-drawn body in the character's own colours (jacket and trousers from
+// its torso and leg textures), the head drawn on top by the caller.
+function drawSkiSet(ctx: Ctx, def: CharacterDef, set: NonNullable<Pose['skiSet']>): void {
+  const body = SKI_SETS[set];
+  const jacket = alongColour(def.torso, 0.3);
+  const sleeve = alongColour(def.upperArm, 0.3);
+  const trousers = alongColour(def.upperLeg, 0.3);
+  const colourOf = (k: string): string | undefined => {
+    switch (k) {
+      case 'B': return ctx.col(jacket);
+      case 'A': return ctx.col(jacket, false, true);
+      case 'C': return ctx.col(jacket, true);
+      case 'S': return ctx.col(sleeve);
+      case 'L': return ctx.col(trousers);
+      case 's': return ctx.col(def.skin);
+      case 'x': return ctx.col('charcoal');
+      case 'e': return ctx.col('charcoal');
+      case 'O': return ctx.col('orange');
+      case 'g': return ctx.col('gold');
+      case 'p': return ctx.col('silver');
+      case 'q': return ctx.col('steel');
+      default: return undefined;
+    }
+  };
+  body.rows.forEach((row, y) => row.split('').forEach((k, x) => {
+    const c = colourOf(k);
+    if (c) ctx.r.set(x + ctx.ox, y + ctx.oy, ctx.silhouette ? PAL.ink : c);
+  }));
+}
+
 // The derny: a pacing motorbike, drawn in frame coordinates, with its rider crouched on it.
 function drawDerny(ctx: Ctx): void {
   const seg = (p: XY, q: XY, colour: ColourName, w = 1): void => {
@@ -856,6 +887,13 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
     if (headEx) drawBitmap(ctx, headEx.bitmap, hx + headEx.dx, hy + headEx.dy, { turn: pose.headTurn ?? 0 });
   };
   const torsoOpts = { shaded: false, butt: true, shadeCols: 0, torso: true };
+
+  if (view === 'back' && pose.skiSet) {
+    drawSkiSet(ctx, def, pose.skiSet);
+    drawHeadAndGear();
+    ctx.r.outline(PAL.ink);
+    return ctx.r;
+  }
 
   if (flat) {
     // flat: legs and feet, torso, the gear on the back, head, then both arms
