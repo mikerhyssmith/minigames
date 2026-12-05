@@ -43,7 +43,7 @@ function schedule(seed) {
   const windups = [];
   for (let k = 0; k < PITCHES; k++) {
     const u = r();
-    windups.push(k < 2 ? 1100 : 900 + Math.floor(u * 501));
+    windups.push(k < 1 ? 1100 : 900 + Math.floor(u * 501));
   }
   if (!types.slice(2, 6).includes('changeup')) types[2 + int(4)] = 'changeup';
   while (types.filter((t) => t === 'changeup').length < 4) {
@@ -58,7 +58,7 @@ const flightOf = (type, k) => (type === 'fastball' ? fastball(k) : type === 'cha
 // Mirrors judge in logic.ts.
 function judge(e, k) {
   const a = Math.abs(e);
-  const w = k >= 9 ? 25 : 30;
+  const w = k >= 9 ? 25 : 35;
   const ang = (x) => Math.sign(x) * Math.min(45, Math.round((Math.abs(x) / 100) * 45)) + 0;
   if (a <= w) return { feet: Math.round(470 - (70 * a) / w), angle: ang(e), swung: true };
   if (a <= 100) return { feet: Math.round(380 - (230 * (a - w)) / (100 - w)), angle: ang(e), swung: true };

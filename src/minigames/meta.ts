@@ -253,7 +253,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Watch for the slow ones.',
     gesture: 'tap-timing',
-    par: 20000,
+    par: 50000,
     scoreRange: [0, 125640], // 12 home runs * 10000 + 12 * 470 ft
     parked: true,
   },

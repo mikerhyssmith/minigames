@@ -27,7 +27,7 @@ export const CATCH_MS = 80;         // a pitch nobody swung at is decided this l
 export const HIT_FLIGHT_MS = 600;   // a struck ball's flight on the field map
 export const STRIKE_WORD_MS = 1000; // the last word stays up this long before the round is reported finished
 export const FENCE_FT = 400;
-export const PAR_SCORE = 20000;     // meta.par: two home runs, the weak newcomer's median (test/minigames/baseball.test.ts checks they agree)
+export const PAR_SCORE = 50000;     // meta.par: five home runs, the weak newcomer's median (test/minigames/baseball.test.ts checks they agree)
 export const STEP_MS = 1000 / 60;   // the kit's fixed step (the test checks)
 export const EPS = 1e-6;
 

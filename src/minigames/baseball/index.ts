@@ -30,6 +30,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
       kit.input({
         // Judged at the touch: the press carries its own game time. Only the press counts; there is nothing to hold.
+        // Known limit: a reload between a tap and touch + 120 ms loses that swing (the result for it goes out only when
+        // the bat meets the ball), so the catch-up counts the pitch as a strike. A reload at any other time is replayed.
         hold: (down, _at, _id, t) => {
           if (!down) return;
           const before = s.swings.filter(Boolean).length;
