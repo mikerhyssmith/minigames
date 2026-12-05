@@ -201,13 +201,13 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   rugby: {
     id: 'rugby',
     title: 'Breakaway',
-    instruction: 'Drag to sidestep the tacklers. Get the ball over the line!',
+    instruction: 'Drag to sidestep. Score tries; metres break ties!',
     icon: '🏉',
     durationMs: 40000,
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Tackled? Get up and go again.',
+    howTo: 'Step late, into the gap.',
     gesture: 'drag',
     par: 20000,
     scoreRange: [0, 50300], // at most 5 tries * 10000 + net metres (under 300)

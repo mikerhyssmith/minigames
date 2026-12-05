@@ -473,12 +473,14 @@ late sidestep and the run to the line. It is a sustained contest: tackled is
 not out, the ball is recycled and you go again, so 40 s is a whole passage
 of play with several tries in it.
 
-**Intro card.** Title `Breakaway`. Instruction: `Drag to sidestep the
-tacklers. Get the ball over the line!` How: `Tackled? Get up and go again.`
+**Intro card.** Title `Breakaway`. Instruction: `Drag to sidestep. Score
+tries; metres break ties!` How: `Step late, into the gap.`
 Gesture icon: drag.
 
-**Control.** Relative drag anywhere, as Last Tile, but sideways only: the
-runner's x follows the thumb's horizontal movement (capped at 280 u/s). The
+**Control.** Relative drag anywhere, sideways only: a target x moves with
+the thumb's horizontal movement 1:1, and the runner moves to it at up to
+450 u/s (fix 1: with the excess thrown away at 280 u/s, a normal swipe made a
+quarter of a sidestep). The
 runner runs forward on his own at 190 u/s.
 
 **What the player sees.** The pitch from above and behind; your runner at y
@@ -505,7 +507,12 @@ SECONDS` at 30 s.
 turn-rate limit of 200 degrees a second, and chases the runner's position
 0.3 s ahead. That turn limit is the whole skill: a sidestep made late, when
 the defender has committed, beats him; one made early lets him adjust.
-Tackle when a defender's centre is within 22 u of the runner's.
+Tackle when a defender's centre is within 22 u of the runner's. A defender
+commits 130 u out: he crouches into `tackleLunge`, his chevron turns red, and
+his turn rate drops to 120 degrees a second, so a step on the red arrow beats
+him (fix 1). Attack 1's first line sets up 600 u ahead with one slow
+defender; a new line never sets up within 90 u of the try line, so there is
+no free try.
 
 **Scoring.** Higher wins: `tries * 10000 + metres` (net ground made: 50 per
 try plus how far up the current attack you are, drive-backs counted, in
