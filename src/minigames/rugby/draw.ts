@@ -218,7 +218,8 @@ export function drawPhone(c: C, v: PhoneView): void {
   for (const d of s.gone) items.push({ y: wy(d.y, cam), draw: () => drawDefender(c, d, cam, v, true) });
 
   const rel = (dLine: number): number => RUNNER_FEET - (myD - dLine) / 2;
-  const tags: Array<() => void> = [];
+  // name tags: nearest rival first, and none that would sit on another tag or under the words
+  const tags: Array<{ near: number; cx: number; top: number; w: number; draw: () => void }> = [];
   const edges: Array<{ x: number; top: boolean; who: MinigamePlayer | null; label: string; colour: string }> = [];
   for (const r of v.rivals) {
     const feet = Math.round(rel(r.dLine));
@@ -229,7 +230,10 @@ export function drawPhone(c: C, v: PhoneView): void {
           character: r.player.character as never, colour: r.player.colour, anim: poseName(r.code), t: r.code === 4 || r.code === 5 || r.code === 6 || r.code === 7 ? r.poseT : v.clock,
           view: 'back', ghost: true, prop: 'rugbyBall',
         });
-        if (r.near < 3) tags.push(() => nameTag(c, x, feet - 42, r.player.name.slice(0, 6).toUpperCase(), r.player.colour));
+        if (r.near < 3) {
+          const name = r.player.name.slice(0, 6).toUpperCase();
+          tags.push({ near: r.near, cx: x, top: feet - 42, w: textWidth(name) + 4, draw: () => nameTag(c, x, feet - 42, name, r.player.colour) });
+        }
       } });
     } else if (r.kind === 'marker') {
       items.push({ y: feet, draw: () => marker(c, x, feet - 2, r.player.colour) });
@@ -245,7 +249,7 @@ export function drawPhone(c: C, v: PhoneView): void {
     if (feet > PITCH_TOP + 36 && feet < 316) {
       items.push({ y: feet, draw: () => {
         figure(c, wx(START_X), feet, { character: 'npc', colour: PAL.mist, anim: 'run', t: v.clock, view: 'back', ghost: true });
-        tags.push(() => tag(c, wx(START_X) - 9, feet - 41, 'PAR', PAL.navy));
+        tags.push({ near: -1, cx: wx(START_X), top: feet - 41, w: 18, draw: () => tag(c, wx(START_X) - 9, feet - 41, 'PAR', PAL.navy) });
       } });
     } else parEdge = { top: feet <= PITCH_TOP + 36 };
   }
@@ -262,7 +266,14 @@ export function drawPhone(c: C, v: PhoneView): void {
     const lt = Math.max(0, now - (s.tackler.lungeAt ?? s.modeAt));
     drawCharacter(c, rx + 4, RUNNER_FEET + 1, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: lt, view: 'front' });
   }
-  for (const t of tags) t();
+  const taken: Array<{ l: number; r: number; t: number; b: number }> = [];
+  for (const t of tags.sort((a, b) => a.near - b.near)) {
+    const box = { l: Math.round(t.cx - t.w / 2) - 1, r: Math.round(t.cx + t.w / 2) + 1, t: t.top - 1, b: t.top + 11 };
+    if (box.b > LABEL_TOP - 1 || box.t < PITCH_TOP) continue;
+    if (taken.some((o) => box.l < o.r && o.l < box.r && box.t < o.b && o.t < box.b)) continue;
+    taken.push(box);
+    t.draw();
+  }
   // edge markers: someone off the top or the bottom of the picture
   const placed: number[] = [];
   const edgeList = [...edges];
@@ -401,7 +412,7 @@ export function drawStageWorld(c: C, v: StageViewState): void {
   const used: Array<{ x: number; row: number }> = [];
   for (const r of order) {
     let x = stageX(r.dLine);
-    for (const u of used) if (u.row === r.row && Math.abs(u.x - x) < 6) x = u.x + 6;
+    for (const u of used) if (u.row === r.row && Math.abs(u.x - x) < 8) x = u.x + 8;
     used.push({ x, row: r.row });
     const feet = ROW_FEET[r.row]!;
     const anim = SIDE_ANIM[r.code] ?? 'carryRun';

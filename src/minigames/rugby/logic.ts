@@ -220,9 +220,10 @@ export const metresOf = (s: RugbyState): number => s.tries * 50 + Math.max(0, Ma
 export const scoreOf = (s: RugbyState): number => s.tries * 10000 + metresOf(s);
 export const dLineOf = (s: RugbyState): number => (s.mode === 'try' ? 0 : Math.max(0, Math.round(ATTACK_LEN - s.y)));
 export const scoreFrom = (tries: number, metres: number): number => tries * 10000 + metres;
-// The score of someone `dLine` units from the line in an attack, with `tries` so far (a rival's live score).
+// The score of someone `dLine` units from the line in an attack, with `tries` so far (a rival's live score). A runner
+// at 0 is in the pause after a try: that attack is counted in `tries` already.
 export const liveScore = (tries: number, dLine: number): number =>
-  scoreFrom(tries, tries * 50 + Math.max(0, Math.min(50, Math.floor((ATTACK_LEN - dLine) / M))));
+  scoreFrom(tries, tries * 50 + (dLine <= 0 ? 0 : Math.max(0, Math.min(50, Math.floor((ATTACK_LEN - dLine) / M)))));
 export const triesWord = (n: number): string => (n === 1 ? 'try' : 'tries');
 export const scoreText = (score: number): string => `${Math.floor(score / 10000)} ${triesWord(Math.floor(score / 10000))} ${score % 10000}m`;
 

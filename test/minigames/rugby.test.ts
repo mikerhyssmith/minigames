@@ -6,7 +6,7 @@ import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
   ATTACK_LEN, DRAG_CAP, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
-  STEP_MS, TRY_PAUSE_MS, addDrag, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
+  STEP_MS, TRY_PAUSE_MS, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
 
@@ -287,6 +287,15 @@ describe('Breakaway: the result message and a reload', () => {
     restoreFromResult(started, last, 5000);
     expect(started.tries).toBe(0);
     expect(p.score).toBeGreaterThan(0);
+  });
+});
+
+describe("Breakaway: a rival's live score", () => {
+  it('counts the ground made in the attack in hand, and nothing extra in the pause after a try', () => {
+    expect(liveScore(0, ATTACK_LEN)).toBe(0);
+    expect(liveScore(0, ATTACK_LEN - 300)).toBe(10);
+    expect(liveScore(2, ATTACK_LEN - 300)).toBe(20000 + 100 + 10);
+    expect(liveScore(3, 0)).toBe(30000 + 150); // the try is counted in the tries already
   });
 });
 
