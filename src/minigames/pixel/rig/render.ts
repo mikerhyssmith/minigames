@@ -161,6 +161,17 @@ export class Raster {
     }
     for (const i of add) this.px[i] = col;
   }
+  // Ghost dither, fixed in sprite space: true = every other pixel (checkerboard), 'crowd' = one in four.
+  dithered(mode: true | 'crowd'): Raster {
+    const r = new Raster(this.w, this.h);
+    for (let y = 0; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++) {
+        const keep = mode === 'crowd' ? (x & 1) === 0 && (y & 1) === 0 : ((x + y) & 1) === 0;
+        if (keep) r.px[y * this.w + x] = this.px[y * this.w + x]!;
+      }
+    }
+    return r;
+  }
   mirror(): Raster {
     const r = new Raster(this.w, this.h);
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) r.px[y * this.w + (this.w - 1 - x)] = this.px[y * this.w + x]!;
@@ -953,9 +964,9 @@ function poseId(p: Pose): number {
 
 export function cacheKey(
   character: CharacterId | 'npc', pose: Pose, colour: string, facing: 'right' | 'left', prop?: PropKind, silhouette = false,
-  view: View = 'side', size: 'far' | 'normal' = 'normal',
+  view: View = 'side', size: 'far' | 'normal' = 'normal', ghost?: true | 'crowd',
 ): string {
-  return `${character}|${poseId(pose)}|${colour.toLowerCase()}|${facing}|${prop ?? ''}|${silhouette ? 's' : ''}|${view}|${size}`;
+  return `${character}|${poseId(pose)}|${colour.toLowerCase()}|${facing}|${prop ?? ''}|${silhouette ? 's' : ''}|${view}|${size}${ghost ? `|g${ghost === true ? 1 : 2}` : ''}`;
 }
 
 type SpriteCanvas = HTMLCanvasElement | OffscreenCanvas;
@@ -988,15 +999,16 @@ function toCanvas(r: Raster): SpriteCanvas {
 
 export function spriteFor(
   character: CharacterId | 'npc', pose: Pose, colour: string, facing: 'right' | 'left', prop?: PropKind, silhouette = false,
-  view: View = 'side', size: 'far' | 'normal' = 'normal',
+  view: View = 'side', size: 'far' | 'normal' = 'normal', ghost?: true | 'crowd',
 ): SpriteCanvas {
-  const key = cacheKey(character, pose, colour, facing, prop, silhouette, view, size);
+  const key = cacheKey(character, pose, colour, facing, prop, silhouette, view, size, ghost);
   let cv = cache.get(key);
   if (!cv) {
     if (cache.size >= MAX_CACHE) cache.clear();
     const def = getCharacterDef(character);
     let r = (size === 'far' ? rasteriseFar : rasterise)(def, pose, colour, { prop, silhouette, view });
     if (facing === 'left') r = r.mirror();
+    if (ghost) r = r.dithered(ghost);
     cv = toCanvas(r);
     cache.set(key, cv);
   }
@@ -1013,7 +1025,8 @@ export interface DrawCharacterOptions {
   view?: View;             // default 'side'
   facing?: 'right' | 'left';
   prop?: PropKind;
-  alpha?: number;          // ALPHA.ghost for other players, ALPHA.crowd when more than six
+  alpha?: number;          // old logical-unit games only; pixel games use `ghost`
+  ghost?: true | 'crowd';  // another player: a checkerboard dither (crowd: one pixel in four), true colours
   size?: 'far' | 'normal'; // far: a 16 x 16 frame
   scale?: number;          // whole numbers only
   silhouette?: boolean;    // ink only, for checking shapes
@@ -1039,7 +1052,7 @@ export function drawCharacter(c: Ctx2D, x: number, y: number, o: DrawCharacterOp
   const facing = o.facing ?? 'right';
   const scale = Math.max(1, Math.round(o.scale ?? 1));
   const size = o.size ?? 'normal';
-  const sprite = spriteFor(o.character, pose, o.colour, facing, o.prop, o.silhouette, view, size);
+  const sprite = spriteFor(o.character, pose, o.colour, facing, o.prop, o.silhouette, view, size, o.ghost);
   if (size === 'far') {
     blit(c, sprite, Math.round(x) - (FAR_BUF / 2) * scale, Math.round(y) - (FAR_PAD + 16) * scale, FAR_BUF * scale, FAR_BUF * scale, o.alpha);
     return;
@@ -1083,6 +1096,7 @@ export interface DrawPropOptions {
   shadow?: number;           // y of a ground shadow row under a ball (1 px tall, as wide as the ball)
   scale?: number;
   alpha?: number;
+  ghost?: true | 'crowd';
 }
 
 const PROP_BUF = 64;
@@ -1108,10 +1122,10 @@ const propCache = new Map<string, SpriteCanvas>();
 
 // x, y: the prop's anchor (a ball's centre; a bike's ground contact, bottom centre).
 export function drawProp(c: Ctx2D, x: number, y: number, o: DrawPropOptions): void {
-  const key = `${o.kind}|${o.dir ?? 0}|${o.colour ?? ''}|${o.size ?? 0}|${o.view ?? ''}`;
+  const key = `${o.kind}|${o.dir ?? 0}|${o.colour ?? ''}|${o.size ?? 0}|${o.view ?? ''}|${o.ghost ?? ''}`;
   let cv = propCache.get(key);
   if (!cv) {
-    cv = toCanvas(rasterProp(o));
+    cv = toCanvas(o.ghost ? rasterProp(o).dithered(o.ghost) : rasterProp(o));
     propCache.set(key, cv);
   }
   const scale = Math.max(1, Math.round(o.scale ?? 1));

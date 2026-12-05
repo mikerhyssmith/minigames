@@ -198,3 +198,18 @@ describe('views, far size, handAt', () => {
     expect(k('far')).not.toBe(k('normal'));
   });
 });
+
+describe('ghost dither', () => {
+  it('keeps half, or a quarter, of the pixels in true colours', () => {
+    const def = getCharacterDef('rugby');
+    const r = rasterise(def, ANIMS.idle.frames[0]!, '#ff5a5f');
+    const n = r.px.filter(Boolean).length;
+    const half = r.dithered(true).px.filter(Boolean).length;
+    const quarter = r.dithered('crowd').px.filter(Boolean).length;
+    expect(half / n).toBeGreaterThan(0.4);
+    expect(half / n).toBeLessThan(0.6);
+    expect(quarter / n).toBeGreaterThan(0.15);
+    expect(quarter / n).toBeLessThan(0.35);
+    r.dithered(true).px.forEach((c, i) => { if (c) expect(c).toBe(r.px[i]); });
+  });
+});

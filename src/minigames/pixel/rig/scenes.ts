@@ -3,7 +3,7 @@
 // in the setting they are for. Not game code.
 
 import { CHARACTERS } from '../../../shared/characters';
-import { ALPHA, PAL } from '../palette';
+import { PAL } from '../palette';
 import { drawCharacter, drawProp } from './render';
 
 const TEAM = ['#ff5a5f', '#4d8dff', '#7ed957', '#ffd23f', '#ff914d', '#c77dff', '#00c2a8', '#ff5a8a', '#59aee0', '#e8762c', '#a8e063', '#f5a3c7'];
@@ -31,7 +31,7 @@ export function renderScene(el: HTMLElement, kind: string): void {
     // 11 crowd ghosts, behind the hero, in two loose rows
     for (let i = 0; i < 11; i++) {
       const ch = CHARACTERS[(i + 1) % 12]!;
-      drawCharacter(c, 20 + ((i * 37) % (W - 40)), H - 60 - (i % 3) * 26 + (i % 2) * 8, { character: ch.id, colour: TEAM[(i + 3) % 12]!, anim: 'run', t: i * 90, view: 'back', alpha: ALPHA.crowd });
+      drawCharacter(c, 20 + ((i * 37) % (W - 40)), H - 60 - (i % 3) * 26 + (i % 2) * 8, { character: ch.id, colour: TEAM[(i + 3) % 12]!, anim: 'run', t: i * 90, view: 'back', ghost: 'crowd' });
     }
     // 6 defenders facing us
     for (let i = 0; i < 6; i++) {
@@ -50,7 +50,7 @@ export function renderScene(el: HTMLElement, kind: string): void {
     // 11 ghost keepers in the same goal
     for (let i = 0; i < 11; i++) {
       const ch = CHARACTERS[(i + 2) % 12]!;
-      drawCharacter(c, W / 2 - 50 + i * 10, H - 24 - (i % 3) * 3, { character: ch.id, colour: TEAM[i % 12]!, anim: 'keeperSet', t: i * 70, view: 'back', alpha: ALPHA.crowd });
+      drawCharacter(c, W / 2 - 50 + i * 10, H - 24 - (i % 3) * 3, { character: ch.id, colour: TEAM[i % 12]!, anim: 'keeperSet', t: i * 70, view: 'back', ghost: 'crowd' });
     }
     drawCharacter(c, W / 2, H - 20, { character: 'footballer', colour: '#ff5a5f', anim: 'keeperSet', t, view: 'back' });
     drawCharacter(c, W / 2, 70, { character: 'npc', colour: '#222a35', anim: 'kickRunUp', t, view: 'front', size: 'far' });
