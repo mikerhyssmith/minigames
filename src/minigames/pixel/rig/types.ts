@@ -5,6 +5,16 @@
 // Frame: 32 x 32 art pixels, origin top-left, y down, the figure FACING RIGHT,
 // standing on y = 30 (y = 31 is the shadow row). Mirroring for facing left is
 // done by the renderer, never authored.
+//
+// Joint convention (builder B): a joint (x, y) is the pixel CORNER, the grid
+// intersection at the top-left of pixel (x, y), so a 2 px limb through it covers
+// pixels x-1 and x. The frame's centre line is x = 16. A planted foot has its
+// ankle at y = 29: the 4 x 2 foot bitmap's top-left sits at (ankle.x - 1, ankle.y),
+// so its sole is on row 30. The head's top-left is (head.x - 5, head.y - 5).
+// Gear (`back`) and headExtra are placed by the offsets given on their fields.
+// The renderer draws into a padded buffer, so limbs and props may leave the
+// 32 x 32 frame; `tall` characters are drawn with everything above the feet
+// raised by `tall` px and the legs stretched.
 
 import type { CharacterId } from '../../../shared/characters';
 import type { PalName } from '../palette';
@@ -23,7 +33,8 @@ export type Limb = readonly [mid: XY, end: XY];
 export type PropKind =
   | 'own' | 'none'
   | 'hockeyStick' | 'broom' | 'skiPoles' | 'rugbyBall' | 'football' | 'bow' | 'arrow'
-  | 'bat' | 'baseball' | 'racket' | 'tennisBall' | 'basketball' | 'curlingStone';
+  | 'bat' | 'baseball' | 'racket' | 'tennisBall' | 'basketball' | 'curlingStone'
+  | 'puck'; // added by builder B: the hockey slapshot's puck, a free prop
 
 export interface PropPlacement {
   kind: PropKind;
@@ -34,6 +45,7 @@ export interface PropPlacement {
   // Drawn behind the body (back hand) or in front (front hand) unless set.
   layer?: 'behind' | 'front';
   // Free props (a ball in flight, an arrow loosed): drawn at this frame position instead of a hand.
+  // `at` is the prop's anchor: its centre for balls and the puck, its tail (the nock) for an arrow.
   at?: XY;
 }
 
@@ -108,7 +120,9 @@ export interface CharacterDef {
   // Footwear: 4 x 2 (facing right), placed with its heel at the foot joint.
   foot: Bitmap;
   // Gear worn on the body: drawn after the torso. Optional.
-  back?: { bitmap: Bitmap; dx: number; dy: number };   // quiver, number on the back
+  // quiver, number on the back. The bitmap's top-left is at (chest.x + dx, chest.y + dy); it is
+  // not rotated with the torso. Authored facing right, so a back item has a negative dx.
+  back?: { bitmap: Bitmap; dx: number; dy: number };
   prop: PropKind;       // signature prop, shown by 'own'
   wave: Anim;           // the signature wave, built from the shared poses plus the own prop
   idle?: Anim;          // an own idle if the shared one does not read (sprinter bouncing on toes)
