@@ -45,7 +45,7 @@ function drawFan(c: C, m: MapXf, top: number, fenceColour: string): void {
     const ell = FENCE_FT * m.xs * Math.sqrt(Math.max(0, 1 - (dy / reach) ** 2));
     const hw = Math.min(dy * ratio + 1, ell);
     rect(c, Math.round(m.cx - hw), y, Math.round(hw * 2) + 1, 1, Math.floor((y - top) / 4) % 2 === 0 ? PAL.grassD : PAL.grass);
-    if (dy <= 110 * m.ys) {
+    if (dy <= 90 * m.ys) {
       const dw = Math.min(hw, dy * ratio * 0.9 + 1);
       rect(c, Math.round(m.cx - dw), y, Math.round(dw * 2) + 1, 1, PAL.dirt);
     }
@@ -425,7 +425,7 @@ export function drawStageWorld(c: C, v: StageView): void {
   dither(c, 0, 0, w, 6, PAL.ink, PAL.night);
   drawFan(c, m, 10, PAL.yellow);
   // the outfield wall labelled
-  text(c, '400 FT', spot(m, FENCE_FT, 0).x, spot(m, FENCE_FT, 0).y - 9, { align: 'center', colour: PAL.yellow, shadow: true });
+  text(c, '400 FT', spot(m, FENCE_FT, -45).x - 2, spot(m, FENCE_FT, -45).y - 8, { align: 'right', colour: PAL.yellow, shadow: true });
   const k = clamp(pitchAt(v.t), 0, PITCHES - 1);
   const pitch = k + 1;
   const done = v.t >= arrivalAt(v.round, k) && k >= 2;
@@ -465,16 +465,15 @@ export function drawStageWorld(c: C, v: StageView): void {
   // at most three home-run callouts at once, the newest first; the rest are marks only
   calls.sort((a, b) => b.at - a.at);
   const shown = calls.slice(0, 3);
-  shown.forEach((hit, i) => {
+  shown.forEach((hit) => {
     const str = `${hit.player.name.toUpperCase().slice(0, 8)} ${hit.feet} FT`;
     const wd = textWidth(str) + 6;
     const p = spot(m, hit.feet, hit.angle);
     const x = clamp(p.x - Math.round(wd / 2), 1, w - wd - 1);
-    const y = clamp(p.y - 22, 12, h - 20) + (i % 2) * 0;
+    const y = clamp(p.y + 7, 12, h - 20);
     panel(c, x, y, wd, 11, { raised: true });
     text(c, str, x + 3, y + 2, { colour: PAL.yellow });
   });
-  text(c, `PITCH ${pitch} OF ${PITCHES}`, 4, 3, { colour: PAL.mist });
   void line;
   void bar;
 }
