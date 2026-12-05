@@ -59,11 +59,15 @@ dirt, road, sky, wood). Every pixel is a `PAL` colour or a shade of a player's
   side of a body use the shadow tone automatically.
 - **No gradients.** Where a sky or water needs a change of tone, use bands, or
   a 2 x 2 checker dither between two `PAL` colours (`dither`).
+- **Dimmed is not translucent either.** Something inactive (a leaderboard row
+  without a result yet, an away player) uses `mist` or `lavender` text, a
+  `navy` panel instead of `indigo`, and its head drawn with `ghost: true`.
 - **Ghosts are dithered, not translucent.** Alpha blending mixes a rival's
   colour with the ground (a red kit over grass turns olive), so a pixel game
   draws another player with `ghost: true`: every other pixel of the figure,
   in a checkerboard fixed to the sprite (it does not shimmer as the figure
-  moves), in true colours. **At most six ghost figures at once**: a game
+  moves), in true colours, with the 1 px `ink` outline kept solid so a
+  ghost in white kit still shows on snow. **At most six ghost figures at once**: a game
   shows the six that matter (nearest, or most recent), and every other rival
   as a marker: a 3 x 3 block in their team `mid` with an `ink` outline, or a
   name tag, where the figure would be. `ghost: 'crowd'` (one pixel in four)

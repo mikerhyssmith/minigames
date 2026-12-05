@@ -128,6 +128,10 @@ node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host --st
 
 `--create` makes a room (or `--room CODE` joins one), `--count` is the number of bots, `--host` makes the first bot start the game, `--playlist a,b,c` makes it start those games (see below), `--stage` also attaches a stage socket and counts what it receives, `--emote`, `--stay`, `--timeout SECONDS`. Bots give plausible scores for every game, and in survival games they submit when they go out, so the stage's OUT view can be watched. Bots also talk on the game channel (`SENDERS` in the script): in Last Tile they wander the grid sending ghost positions and say `['out']` when they fall, in Rail Rush they send cart positions, so a bot party shows the Last Tile stage view alive. A game with no entry in `SENDERS` sends nothing. Newer games plug in from a file each, `scripts/bot-players/<id>.mjs` (see "Adding a minigame"), which `planRound` and `SENDERS` consult first. In Fuse, Crossfire and Power Struggle the bots play the game: the sender keeps the game's state by running the rules (`src/minigames/<id>/logic.ts`, loaded by `scripts/game-logic.mjs`, which needs Node 22.18 or newer to strip the types) over the stream the server relays, and the bot's result is what those rules say. A Fuse bot throws the bomb at a random rival after holding it for its own 0.7 to 3 s (one in ten freezes); a Crossfire gunner strikes where a dodger is heading with some error, a dodger wanders, runs from circles it notices (most do, after a short reaction) and says `['o', ms]` when one catches it; a Power Struggle bot taps at its team's pace, which is drawn from the seed so that the teams differ, and finishes as soon as the meter reaches an end. At the end the script prints how many game-channel bytes the stage and the first bot received. Bots reconnect with their token if a socket drops. Open the stage in a browser and give the bots the room code to watch a bot party.
 
+### Art gallery
+
+Under Vite dev, http://localhost:5173/dev-gallery.html shows the palette, the type, the UI pieces, the animated hand and every character in every pose and view. It reads `?scale=N`, `?char=<id>`, `?only=<anim>` and `?silhouette=1` for the characters, `?zoom=N` and `?freeze=MS` for the rest, and `?scene=breakaway|save|slalom|props` for mock game scenes at phone size. The look itself (grid, palette, type, the twelve characters, the pixel kit's API) is in [docs/art.md](docs/art.md).
+
 ### Minigame dev harness
 
 Under Vite dev, http://localhost:5173/dev-games.html?game=masher&seed=123 runs one game on its own with controls and a score readout. The game picker lists every game in `MINIGAMES` (parked ones too); `countdown=3`, `bare=1` and `players=N` are optional.
@@ -147,6 +151,10 @@ Everything time-based reads that clock: the kit (`setKitClock` in `src/minigames
 
 For games that use the game channel there is a split-screen mode: `dev-games.html?game=tiles&players=3&split=1` mounts one copy of the game per player side by side, each with its own pointer input, joined by an in-page relay (see "Games that talk to each other" below). `&stage=1` adds the game's stage view in a box under the phones, `&lag=80` delays every delivery by 80 ms, `&countdown=0` starts at once. It does not need a server: only `npm run dev:web`. `window.__split` has the players, their instances and scores, and the relay's counts. The debug handles of the games (`window.__tiles`, ...) belong to the last copy mounted, so for scripted checks read the others through the page's own pointers.
 
+## Characters
+
+Each player is one of twelve sports characters (`src/shared/characters.ts`), picked from the grid in the phone lobby. The server owns the choice: a new player gets the character their phone remembers if it is free, otherwise the first free one, and a pick in the lobby is first come, first served (a taken or unknown id is ignored). The room holds 12 players and there are 12 characters, so nobody is ever without one. A rejoining player keeps theirs. The stage plays a player's signature wave when they press Wave. Bots take `--character ID`.
+
 ## How a party is chosen
 
 A party is `PARTY_LENGTH` (5, in `src/shared/constants.ts`) games picked at random from the pool in `MINIGAMES`. The Director only considers games whose `minPlayers` is at most the number of connected players, and prefers games that were not in the room's previous party, repeating one only when the pool is too small. Games whose meta says `parked: true` are never picked at random (new games start parked and are unparked when they have been reviewed); an explicit playlist may still name them. The lobby's `playlist` is empty until the host starts.
@@ -165,10 +173,12 @@ The server accepts 1 to 12 known game ids (repeats allowed) and answers anything
 src/shared/      wire protocol, constants, seeded RNG, theme.css, gamerelay.ts
 src/minigames/   meta.ts (titles, durations, formatScore), types.ts, index.ts (loaders),
                  stage-views.ts (lazy registry of stage views), kit/ (canvas kit, ghosts, stage helper),
+                 pixel/ (the pixel kit: palette, font, shapes, UI pieces, the hand, rig/ and characters/),
                  one folder per game (index.ts, logic.ts, optional stage.ts, style.css), dev harness
 src/server/      Worker + Room Durable Object (index.ts), pure Director (director.ts), scoring.ts
 src/client/      connection.ts: WebSocket with reconnect and server clock sync;
                  gamechannel.ts: one round's game channel on a phone or the stage
+src/ui/          Preact pieces of the pixel kit: PixelText, CharacterSprite, GestureHint
 src/play/        phone client, served at /
 src/stage/       big-screen stage, served at /stage (stage.html in Vite dev)
 scripts/         e2e.mjs, e2e-bots.mjs, e2e-wave2.mjs, game-logic.mjs, bots.mjs, tunnel.mjs, party.mjs, dev-api.mjs
@@ -180,7 +190,7 @@ The Director has no I/O of its own: the Durable Object adapter feeds it sockets 
 
 ## Adding a minigame
 
-What each game is and the shared rules are in [docs/minigames.md](docs/minigames.md). Canvas games are built on the kit in `src/minigames/kit/` (fixed timestep, the 360 x 640 arena, input, drawing helpers); look at `src/minigames/tiles/` for an example.
+What each game is and the shared rules are in [docs/minigames.md](docs/minigames.md). Canvas games are built on the kit in `src/minigames/kit/` (fixed timestep, the 360 x 640 arena, input, drawing helpers); look at `src/minigames/tiles/` for an example. New games draw in pixel mode (`mountGame(container, ctx, build, { pixel: true })`, a 180 x 320 buffer) with the pixel kit, `src/minigames/pixel`, and follow [docs/art.md](docs/art.md); the players' characters come from `drawCharacter` with `ctx.me` and `ctx.players`.
 
 1. Create `src/minigames/<id>/` with `index.ts` (exports `mount(el, ctx)` returning `{ start, end, destroy }`, see `src/minigames/types.ts`), `logic.ts` (pure, testable rules; put a test in `test/minigames/`) and `style.css`.
 2. Add an entry to `MINIGAMES` in `src/minigames/meta.ts`: title, one-line instruction, emoji icon, `durationMs`, `scoring` (`higher-wins` or `lower-wins`), `live` (how the stage shows the round: `race`, `survival`, or `custom` for a game that supplies its own stage view; a game with a view in `stage-views.ts` shows the view, and the bars of its `live` style (race for `custom`) while the view loads or if it fails) and `minPlayers`. Extend `formatScore` so the stage and phones can print the score. Optional fields: `howTo` (the intro card's second line, at most 30 characters), `gesture` (one of `pull-release`, `hold-sides`, `drag`, `tap-spot`, `hold-drag-release`, `tap-timing`, `hold-modulate`, `tap-rhythm`: the animated hand on the card and in the ready state), `par` (the solo target, in score units) and `parked` (never picked at random).
