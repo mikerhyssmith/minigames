@@ -22,7 +22,9 @@ export function scoreText(score) {
 // with { error } to fail the test.
 export async function play({ role }) {
   const T = window.__e2eTouch;
-  const dbg = () => window.__sprint;
+  // The game clears window.__sprint when the round ends; keep the last object so the loop can finish quietly.
+  let lastDbg = null;
+  const dbg = () => (lastDbg = window.__sprint ?? lastDbg);
   const deadline = Date.now() + 60000;
 
   while (!T.started()) await T.sleep(50);
