@@ -117,7 +117,8 @@ const ROW_STEP = LABEL_H + 2;
 // A 2x word on a solid panel, centred on cx, top at `top`.
 function callout(c: C, cx: number, top: number, str: string, colour: string, scale = 2): void {
   const w = textWidth(str, scale) + 8;
-  const h = 7 * scale + 7;
+  // A letter with a tail (the p of "252 pts") hangs two rows below the line: make room for it inside the panel.
+  const h = 7 * scale + 7 + (/[gjpqy]/.test(str) ? scale : 0);
   const x = clamp(Math.round(cx - w / 2), 1, PX_W - w - 1);
   panel(c, x, top, w, h, { raised: true });
   text(c, str, x + 4, top + 3, { scale, colour });
