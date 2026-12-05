@@ -1,7 +1,7 @@
 // cycling: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // Keirin: one throttle (hold anywhere). 'good' rides like the skill test's strong rider: feathers the throttle to
 // sit in the middle of the green zone behind the pacer (looking ahead when the tell shows) and launches when the
-// reach flag turns green. 'poor' holds whenever it is more than 2 m back, eases when closer than 1 m, and sprints
+// reach flag turns green. 'poor' holds whenever it is more than 2 m back, eases when closer than 1.5 m or already faster than the pacer, and sprints
 // from the bell. 'idle' never touches the screen (the phone still sends its did-not-finish result at time-up).
 
 export const game = {
@@ -58,13 +58,16 @@ export async function play({ role }) {
         if (r.at > bestReach) bestReach = r.at;
         return r.green || r.at < bestReach - 1;
       }
+      // hold while the gap left after letting go (closing speed over the draft's 0.55 m/s^2) stays in the zone
       const vp = d.tell() ? d.pacerSpeedAhead(600) : d.pacerSpeed();
-      return d.gap() + (vp - s.speed) * 0.6 > 1.5;
+      const rel = s.speed - vp;
+      return rel <= 0 ? d.gap() - rel * 0.5 > 1.5 : d.gap() - (rel + 0.8) ** 2 / 1.1 > 1.0;
     }
     if (s.actTwo) return true;
     const gap = d.gap();
     if (gap > 2) weak = true;
-    else if (gap < 1) weak = false;
+    else if (gap < 1.5) weak = false;
+    if (s.speed > d.pacerSpeed() + 0.5) return false; // already faster than the pacer: no need
     return weak;
   };
 
