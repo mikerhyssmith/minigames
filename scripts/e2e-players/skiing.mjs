@@ -1,7 +1,7 @@
 // skiing: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // Slalom: hold the left or right half to carve, let go to tuck. 'good' skis like the skill test's strong skier: it asks the
-// game's own controller (window.__skiing.strong(): look at the next gates, start each turn early, tuck between them) what to
-// hold, and reacts 100 game-ms late. 'poor' skis like the skill test's newcomer (the game's makeWeak(): 300 +- 80 ms to
+// game's own controller (window.__skiing.makeStrong(): looks 450 u ahead, cuts the line, reacts 150 ms late) what to
+// hold. 'poor' skis like the skill test's newcomer (the game's makeWeak(): 300 +- 80 ms to
 // notice each gate, aims at the centre with an error of 15 u, starts late). 'idle' never touches the screen (it tucks straight down the
 // middle and misses most gates; the phone still sends its result when it crosses the line).
 //
@@ -48,14 +48,13 @@ export async function play({ role }) {
     side = want;
   };
 
-  // Everything is timed from the game's own clock (d.t(), ms), not from the wall clock, so a slow or busy page
-  // changes nothing about what the player decides: one decision per 1/60 s game step it sees, applied `lag` game ms later.
+  // The game's own people (window.__skiing.makeStrong / makeWeak: the skill test's skilled skier and newcomer, with their own
+  // reaction times and aim errors) decide once per 1/60 s game step; the step count comes from the game's clock, d.t(), not
+  // from the wall clock, so a slow or busy page changes what the player does as little as it can.
   const STEP = 1000 / 60;
-  const lag = role === 'good' ? 100 : 0; // the poor player's reaction time is inside its own policy
-  const decisions = []; // { t, want } not yet applied
-  let applied = 0;
+  const policy = role === 'good' ? dbg().makeStrong() : dbg().makeWeak();
   let lastT = -1;
-  const person = role === 'poor' ? dbg().makeWeak() : null;
+  let want = 0;
   while (!T.gone() && Date.now() < deadline) {
     const d = dbg();
     const s = d.state;
@@ -63,17 +62,9 @@ export async function play({ role }) {
     const t = d.t();
     if (t >= lastT + STEP * 0.9) {
       lastT = t;
-      let want;
-      if (person) want = person(s, s.gates);
-      else {
-        // what it has decided and not yet applied, one entry per step of the wait ahead (the controller plans round them)
-        const pending = decisions.map((q) => q.want);
-        want = d.strong({}, pending);
-      }
-      decisions.push({ t, want });
+      want = policy(s, s.gates);
     }
-    while (decisions.length > 0 && decisions[0].t <= t - lag) applied = decisions.shift().want;
-    hold(applied);
+    hold(want);
     await T.sleep(6);
   }
   hold(0);
