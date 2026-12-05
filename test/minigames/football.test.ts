@@ -607,8 +607,13 @@ describe('skill', () => {
 
   it('prints the medians and where par sits', () => {
     const rows: Record<string, number> = {};
-    for (const [name, p] of Object.entries({ strong, weak, idle, corner, guesser, masher })) rows[name] = median(savesOf(p));
-    console.log('football median saves', rows, 'par', PAR_SCORE / 10000, 'strong mean', savesOf(strong).reduce((a, b) => a + b, 0) / 40);
+    const means: Record<string, number> = {};
+    for (const [name, p] of Object.entries({ strong, weak, idle, corner, guesser, masher })) {
+      const v = savesOf(p);
+      rows[name] = median(v);
+      means[name] = Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100;
+    }
+    console.log('football median saves', rows, 'mean saves', means, 'par', PAR_SCORE / 10000);
     expect(rows['strong']).toBeGreaterThan(PAR_SCORE / 10000);
     // par is a decent newcomer's result: the weak player sits at par, give or take a save
     expect(Math.abs(rows['weak']! - PAR_SCORE / 10000)).toBeLessThanOrEqual(1);
