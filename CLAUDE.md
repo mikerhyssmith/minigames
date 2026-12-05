@@ -80,6 +80,11 @@ with the scripted phone as a real participant and no errors on the stage.
   In Vite dev the stage is `/stage.html`; the built Worker serves it at `/stage`.
 - `node scripts/bots.mjs --url http://localhost:8787 --create --count 4 --host`:
   fake players.
+- `node scripts/netbench.mjs [--profile mixed|wifi|mobile|asym|bad|lan] [--runs N] [--drop|--blackhole]`:
+  12 phones and a stage (real client code in worker threads) over a simulated
+  network against `wrangler dev`; latency, ghost smoothness, clock error,
+  recovery, bytes and server CPU. `docs/netcode.md` is the log of what was
+  measured and changed with it, and the security review.
 
 Run typecheck, unit tests and the e2e test before calling a change done.
 
@@ -155,8 +160,9 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   stage in the middle of a round was tried with scripted players only.
 - The game channel, ghosts and the Last Tile stage view have run only against a
   local server in headless Chromium (and the in-page relay): no real network
-  latency or jitter between phones, so the 150 ms ghost delay and the 50 ms
-  batching are untested on wifi or mobile data, and the stage view has not
+  latency or jitter between phones, so the 150 ms ghost delay, the 100 ms
+  extrapolation and the 50 ms batching of volatile messages are untested (they
+  were tuned on a simulated network, `docs/netcode.md`) on wifi or mobile data, and the stage view has not
   been seen on a real TV. Bandwidth is computed (about 5.5 KB/s to a phone and
   6 KB/s to the stage with 12 players in Last Tile), not measured on a device.
 - Music and the announcer played during that party, so sound works on the

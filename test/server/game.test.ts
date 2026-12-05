@@ -127,20 +127,41 @@ describe('game channel: limits', () => {
 });
 
 describe('game channel: batching, order and time', () => {
-  it('sends nothing until the flush, then one batch in arrival order', () => {
+  it('holds volatile messages until the flush, then sends one batch in arrival order', () => {
     toLive();
-    say('a', ['1']);
-    h.advance(20);
-    say('b', ['2']);
-    h.advance(20);
-    say('c', ['3']);
-    say('a', ['4']);
+    say('a', ['g', 1, 1], true);
+    h.advance(5);
+    say('b', ['g', 2, 2], true);
+    h.advance(5);
+    say('c', ['g', 3, 3], true);
+    say('a', ['g', 4, 4], true);
     expect(gameMsgs('stage')).toEqual([]);
-    h.advance(10);
+    h.advance(GAME_FLUSH_MS - 11);
+    expect(gameMsgs('stage')).toEqual([]);
+    h.advance(1);
     expect(gameMsgs('stage')).toHaveLength(1);
-    expect(gameMsgs('stage')[0]!.items.map((i) => i.data)).toEqual([['1'], ['2'], ['3'], ['4']]);
+    expect(gameMsgs('stage')[0]!.items.map((i) => i.data)).toEqual([['g', 1, 1], ['g', 2, 2], ['g', 3, 3], ['g', 4, 4]]);
     expect(gameMsgs('stage')[0]!.items.map((i) => i.from)).toEqual([pid('a'), pid('b'), pid('c'), pid('a')]);
     expect(gameMsgs('stage')[0]!.round).toBe(0);
+  });
+
+  it('sends a normal message at once, with the volatile ones waiting before it, in order', () => {
+    toLive();
+    say('a', ['g', 1, 1], true);
+    h.advance(5);
+    say('b', ['throw']);
+    expect(gameMsgs('stage')).toHaveLength(1);
+    expect(gameMsgs('stage')[0]!.items.map((i) => i.data)).toEqual([['g', 1, 1], ['throw']]);
+    expect(items('b').map((i) => i.data)).toEqual([['g', 1, 1], ['throw']]); // the echo, at once
+    expect(items('a').map((i) => i.data)).toEqual([['throw']]);
+    // nothing is left waiting, so the volatile timer sends nothing more
+    h.advance(GAME_FLUSH_MS);
+    expect(gameMsgs('stage')).toHaveLength(1);
+    say('c', ['g', 3, 3], true);
+    h.advance(GAME_FLUSH_MS - 1);
+    expect(gameMsgs('stage')).toHaveLength(1);
+    h.advance(1);
+    expect(gameMsgs('stage')).toHaveLength(2);
   });
 
   it('stamps the server receive time and never lets it go backwards', () => {
@@ -151,7 +172,7 @@ describe('game channel: batching, order and time', () => {
     say('b', ['2']);
     h.time -= 25; // a clock that steps back
     say('c', ['3']);
-    h.advance(GAME_FLUSH_MS + 30); // the flush was due 50 ms after the first message
+    h.advance(GAME_FLUSH_MS + 30);
     const ats = items('stage').map((i) => i.at);
     expect(ats[0]).toBe(t0);
     expect(ats[1]).toBe(t0 + 10);
@@ -160,10 +181,10 @@ describe('game channel: batching, order and time', () => {
 
   it('starts a new batch window after each flush', () => {
     toLive();
-    say('a', ['1']);
+    say('a', ['g', 1, 1], true);
     h.advance(GAME_FLUSH_MS);
     h.advance(500);
-    say('a', ['2']);
+    say('a', ['g', 2, 2], true);
     h.advance(GAME_FLUSH_MS - 1);
     expect(gameMsgs('stage')).toHaveLength(1);
     h.advance(1);
@@ -175,6 +196,7 @@ describe('game channel: batching, order and time', () => {
     h.advance(2000);
     expect(gameMsgs('stage')).toEqual([]);
     say('a', 'x'.repeat(500)); // dropped, so nothing is pending
+    say('a', ['g', 'x'.repeat(500)], true);
     expect(h.timers.filter((t) => t.at - h.time <= GAME_FLUSH_MS)).toEqual([]);
     h.advance(1000);
     expect(gameMsgs('stage')).toEqual([]);
@@ -253,15 +275,15 @@ describe('game channel: replay', () => {
     expect(gameMsgs('late')).toEqual([]);
   });
 
-  it('does not replay messages that are still waiting for the flush twice', () => {
+  it('replays a normal message once, though it went out with no wait', () => {
     toLive();
     say('a', ['1']);
-    h.advance(GAME_FLUSH_MS);
-    say('a', ['2']); // pending when the stage connects
+    say('a', ['g', 5, 5], true); // waiting when the stage connects; volatile, so never replayed
     h.stage('stage2');
     expect(items('stage2').map((i) => i.data)).toEqual([['1']]);
+    say('b', ['2']);
     h.advance(GAME_FLUSH_MS);
-    expect(items('stage2').map((i) => i.data)).toEqual([['1'], ['2']]);
+    expect(items('stage2').map((i) => i.data)).toEqual([['1'], ['g', 5, 5], ['2']]);
   });
 
   it('sends no replay when the round has no messages, or outside live', () => {
@@ -294,7 +316,7 @@ describe('game channel: replay', () => {
 
   it('flushes what is pending when the round ends, and drops later messages', () => {
     toLive();
-    say('a', ['last']);
+    say('a', ['last'], true);
     for (const id of ['a', 'b', 'c']) h.send(id, { type: 'result', round: 0, score: 1 });
     expect(h.state('stage').beat.kind).toBe('reveal');
     expect(items('stage').map((i) => i.data)).toEqual([['last']]);
@@ -306,9 +328,9 @@ describe('game channel: replay', () => {
 
   it('keeps relaying to the time-up of the round: the grace period is still live', () => {
     toLive();
-    h.advance(30_000 + RESULT_GRACE_MS - 10);
-    say('a', ['grace']);
-    h.advance(GAME_FLUSH_MS - 20); // the round ends 10 ms in; the batch goes out with it
+    h.advance(30_000 + RESULT_GRACE_MS - 5);
+    say('a', ['grace'], true);
+    h.advance(10); // the round ends 5 ms in, before the batch is due; the batch goes out with it
     expect(h.state('stage').beat.kind).toBe('reveal');
     expect(items('stage').map((i) => i.data)).toEqual([['grace']]);
   });

@@ -52,7 +52,7 @@ describe('GameRelay', () => {
 
   it('reset clears the log, the pending batch and the buckets', () => {
     const s = setup();
-    for (let i = 0; i < 15; i++) s.relay.submit('a', i, false);
+    for (let i = 0; i < 15; i++) s.relay.submit('a', i, true); // volatile: they wait for the flush
     expect(s.relay.submit('a', 'x', false)).toBe(false);
     s.relay.reset();
     s.advance(GAME_FLUSH_MS * 2);
@@ -70,6 +70,20 @@ describe('GameRelay', () => {
     expect(itemsFor(e, 'b').map((i) => i.data)).toEqual([1, 2]);
     expect(itemsFor(e, null).map((i) => i.data)).toEqual([1, 2, 3]);
     expect(itemsFor(e, 'a')[0]).not.toHaveProperty('volatile');
+  });
+
+  it('sends a normal message at once and holds a volatile one for GAME_FLUSH_MS', () => {
+    const s = setup();
+    s.relay.submit('a', ['g', 1], true);
+    expect(s.batches).toEqual([]);
+    s.relay.submit('b', ['t'], false);
+    expect(s.batches.map((b) => b.map((e) => e.data))).toEqual([[['g', 1], ['t']]]);
+    expect(s.relay.kept.map((k) => k.data)).toEqual([['t']]);
+    s.relay.submit('a', ['g', 2], true);
+    s.advance(GAME_FLUSH_MS - 1);
+    expect(s.batches).toHaveLength(1);
+    s.advance(1);
+    expect(s.batches).toHaveLength(2);
   });
 
   it('rejects data that cannot be serialised to JSON', () => {

@@ -23,6 +23,9 @@ export interface MinigameMeta {
   gesture?: Gesture;   // the gesture the intro card and the ready state demonstrate
   par?: number;        // the solo target, in score units
   parked?: boolean;    // never picked at random; an explicit playlist may name it
+  // Optional: the lowest and highest score an honest phone can report. The server clamps results into
+  // it, so a modified phone cannot claim an impossible score (docs/netcode.md, "Security").
+  scoreRange?: readonly [number, number];
 }
 
 export const MINIGAMES: Record<string, MinigameMeta> = {

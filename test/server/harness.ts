@@ -16,8 +16,9 @@ export class Harness {
   randomValue = 0.5;
   director: Director;
 
-  constructor() {
+  constructor(opts: { silentPlayerMs?: number; helloTimeoutMs?: number } = {}) {
     this.director = new Director({
+      ...opts,
       code: 'ABCD',
       now: () => this.time,
       setTimer: (fn, ms) => {

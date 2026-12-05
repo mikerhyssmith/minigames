@@ -23,7 +23,17 @@ export interface PlayerStore {
   clearRoom(): void;
 }
 
-export function createStore(backing: Storage | null = defaultBacking(), random: () => number = Math.random): PlayerStore {
+// The token is the only thing that proves a phone owns its seat, so it comes from the platform's
+// cryptographic generator, not Math.random (whose output can be predicted from earlier output).
+function secureRandom(): number {
+  try {
+    return crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
+  } catch {
+    return Math.random();
+  }
+}
+
+export function createStore(backing: Storage | null = defaultBacking(), random: () => number = secureRandom): PlayerStore {
   const memory = new Map<string, string>();
 
   function read(key: string): string {

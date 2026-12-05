@@ -3,7 +3,8 @@
 // message (['g', x, y, s] when the game also sends a pose code s, a small
 // non-negative integer that the game maps to a rig anim name in its own table;
 // codes are never interpolated) and shows everyone else interpolated a little in the past, so the
-// movement is smooth between samples. Ghosts never touch the simulation or the
+// movement is smooth between samples, and carried on briefly past the newest
+// sample when the next one is late. Ghosts never touch the simulation or the
 // score: they are a picture of other people, with no collisions.
 
 import type { GameMessage, MinigamePlayer } from '../types';
@@ -14,6 +15,10 @@ export const GHOST_INTERVAL_MS = 125;   // 8 per second
 export const GHOST_DELAY_MS = 150;      // shown this far behind the newest sample
 export const GHOST_SILENCE_MS = 1500;   // nothing heard for this long and the ghost fades...
 export const GHOST_FADE_MS = 400;       // ...over this long
+// Past the newest sample a ghost keeps going at its last velocity for at most this long, then holds:
+// a late sample no longer freezes it (docs/netcode.md, iteration 2).
+export const GHOST_EXTRAPOLATE_MS = 100;
+const VELOCITY_SPAN_MS = 60;            // the velocity is taken over at least this much time
 const KEEP = 12;                        // samples kept per ghost
 
 interface Sample {
@@ -66,6 +71,26 @@ export class GhostBook {
         b = t[i]!;
         break;
       }
+    }
+    const last = t[t.length - 1]!;
+    if (at > last.at) {
+      // Beyond what has arrived: carry on from the newest sample, briefly.
+      const dt = Math.min(GHOST_EXTRAPOLATE_MS, at - last.at);
+      let from: Sample | null = null;
+      for (let i = t.length - 2; i >= 0; i--) {
+        if (last.at - t[i]!.at >= VELOCITY_SPAN_MS) {
+          from = t[i]!;
+          break;
+        }
+      }
+      const ahead: GhostPose = { id, x: last.x, y: last.y, alpha };
+      if (from) {
+        const span = last.at - from.at;
+        ahead.x += ((last.x - from.x) / span) * dt;
+        ahead.y += ((last.y - from.y) / span) * dt;
+      }
+      if (last.s !== undefined) ahead.s = last.s;
+      return ahead;
     }
     const k = b.at > a.at ? Math.min(1, Math.max(0, (at - a.at) / (b.at - a.at))) : 0;
     const pose: GhostPose = { id, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, alpha };
