@@ -7,7 +7,7 @@ import type { StageContext, StageViewInstance } from '../types';
 import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { PAL, drawCharacter, drawHead, circle, dither, rect, tag, teamRamp, text } from '../pixel';
 import {
-  BELL_M, DURATION_MS, LAP_M, RACE_M, buildPacer, dnfScore, gapText, projectMs, pacerPosAt, parseResult, pedalTime, poseName,
+  BELL_M, DURATION_MS, LIMIT_MS, LAP_M, RACE_M, buildPacer, gapText, stageRow, pacerPosAt, parseResult, pedalTime, poseName,
   resultSpec, resultText,
 } from './logic';
 
@@ -98,29 +98,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const rows = (): RivalRow[] => {
     const t = ctx.now();
     return riders(t).map((r) => {
-      const res = book.get(r.id);
-      let score: number | null = null;
-      let txt = '';
-      if (res) {
-        score = res.score;
-        txt = res.text;
-      } else if (t >= DURATION_MS && lastRaw.has(r.id)) {
-        // Time is up and the result has not arrived yet: it will be the did-not-finish score for where they stopped.
-        score = dnfScore(lastRaw.get(r.id)! / 10);
-        txt = 'DNF';
-      } else {
-        const ms = projectMs(t, r.d);
-        if (ms !== null && ms > DURATION_MS) {
-          // projected past the time limit: they will not make it, so show the did-not-finish score for where they are
-          score = dnfScore(lastRaw.has(r.id) ? lastRaw.get(r.id)! / 10 : r.d);
-          txt = 'DNF';
-        } else if (ms !== null) {
-          // a tenth of a second, and the order of joining breaks a tie: equal paces do not swap every frame
-          score = Math.round(ms / 100) * 100 + Math.max(0, ctx.players.findIndex((p) => p.id === r.id));
-          txt = (ms / 1000).toFixed(1);
-        }
-      }
-      return { id: r.id, name: r.player.name, colour: r.player.colour, character: r.player.character, score, text: txt };
+      const row = stageRow({ result: book.get(r.id) ?? undefined, t, d: r.d, lastRaw: lastRaw.get(r.id), order: ctx.players.findIndex((p) => p.id === r.id) });
+      return { id: r.id, name: r.player.name, colour: r.player.colour, character: r.player.character, score: row.score, text: row.text, tentative: row.tentative };
     });
   };
 

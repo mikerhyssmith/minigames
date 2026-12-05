@@ -2,11 +2,12 @@
 // A bot rides a race of 480 m: two laps behind the pacer, the bell, then a sprint to the line at its planned time.
 // It says where it is while it rides (['g', 0, decimetres, pose code], volatile) and, at the line or at time-up,
 // the result the phones fold into their board (['f', ms], the same message src/minigames/cycling/logic.ts builds).
-// Self-contained: the few constants below mirror logic.ts (RACE_M, BELL_M, DURATION_MS, the bell time of about 26.4 s).
+// Self-contained: the few constants below mirror logic.ts (RACE_M, BELL_M, DURATION_MS, LIMIT_MS, the bell time of about 26.4 s).
 
 const RACE_M = 480;
 const BELL_M = 320;
 const DURATION_MS = 44000;
+const LIMIT_MS = 43000; // the race clock stops here (logic.ts LIMIT_MS): a rider short of the line sends the did-not-finish score then
 const BELL_MS = 26400;
 
 // A small seeded generator so the plan and the sender agree without sharing state.
@@ -20,7 +21,7 @@ export function plan(durationMs, { rand, randInt }) {
   if (r < 0.1) {
     // went too early and faded: short of the line at time-up
     const short = randInt(25, 140);
-    return { at: durationMs + randInt(0, 60), score: DURATION_MS + 20 * short, progress: 1 - short / RACE_M };
+    return { at: LIMIT_MS + randInt(0, 40), score: DURATION_MS + 20 * short, progress: 1 - short / RACE_M };
   }
   const strong = r < 0.55;
   const score = strong ? randInt(35600, 38200) : randInt(38200, 43000);
@@ -34,7 +35,7 @@ export function sender({ plan: p, seed }) {
   const lag = rand() * 10;
   const dnf = p.score > DURATION_MS;
   const end = dnf ? RACE_M - (p.score - DURATION_MS) / 20 : RACE_M;
-  const finishAt = dnf ? DURATION_MS : p.score;
+  const finishAt = dnf ? LIMIT_MS : p.score;
   const dist = (t) => {
     if (t <= 0) return 0;
     if (t >= finishAt) return end;

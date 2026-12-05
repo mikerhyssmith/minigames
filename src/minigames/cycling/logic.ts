@@ -17,16 +17,17 @@ export const LAPS = 3;
 export const RACE_M = LAP_M * LAPS;      // 480: the finish line, for the front wheel
 export const BELL_M = LAP_M * (LAPS - 1); // the bell rings when the pacer's back wheel completes this
 export const DURATION_MS = 44000;         // meta.durationMs (test/minigames/cycling.test.ts checks)
-export const PAR_MS = 40000;              // meta.par: the solo yardstick (the test checks they agree)
+export const LIMIT_MS = 43000;            // the race clock stops here: a rider short of the line gets the did-not-finish score, sent a second before the round ends
+export const PAR_MS = 40800;              // meta.par: the solo yardstick (the test checks they agree)
 export const STEP_MS = 1000 / 60;         // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 
 // ---------------------------------------------------------------- the rider
-export const ACCEL = 5.0;          // holding, m/s^2 at a standstill: the power falls with speed, ACCEL * (1 - v / V_MAX)
+export const ACCEL = 7.0;          // holding, m/s^2 at a standstill: the power falls with speed, ACCEL * (1 - v / V_MAX)
 export const V_MAX = 25;           // m/s the power curve runs out at (a full hold settles near 17, the clamp is V_CLAMP)
 export const V_CLAMP = 19;
-export const DRAG = 0.0775;         // 1/s: easing off slows you by DRAG * v, always
-export const DRAG_DRAFT = 0.06;   // ...and by this in the zone behind the pacer: the slipstream
+export const DRAG = 0.1085;         // 1/s: easing off slows you by DRAG * v, always
+export const DRAG_DRAFT = 0.084;   // ...and by this in the zone behind the pacer: the slipstream
 export const ZONE_NEAR = 0.5;      // the slipstream zone: front wheel this far to this far behind the pacer's back wheel
 export const ZONE_FAR = 2.5;
 export const TOUCH_GAP = 0.3;      // closer than this the wheels touch
@@ -37,12 +38,12 @@ export const START_GAP = 3;        // the rider starts this far behind the pacer
 export const STAMINA_MAX = 100;
 export const GAIN_DRAFT = 8;       // stamina per second in the zone
 export const GAIN_EASE = 2;        // out of the zone and easing off (and in the sprint)
-export const DRAIN_OUT = 4;       // holding out of the zone
+export const DRAIN_OUT = 6;       // holding out of the zone
 export const DRAIN_SPRINT = 11.5;   // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
 export const TIRED_V = 2;          // ...and a rider on empty bleeds speed down to this
 export const FADE = 25;            // m/s^2 of that bleeding
-export const PRESS_COST = 0.3;      // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
+export const PRESS_COST = 0.5;      // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
 export const TOUCH_COST = 20;      // stamina lost when wheels touch
 export const LEGS_BACK = 10;       // the legs are back when the bar is above this
 export const POWER_UP = 1000;         // the throttle answers the same step (no easing); speed itself still has inertia
@@ -63,7 +64,7 @@ export const PACER_EASE = 0.5;     // and how fast it eases: never faster than a
 export const SETTLE_M = 60;        // the last stretch before the bell is steady
 export const TELL_MS = 600;        // the puff and the ! come this long before a surge
 export const TELL_HOLD_MS = 250;   // and stay this long after it begins
-const PACER_STEPS = Math.ceil(DURATION_MS / STEP_MS) + 120;
+const PACER_STEPS = Math.ceil(LIMIT_MS / STEP_MS) + 120;
 
 export interface Pacer {
   speed: number[];     // m/s after i steps
@@ -321,7 +322,7 @@ export function step(s: CyclingState): CyclingEvent[] {
     s.holding = false;
     say(s, 'FINISHED', 'good');
     events.push({ kind: 'finish', ms });
-  } else if (s.t >= DURATION_MS - 1e-6) {
+  } else if (s.t >= LIMIT_MS - 1e-6) {
     s.finished = true;
     s.score = dnfScore(s.pos);
     s.finishedAt = s.t;
@@ -382,6 +383,54 @@ export function parseResult(data: unknown): number | null {
   return typeof ms === 'number' && Number.isFinite(ms) ? Math.round(ms) : null;
 }
 
+// ---------------------------------------------------------------- a ride that survives a reload
+// While riding, a normal message every 2 s: ['p', ms, position in decimetres, speed in decimetres per second, stamina,
+// flags] (whole numbers, well under 60 bytes). A reloaded phone gets its own latest one back in the replay, rebuilds the
+// rider from it and catches up to the game clock with no input (the rider coasts: the lesson of a phone that reloads).
+export const PROGRESS_TAG = 'p';
+export const PROGRESS_EVERY_MS = 2000;
+export const FLAG_LEGS = 1;
+export const FLAG_ACT_TWO = 2;
+export const FLAG_TOUCHED = 4;
+export interface Progress {
+  t: number;
+  pos: number;      // dm
+  speed: number;    // dm/s
+  stamina: number;
+  flags: number;
+}
+export function progressMessage(s: CyclingState): unknown[] {
+  const flags = (s.legs ? FLAG_LEGS : 0) | (s.actTwo ? FLAG_ACT_TWO : 0) | (s.touchedMs > 0 ? FLAG_TOUCHED : 0);
+  return [PROGRESS_TAG, Math.round(s.t), Math.round(s.pos * 10), Math.round(s.speed * 10), Math.round(s.stamina), flags];
+}
+export function parseProgress(data: unknown): Progress | null {
+  if (!Array.isArray(data) || data[0] !== PROGRESS_TAG || data.length !== 6) return null;
+  const [, t, pos, speed, stamina, flags] = data as unknown[];
+  for (const v of [t, pos, speed, stamina, flags]) if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  return { t: t as number, pos: pos as number, speed: speed as number, stamina: stamina as number, flags: flags as number };
+}
+// Rebuilds the rider as the message left it, then rides on with no input until the game clock is `toMs`. Returns the
+// events of the steps it took (a finish or the time limit may be among them: the caller sends the result).
+export function catchUp(s: CyclingState, p: Progress, toMs: number): CyclingEvent[] {
+  const events: CyclingEvent[] = [];
+  if (s.finished) return events;
+  s.step = Math.round(p.t / STEP_MS);
+  s.t = s.step * STEP_MS;
+  s.pos = Math.max(0, Math.min(RACE_M, p.pos / 10));
+  s.speed = Math.max(0, Math.min(V_CLAMP, p.speed / 10));
+  s.stamina = Math.max(0, Math.min(STAMINA_MAX, p.stamina));
+  s.legs = (p.flags & FLAG_LEGS) !== 0;
+  s.actTwo = (p.flags & FLAG_ACT_TWO) !== 0;
+  s.touchedMs = (p.flags & FLAG_TOUCHED) !== 0 ? TOUCH_MS / 2 : 0;
+  s.power = 0;
+  s.holding = false;
+  s.everPressed = true;
+  s.lapSaid = s.pos >= RACE_M - LAP_M;
+  if (s.actTwo && s.bellAt === null) s.bellAt = s.pacer.bellMs;
+  while (s.t < toMs - STEP_MS / 2 && !s.finished) events.push(...step(s));
+  return events;
+}
+
 export const resultText = (ms: number): string => (ms > DURATION_MS ? 'DNF' : (ms / 1000).toFixed(1));
 
 export const resultSpec: ResultSpec = {
@@ -409,6 +458,28 @@ export const PROJECT_SPEED = 16;
 export function projectMs(nowMs: number, metres: number): number | null {
   if (!(nowMs > 0) || !(metres > 0)) return null;
   return Math.round(nowMs + ((RACE_M - Math.min(RACE_M, metres)) / PROJECT_SPEED) * 1000);
+}
+
+// The row the stage's board shows for one rider. A rider with a result shows that result's score and text and nothing
+// else: ghosts never override it. Without one the row is a projection (tentative): the time they are on for, or the
+// did-not-finish score for where they were last heard once the time limit has passed or they cannot make it.
+export interface StageRowInput {
+  result: { score: number; text: string } | undefined;
+  t: number;            // game time now, ms
+  d: number;            // metres, from the ghosts (smoothed)
+  lastRaw: number | undefined; // newest ghost distance heard, decimetres
+  order: number;        // join order: breaks ties between equal projections
+}
+export interface StageRow { score: number | null; text: string; tentative: boolean }
+export function stageRow(i: StageRowInput): StageRow {
+  if (i.result) return { score: i.result.score, text: i.result.text, tentative: false };
+  const dnf = (): StageRow => ({ score: dnfScore(i.lastRaw !== undefined ? i.lastRaw / 10 : i.d), text: 'DNF', tentative: true });
+  if (i.t >= LIMIT_MS && i.lastRaw !== undefined) return dnf();
+  const ms = projectMs(i.t, i.d);
+  if (ms === null) return { score: null, text: '', tentative: false };
+  if (ms > LIMIT_MS) return dnf();
+  // a tenth of a second, and the order of joining breaks a tie: equal paces do not swap every frame
+  return { score: Math.round(ms / 100) * 100 + Math.max(0, i.order), text: (ms / 1000).toFixed(1), tentative: true };
 }
 
 export function gapText(diff: number): string {

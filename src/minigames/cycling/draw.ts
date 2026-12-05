@@ -14,7 +14,7 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  BELL_M, DURATION_MS, LAP_M, LAPS, PAR_MS, RACE_M, ZONE_FAR, ZONE_NEAR, gapNow, pacerPosAt, pedalTime, poseName,
+  BELL_M, DURATION_MS, LIMIT_MS, LAP_M, LAPS, PAR_MS, RACE_M, ZONE_FAR, ZONE_NEAR, gapNow, pacerPosAt, pedalTime, poseName,
   reachNow, tellAt, gapText, type CyclingState, type Label,
 } from './logic';
 
@@ -393,7 +393,7 @@ function drawPanels(c: C, v: PhoneView): void {
   // line B: the next thing and when (never a silent wait)
   let b = '';
   let bc: string = PAL.mist;
-  const left = DURATION_MS - s.t;
+  const left = LIMIT_MS - s.t;
   if (v.note && !ready && !s.finished) {
     b = v.note.text;
     bc = TONE[v.note.tone];

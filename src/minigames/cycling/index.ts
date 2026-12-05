@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  DURATION_MS, PAR_MS, RACE_M, applyOwnResult, dnfScore, createState, parseResult, projectMs, poseCode, reachNow, resultMessage,
+  DURATION_MS, PAR_MS, PROGRESS_EVERY_MS, RACE_M, applyOwnResult, catchUp, dnfScore, createState, parseProgress, parseResult, progressMessage, type CyclingEvent, type Progress, projectMs, poseCode, reachNow, resultMessage,
   resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, tellAt, type CyclingState,
 } from './logic';
 
@@ -34,6 +34,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const lastD = new Map<string, number>(); // metres: where each rival was last seen
       let ownResult: number | null = null;     // from the replay after a reload
       let sent = false;
+      let restore: Progress | null = null;     // this rider's own latest 'p' from the replay after a reload
+      let nextProgress = PROGRESS_EVERY_MS;
       // A change in the order, said in words for 2 s: who passed whom.
       let note: { text: string; tone: 'good' | 'warn' | 'bad'; until: number } | null = null;
       let lastAhead = new Set<string>();
@@ -42,6 +44,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       kit.input({ hold: (down, _at, _id, t) => setHolding(s, down, t) });
 
       kit.onMessage((m) => {
+        if (m.from === ctx.me.id) {
+          const p = parseProgress(m.data);
+          if (p !== null && (restore === null || p.t > restore.t)) restore = p;
+        }
         const score = parseResult(m.data);
         if (score === null) return;
         book.push(m);
@@ -124,14 +130,24 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             return;
           }
           void dt;
-          void t;
-          const events = step(s);
+          let events: CyclingEvent[];
+          if (restore !== null) {
+            // A reload mid-race: back to the last 'p' this rider sent, then on with no input to the game clock.
+            events = catchUp(s, restore, Math.max(s.t, t));
+            restore = null;
+            nextProgress = (Math.floor(s.t / PROGRESS_EVERY_MS) + 1) * PROGRESS_EVERY_MS;
+          } else {
+            events = step(s);
+          }
           if (!s.finished) kit.ghosts.publish(0, s.pos * 10, poseCode(s));
+          if (!s.finished && s.t >= nextProgress) {
+            kit.send(progressMessage(s));
+            nextProgress += PROGRESS_EVERY_MS;
+          }
           for (const e of events) {
             if (e.kind === 'finish' || e.kind === 'timeup') {
+              // the result goes out once, computed once here (a did-not-finish score too), and only then the kit finishes
               const score = e.kind === 'finish' ? e.ms : e.score;
-              // the last pose goes out too, so the stage's did-not-finish estimate is the real score, not a stale one
-              if (e.kind === 'timeup') kit.ghosts.publish(0, s.pos * 10, poseCode(s));
               if (!sent) {
                 sent = true;
                 kit.send(resultMessage(score));
