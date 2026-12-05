@@ -417,9 +417,11 @@ gate 29. The finish banner; `FINISHED 31.42s`.
 **Physics.** Forward speed: tucking adds 110 u/s^2 up to 520 u/s; carving
 subtracts 70 u/s^2 down to 260 u/s. Lateral speed: holding pushes it
 towards plus or minus 240 u/s at 700 u/s^2; released, it returns to 0 at 500
-u/s^2. Gate spacing 300 u along the course; gate centre x = 180 +- (50 to
-120), alternating sides, seeded. Course length about 11 200 u: a clean, fast
-run is about 29 s, a cautious one 36 s. A gate is missed when the skier's
+u/s^2. Gate spacing 300 u along the course; gate centre x = 180 +- (40 to
+84 as built: at 50 to 120 even a perfect line skipped gates), alternating
+sides, seeded. Course length about 11 200 u: a clean, fast
+run is about 27 to 29 s, a cautious newcomer's 36 to 41 s with two or three
+misses, always finishing inside the 45 s round (fix 1). A gate is missed when the skier's
 centre passes its line outside the gap: `MISSED +2s` on the gate, and the
 course goes on. Netting at x 20 and 340: hitting it zeroes lateral speed and
 cuts forward speed by 40% (`NETS`).
@@ -445,7 +447,7 @@ the pose code (R3): 0 tuck facing right, 1 tuck facing left, 2 carve facing
 right, 3 carve facing left, 4 push-off, 5 fallen, 6 finished (cheer). Normal
 `['x', gate]` on a missed gate and `['f', ms]` at the finish.
 
-**One player and twelve.** Solo: the par ghost (par 34 s). Twelve: the six
+**One player and twelve.** Solo: the par ghost (par: the weak median, set in fix 1). Twelve: the six
 nearest as dithered ghosts, name tags on the three nearest, markers for the
 rest.
 
@@ -456,7 +458,10 @@ opponent (`'npc'`) at `normal`, dithered, labelled `PAR` in `mist`. Snow is
 flat white with sparse dither; gates are the strongest contrast on screen
 (red and blue poles, the gap shaded).
 
-**Starting numbers.** 45 s, 36 gates, 2 s per miss, par 34 000 ms.
+**Starting numbers.** 45 s, 36 gates, 2 s per miss, par 34 000 ms until
+fix 1 sets it to the weak median. As built, the skier sits at 110 px of the
+320 px buffer, so about 1050 u of course shows ahead, and labels go above
+the skier, over course already skied.
 
 ### 3.3 Breakaway (`rugby`)
 
