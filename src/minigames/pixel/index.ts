@@ -7,7 +7,10 @@ export { sprite, drawSprite, spriteColours, resolveKey, type Sprite, type Sprite
 export { text, textWidth, textHeight, type TextOpts } from './text';
 export { CELL_W, CELL_H, GLYPH_W, GLYPH_H, GLYPHS, ICON, hasGlyph } from './font';
 export { panel, button, bar, tag, nameTag, inkOn, type PanelOpts, type ButtonOpts, type Box } from './ui';
-export { drawGestureHint, gestureFrame, gestureLength, GESTURES, HINT_EXTENT, type GestureId, type GestureFrame, type HandState } from './hand';
+export { drawGestureHint, hintHeight, DEFAULT_HINT_SCALE, gestureFrame, gestureLength, GESTURES, HINT_EXTENT, type GestureId, type GestureFrame, type HandState } from './hand';
 export { frameAt, blink, popStep } from './anim';
 // The rig (builder B): characters, animation lengths for named or bare anims.
-export { drawCharacter, drawHead, animLength, CHARACTER_DEFS, type DrawCharacterOptions } from './rig';
+export {
+  drawCharacter, drawHead, drawProp, handAt, rotatePose, animLength, CHARACTER_DEFS, getCharacterDef,
+  type DrawCharacterOptions, type DrawPropOptions, type View, type AnimName, type PropKind,
+} from './rig';
