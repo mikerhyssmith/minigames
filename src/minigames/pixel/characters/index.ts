@@ -6,9 +6,32 @@
 import type { CharacterId } from '../../../shared/characters';
 import { CHARACTER_IDS } from '../../../shared/characters';
 import type { CharacterDef } from '../rig/types';
+import { SWIMMER } from './swimmer';
+import { HOCKEY } from './hockey';
+import { CURLER } from './curler';
+import { SKIER } from './skier';
+import { RUGBY } from './rugby';
+import { FOOTBALLER } from './footballer';
+import { ARCHER } from './archer';
+import { BATTER } from './batter';
+import { CYCLIST } from './cyclist';
+import { SPRINTER } from './sprinter';
+import { TENNIS } from './tennis';
+import { HOOPS } from './hoops';
 
 export const CHARACTER_DEFS: Partial<Record<CharacterId, CharacterDef>> = {
-  // swimmer: SWIMMER,
+  swimmer: SWIMMER,
+  hockey: HOCKEY,
+  curler: CURLER,
+  skier: SKIER,
+  rugby: RUGBY,
+  footballer: FOOTBALLER,
+  archer: ARCHER,
+  batter: BATTER,
+  cyclist: CYCLIST,
+  sprinter: SPRINTER,
+  tennis: TENNIS,
+  hoops: HOOPS,
 };
 
 // A character's data, or the first registered one if this id has none yet

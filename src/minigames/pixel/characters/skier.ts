@@ -1,0 +1,32 @@
+import type { CharacterDef } from '../rig/types';
+import { WAVES } from '../rig/waves';
+
+// Skier: white helmet, big orange goggles, bulky team ski jacket, dark pants, boots.
+export const SKIER: CharacterDef = {
+  id: 'skier',
+  head: {
+    rows: [
+      '..wwwwww..',
+      '.wWwwwwww.',
+      '.wwwwwwwww',
+      '.vvvvvvvvv',
+      '.vkoYooooo',
+      '.dkooooooo',
+      '.dkgggggg.',
+      '..ssssmss.',
+      '..dsssss..',
+      '...dddd...',
+    ],
+    keys: { w: 'snow', W: 'white', v: 'snowShade', k: 'ink', o: 'orange', Y: 'yellow', g: 'gold', s: 'skin1', d: 'skin1d', m: 'skin1d' },
+  },
+  skin: 'skin1',
+  build: 'bulky',
+  torso: { along: [[0, 'teamMid']], pattern: 'zip', patternColour: 'teamDark' },
+  upperArm: { along: [[0, 'teamMid']] },
+  lowerArm: { along: [[0, 'teamMid'], [0.7, 'charcoal']] },
+  upperLeg: { along: [[0, 'charcoal']] },
+  lowerLeg: { along: [[0, 'charcoal']] },
+  foot: { rows: ['cccc', 'zzzz'], keys: { c: 'charcoal', z: 'silver' } },
+  prop: 'skiPoles',
+  wave: WAVES.skier,
+};
