@@ -4,7 +4,7 @@
 // same picture. A row that changes place moves in three whole steps, not smoothly.
 
 import type { StageContext, StageViewInstance } from '../types';
-import { PAL, ALPHA, createPixelCanvas, rect, panel, text, textWidth, CELL_W, teamRamp } from '../pixel';
+import { PAL, createPixelCanvas, rect, panel, text, textWidth, CELL_W, teamRamp } from '../pixel';
 import { drawHead } from '../pixel/rig/render';
 import { isCharacterId } from '../../shared/characters';
 import { rankRows, type Direction, type RankedRow, type RivalRow } from './sports';
@@ -39,18 +39,15 @@ declare global {
 type C = CanvasRenderingContext2D;
 
 // The head icon of a row; a plain team-colour block where the character is unknown.
-function head(c: C, x: number, y: number, r: RivalRow, alpha: number): void {
+function head(c: C, x: number, y: number, r: RivalRow, dim: boolean): void {
   if (r.character !== undefined && isCharacterId(r.character)) {
-    drawHead(c, x, y, { character: r.character, colour: r.colour, alpha: alpha < 1 ? alpha : undefined });
+    drawHead(c, x, y, { character: r.character, colour: r.colour, ghost: dim ? true : undefined });
     return;
   }
   const ramp = teamRamp(r.colour);
-  c.save();
-  c.globalAlpha = alpha;
   rect(c, x, y, 10, 10, PAL.ink);
-  rect(c, x + 1, y + 1, 8, 8, ramp.mid);
-  rect(c, x + 1, y + 1, 8, 1, ramp.light);
-  c.restore();
+  rect(c, x + 1, y + 1, 8, 8, dim ? ramp.dark : ramp.mid);
+  if (!dim) rect(c, x + 1, y + 1, 8, 1, ramp.light);
 }
 
 export function mountSportsStage(
@@ -112,7 +109,7 @@ export function mountSportsStage(
       const dim = !has;
       const place = has && r.place !== null ? String(r.place) : '-';
       text(c, place, innerX + 2 + placeW - textWidth(place), y + Math.floor((rowH - 7) / 2), { colour: lead ? PAL.yellow : dim ? PAL.slate : PAL.white });
-      head(c, innerX + 2 + placeW + 4 + 1, y + Math.floor((rowH - 10) / 2), r, dim ? ALPHA.ghost : 1);
+      head(c, innerX + 2 + placeW + 4 + 1, y + Math.floor((rowH - 10) / 2), r, dim);
       const textX = innerX + 2 + placeW + 4 + 12 + 2;
       const score = r.text !== '' ? r.text : '--';
       const scoreW = textWidth(score);
@@ -120,8 +117,8 @@ export function mountSportsStage(
       const chars = Math.floor((nameRoom + 1) / CELL_W);
       const name = r.name.length > chars ? r.name.slice(0, Math.max(0, chars)) : r.name;
       const ty = y + Math.floor((rowH - 7) / 2);
-      text(c, name, textX, ty, { colour: dim ? PAL.lavender : lead ? PAL.white : PAL.mist });
-      text(c, score, innerX + innerW - 2, ty, { colour: dim ? PAL.slate : PAL.white, align: 'right' });
+      text(c, name, textX, ty, { colour: dim ? PAL.mist : lead ? PAL.white : PAL.mist });
+      text(c, score, innerX + innerW - 2, ty, { colour: dim ? PAL.mist : PAL.white, align: 'right' });
     }
   }
 

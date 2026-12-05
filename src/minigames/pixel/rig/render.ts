@@ -1161,11 +1161,13 @@ export function drawCharacter(c: Ctx2D, x: number, y: number, o: DrawCharacterOp
 
 // A character's 10 x 10 head (with its headgear and outline) for lists and name plates.
 // x, y: the top-left of the 10 x 10; the outline extends 1 px beyond it.
-export function drawHead(c: Ctx2D, x: number, y: number, o: { character: CharacterId | 'npc'; colour: string; scale?: number; alpha?: number }): void {
-  const key = `head|${o.character}|${o.colour.toLowerCase()}`;
+// ghost: a checker-dithered fill with a solid ink outline (like a ghost figure); `alpha` is for old callers.
+export function drawHead(c: Ctx2D, x: number, y: number, o: { character: CharacterId | 'npc'; colour: string; scale?: number; alpha?: number; ghost?: true | 'crowd' }): void {
+  const key = `head|${o.character}|${o.colour.toLowerCase()}${o.ghost ? `|g${o.ghost === true ? 1 : 2}` : ''}`;
   let cv = cache.get(key);
   if (!cv) {
-    cv = toCanvas(rasteriseHead(getCharacterDef(o.character), o.colour));
+    const r = rasteriseHead(getCharacterDef(o.character), o.colour);
+    cv = toCanvas(o.ghost ? r.dithered(o.ghost) : r);
     cache.set(key, cv);
   }
   const scale = Math.max(1, Math.round(o.scale ?? 1));
