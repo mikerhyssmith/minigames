@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ARENA_H, ARENA_W, fitArena, isTap, toLogicalPoint } from '../../src/minigames/kit/geometry';
+import { ARENA_H, ARENA_W, MAX_INPUT_LAG_MS, fitArena, inputLag, isTap, toLogicalPoint } from '../../src/minigames/kit/geometry';
 import { PALETTE, darken, lighten, mix, rgba } from '../../src/minigames/kit/colour';
 import { Session, STEP_MS, stepTime, stepsDue } from '../../src/minigames/kit/session';
 
@@ -209,6 +209,19 @@ describe('isTap', () => {
     expect(isTap(120, 3)).toBe(true);
     expect(isTap(900, 3)).toBe(false);
     expect(isTap(120, 40)).toBe(false);
+  });
+});
+
+describe('inputLag', () => {
+  it('is how long ago the event was taken', () => {
+    expect(inputLag(5000, 4988)).toBe(12);
+    expect(inputLag(5000, 5000)).toBe(0);
+  });
+  it('is capped, and nothing for a stamp that is not in the past', () => {
+    expect(inputLag(5000, 4000)).toBe(MAX_INPUT_LAG_MS);
+    expect(inputLag(5000, 5003)).toBe(0);
+    expect(inputLag(5000, 1.8e12)).toBe(0); // a stamp in date time, as older browsers gave
+    expect(inputLag(5000, NaN)).toBe(0);
   });
 });
 

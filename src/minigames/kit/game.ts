@@ -8,6 +8,7 @@ import type { GameMessage, MinigameContext, MinigameInstance } from '../types';
 import { createGhosts, type Ghosts } from './ghosts';
 import { createArena, type Arena } from './arena';
 import { bindInput, type InputHandlers } from './input';
+import { inputLag } from './geometry';
 import { Session, type Phase } from './session';
 
 export interface Frame {
@@ -166,7 +167,9 @@ export function mountGame(
       if (session.phase === 'playing') ctx.reportProgress(Math.min(1, Math.max(0, value)));
     },
     input(handlers) {
-      unbind.push(bindInput(arena.canvas, arena.toLogical, () => session.phase === 'playing', handlers, () => session.now()));
+      // Step mode's clock is not the browser's, so an event's stamp says nothing about it there.
+      const lagOf = (e: PointerEvent): number => (kitClock ? 0 : inputLag(performance.now(), e.timeStamp));
+      unbind.push(bindInput(arena.canvas, arena.toLogical, () => session.phase === 'playing', handlers, () => session.now(), lagOf));
     },
   };
 

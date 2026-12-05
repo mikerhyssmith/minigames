@@ -13,8 +13,9 @@ export interface InputHandlers {
   // instant reactions use hold(true) instead. t is the game time of the PRESS.
   tap?(at: Point, id: number, t: number): void;
   // down = true on press, false on release or cancel. t is the game time of
-  // this event in ms (not rounded to a step): judge a press against the world
-  // as it was at t, not as it is when the next step runs.
+  // this event in ms (not rounded to a step), taken from the event's own stamp,
+  // so it can be a little before the newest step: judge a press against the
+  // world as it was at t, not as it is when the next step runs.
   hold?(down: boolean, at: Point, id: number, t: number): void;
   maxPointers?: number; // default 1: only the first (primary) pointer
 }
@@ -34,6 +35,7 @@ export function bindInput(
   active: () => boolean,
   h: InputHandlers,
   gameTime: () => number = () => 0,
+  lagOf: (e: PointerEvent) => number = () => 0, // ms since the browser took the event (inputLag)
 ): () => void {
   const max = h.maxPointers ?? 1;
   const pointers = new Map<number, Tracked>();
@@ -49,7 +51,7 @@ export function bindInput(
       // the pointer is already gone
     }
     const at = toLogical(e);
-    const t = gameTime();
+    const t = Math.max(0, gameTime() - lagOf(e));
     pointers.set(e.pointerId, { last: at, downT: t, cssX: e.clientX, cssY: e.clientY, downAt: e.timeStamp, movedPx: 0 });
     h.hold?.(true, at, e.pointerId, t);
   };
@@ -73,7 +75,7 @@ export function bindInput(
     pointers.delete(e.pointerId);
     if (!active()) return;
     const at = toLogical(e);
-    h.hold?.(false, at, e.pointerId, gameTime());
+    h.hold?.(false, at, e.pointerId, Math.max(0, gameTime() - lagOf(e)));
     if (e.type === 'pointerup' && isTap(e.timeStamp - p.downAt, p.movedPx)) h.tap?.(at, e.pointerId, p.downT);
   };
 

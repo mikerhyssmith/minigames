@@ -53,6 +53,17 @@ export function isTap(durationMs: number, movedPx: number): boolean {
   return durationMs <= TAP_MAX_MS && movedPx <= TAP_MAX_MOVE;
 }
 
+// How long ago the browser took an event, in ms, by the event's own stamp. A busy frame delays
+// the handler, not the finger, so a press is timed from here and not from when its handler ran.
+// 0 for a stamp that is not behind `now` (an older browser stamping with the date, or a clock
+// that stepped); capped, so a stalled tab cannot move a press far into the past.
+export const MAX_INPUT_LAG_MS = 100;
+
+export function inputLag(now: number, stamp: number): number {
+  const lag = now - stamp;
+  return lag > 0 ? Math.min(lag, MAX_INPUT_LAG_MS) : 0;
+}
+
 export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
