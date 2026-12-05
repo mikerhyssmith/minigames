@@ -3,11 +3,23 @@
 //   node scripts/bots.mjs --url http://localhost:8801 [--create | --room CODE] --count 4
 //        [--host] [--character ID] [--playlist tiles,beam,rail] [--start-after 2000] [--stage] [--stay] [--emote] [--timeout 300]
 import { randomBytes } from 'node:crypto';
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadLogic } from './game-logic.mjs';
 
 // The rules of Fuse, Crossfire and Power Struggle, loaded from the games' own logic.ts so the bots
 // play the same game the phones do (scripts/game-logic.mjs).
 const { fuse: FUSE, crossfire: CROSS, power: POWER } = await loadLogic();
+
+// The newer games plug in from a file each: scripts/bot-players/<id>.mjs exports plan(durationMs,
+// { rand, randInt }) -> { at, score, progress } and, optionally, sender(args) (the same as a SENDERS
+// entry). They are looked up before the built-in tables below.
+const BOT_PLAYERS = {};
+const botDir = join(dirname(fileURLToPath(import.meta.url)), 'bot-players');
+for (const file of readdirSync(botDir).filter((f) => f.endsWith('.mjs')).sort()) {
+  BOT_PLAYERS[file.replace(/\.mjs$/, '')] = await import(pathToFileURL(join(botDir, file)).href);
+}
 
 const NAMES = ['Mum', 'Dad', 'Gran', 'Grandad', 'Auntie Jo', 'Uncle Bob', 'Sis', 'Bro', 'Nana', 'Pops', 'Cousin Ed', 'Lily'];
 
@@ -44,6 +56,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // docs/minigames.md and meta.ts. Survival games submit when the bot goes out,
 // not at the end, so the stage's OUT view can be watched.
 function planRound(game, durationMs) {
+  if (BOT_PLAYERS[game]?.plan) return BOT_PLAYERS[game].plan(durationMs, { rand, randInt });
   const atEnd = durationMs + randInt(0, 80); // a game that runs to time-up reports just after it
   const plan = (at, score, progress) => ({ at, score, progress });
   switch (game) {
@@ -526,7 +539,7 @@ class Bot extends Conn {
       this.send({ type: 'progress', round, value: finalProgress });
       this.send({ type: 'result', round, score: finalScore });
     };
-    const sender = SENDERS[beat.game]?.({
+    const sender = (BOT_PLAYERS[beat.game]?.sender ?? SENDERS[beat.game])?.({
       plan: { at, score, progress },
       durationMs: beat.durationMs,
       seed: beat.seed,

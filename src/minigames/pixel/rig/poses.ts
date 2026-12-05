@@ -18,7 +18,7 @@ interface Spec {
   hip: XY;
   head?: XY;                  // default: sitting on the chest
   hf: XY; hb: XY;             // hands: front, back
-  ff: XY; fb: XY;             // ankles: front, back
+  ff: XY; fb?: XY;            // ankles: front, back (omit when legB is given)
   elbowF?: XY; elbowB?: XY;   // bend hints
   kneeF?: XY; kneeB?: XY;
   props?: PropPlacement[];
@@ -36,7 +36,7 @@ export function pose(s: Spec): Pose {
     armFront: s.armF ?? arm(s.chest, s.hf, s.elbowF),
     armBack: s.armB ?? arm(s.chest, s.hb, s.elbowB),
     legFront: s.legF ?? leg(s.hip, true, s.ff, s.kneeF),
-    legBack: s.legB ?? leg(s.hip, false, s.fb, s.kneeB),
+    legBack: s.legB ?? leg(s.hip, false, s.fb ?? [s.ff[0] - 4, G], s.kneeB),
     ...(s.headTurn ? { headTurn: s.headTurn } : {}),
     ...(s.props ? { props: s.props } : {}),
     ...(s.skis ? { skis: true } : {}),
@@ -172,10 +172,18 @@ const pass2 = pose({
 
 // ---------------------------------------------------------------- sprinting
 
+// On your marks: front foot forward, back knee down, hands on the line, head down.
+const sprintMarks = pose({
+  chest: [19, 21], hip: [12, 22], head: [23, 18],
+  hf: [23, 30], hb: [20, 30], ff: [16, G],
+  legB: [[9, 28], [4, 29]],
+  elbowF: [-0.3, -1], elbowB: [-0.3, -1], kneeF: [1, -0.4],
+});
+// Set: hips raised well above the shoulders, arms straight down, head dropped between them.
 const sprintSet = pose({
-  chest: [18, 21], hip: [12, 18], head: [22, 17],
-  hf: [21, 30], hb: [18, 30], ff: [16, G], fb: [6, G],
-  elbowF: [-0.3, -1], elbowB: [-0.3, -1], kneeF: [1, -0.5], kneeB: [1, -0.3],
+  chest: [18, 25], hip: [12, 18], head: [22, 24],
+  hf: [21, 30], hb: [18, 30], ff: [16, G], fb: [8, G],
+  elbowF: [0, 1], elbowB: [0, 1], kneeF: [1, -0.5], kneeB: [1, -0.4],
 });
 const sprintStart0 = pose({
   chest: [21, 14], hip: [14, 19], head: [25, 11],
@@ -441,6 +449,19 @@ function pedalFrame(crank: number): Pose {
   });
 }
 
+// Static on the bike: the crank is fixed, the rider is the pose.
+function onBike(s: Omit<Spec, 'ff' | 'fb'> & { ff?: XY; fb?: XY }, crank: number): Pose {
+  const f = pedalFeet(crank);
+  return pose({ ...s, ff: s.ff ?? f.front, fb: s.fb ?? f.back, bike: { crank }, kneeF: s.kneeF ?? [1, -0.5], kneeB: s.kneeB ?? [1, -0.5] });
+}
+// Astride the bike with one foot down.
+const bikeIdleA = onBike({ chest: [16, 10], hip: [12, 18], head: [18, 5], hf: [24, 15], hb: [23, 15], ff: [17, G], elbowF: [0, 1], elbowB: [0, 1], kneeF: [1, 0.1] }, 0);
+const bikeIdleB = onBike({ chest: [16, 11], hip: [12, 18], head: [18, 6], hf: [24, 15], hb: [23, 15], ff: [17, G], elbowF: [0, 1], elbowB: [0, 1], kneeF: [1, 0.1] }, 0);
+const bikeUpA = onBike({ chest: [13, 9], hip: [11, 16], head: [14, 4], hf: [22, 3], hb: [4, 3], elbowF: [1, 0], elbowB: [-1, 0] }, 1);
+const bikeUpB = onBike({ chest: [13, 9], hip: [11, 16], head: [14, 4], hf: [22, 3], hb: [4, 3], elbowF: [1, 0], elbowB: [-1, 0] }, 3);
+const bikeSlump0 = onBike({ chest: [17, 12], hip: [11, 17], head: [20, 9], hf: [24, 17], hb: [23, 17], elbowF: [0, 1], elbowB: [0, 1] }, 0);
+const bikeSlump1 = onBike({ chest: [18, 14], hip: [11, 17], head: [21, 12], hf: [24, 18], hb: [23, 18], elbowF: [0, 1], elbowB: [0, 1] }, 0);
+
 // ---------------------------------------------------------------- curling
 
 const curlDeliver = pose({
@@ -499,6 +520,7 @@ export const ANIMS: Record<Exclude<AnimName, 'wave'>, Anim> = {
   fall: anim([fall0, fall1, fall2], [120, 120, 800], false),
   catch: anim([catch0, catch1], [160, 300], false),
   pass: anim([pass0, pass1, pass2], [140, 100, 200], false),
+  sprintMarks: anim([sprintMarks], 500, true),
   sprintSet: anim([sprintSet], 500, true),
   sprintStart: anim([sprintStart0, sprintStart1, sprintStart2], 60, false),
   throw: anim([throw0, throw1, throw2, throw3], [110, 100, 160, 200], false),
@@ -514,6 +536,9 @@ export const ANIMS: Record<Exclude<AnimName, 'wave'>, Anim> = {
   skiTuck: anim([skiTuck], 500, true),
   skiLeanLeft: anim([skiLeft], 500, true),
   skiLeanRight: anim([skiRight], 500, true),
+  bikeIdle: anim([bikeIdleA, bikeIdleB], 500, true),
+  bikeArmsUp: anim([bikeUpA, bikeUpB], 180, true),
+  bikeSlump: anim([bikeSlump0, bikeSlump1], [250, 600], false),
   pedal: anim([0, 1, 2, 3, 4, 5, 6, 7].map(pedalFrame), 70, true),
   curlDeliver: anim([curlDeliver], 500, true),
   sweep: anim([sweepFrame(4, -1), sweepFrame(3, 1), sweepFrame(4, -1), sweepFrame(5, 1)], 90, true),

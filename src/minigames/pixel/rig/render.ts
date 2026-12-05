@@ -52,12 +52,40 @@ export function frameAt(anim: Anim, t: number): number {
   return n - 1;
 }
 
+const MOUNTED = new Set<AnimName>(['idle', 'cheer', 'slump']);
+const BIKE_ANIM: Partial<Record<AnimName, AnimName>> = { idle: 'bikeIdle', cheer: 'bikeArmsUp', slump: 'bikeSlump' };
+const mountCache = new Map<string, Anim>();
+
+// Everything lifted 2 px with skis under the boots: the skier stays on skis.
+function onSkis(a: Anim): Anim {
+  const up = (p: XY): XY => [p[0], p[1] - 2];
+  const limb = (l: Limb): Limb => [up(l[0]), up(l[1])];
+  return {
+    ...a,
+    frames: a.frames.map((p) => ({
+      ...p, head: up(p.head), chest: up(p.chest), hip: up(p.hip), armFront: limb(p.armFront), armBack: limb(p.armBack),
+      legFront: limb(p.legFront), legBack: limb(p.legBack), skis: true,
+      props: p.props?.map((pl) => (pl.at ? { ...pl, at: up(pl.at) } : pl)),
+    })),
+  };
+}
+
 export function resolveAnim(anim: AnimName | Anim, character?: CharacterId): Anim {
   if (typeof anim !== 'string') return anim;
   const def = character ? getCharacterDef(character) : undefined;
   if (anim === 'wave') return def ? def.wave : ANIMS.idle;
-  if (anim === 'idle') return def?.idle ?? ANIMS.idle;
-  return ANIMS[anim];
+  if (def?.mount === 'bike' && MOUNTED.has(anim)) return ANIMS[BIKE_ANIM[anim] as Exclude<AnimName, 'wave'>];
+  const base = anim === 'idle' ? def?.idle ?? ANIMS.idle : ANIMS[anim];
+  if (def?.mount === 'skis' && MOUNTED.has(anim)) {
+    const key = `${character}|${anim}`;
+    let m = mountCache.get(key);
+    if (!m) {
+      m = onSkis(base);
+      mountCache.set(key, m);
+    }
+    return m;
+  }
+  return base;
 }
 
 // ---------------------------------------------------------------- colours

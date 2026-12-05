@@ -81,6 +81,8 @@ export type AnimName =
   | 'bowDraw' | 'bowHold' | 'bowRelease' | 'skiTuck' | 'skiLeanLeft' | 'skiLeanRight'
   | 'pedal' | 'curlDeliver' | 'sweep' | 'catch' | 'carry' | 'cheer' | 'slump' | 'fall'
   | 'swim' | 'skate' | 'dribble' | 'serve' | 'jumpShot' | 'pass'
+  | 'bikeIdle' | 'bikeArmsUp' | 'bikeSlump'  // cycling: on the bike (a mounted cyclist uses them for idle, cheer, slump)
+  | 'sprintMarks'
   | 'wave';            // resolves to the character's own signature wave (CharacterDef.wave)
 
 // ---------------------------------------------------------------- characters

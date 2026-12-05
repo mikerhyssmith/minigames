@@ -131,7 +131,7 @@ function cyclistWave(): Anim {
   return loopAnim(frames, 140);
 }
 
-// ---- sprinter: drops into the set position, then explodes into high knees
+// ---- sprinter: on the marks, set, then explodes into high knees
 function sprinterWave(): Anim {
   const hk = (front: boolean, bob: number): Pose => pose({
     chest: [17, 11 + bob], hip: [16, 19 + bob], head: [18, 6 + bob],
@@ -140,11 +140,13 @@ function sprinterWave(): Anim {
     elbowF: front ? [-1, 0.2] : [0.3, 1], elbowB: front ? [0.3, 1] : [-1, 0.2],
     kneeF: [1, -0.3], kneeB: [1, -0.3],
   });
-  const s = ANIMS.sprintStart.frames;
-  return loopAnim(
-    [fromAnim('sprintSet', 0), fromAnim('sprintSet', 0), s[0]!, s[1]!, hk(true, 0), hk(false, 1), hk(true, 0), hk(false, 1), hk(true, 0), hk(false, 1)],
-    [380, 260, 80, 80, 100, 100, 100, 100, 100, 100],
-  );
+  const frames = [fromAnim('sprintMarks', 0), fromAnim('sprintSet', 0)];
+  const ms = [250, 250];
+  for (let i = 0; i < 8; i++) {
+    frames.push(hk(i % 2 === 0, i % 2));
+    ms.push(100);
+  }
+  return loopAnim(frames, ms);
 }
 
 // ---- tennis: tosses the ball and serves
