@@ -44,6 +44,7 @@ export function pose(s: Spec): Pose {
   };
 }
 
+const rest = (): PropPlacement => ({ kind: 'own', hand: 'front', dir: 0, rest: true });
 const own = (hand: 'front' | 'back' | 'both', dir: number, extra: Partial<PropPlacement> = {}): PropPlacement => ({ kind: 'own', hand, dir, ...extra });
 const held = (kind: PropPlacement['kind'], hand: 'front' | 'back' | 'both', dir: number, extra: Partial<PropPlacement> = {}): PropPlacement => ({ kind, hand, dir, ...extra });
 
@@ -56,12 +57,12 @@ function anim(frames: Pose[], ms: number | number[], loop: boolean): Anim {
 const idleA = pose({
   chest: [16, 11], hip: [16, 19],
   hf: [19, 20], hb: [13, 20], ff: [18, G], fb: [14, G],
-  props: [own('front', 3)],
+  props: [rest()],
 });
 const idleB = pose({
   chest: [16, 12], hip: [16, 19],
   hf: [19, 20], hb: [13, 20], ff: [18, G], fb: [14, G],
-  props: [own('front', 3)],
+  props: [rest()],
 });
 
 // Leg x offset and lift for the run cycle, by phase in degrees.
@@ -88,7 +89,7 @@ function runFrame(k: number, carry: boolean): Pose {
       chest, hip, head: [chest[0] + 1, chest[1] - 5],
       hf: [chest[0] + 6, chest[1] + 5], hb: [chest[0] + 3, chest[1] + 6],
       ff, fb, kneeF, kneeB, elbowF: [0, 1], elbowB: [0, 1],
-      props: [own('both', 1)],
+      props: [rest()],
     });
   }
   const aF = -lf.x;
@@ -98,34 +99,34 @@ function runFrame(k: number, carry: boolean): Pose {
     chest, hip, head: [chest[0] + 1, chest[1] - 5],
     hf: hand(aF), hb: hand(aB), ff, fb, kneeF, kneeB,
     elbowF: aF > 0 ? [0, 1] : [-1, 0.4], elbowB: aB > 0 ? [0, 1] : [-1, 0.4],
-    props: [own('front', aF > 0 ? 0 : 3)],
+    props: [rest()],
   });
 }
 
 const cheerA = pose({
   chest: [16, 11], hip: [16, 19], head: [16, 6],
   hf: [21, 3], hb: [11, 3], ff: [19, G], fb: [13, G],
-  elbowF: [1, 0], elbowB: [-1, 0],
+  elbowF: [1, 0], elbowB: [-1, 0], props: [rest()],
 });
 const cheerB = pose({
   chest: [16, 9], hip: [16, 17], head: [16, 4],
   hf: [22, 1], hb: [10, 1], ff: [18, G - 3], fb: [14, G - 2],
-  elbowF: [1, 0], elbowB: [-1, 0], kneeF: [1, 0.3], kneeB: [-1, 0.3],
+  elbowF: [1, 0], elbowB: [-1, 0], kneeF: [1, 0.3], kneeB: [-1, 0.3], props: [rest()],
 });
 
 const slump0 = pose({
   chest: [16, 12], hip: [16, 19], head: [17, 7],
-  hf: [18, 20], hb: [14, 20], ff: [18, G], fb: [14, G],
+  hf: [18, 20], hb: [14, 20], ff: [18, G], fb: [14, G], props: [rest()],
 });
 const slump1 = pose({
   chest: [15, 14], hip: [16, 20], head: [18, 11],
   hf: [17, 24], hb: [13, 23], ff: [19, G], fb: [13, G],
-  elbowF: [1, 0.3], elbowB: [-1, 0.3], kneeF: [1, 0], kneeB: [1, 0],
+  elbowF: [1, 0.3], elbowB: [-1, 0.3], kneeF: [1, 0], kneeB: [1, 0], props: [rest()],
 });
 const slump2 = pose({
   chest: [15, 14], hip: [16, 20], head: [18, 12],
   hf: [17, 24], hb: [13, 24], ff: [19, G], fb: [13, G],
-  elbowF: [1, 0.3], elbowB: [-1, 0.3], kneeF: [1, 0], kneeB: [1, 0],
+  elbowF: [1, 0.3], elbowB: [-1, 0.3], kneeF: [1, 0], kneeB: [1, 0], props: [rest()],
 });
 
 const fall0 = pose({
@@ -293,7 +294,7 @@ const kick3 = pose({
 const serve0 = pose({
   chest: [16, 12], hip: [16, 20], head: [16, 7],
   hf: [19, 19], hb: [14, 19], ff: [19, G], fb: [12, G],
-  props: [own('front', 3)],
+  props: [rest()],
 });
 const serve1 = pose({
   chest: [15, 12], hip: [15, 20], head: [16, 6],
@@ -483,7 +484,7 @@ function skateFrame(k: number): Pose {
     hf: push ? [14, 20] : [23, 18], hb: push ? [24, 18] : [9, 20],
     ff: push ? [20, G] : [24, G], fb: push ? [4, G - 1] : [11, G],
     elbowF: [0, 1], elbowB: [0, 1], kneeF: [1, 0], kneeB: [-0.5, 1],
-    props: [own('front', 3)],
+    props: [rest()],
   });
 }
 

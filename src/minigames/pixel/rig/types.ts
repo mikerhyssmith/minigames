@@ -47,6 +47,9 @@ export interface PropPlacement {
   // Free props (a ball in flight, an arrow loosed): drawn at this frame position instead of a hand.
   // `at` is the prop's anchor: its centre for balls and the puck, its tail (the nock) for an arrow.
   at?: XY;
+  // Carried, not in use: the renderer uses the kind's rest placement (hand, direction, layer, and
+  // the carrying arm's hand position), never pointed forward like a lance. `hand` and `dir` are ignored.
+  rest?: boolean;
 }
 
 export interface Pose {

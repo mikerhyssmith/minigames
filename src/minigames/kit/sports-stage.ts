@@ -112,8 +112,8 @@ export function mountSportsStage(
       const dim = !has;
       const place = has && r.place !== null ? String(r.place) : '-';
       text(c, place, innerX + 2 + placeW - textWidth(place), y + Math.floor((rowH - 7) / 2), { colour: lead ? PAL.yellow : dim ? PAL.slate : PAL.white });
-      head(c, innerX + 2 + placeW + 3 + 1, y + Math.floor((rowH - 10) / 2), r, dim ? ALPHA.ghost : 1);
-      const textX = innerX + 2 + placeW + 3 + 12 + 2;
+      head(c, innerX + 2 + placeW + 4 + 1, y + Math.floor((rowH - 10) / 2), r, dim ? ALPHA.ghost : 1);
+      const textX = innerX + 2 + placeW + 4 + 12 + 2;
       const score = r.text !== '' ? r.text : '--';
       const scoreW = textWidth(score);
       const nameRoom = innerX + innerW - 2 - scoreW - 3 - textX;

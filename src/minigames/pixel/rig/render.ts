@@ -11,7 +11,7 @@ import { PAL, teamRamp, type PalName, type TeamRamp } from '../palette';
 import { type CharacterId } from '../../../shared/characters';
 import { getCharacterDef } from '../characters';
 import {
-  BIKE, FRAME, GROUND_ANKLE, hipJoint, pedalFeet, shoulder,
+  BIKE, FRAME, GROUND_ANKLE, arm as solveArm, hipJoint, pedalFeet, shoulder,
 } from './geometry';
 import { ANIMS } from './poses';
 import type {
@@ -509,9 +509,54 @@ export function applyTall(pose: Pose, tall: number): Pose {
   };
 }
 
+// ---------------------------------------------------------------- rest placements
+
+// How each prop is carried when it is not in use (docs/art.md, "Pose list"): which hand(s) hold
+// it, where the hand sits relative to the chest, and the prop's direction. Never a lance.
+interface Rest {
+  hand: 'front' | 'back' | 'both';
+  front?: XY;   // front hand, relative to the chest
+  back?: XY;    // back hand
+  dir: number;
+  layer?: 'behind' | 'front';
+}
+const UNDER_ARM: Rest = { hand: 'front', front: [4, 8], dir: 8 };
+export const REST: Partial<Record<PropKind, Rest>> = {
+  hockeyStick: { hand: 'both', front: [4, 9], back: [1, 8], dir: 4 },
+  broom: { hand: 'both', front: [4, 9], back: [1, 8], dir: 4 },
+  skiPoles: { hand: 'both', front: [3, 9], back: [-1, 9], dir: 6 },
+  rugbyBall: UNDER_ARM,
+  football: UNDER_ARM,
+  basketball: UNDER_ARM,
+  baseball: { hand: 'front', front: [4, 8], dir: 0 },
+  tennisBall: { hand: 'front', front: [4, 8], dir: 0 },
+  bat: { hand: 'front', front: [4, 3], dir: 10 },
+  racket: { hand: 'front', front: [4, 9], dir: 4 },
+  bow: { hand: 'back', back: [-3, 8], dir: 0, layer: 'behind' },
+};
+
+// Poses with rest props: the carrying arm(s) go to the kind's hand position and the prop is
+// placed by its rest placement. Kinds without a rest (a stone, an arrow) are not drawn.
+export function applyRest(pose: Pose, own: PropKind, override: PropKind | undefined): Pose {
+  if (!pose.props?.some((p) => p.rest)) return pose;
+  let { armFront, armBack } = pose;
+  const props: PropPlacement[] = [];
+  for (const pl of pose.props) {
+    if (!pl.rest) { props.push(pl); continue; }
+    const kind = resolveProp(pl.kind, own, override);
+    const r = REST[kind];
+    if (!r) continue;
+    const [cx, cy] = pose.chest;
+    if (r.front && (r.hand === 'front' || r.hand === 'both')) armFront = solveArm(pose.chest, [cx + r.front[0], cy + r.front[1]], [-0.3, 1]);
+    if (r.back && (r.hand === 'back' || r.hand === 'both')) armBack = solveArm(pose.chest, [cx + r.back[0], cy + r.back[1]], [-0.3, 1]);
+    props.push({ kind, hand: r.hand, dir: r.dir, ...(r.layer ? { layer: r.layer } : {}) });
+  }
+  return { ...pose, armFront, armBack, props };
+}
+
 // The whole figure, facing right, in a BUF x BUF raster (frame origin at PAD, PAD).
 export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: RasterOptions = {}): Raster {
-  const pose = applyTall(pose0, def.tall ?? 0);
+  const pose = applyTall(applyRest(pose0, def.prop, opts.prop), def.tall ?? 0);
   const ramp = teamRamp(colour);
   const ctx: Ctx = { r: new Raster(BUF, BUF), col: makeColourer(ramp), ox: PAD, oy: PAD, silhouette: !!opts.silhouette };
   const w = limbWidth(def);
