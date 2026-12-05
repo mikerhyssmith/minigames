@@ -22,11 +22,11 @@ export const STEP_MS = 1000 / 60;         // the kit's fixed step (the test chec
 const DT = 1 / 60;
 
 // ---------------------------------------------------------------- the rider
-export const ACCEL = 3.0;          // holding, m/s^2
-export const V_MAX = 19;           // m/s
-export const DECEL = 0.8;          // easing off
-export const DECEL_DRAFT = 0.55;
-export const ACT2_DECEL = 0.2;     // easing off after the pacer has pulled off: the field is open, so you coast on   // easing off in the slipstream
+export const ACCEL = 5.0;          // holding, m/s^2 at a standstill: the power falls with speed, ACCEL * (1 - v / V_MAX)
+export const V_MAX = 25;           // m/s the power curve runs out at (a full hold settles near 17, the clamp is V_CLAMP)
+export const V_CLAMP = 19;
+export const DRAG = 0.0775;         // 1/s: easing off slows you by DRAG * v, always
+export const DRAG_DRAFT = 0.06;   // ...and by this in the zone behind the pacer: the slipstream
 export const ZONE_NEAR = 0.5;      // the slipstream zone: front wheel this far to this far behind the pacer's back wheel
 export const ZONE_FAR = 2.5;
 export const TOUCH_GAP = 0.3;      // closer than this the wheels touch
@@ -37,12 +37,12 @@ export const START_GAP = 3;        // the rider starts this far behind the pacer
 export const STAMINA_MAX = 100;
 export const GAIN_DRAFT = 8;       // stamina per second in the zone
 export const GAIN_EASE = 2;        // out of the zone and easing off (and in the sprint)
-export const DRAIN_OUT = 10;       // holding out of the zone
-export const DRAIN_SPRINT = 14;    // holding in act two
+export const DRAIN_OUT = 4;       // holding out of the zone
+export const DRAIN_SPRINT = 11.5;   // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
-export const TIRED_V = 5;          // ...and a rider on empty bleeds speed down to this
-export const FADE = 10;            // m/s^2 of that bleeding
-export const PRESS_COST = 1;       // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
+export const TIRED_V = 2;          // ...and a rider on empty bleeds speed down to this
+export const FADE = 25;            // m/s^2 of that bleeding
+export const PRESS_COST = 0.3;      // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
 export const TOUCH_COST = 20;      // stamina lost when wheels touch
 export const LEGS_BACK = 10;       // the legs are back when the bar is above this
 export const POWER_UP = 1000;         // the throttle answers the same step (no easing); speed itself still has inertia
@@ -59,7 +59,7 @@ export const FIRST_SURGE = 1;
 export const SURGE_MIN_MS = 3000;
 export const SURGE_SPAN_MS = 2001;
 export const PACER_ACCEL = 2;      // how fast the pacer speeds up (a surge)
-export const PACER_EASE = 0.5;     // and how fast it eases: never faster than a drafting rider slows (DECEL_DRAFT), so letting go at the zone's leading edge never touches
+export const PACER_EASE = 0.5;     // and how fast it eases: never faster than a drafting rider slows (DRAG_DRAFT * PACER_V0), so letting go at the zone's leading edge never touches
 export const SETTLE_M = 60;        // the last stretch before the bell is steady
 export const TELL_MS = 600;        // the puff and the ! come this long before a surge
 export const TELL_HOLD_MS = 250;   // and stay this long after it begins
@@ -227,8 +227,8 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
   const p = c.power;
   let a: number;
   if (want && c.legs) a = c.speed > TIRED_V ? -FADE : ACCEL * LEGS_POWER;
-  else a = p * ACCEL - (1 - p) * (m.act2 ? ACT2_DECEL : inZone ? DECEL_DRAFT : DECEL);
-  c.speed = Math.max(0, Math.min(V_MAX, c.speed + a * DT));
+  else a = p * ACCEL * Math.max(0, 1 - c.speed / V_MAX) - (inZone ? DRAG_DRAFT : DRAG) * c.speed;
+  c.speed = Math.max(0, Math.min(V_CLAMP, c.speed + a * DT));
   c.pos += c.speed * DT;
 
   if (inZone && !m.act2) c.stamina += GAIN_DRAFT * (1 - p) * DT; // refills only while easing in the zone: holding there gains nothing

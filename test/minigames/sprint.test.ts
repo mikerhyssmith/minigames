@@ -560,7 +560,6 @@ describe('skill', () => {
       };
     };
     const afterRuns = SEEDS.map((seed) => play(seed, afterShift(), seed).s);
-    console.log('AFTER', JSON.stringify(afterRuns.map((x, i) => [i + 1, x.times, x.dnfs]).filter((x) => (x[2] as boolean[]).some(Boolean))));
     const afterFinish = afterRuns.filter((x) => x.dnfs.every((d) => !d)).length;
     // eslint-disable-next-line no-console
     console.log(`all three races finished: weak ${weakFinish}/40, 60% ${n60Finish}/40, after-shift newcomer ${afterFinish}/40 (median ${median(afterRuns.map((x) => x.total))})`);

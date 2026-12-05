@@ -223,7 +223,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     shadow(c, px, feetOf(0) + 1, 8);
     drawCharacter(c, px, feetOf(0), { character: 'npc', colour: PAL.mist, anim: POSE_ANIM[parCode], t: pd * 70, view: 'side', size });
     const tags: Array<{ x: number; y: number; label: string; colour: string }> = [];
-    if (big) tags.push({ x: px - 12, y: feetOf(0) - 36, label: `PAR ${(PAR_RACE_MS / 1000).toFixed(0)}s`, colour: PAL.mist });
+    if (big) tags.push({ x: Math.min(STAGE_WORLD.w - 40, px + 10), y: feetOf(0) - 9, label: `PAR ${(PAR_RACE_MS / 1000).toFixed(0)}s`, colour: PAL.mist });
     ctx.players.forEach((p, i) => {
       const lane = i + 1;
       const r = runner(p, t);
@@ -231,7 +231,11 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       shadow(c, x, feetOf(lane) + 1, big ? 14 : 8);
       drawCharacter(c, x, feetOf(lane), { character: p.character as never, colour: p.colour, anim: POSE_ANIM[r.code], t: r.animT, view: 'side', size });
       // up to six runners carry their name; beyond that the lane graphic on the left is the name
-      if (big) tags.push({ x: Math.max(X0 - 4, x - Math.floor((textWidth(p.name.slice(0, 8)) + 4) / 2)), y: feetOf(lane) - 36, label: p.name.slice(0, 8).toUpperCase(), colour: teamRamp(p.colour).mid });
+      // the tag sits beside the runner's feet, in front of them, inside the runner's own lane (never over the lane above or the runner)
+      if (big) {
+        const label = p.name.slice(0, 8).toUpperCase();
+        tags.push({ x: Math.min(STAGE_WORLD.w - textWidth(label) - 6, x + 10), y: feetOf(lane) - 9, label, colour: teamRamp(p.colour).mid });
+      }
     });
     const taken: Array<[number, number, number, number]> = [];
     for (const g of tags.reverse()) {

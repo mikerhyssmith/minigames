@@ -5,7 +5,7 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook, rankRows } from '../../src/minigames/kit/sports';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  ACCEL, ACT2_DECEL, BELL_M, DECEL, FIRST_SURGE_JITTER, PACER_EASE, DECEL_DRAFT, DURATION_MS, GAIN_DRAFT, GAIN_EASE, DRAIN_OUT, DRAIN_SPRINT, GRACE_MS, LAP_M, PAR_MS, RACE_M,
+  ACCEL, BELL_M, DRAG, DRAG_DRAFT, V_CLAMP, PACER_V0, FIRST_SURGE_JITTER, PACER_EASE, DURATION_MS, GAIN_DRAFT, GAIN_EASE, DRAIN_OUT, DRAIN_SPRINT, GRACE_MS, LAP_M, PAR_MS, RACE_M,
   START_GAP, STEP_MS, TOUCH_GAP, TOUCH_MS, V_MAX, ZONE_FAR, ZONE_NEAR,
   applyOwnResult, buildPacer, createState, dnfScore, gapNow, gapText, liveScore, projectMs, pacerPosAt, pacerSpeedAt, parseResult, poseCode,
   TELL_MS, reachDistance, reachNow, resultMessage, resultSpec, ride, setHolding, step, tellAt,
@@ -63,22 +63,31 @@ function strongPolicy(seed = 0): Policy {
     return held;
   };
 }
-// Weak: the same physics-reading follower as the strong rider but slow and sloppy: a 260 to 520 ms reaction and a
-// looser margin (1.2 m), no look at the tell, and a sprint from the bell. It touches wheels sometimes and arrives at the
-// bell with a bar that can be anything: the median of 40 seeds sits near 42 s and about a quarter do not finish.
+// Weak: a person. Named constants (the brief of fix round 2): it reacts 350 +- 100 ms late to where it is relative
+// to the zone (it acts on the gap it saw that long ago), holds when behind the zone and eases when in it or ahead,
+// ignores the pacer's tell, and launches at the green flag + 600 +- 300 ms.
+const WEAK_REACT_MS = 350;
+const WEAK_REACT_JITTER = 100;
+const WEAK_LOOKAHEAD_S = 0.3;
+const WEAK_LAUNCH_MS = 600;
+const WEAK_LAUNCH_JITTER = 300;
 function weakPolicy(seed = 0): Policy {
   let a = (seed * 2654435761 + 777) >>> 0;
-  const rnd = (): number => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
-  let held = false;
-  let until = 0;
+  const rnd = (): number => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296); // 0..1
+  const sym = (): number => rnd() * 2 - 1; // -1..1
+  const seen: { t: number; gap: number }[] = [];
+  let launchAt = -1;
   return (s) => {
-    if (s.actTwo) return true;
-    if (s.t >= until) {
-      const rel = s.speed - pacerSpeedAt(s.pacer, s.t);
-      held = rel <= 0 ? gapNow(s) - rel * 0.5 > 1.5 : gapNow(s) - (rel + 0.8) ** 2 / 1.1 > 1.2;
-      until = s.t + 200 + rnd() * 200;
+    if (s.actTwo) {
+      if (launchAt < 0 && reachNow(s).green) launchAt = s.t + WEAK_LAUNCH_MS + sym() * WEAK_LAUNCH_JITTER;
+      return launchAt >= 0 && s.t >= launchAt;
     }
-    return held;
+    seen.push({ t: s.t, gap: gapNow(s) });
+    const delay = WEAK_REACT_MS + sym() * WEAK_REACT_JITTER;
+    while (seen.length > 2 && seen[1]!.t <= s.t - delay) seen.shift();
+    if (s.legs) return false; // LEGS GONE: EASE OFF, it says
+    const closing = Math.max(0, s.speed - pacerSpeedAt(s.pacer, s.t)); // he feels how fast he is catching up
+    return seen[0]!.gap - WEAK_LOOKAHEAD_S * closing > ZONE_FAR; // behind the zone: hold; in it or ahead: ease
   };
 }
 const idlePolicy: Policy = () => false;
@@ -116,6 +125,22 @@ function fastest(seed: number): number {
 }
 
 // ---------------------------------------------------------------- constants and meta
+it('TMPDBG', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    const s = createState(seed);
+    const pol = weakPolicy(seed);
+    let touches = 0, inZone = 0, n = 0, stAtBell = -1, posBell = -1;
+    for (let i = 0; i < 2700 && !s.finished; i++) {
+      const hh = pol(s); setHolding(s, hh, s.t);
+      if (seed === 1 && i % 30 === 0 && i < 1500) console.log(`TMPDBG t ${s.t.toFixed(0)} gap ${gapNow(s).toFixed(2)} v ${s.speed.toFixed(1)} vp ${pacerSpeedAt(s.pacer, s.t).toFixed(1)} st ${s.stamina.toFixed(0)} hold ${hh} legs ${s.legs}`);
+      const ev = step(s);
+      if (ev.some((e) => e.kind === 'touch')) touches++;
+      if (!s.actTwo) { n++; const g = gapNow(s); if (g >= 0.5 && g <= 2.5) inZone++; }
+      if (s.actTwo && stAtBell < 0) { stAtBell = s.stamina; posBell = s.pos; }
+    }
+    console.log(`TMPDBG seed ${seed} score ${s.score} touches ${touches} inZone ${(inZone / n).toFixed(2)} stBell ${stAtBell.toFixed(0)} posBell ${posBell.toFixed(0)}`);
+  }
+});
 describe('keirin and the rest of the build', () => {
   it('uses the kit step, the meta par, duration and score range', () => {
     expect(STEP_MS).toBeCloseTo(KIT_STEP_MS, 9);
@@ -137,7 +162,7 @@ describe('keirin and the rest of the build', () => {
       expect(run(seed, idlePolicy).score!).toBeGreaterThanOrEqual(lo);
     }
     // even a rider who could not be stopped at top speed from the start could not beat the lower bound
-    expect(RACE_M / V_MAX * 1000).toBeGreaterThanOrEqual(lo);
+    expect(RACE_M / V_CLAMP * 1000).toBeGreaterThanOrEqual(lo);
   });
 });
 
@@ -206,21 +231,45 @@ describe('the rider', () => {
     expect(s.stamina).toBe(100);
   });
 
-  it('accelerates at 3.0 m/s^2 holding, up to 19 m/s, and decelerates at 0.8 easing (0.55 in the slipstream)', () => {
+  it('holding accelerates with power that falls with speed, easing slows by drag times speed (less in the zone)', () => {
     const c = core({ speed: 10, stamina: 100, power: 1 });
-    for (let i = 0; i < 60; i++) ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
-    expect(c.speed).toBeCloseTo(10 + ACCEL, 1);
-    for (let i = 0; i < 180; i++) ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
-    expect(c.speed).toBe(V_MAX);
+    ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    expect(c.speed).toBeCloseTo(10 + (ACCEL * (1 - 10 / V_MAX) - DRAG * 10) / 60, 5);
+    const slowC = core({ speed: 2, stamina: 100, power: 1 });
+    ride(slowC, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    expect(slowC.speed - 2).toBeGreaterThan(c.speed - 10); // more push when slow
+    for (let i = 0; i < 1200; i++) { c.stamina = 100; ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false }); }
+    expect(c.speed).toBeGreaterThan(16.5); // a sustained full hold nearly tops out
+    expect(c.speed).toBeLessThanOrEqual(V_CLAMP);
     const e = core({ speed: 15, stamina: 100 });
-    for (let i = 0; i < 60; i++) ride(e, false, { act2: false, pacerPos: 1000, pacerSpeed: 0, grace: true }); // far ahead: out of the zone
-    expect(e.speed).toBeCloseTo(15 - DECEL, 1);
-    const f = core({ speed: 15, stamina: 100 });
-    for (let i = 0; i < 60; i++) ride(f, false, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false }); // after the pull-off
-    expect(f.speed).toBeCloseTo(15 - ACT2_DECEL, 1);
+    ride(e, false, { act2: false, pacerPos: 1000, pacerSpeed: 0, grace: true }); // far ahead: out of the zone
+    expect(e.speed).toBeCloseTo(15 - (DRAG * 15) / 60, 6);
     const d = core({ pos: 7, speed: 15, stamina: 100 });
     ride(d, false, act1(9.5)); // 2.5 m back: in the zone
-    expect(d.speed).toBeCloseTo(15 - DECEL_DRAFT / 60, 5);
+    expect(d.speed).toBeCloseTo(15 - (DRAG_DRAFT * 15) / 60, 6);
+    expect(DRAG_DRAFT).toBeLessThan(DRAG);
+  });
+
+  it('a steady duty settles at a speed that rises with it: about 11 m/s at 30% and 14 at 50% in the open; in the zone 30% holds the pacer', () => {
+    const settle = (f: number, zone: boolean): number => {
+      const c = core({ speed: 10, stamina: 100 });
+      let sum = 0, n = 0;
+      for (let i = 0; i < 60 * 40; i++) {
+        c.stamina = 100;
+        ride(c, (i % 60) / 60 < f, { act2: !zone, pacerPos: c.pos + 1.5, pacerSpeed: 99, grace: false });
+        if (i > 60 * 25) { sum += c.speed; n++; }
+      }
+      return sum / n;
+    };
+    console.log(`keirin settled speed (open / zone): 20% ${settle(0.2, false).toFixed(2)} / ${settle(0.2, true).toFixed(2)}, 30% ${settle(0.3, false).toFixed(2)} / ${settle(0.3, true).toFixed(2)}, 50% ${settle(0.5, false).toFixed(2)} / ${settle(0.5, true).toFixed(2)}, 100% ${settle(1, false).toFixed(2)} / ${settle(1, true).toFixed(2)}`);
+    expect(settle(0.3, false)).toBeGreaterThan(10.5);
+    expect(settle(0.3, false)).toBeLessThan(11.5);
+    expect(settle(0.5, false)).toBeGreaterThan(13.5);
+    expect(settle(0.5, false)).toBeLessThan(14.5);
+    expect(settle(1, false)).toBeGreaterThan(16.5);
+    expect(settle(0.3, true)).toBeGreaterThan(12);
+    expect(settle(0.3, true)).toBeLessThan(13);
+    expect(settle(0.2, false)).toBeLessThan(settle(0.3, false));
   });
 
   it('every input shows at once: the throttle answers on the very step, and speed climbs by the acceleration only', () => {
@@ -228,10 +277,11 @@ describe('the rider', () => {
     const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
     ride(c, true, m);
     expect(c.power).toBe(1);
-    expect(c.speed).toBeCloseTo(10 + ACCEL / 60, 5); // no jump to a top speed: it still accelerates by ACCEL
+    expect(c.speed).toBeCloseTo(10 + (ACCEL * (1 - 10 / V_MAX) - DRAG * 10) / 60, 5); // no jump to a top speed: it still accelerates by the power left
     ride(c, false, m);
     expect(c.power).toBe(0);
     expect(c.speed).toBeLessThan(10 + ACCEL / 60);
+    expect(c.speed).toBeGreaterThan(10 - DRAG * 10 / 60 - 0.1);
   });
 
   it('the zone is 0.5 to 2.5 m behind the pacer: stamina refills there at 8/s', () => {
@@ -608,7 +658,7 @@ describe('letting go at the zone leading edge', () => {
   });
 
   it('the pacer eases no faster than a drafting rider slows', () => {
-    expect(PACER_EASE).toBeLessThanOrEqual(DECEL_DRAFT);
+    expect(PACER_EASE).toBeLessThanOrEqual(DRAG_DRAFT * PACER_V0);
   });
 });
 

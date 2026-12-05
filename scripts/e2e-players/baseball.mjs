@@ -49,6 +49,7 @@ export async function play({ role }) {
   let offset = Infinity;
   const sample = () => { offset = Math.min(offset, performance.now() - dbg().t()); };
   const log = [];
+  const seed = dbg().state.seed;
   const done = new Set();
   while (!T.gone() && Date.now() < deadline) {
     if (!dbg()) break; // the game has left the screen
@@ -70,11 +71,9 @@ export async function play({ role }) {
     T.down(1, 180, 450);
     await T.sleep(30);
     T.up(1, 180, 450);
-    log.push({ k: p.k + 1, planned: Math.round(target), landed: null });
+    const sw = dbg().state.swings[p.k];
+    log.push({ k: p.k + 1, planned: Math.round(target), landed: sw && sw.touch !== null ? Math.round(sw.touch) : null, kind: sw ? sw.kind : null });
   }
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);
-  // planned against the game time each tap was judged at (the diagnostic reads this)
-  const sw = dbg()?.state?.swings ?? [];
-  for (const l of log) l.landed = sw[l.k - 1]?.touch === null || sw[l.k - 1] == null ? null : Math.round(sw[l.k - 1].touch);
-  return { log, seed: dbg()?.state?.seed ?? null };
+  return { log, seed };
 }

@@ -57,25 +57,26 @@ export function raceAt(t: number): number {
 
 // ---------------------------------------------------------------- the stride model: gears
 // Five gears, each a fixed stride period (ms) and a target speed (m/s). Within a gear the beat is steady, so a player
-// can lock on to it. The gears are close in speed (a newcomer who slips is not punished by a slow low gear); what a
-// better player gains is the shorter period, the perfects and FLYING. One slip is forgiven (see shiftDown). Tuned in
-// test/minigames/sprint.test.ts: all perfect about 8 s, all good about 9 s, a newcomer (three beats in four) about
-// 10.5 s, and mashing slower than 15 s a race at any rate.
+// can lock on to it. The three low gears are close in speed (a newcomer who slips is not stuck behind a slow gear and
+// finishes inside the cut-off); the two top gears are the reward for nine hits in a row, with FLYING above them. One
+// slip is forgiven and the first stride after a shift is free (see shiftDown). Tuned in test/minigames/sprint.test.ts:
+// all perfect about 8 s, all good about 9 s, a newcomer (three beats in four) about 10.5 s, and mashing slower than
+// 15 s a race at any rate.
 export const GEAR_PERIOD = [520, 440, 370, 310, 270] as const;
-export const GEAR_SPEED = [10.2, 10.3, 10.5, 12.9, 13.4] as const;
+export const GEAR_SPEED = [10.1, 10.2, 10.4, 13.1, 13.4] as const;
 export const GEARS = GEAR_PERIOD.length;
 export const TOP_GEAR = GEARS - 1;
 export const FLY_PERIOD = 250;
 export const FLY_SPEED = 17;
 export const TOP_SPEED = FLY_SPEED;   // the speed bar's full scale
 export const EASE = 0.85;              // each stride the speed covers this part of the gap to the gear's target
-export const START_SPEED = 3.6;          // m/s the instant the runner leaves the blocks
+export const START_SPEED = 3.0;          // m/s the instant the runner leaves the blocks
 export const SHIFT_HITS = 3;          // hits in a row (good or perfect) to shift up a gear
 export const FLY_PERFECTS = 6;        // perfects in a row, once in top gear: FLYING
 export const WINDOW_GOOD = [80, 60, 50] as const; // a press within this of the beat is a hit (race 1 is the forgiving one, race 3 the tightest)
 export const WINDOW_PERFECT = 25;
-export const MISS_DECAY = 0.98;       // a beat with no press: speed x this, down a gear
-export const STUMBLE_FACTOR = 0.8;   // a press outside the window, or a second one in it: speed x this, down a gear
+export const MISS_DECAY = 0.99;       // a beat with no press: speed x this (a skipped beat costs a newcomer almost no speed; it ends the run of hits)
+export const STUMBLE_FACTOR = 0.8;    // a press outside the window, or a second one in it: speed x this (what makes mashing slow)
 export const STUMBLE_MS = 380;        // the stumble pose (cosmetic)
 export const DIP_M = 2;               // the dip at the line: the last 2 m (cosmetic)
 
