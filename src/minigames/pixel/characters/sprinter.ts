@@ -1,5 +1,17 @@
-import type { CharacterDef } from '../rig/types';
+import type { CharacterDef, Pose } from '../rig/types';
 import { WAVES } from '../rig/waves';
+
+// Bouncing on the toes: frame 2 is up on the toes, one px higher, knees slightly bent.
+const BOUNCE_DOWN: Pose = {
+  head: [16, 6], chest: [16, 11], hip: [16, 19],
+  armFront: [[18, 15], [18, 18]], armBack: [[14, 15], [14, 18]],
+  legFront: [[18, 24], [18, 29]], legBack: [[14, 24], [14, 29]],
+};
+const BOUNCE_UP: Pose = {
+  head: [16, 5], chest: [16, 10], hip: [16, 18],
+  armFront: [[19, 14], [19, 17]], armBack: [[13, 14], [13, 17]],
+  legFront: [[18, 23], [18, 28]], legBack: [[14, 23], [14, 28]],
+};
 
 // Sprinter: white headband, team singlet with a race bib, short shorts, spikes.
 export const SPRINTER: CharacterDef = {
@@ -30,4 +42,5 @@ export const SPRINTER: CharacterDef = {
   foot: { rows: ['wwww', 'gggg'], keys: { w: 'snow', g: 'gold' } },
   prop: 'none',
   wave: WAVES.sprinter,
+  idle: { frames: [BOUNCE_DOWN, BOUNCE_UP], ms: [260, 260], loop: true },
 };
