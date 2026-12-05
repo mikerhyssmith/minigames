@@ -58,8 +58,9 @@ dirt, road, sky, wood). Every pixel is a `PAL` colour or a shade of a player's
   side of a body use the shadow tone automatically.
 - **No gradients.** Where a sky or water needs a change of tone, use bands, or
   a 2 x 2 checker dither between two `PAL` colours (`dither`).
-- Translucency only for ghosts (`ALPHA.ghost`) and the shadow ellipse under a
-  figure (`ALPHA.shadow`).
+- Translucency only for ghosts (`ALPHA.ghost`; `ALPHA.crowd` when more than
+  six ghosts are on screen) and the shadow ellipse under a figure
+  (`ALPHA.shadow`).
 
 ## Outlines, shading, shape
 
@@ -188,11 +189,20 @@ behind or from the front; only the pose set and a few character parts change.
   of its headgear: cap, cage, toque and pompom, ponytail, helmet), and its
   torso is drawn 2 px wider with the number or hoops on the back. Feet are
   heels.
-- **Front**: the generic opponent only, `character: 'npc'`: charcoal kit,
-  steel trim, a plain face. It is not a selectable character and is never on
-  the wire. Front poses are the back poses with the front head and torso
-  (a run from in front and from behind are the same silhouette at this size),
-  plus its own action poses.
+- **Front**: the generic opponent, `character: 'npc'` (charcoal kit, steel
+  trim, a plain face; not selectable, never on the wire), and every player
+  character where a game shows them face-on (the Penalty Save stage, where
+  the goal is seen from the penalty spot). Each character has a front head
+  (face: two 1 px eyes, no mouth, its headgear) and a front torso (number,
+  bib or crest on the chest). Front poses are the back poses with the front
+  head and torso, mirrored (a keeper diving to their left from behind dives
+  to screen right from the front); the NPC adds its own action poses.
+
+The camera for back and front views is fixed and orthographic: figures stand
+upright on the ground at one size whatever their distance, and "slightly
+above" is shown by the ground, the shadows and the order figures overlap in
+(lower on screen is nearer, drawn later), never by squashing or scaling a
+figure.
 
 Back and front poses are separate keyframes (`view` in the pose set), not
 side poses turned round. A whole figure is never rotated except in whole
@@ -208,13 +218,13 @@ are whole steps only; there is no continuous zoom of a character.
 |---|---|---|---|
 | `far` | 16 x 16 | about 13 px (26 u) | far-off opponents, crowds of ghosts, 12 lanes |
 | `normal` | 32 x 32 | about 26 px | the player's own figure, near rivals |
-| `scale: 2` | 64 x 64 | about 52 px | stage close-ups, the winner, intro cards |
+| `scale: 2` | 64 x 64 | about 52 px | stage close-ups, the winner, intro cards; never inside a phone game scene, where its 2 x 2 pixels would sit beside 1 px scenery |
 
 `far` is drawn from the same poses at half joint positions, 1 px limbs, a 6 x 6
-head icon: identity is colour and headgear, not detail. Something that comes
-towards the camera (a defender, a penalty taker) pops between sizes at set
-distances (far, then normal, then scale 2 if it gets that close); it never
-grows smoothly.
+head icon: identity is colour and headgear, not detail. With the fixed
+orthographic camera (above) a figure does not change size with distance; a
+game that wants a far-off figure smaller uses `far` for it the whole time,
+and nothing ever grows smoothly.
 
 ### Pose list
 
@@ -226,8 +236,8 @@ sports games.
 |---|---|---|---|
 | Basics | `idle`, `run`, `cheer`, `slump`, `fall`, `catch`, `carry`, `pass` | `idle`, `run`, `cheer`, `slump`, `fall` + | `idle`, `run` + |
 | Sprinting | `sprintMarks` +, `sprintSet`, `sprintStart`, `dip` +, `stumble` + | `run`, `dip`, `stumble` + | |
-| Rugby | `carryRun` + | `carryRun`, `sidestepLeft`/`Right` (plant), `tryDive` + | `tackleLunge` + |
-| Football | `kick` | `keeperSet`, `keeperDiveHigh`, `keeperDiveLow` (left; mirror for right), `keeperCatch` + | `kickRunUp`, `kick` + |
+| Rugby | `carryRun` + | `carryIdle`, `carryRun`, `sidestepLeft`/`Right` (plant), `tackled` (falls, then lies), `getUp`, `tryDive` (then lies) + | `defendSet`, `run`, `tackleLunge` (then lies) + |
+| Football | `kick` | `keeperSet`, `keeperDiveLow`, `keeperDiveMid`, `keeperDiveHigh` (to the left; mirrored for right), `keeperJump` (straight up), `keeperDown` (lying after a dive) + | NPC: `idle`, `kickRunUp`, `kick`. Players: the keeper poses, front-on + |
 | Baseball | `batStance` +, `batSwing`, `pitch`, `pitchWindup` + | `batStance`, `batSwing` + | `pitchWindup`, `pitch`; `catcherCrouch` (back view) + |
 | Archery | `bowDraw`, `bowHold` (full-draw anchor), `bowRelease` (follow-through) | | |
 | Skiing | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff` + | `skiTuck`, `skiLeanLeft`/`Right`, `skiPushOff`, `skiFall` + | |
@@ -238,6 +248,19 @@ sports games.
 
 A game gives everyone the same tool by passing `prop` (`'bow'` in Archery);
 without it the character holds its own prop where the pose has a hand prop.
+
+Two figures touching (a tackle) are two figures drawn overlapping (the
+defender's `tackleLunge` over the runner's `tackled`), never one combined
+sprite. A dive is two stepped frames (take-off, full stretch) and then the
+lying frame, chosen from the dive poses by the nearest direction to the target,
+while the game moves the figure; `handAt(anim, frame, view)` gives the glove
+position in the frame so the game can put the gloves on the tapped point.
+Keeper poses wear gloves (`prop: 'gloves'`: 3 x 3 hands in `snow` with a
+team-colour cuff).
+
+A ball coming at the camera grows in steps, never smoothly: the football has
+sprites 3, 5, 7 and 9 px across (`drawProp(c, x, y, { kind: 'football', size })`),
+and its ground shadow 1 px tall at matching widths.
 
 ### The hand
 
@@ -315,7 +338,7 @@ drawCharacter(c, x, y, {
   character, colour,        // from MinigamePlayer (or player: MinigamePlayer); character 'npc' = the opponent
   anim: AnimName | Anim,
   t,                        // ms since this animation started, in game time
-  view?: 'side' | 'back' | 'front',  // default 'side'; 'front' is for 'npc' only
+  view?: 'side' | 'back' | 'front',  // default 'side'
   facing?: 'right' | 'left',
   prop?: PropKind,          // give everyone the game's tool
   alpha?,                   // ALPHA.ghost for other players
@@ -323,7 +346,8 @@ drawCharacter(c, x, y, {
   scale?,                   // whole numbers only
 })                          // x, y = the figure's feet (bottom centre)
 drawHead(c, x, y, { character, colour, scale? })  // 10 x 10 icon for lists and leaderboards
-drawProp(c, x, y, { kind, dir?, colour?, scale? }) // a shared prop on its own (a ball in flight, a stone)
+drawProp(c, x, y, { kind, dir?, colour?, size? })  // a shared prop on its own (a ball in flight, a stone)
+handAt(anim, frame, view?): { front: XY, back: XY } // hand positions in the frame (put the gloves on a target)
 drawGestureHint(c, gesture, x, y, t, caption?)    // the demonstrating hand
 animLength(anim, character?): number              // ms, for one-shot anims
 frameAt(anim, t): number                          // the frame index (stepped)

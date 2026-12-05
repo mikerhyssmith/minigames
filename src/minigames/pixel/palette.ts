@@ -1,7 +1,7 @@
 // The pixel palette (docs/art.md, "Palette"). Every pixel a game, the shell or
 // the stage draws is one of these, or one of the three shades of a player's
 // team ramp (teamRamp). No other colours, no gradients, no alpha blending
-// except the two fixed alphas in ALPHA.
+// except the fixed alphas in ALPHA.
 
 export const PAL = {
   // UI and night sky (the first five are the theme's existing colours)
@@ -58,8 +58,8 @@ export const PAL = {
 
 export type PalName = keyof typeof PAL;
 
-// The only translucency allowed: ghosts of other players and the shadow under a figure.
-export const ALPHA = { ghost: 0.5, shadow: 0.35 } as const;
+// The only translucency allowed: ghosts of other players (crowd: more than six on screen) and the shadow under a figure.
+export const ALPHA = { ghost: 0.5, crowd: 0.3, shadow: 0.35 } as const;
 
 export interface TeamRamp {
   light: string;
