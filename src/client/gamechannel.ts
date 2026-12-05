@@ -20,11 +20,16 @@ export class GameChannel {
   // not a set: a player can send identical messages in the same millisecond.
   private seen = new Map<string, number>();
 
-  constructor(
-    readonly round: number,
-    private goAt: number,
-    private transmit: (msg: ClientMessage) => void,
-  ) {}
+  readonly round: number;
+  private goAt: number;
+  private transmit: (msg: ClientMessage) => void;
+
+  // Plain fields rather than parameter properties, so Node can run this file by stripping types (scripts/netbench.mjs).
+  constructor(round: number, goAt: number, transmit: (msg: ClientMessage) => void) {
+    this.round = round;
+    this.goAt = goAt;
+    this.transmit = transmit;
+  }
 
   send(data: unknown, opts?: { volatile?: boolean }): void {
     if (this.closed) return;
