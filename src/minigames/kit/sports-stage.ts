@@ -50,6 +50,9 @@ export interface SportsStageDebug {
 declare global {
   interface Window {
     __sportsStage?: SportsStageDebug;
+    // What the board held when the view was taken down (the reveal): the e2e test compares this
+    // with the server's results, so the check does not depend on when it last looked.
+    __sportsStageLast?: Array<{ id: string; score: number | null }>;
   }
 }
 
@@ -197,6 +200,11 @@ export function mountSportsStage(
     destroy() {
       dead = true;
       cancelAnimationFrame(raf);
+      try {
+        window.__sportsStageLast = ranked().map((r) => ({ id: r.id, score: r.score }));
+      } catch (err) {
+        console.error(err);
+      }
       px.destroy();
       delete window.__sportsStage;
       container.innerHTML = '';

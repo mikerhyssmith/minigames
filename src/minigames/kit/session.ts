@@ -26,6 +26,9 @@ export interface SessionOptions {
   update(dtMs: number, t: number): void;  // one step; t is game time in ms at the END of the step
   score(): number;                        // score if time runs out
   onFinish(score: number): void;          // called once, from finish()
+  // The round's score, told once and before anything else hears it: from finish() ahead of
+  // onFinish, or from end() at time-up. Never both.
+  handIn?(score: number): void;
 }
 
 export class Session {
@@ -75,6 +78,7 @@ export class Session {
     if (this.phase !== 'playing') return;
     this.finalScore = Math.round(score);
     this.phase = 'over';
+    this.o.handIn?.(this.finalScore);
     this.o.onFinish(this.finalScore);
   }
 
@@ -86,6 +90,7 @@ export class Session {
       if (this.finalScore === null) {
         this.finalScore = Math.round(this.o.score());
         this.phase = 'over';
+        this.o.handIn?.(this.finalScore);
       }
     }
     return this.finalScore;

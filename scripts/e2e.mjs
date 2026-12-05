@@ -527,9 +527,12 @@ async function takeShots(label, stagePage, phones, montagePage) {
 // ---------------------------------------------------------------- live checks on the stage
 
 // Samples a newer game's stage object (window[name]) every 400 ms: the last non-empty standings()
-// (an array of { id, score }) and whether status() ever returned text.
+// (an array of { id, score }) and whether status() ever returned text. The standings that are
+// compared with the server are the ones the kit's board held when the view was taken down
+// (window.__sportsStageLast, cleared here); the samples only stand in for a view with no board.
 function pollSportsStage(stage, name) {
   const seen = { standings: null, status: false };
+  stage.evaluate(() => delete window.__sportsStageLast).catch(() => {});
   const timer = setInterval(async () => {
     const got = await stage
       .evaluate((n) => {
@@ -958,8 +961,10 @@ async function playParty(env, playlist, party) {
     if (sportsPoll) {
       const seen = sportsPoll.stop();
       check(seen.status, `${game}: the stage view's status() was empty all round`);
-      const standings = seen.standings;
-      check(Array.isArray(standings) && standings.length > 0, `${game}: the stage's standings() was never non-empty`);
+      check(Array.isArray(seen.standings) && seen.standings.length > 0, `${game}: the stage's standings() was never non-empty`);
+      await stage.waitForFunction(() => Array.isArray(window.__sportsStageLast), null, { timeout: 3000 }).catch(() => {});
+      const last = await stage.evaluate(() => window.__sportsStageLast ?? null).catch(() => null);
+      const standings = Array.isArray(last) && last.length > 0 ? last : seen.standings;
       for (const r of reveal.results) {
         const row = (standings ?? []).find((x) => x.id === r.playerId);
         check(!!row && row.score === r.score, `${game}: stage standings say ${row ? row.score : 'nothing'} for ${nameOf(r.playerId)}, the server has ${r.score}`);

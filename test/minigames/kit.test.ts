@@ -20,6 +20,7 @@ function makeSession(durationMs = 1000) {
   const clock = { now: 5000 };
   const log: number[] = [];
   const finished: number[] = [];
+  const handed: string[] = [];
   let finishInUpdate: number | null = null;
   const s: Session = new Session({
     durationMs,
@@ -30,9 +31,10 @@ function makeSession(durationMs = 1000) {
       if (finishInUpdate !== null && log.length === finishInUpdate) s.finish(123.4);
     },
     score: () => 77,
-    onFinish: (score) => finished.push(score),
+    onFinish: (score) => (finished.push(score), handed.push(`finish ${score}`)),
+    handIn: (score) => handed.push(`handIn ${score}`),
   });
-  return { s, clock, log, finished, finishAtStep: (n: number) => (finishInUpdate = n) };
+  return { s, clock, log, finished, handed, finishAtStep: (n: number) => (finishInUpdate = n) };
 }
 
 describe('Session', () => {
@@ -118,6 +120,25 @@ describe('Session', () => {
     expect(s.end()).toBe(123);
     expect(s.end()).toBe(123);
     expect(finished).toHaveLength(1);
+  });
+
+  it('hands the score in once: before onFinish hears it, or at time-up', () => {
+    const early = makeSession();
+    early.finishAtStep(10);
+    early.s.start();
+    early.clock.now += 500;
+    early.s.advance();
+    early.s.finish(999);
+    early.s.end();
+    expect(early.handed).toEqual(['handIn 123', 'finish 123']);
+
+    const late = makeSession();
+    late.s.start();
+    late.clock.now += 1000;
+    expect(late.s.end()).toBe(77);
+    late.s.end();
+    late.s.finish(5);
+    expect(late.handed).toEqual(['handIn 77']);
   });
 
   it('end() catches up, then returns the game score without calling onFinish', () => {

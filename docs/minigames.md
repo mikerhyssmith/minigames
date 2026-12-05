@@ -34,6 +34,12 @@ sports commentator.
   touch sampling rate (no flick-velocity inputs).
 - **Integer scores.** A game either calls `finish(score)` once when the
   player is done, or returns the score from `end()` at time-up.
+- **The last message carries the score handed in.** A kit game may define
+  `handIn(score)`: the kit calls it once with the score it is about to give
+  the server, after `finish(score)` or at time-up with what `score()` gave.
+  Send the round's last message from there (`kit.send`, not volatile). It is
+  relayed at once, so the stage has the same number before the reveal, and a
+  game has no reason to stop early to let the stage catch up.
 - **Did not finish.** In lower-wins races, a player who runs out of time
   scores `durationMs` plus a penalty for the distance left, so unfinished
   players still rank by how far they got.
@@ -482,7 +488,9 @@ leader on `indigo`; no result dimmed; a row that changes place moves in three
 whole-px steps). `status()` is passed through to the stage header; `banner()`
 draws `FINAL STONE` and the like at 2x over the world. While mounted,
 `window.__sportsStage = { rows(), status() }`. The returned instance also has
-`rows()`.
+`rows()`. When the view is taken down (the reveal), the board's last rows are
+left in `window.__sportsStageLast` (`[{ id, score }]`), and the e2e test
+compares those with the server's results.
 
 ```ts
 export function mountStage(container: HTMLElement, ctx: StageContext) {

@@ -28,6 +28,10 @@ export interface Game {
   draw(c: CanvasRenderingContext2D, f: Frame): void;
   // The score if time runs out (end() returns it unless finish already ran).
   score(): number;
+  // The score the kit is handing to the server, told once: after finish(score), or at time-up
+  // with what score() gave. Send the round's last message from here (kit.send, not volatile) and
+  // the stage has the same number before the reveal, with nothing left to stop early for.
+  handIn?(score: number): void;
 }
 
 export interface Kit {
@@ -105,6 +109,13 @@ export function mountGame(
     onFinish: (score) => {
       markOver();
       ctx.finish(score);
+    },
+    handIn: (score) => {
+      try {
+        game.handIn?.(score);
+      } catch (err) {
+        console.error(err); // a game's last message must not cost the player their score
+      }
     },
   });
 
