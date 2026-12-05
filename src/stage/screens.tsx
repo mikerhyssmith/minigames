@@ -70,18 +70,18 @@ function Head({ p, scale = 1, hop, away }: { p: PlayerInfo; scale?: number; hop?
   useLayoutEffect(() => {
     const c = ref.current?.getContext('2d');
     if (!c) return;
-    c.clearRect(0, 0, 10 * s, 10 * s);
+    c.clearRect(0, 0, 16 * s, 16 * s);
     drawHead(c, 3 * s, 3 * s, { character: charOf(p), colour: p.colour, scale: s });
     if (away) {
       // away: a checkerboard dither in true colours, no translucency
       c.globalCompositeOperation = 'destination-out';
-      for (let y = 0; y < 10 * s; y += s) for (let x = (y / s) % 2 ? 0 : s; x < 10 * s; x += 2 * s) c.fillRect(x, y, s, s);
+      for (let y = 0; y < 16 * s; y += s) for (let x = (y / s) % 2 ? 0 : s; x < 16 * s; x += 2 * s) c.fillRect(x, y, s, s);
       c.globalCompositeOperation = 'source-over';
     }
   }, [p.character, p.colour, s, away]);
   return (
     <span class={hop ? 'head hop' : 'head'} key={hop ?? 0} style={`width:${px(10 * s)};height:${px(10 * s)}`}>
-      <canvas ref={ref} width={10 * s} height={10 * s} aria-hidden="true" />
+      <canvas ref={ref} width={16 * s} height={16 * s} aria-hidden="true" style={`width:${px(16 * s)};height:${px(16 * s)};left:${px(-3 * s)};top:${px(-3 * s)}`} />
     </span>
   );
 }
