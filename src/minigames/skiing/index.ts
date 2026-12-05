@@ -8,7 +8,7 @@ import { PX_H, TOP, drawPhone, yPx, type RivalView } from './draw';
 import {
   FINAL_GATE, FINISH_D, GATES, PAR_MS, PROJECT_SPEED, STRONG, WEAK_PERSON, STRONG_PERSON, applyOwnResult, createState, dnfScore, missMessage,
   netsAhead, parseMiss, parseResult, personPolicy, poseCode, projectMs, resultMessage, resultSpec, resultText, setHold, sideOfPress, step,
-  strongPolicy, turnNow, type Hold, type StrongOpts,
+  strongPolicy, turnNow, type Hold, type PersonOpts, type StrongOpts,
 } from './logic';
 
 declare global {
@@ -142,7 +142,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         strong: (o?: Partial<StrongOpts>, pending?: Hold[]): Hold => strongPolicy(s, s.gates, { ...STRONG, ...o }, pending ?? []),
         // The skill test's people on the live state: a newcomer and a practised skier, one policy per run (they keep their own
         // reaction and aim). Call the policy once per game step.
-        makeWeak: (): ((c: unknown, g: unknown) => Hold) => personPolicy(ctx.seed, WEAK_PERSON) as never,
+        makeWeak: (o?: Partial<PersonOpts>): ((c: unknown, g: unknown) => Hold) => personPolicy(ctx.seed, { ...WEAK_PERSON, ...o }) as never,
         makeStrong: (): ((c: unknown, g: unknown) => Hold) => personPolicy(ctx.seed, STRONG_PERSON) as never,
         PAR_MS,
       };
