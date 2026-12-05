@@ -29,7 +29,7 @@ export interface MapXf {
   xs: number;      // px per foot sideways
   ys: number;      // px per foot out
 }
-export const PHONE_MAP: MapXf = { cx: 90, cy: 81, xs: 0.14, ys: 0.085 };
+export const PHONE_MAP: MapXf = { cx: 90, cy: 81, xs: 0.165, ys: 0.075 };
 const deg = (a: number): number => (a * Math.PI) / 180;
 export function spot(m: MapXf, feet: number, angle: number): { x: number; y: number } {
   return { x: Math.round(m.cx + Math.sin(deg(angle)) * feet * m.xs), y: Math.round(m.cy - Math.cos(deg(angle)) * feet * m.ys) };
@@ -310,8 +310,8 @@ export function drawPhone(c: C, v: PhoneView): void {
   const wordsUp = [...s.swings].some((x) => x && x.resolved && v.now - x.resolveAt >= 0 && v.now - x.resolveAt <= WORDS_MS);
   if (playing || v.phase === 'over') for (const x of s.swings) if (x && x.resolved) drawWords(c, x, v.now);
   if (v.hint && !wordsUp) {
-    if (v.phase === 'ready') drawGestureHint(c, 'tap-timing', 120, 276, hintClock(v), 'TAP AS IT ARRIVES', 2);
-    else drawGestureHint(c, 'tap-timing', 138, 286, hintClock(v), 'TAP AS IT ARRIVES', 1);
+    if (v.phase === 'ready') drawGestureHint(c, 'tap-timing', 126, 288, hintClock(v), 'TAP AS IT ARRIVES', 1);
+    else drawGestureHint(c, 'tap-timing', 126, 288, hintClock(v), 'TAP AS IT ARRIVES', 1);
   }
   const pr = prompt(v);
   if (pr && pr.text && !(v.hint && pr.text === 'TAP AS IT ARRIVES' && !wordsUp)) text(c, pr.text, 90, 312, { align: 'center', colour: pr.colour, shadow: true });
@@ -349,7 +349,7 @@ function drawMap(c: C, v: PhoneView, k: number): void {
 
   // the rail of rivals: a chip each, lit when their ball is down on this pitch
   v.rivals.forEach((r, i) => {
-    const x = 7 + (i % 3) * 10;
+    const x = 6 + (i % 3) * 10;
     const y = 44 + Math.floor(i / 3) * 9;
     const ramp = teamRamp(r.player.colour);
     const lit = !!r.cur;
