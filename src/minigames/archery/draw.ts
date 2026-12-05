@@ -13,7 +13,7 @@ import {
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   ARROWS, FLIGHT_MS, FULL_DRAW_MS, PAR_RING_R, PAR_SCORE, SHOT_MS, SWAY_BASE, X_R, SWAY_CALM_MS, SWAY_MAX, WIND_PUSH,
-  arrowAt, deadline, ringRadius, scoreOf, sightAt, startOf, swayAmplitude, windOf, windowStart,
+  arrowAt, deadline, impactOf, ringRadius, scoreOf, sightAt, startOf, swayAmplitude, windOf, windowStart,
   type ArcherAnim, type ArcheryState, type LandedArrow, type Label, type Round,
 } from './logic';
 
@@ -221,7 +221,7 @@ const NOTE_MS = 1500;
 
 // The newest arrow of each rival gets its initial beside it; for 1.5 s after it lands, a tag with the ring ("M 9").
 // Where two would overlap only the later one is drawn.
-function drawNotes(c: C, notes: RivalNote[]): void {
+function drawNotes(c: C, notes: RivalNote[], own: Array<{ x: number; y: number }>): void {
   type Box = { x: number; y: number; w: number; h: number; n: RivalNote; label: string | null };
   const boxes: Box[] = [];
   for (const n of notes.slice().sort((a, b) => a.landAt - b.landAt)) {
@@ -229,7 +229,10 @@ function drawNotes(c: C, notes: RivalNote[]): void {
     const label = showTag ? `${initial(n.player)} ${n.ring > 0 ? n.ring : 'MISS'}` : null;
     const w = label ? textWidth(label) + 4 : 5;
     const h = label ? 9 : 7;
-    const x = n.x > 120 ? n.x - 5 - w : n.x + 5;
+    const dir = n.x > 120 ? -1 : 1;
+    // over one of your marks: the initial steps 6 px further to the side
+    const onMine = own.some((o) => Math.abs(o.x - n.x) <= 6 && Math.abs(o.y - n.y) <= 6);
+    const x = (dir < 0 ? n.x - 5 - w : n.x + 5) + (onMine ? dir * 6 : 0);
     boxes.push({ x, y: n.y - Math.floor(h / 2), w, h, n, label });
   }
   boxes.forEach((b, i) => {
@@ -251,19 +254,26 @@ function drawSight(c: C, x: number, y: number, full: boolean, t: number): void {
   rect(c, x, y, 1, 1, col);
 }
 
-// The wind's push, drawn from the sight: a short yellow arrow the length of the drift, so what the wind will do is
-// in front of the player (T6).
-function drawDrift(c: C, sx: number, sy: number, wind: number): void {
-  if (wind === 0) return;
-  const dir = wind > 0 ? 1 : -1;
-  const len = Math.round(Math.abs(wind) * WIND_PUSH * PHONE_XF.k);
-  const x0 = sx + dir * 5;
-  const x1 = sx + dir * (5 + len);
-  rect(c, Math.min(x0, x1), sy - 1, Math.abs(x1 - x0) + 1, 3, PAL.ink);
-  rect(c, Math.min(x0, x1), sy, Math.abs(x1 - x0) + 1, 1, PAL.yellow);
-  rect(c, x1 - dir, sy - 2, 1, 5, PAL.ink);
-  rect(c, x1 + dir * 0, sy - 1, 1, 3, PAL.yellow);
-  rect(c, x1 + dir * 1, sy, 1, 1, PAL.yellow);
+// Where the arrow would land if let go now, in px on a face (the sight is the sway; the wind's drift and, before full
+// draw, the weak arrow's drop are in the impact the rules compute).
+export function driftTip(round: Round, k: number, heldMs: number, offset: { x: number; y: number }, xf: Xf): { x: number; y: number } {
+  const imp = impactOf(round, k, heldMs, offset);
+  return { x: FX(xf, imp.x), y: FY(xf, imp.y) };
+}
+
+// The yellow line: from the middle of the sight to the exact point the arrow would land, with a 3 px tick there (T6).
+function drawDrift(c: C, sx: number, sy: number, tip: { x: number; y: number }): void {
+  const dx = tip.x - sx;
+  const dy = tip.y - sy;
+  if (dx === 0 && dy === 0) return;
+  line(c, sx, sy + 1, tip.x, tip.y + 1, PAL.ink);
+  line(c, sx, sy - 1, tip.x, tip.y - 1, PAL.ink);
+  line(c, sx, sy, tip.x, tip.y, PAL.yellow);
+  const len = Math.hypot(dx, dy);
+  const nx = Math.round(-dy / len);
+  const ny = Math.round(dx / len);
+  rect(c, tip.x - nx * 2 - 0, tip.y - ny * 2, 1, 1, PAL.ink);
+  for (let i = -1; i <= 1; i++) rect(c, tip.x + nx * i, tip.y + ny * i, 1, 1, PAL.yellow);
 }
 
 // ---------------------------------------------------------------- the shooting line
@@ -394,19 +404,6 @@ export function drawPhone(c: C, v: PhoneView): void {
   for (const r of v.marks) {
     for (const a of r.arrows) if (a.x !== null && a.y !== null && a.arrow - 1 !== cur) mark(c, FX(xf, a.x), FY(xf, a.y), r.player.colour, 'rivalOld');
   }
-  const notes: RivalNote[] = [];
-  for (const r of v.marks) {
-    for (const a of r.arrows) {
-      if (a.x === null || a.y === null || a.arrow - 1 !== cur) continue;
-      const x = FX(xf, a.x);
-      const y = FY(xf, a.y);
-      mark(c, x, y, r.player.colour, 'rival');
-      const age = v.now - a.landAt;
-      if (age >= 0 && age < 300) circle(c, x, y, 4 + Math.floor(age / 100), PAL.snow, false);
-      notes.push({ x, y, landAt: a.landAt, age, ring: a.ring, player: r.player });
-    }
-  }
-  drawNotes(c, notes);
   const px = (u: number, ax: 'x' | 'y'): number => (ax === 'x' ? FX(xf, u) : FY(xf, u));
   const myShots = s.shots.map((sh, i) => ({ sh, i })).filter((e) => e.sh && e.sh.landed && e.sh.x !== null);
   for (const e of myShots) {
@@ -420,6 +417,21 @@ export function drawPhone(c: C, v: PhoneView): void {
     const age = v.now - sh.landAt;
     mark(c, clamp(px(sh.x!, 'x'), 3, 176), clamp(px(sh.y!, 'y'), 66, 196), v.me.colour, 'mine', age < 1000 && Math.floor(age / 150) % 2 === 0);
   }
+  // the newest arrows of the rivals go on top of yours, so they are never hidden
+  const notes: RivalNote[] = [];
+  for (const r of v.marks) {
+    for (const a of r.arrows) {
+      if (a.x === null || a.y === null || a.arrow - 1 !== cur) continue;
+      const x = FX(xf, a.x);
+      const y = FY(xf, a.y);
+      mark(c, x, y, r.player.colour, 'rival');
+      const age = v.now - a.landAt;
+      if (age >= 0 && age < 300) circle(c, x, y, 4 + Math.floor(age / 100), PAL.snow, false);
+      notes.push({ x, y, landAt: a.landAt, age, ring: a.ring, player: r.player });
+    }
+  }
+  const own = myShots.map((e) => ({ x: clamp(px(e.sh!.x!, 'x'), 3, 176), y: clamp(px(e.sh!.y!, 'y'), 66, 196) }));
+  drawNotes(c, notes, own);
   // your arrow in the air
   for (const sh of s.shots) {
     if (!sh || sh.x === null || sh.y === null || sh.landed) continue;
@@ -437,14 +449,15 @@ export function drawPhone(c: C, v: PhoneView): void {
   }
 
   // where the sight will come up (before the press), and the sight itself, while drawing
-  if (playing && !s.draw && !s.shots[k] && v.t >= windowStart(k)) drawStartGuide(c, xf, startOf(s.round, k), v.clock);
+  if ((playing && !s.draw && !s.shots[k] && v.t >= windowStart(k)) || v.phase === 'ready') drawStartGuide(c, xf, startOf(s.round, k), v.clock);
   if (playing && s.draw) {
     const held = v.now - s.draw.pressT;
     const p = sightAt(s.round, s.draw.k, held, s.draw.offset);
     const sx = clamp(FX(xf, p.x), 4, 175);
     const sy = clamp(FY(xf, p.y), 66, 190);
     drawSight(c, sx, sy, held >= FULL_DRAW_MS, v.clock);
-    drawDrift(c, sx, sy, windOf(s.round, s.draw.k));
+    const tip = driftTip(s.round, s.draw.k, held, s.draw.offset, xf);
+    drawDrift(c, FX(xf, p.x), FY(xf, p.y), tip);
   }
 
   // the shooting line
@@ -486,7 +499,11 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // teaching and prompts, all beside or below the face (T5). Rows: 187 par sign, 203 prompt, 217 and 231 the
   // teaching panels (left), the hint hand on the right below them.
-  if (v.hint) drawGestureHint(c, 'hold-drag-release', 122, 258, v.clock, 'HOLD, AIM, LET GO', 1);
+  if (v.hint) {
+    // in the band above the archers: the hand at the right, its caption under it, nothing near the line
+    drawGestureHint(c, 'hold-drag-release', 146, 242, v.clock, undefined, 1);
+    text(c, 'HOLD, AIM, LET GO', 130, 263, { align: 'center', colour: PAL.yellow, shadow: true });
+  }
   const pr = promptFor(v);
   if (pr) {
     const w = textWidth(pr.text) + 8;
@@ -495,9 +512,16 @@ export function drawPhone(c: C, v: PhoneView): void {
     text(c, pr.text, x + 4, 206, { colour: pr.colour });
   }
   if (v.phase === 'ready' || (playing && k === 0)) {
-    const msg = 'GOLD 9-10  RED 7-8';
-    panel(c, 2, 217, textWidth(msg) + 8, 13);
-    text(c, msg, 6, 220, { colour: PAL.yellow });
+    // idle: two lines; while drawing one combined line, so the draw meter below has room
+    const one = !!s.draw && playing;
+    const m1 = one ? 'GOLD 9-10  X = INNER 10' : 'GOLD 9-10  RED 7-8';
+    panel(c, 2, 217, textWidth(m1) + 8, 13);
+    text(c, m1, 6, 220, { colour: PAL.yellow });
+    if (!one) {
+      const m2 = 'X = INNER 10';
+      panel(c, 2, 231, textWidth(m2) + 8, 13);
+      text(c, m2, 6, 234, { colour: PAL.yellow });
+    }
   }
   if (playing && k === 1 && !s.shots[1]) {
     // before the press both lines; while drawing only the key to the yellow line, so the draw meter below has room
@@ -620,6 +644,19 @@ export function drawStageWorld(c: C, v: StageView): void {
       if (r.x === null || r.y === null || r.landAt > v.t || r.arrow - 1 !== k) continue;
       cur.push({ x: FX(SX, r.x), y: FY(SX, r.y), landAt: r.landAt, a });
     }
+  }
+  // arrows that land within 2 px of each other are nudged apart in 1 px steps around a ring, so six golds read as six
+  const taken: Array<{ x: number; y: number }> = [];
+  const RING = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
+  for (const m of cur.slice().sort((p, q) => p.landAt - q.landAt)) {
+    const free = (x: number, y: number): boolean => !taken.some((o) => Math.abs(o.x - x) <= 2 && Math.abs(o.y - y) <= 2);
+    let best = { x: m.x, y: m.y };
+    search: if (!free(m.x, m.y)) {
+      for (let r = 1; r <= 5; r++) for (const [dx, dy] of RING) if (free(m.x + dx * r, m.y + dy * r)) { best = { x: m.x + dx * r, y: m.y + dy * r }; break search; }
+    }
+    m.x = best.x;
+    m.y = best.y;
+    taken.push(best);
   }
   cur.sort((p, q) => p.landAt - q.landAt);  // the later arrow is drawn over the earlier
   // labels: the leader's arrows and the three most recent to land. Where two labels overlap the leader's wins, then

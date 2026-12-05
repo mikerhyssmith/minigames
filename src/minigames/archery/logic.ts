@@ -70,7 +70,7 @@ export interface Round {
 // Arrow 1 (the first, easiest): no wind and a slow fixed sway, never seeded. After that the wind rises.
 const WIND_RANGE: Array<[number, number]> = [[0, 0], [1, 3], [2, 4], [3, 5], [4, 6], [4, 6]];
 const FIRST_SWAY = {
-  x: { p1: 2200, p2: 1500, f1: 0, f2: 1, w1: 0.65 },
+  x: { p1: 2200, p2: 1500, f1: -1.2, f2: 1, w1: 0.65 }, // f1 centres the mean of the first 3 s on zero (it was 0: a mean of +2 u)
   y: { p1: 1900, p2: 1300, f1: 2, f2: 0.5, w1: 0.65 },
 };
 

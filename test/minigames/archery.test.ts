@@ -5,6 +5,7 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
+import { PHONE_XF, driftTip } from '../../src/minigames/archery/draw';
 import {
   AIM_MAX, ARROWS, ArrowBook, CENTRE, FACE_R, FLIGHT_MS, FULL_DRAW_MS, LandingFeed, PAR_RING_R, PAR_SCORE, SHOT_MS, STEP_MS, SWAY_BASE,
   SWAY_GROW, SWAY_MAX, WIND_PUSH, WEAK_DROP, WINDOW_MS, addDrag, adoptOwn, arrowAt, buildRound, closeness, createState, deadline, drawMessage, impactOf,
@@ -144,6 +145,48 @@ describe('archery the shot', () => {
     for (const sw of r.sway.slice(1)) for (const a of [sw.x, sw.y]) for (const p of [a.p1, a.p2]) {
       expect(p).toBeGreaterThanOrEqual(700);
       expect(p).toBeLessThanOrEqual(2300);
+    }
+  });
+});
+
+describe('archery the wind line and the sway', () => {
+  it('the yellow line ends exactly where the arrow would land if let go now, for winds 0, 1, 3 and 6 on both sides', () => {
+    const base = buildRound(11);
+    for (const w of [0, 1, 3, 6, -1, -3, -6]) {
+      const round = { ...base, wind: base.wind.map(() => w) };
+      for (const held of [300, 900, 2000, 3500]) {
+        const offset = { x: -startOf(round, 2).x + 7, y: -startOf(round, 2).y - 5 };
+        const imp = impactOf(round, 2, held, offset);
+        const tip = driftTip(round, 2, held, offset, PHONE_XF);
+        expect(tip.x).toBe(Math.round(PHONE_XF.cx + imp.x * PHONE_XF.k));
+        expect(tip.y).toBe(Math.round(PHONE_XF.cy + imp.y * PHONE_XF.k));
+        // and the drift itself is the wind's push, whatever the sight is doing
+        const sight = sightAt(round, 2, held, offset);
+        expect(imp.x - Math.round(sight.x)).toBeCloseTo(w * WIND_PUSH, 0);
+      }
+    }
+  });
+
+  it('the sway is centred: over 40 seeds its mean offset in the first 3 s held is within 2 u of zero on each axis', () => {
+    for (let k = 0; k < ARROWS; k++) {
+      let mx = 0;
+      let my = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const r = buildRound(seed);
+        let sx = 0;
+        let sy = 0;
+        let n = 0;
+        for (let h = 0; h <= 3000; h += 20) {
+          const w = swayAt(r, k, h);
+          sx += w.x;
+          sy += w.y;
+          n++;
+        }
+        mx += sx / n;
+        my += sy / n;
+      }
+      expect(Math.abs(mx / 40), `arrow ${k + 1} x`).toBeLessThan(2);
+      expect(Math.abs(my / 40), `arrow ${k + 1} y`).toBeLessThan(2);
     }
   });
 });
