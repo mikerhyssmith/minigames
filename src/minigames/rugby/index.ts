@@ -154,8 +154,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             } else if (e.kind === 'timeup') {
               ended = true;
               finalSend();
-              kit.progress(1);
-              kit.finish(scoreOf(s));
+              kit.progress(1); // the kit hands the score in at the clock's end, 0.7 s on
             }
           }
           if (!ended && Math.floor(t / 250) !== Math.floor((t - STEP_MS) / 250)) kit.progress(Math.min(1, t / ctx.durationMs));

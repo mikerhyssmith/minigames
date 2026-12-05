@@ -14,6 +14,10 @@ import type { PlayerResult, ResultSpec } from '../kit/sports';
 
 // ---------------------------------------------------------------- the numbers
 export const DURATION_MS = 40000;
+// The final whistle blows this long before the clock runs out: the runner stops, the final result goes out, and the stage
+// (which a round's end replaces the moment every phone has finished) has a moment with the score that will stand.
+export const WHISTLE_MS = 700;
+export const END_MS = DURATION_MS - WHISTLE_MS;
 export const STEP_MS = 1000 / 60;
 export const M = 30;                    // units in a metre
 export const ATTACK_LEN = 1500;         // 50 m
@@ -329,7 +333,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
     return events;
   }
   // ---- the clock: time up
-  if (s.t >= DURATION_MS - 1e-6) {
+  if (s.t >= END_MS - 1e-6) {
     if (s.mode === 'try') s.y = 0; // the try is counted already
     s.mode = 'over';
     s.modeAt = s.t;

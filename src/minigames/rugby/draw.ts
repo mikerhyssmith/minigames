@@ -303,7 +303,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const lastAt = s.labels.length > 0 ? s.labels[s.labels.length - 1]!.at : -1e9;
   if (banner) {
     y = drawBanner(c, banner, 90);
-  } else if (v.phase === 'over') {
+  } else if (v.phase === 'over' || s.mode === 'over') {
     // the end card, once the last words have had their second
     if (now - lastAt >= 1000 || lastAt < 0) {
       const word = `${s.tries} ${triesWord(s.tries)}`;
