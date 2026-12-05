@@ -68,14 +68,14 @@ export const TOP_GEAR = GEARS - 1;
 export const FLY_PERIOD = 250;
 export const FLY_SPEED = 17;
 export const TOP_SPEED = FLY_SPEED;   // the speed bar's full scale
-export const EASE = 0.75;              // each stride the speed covers this part of the gap to the gear's target
+export const EASE = 0.85;              // each stride the speed covers this part of the gap to the gear's target
 export const START_SPEED = 3.6;          // m/s the instant the runner leaves the blocks
 export const SHIFT_HITS = 3;          // hits in a row (good or perfect) to shift up a gear
 export const FLY_PERFECTS = 6;        // perfects in a row, once in top gear: FLYING
 export const WINDOW_GOOD = [80, 60, 50] as const; // a press within this of the beat is a hit (race 1 is the forgiving one, race 3 the tightest)
 export const WINDOW_PERFECT = 25;
 export const MISS_DECAY = 0.98;       // a beat with no press: speed x this, down a gear
-export const STUMBLE_FACTOR = 0.85;   // a press outside the window, or a second one in it: speed x this, down a gear
+export const STUMBLE_FACTOR = 0.8;   // a press outside the window, or a second one in it: speed x this, down a gear
 export const STUMBLE_MS = 380;        // the stumble pose (cosmetic)
 export const DIP_M = 2;               // the dip at the line: the last 2 m (cosmetic)
 
