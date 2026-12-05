@@ -19,10 +19,14 @@ export function originAllowed(request: Request): boolean {
   } catch {
     return false;
   }
-  const host = new URL(request.url).host;
-  if (o.host === host) return true;
-  return o.hostname === 'localhost' || o.hostname === '127.0.0.1' || o.hostname === '[::1]';
+  const url = new URL(request.url);
+  if (o.host === url.host) return true;
+  // A Worker reached as localhost is `wrangler dev` on someone's laptop, possibly behind a tunnel
+  // that rewrites the Host header (`npm run party:tunnel`): the page's Origin is then the tunnel's
+  // address and can never match. The check is for the deployed site, so let these through.
+  return LOCAL.has(o.hostname) || LOCAL.has(url.hostname);
 }
+const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 // Best-effort limits per client address, kept in this isolate's memory: free, no binding, but an
 // attacker spread over many isolates or addresses gets more. It slows room-code guessing and room

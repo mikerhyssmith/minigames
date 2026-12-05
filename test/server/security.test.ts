@@ -124,6 +124,8 @@ describe("the Worker's front door", () => {
     expect(originAllowed(req('https://evil.example'))).toBe(false);
     expect(originAllowed(req('https://abc.trycloudflare.com.evil.example'))).toBe(false);
     expect(originAllowed(req('null'))).toBe(false);
+    // A local dev Worker behind a tunnel that rewrote the Host header: the tunnel's pages must still get in.
+    expect(originAllowed(req('https://abc.trycloudflare.com', 'http://localhost:8787/api/rooms'))).toBe(true);
   });
 
   it('limits room creation per address and refills over a minute', () => {
