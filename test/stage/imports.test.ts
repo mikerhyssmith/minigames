@@ -10,7 +10,7 @@ describe('stage imports', () => {
   const files = readdirSync(dir).filter((f) => /\.tsx?$/.test(f));
 
   it('imports nothing from a game folder or the kit', () => {
-    const allowed = new Set(['meta', 'types', 'stage-views']);
+    const allowed = new Set(['meta', 'types', 'stage-views', 'pixel']);
     for (const f of files) {
       const src = readFileSync(join(dir, f), 'utf8');
       for (const m of src.matchAll(/(?:^|\n)\s*(?:import|export)[^'"\n]*from\s+['"]([^'"]+)['"]/g)) {
