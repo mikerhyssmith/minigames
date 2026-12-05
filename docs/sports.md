@@ -839,8 +839,13 @@ Race 3 is announced `FINAL`.
 260 ms at top speed. A press within 25 ms of the beat is perfect, within 60
 ms good: each gives a push towards the next speed step (perfect more). No
 press in a stride: speed decays 12%. A press outside the window: a stumble,
-speed times 0.85. Top speed 12 m/s; a perfect race is about 8.0 s, a good
-one 9 s, a weak one 10 s. Cut-off 10.5 s after the gun.
+speed times 0.85. Good strides carry you towards 12 m/s, perfect ones on
+towards 14 m/s (a flat 12 m/s cannot give an 8 s race). Each hit closes only
+part of the gap, so the drive from the blocks takes the first 30 to 40 m:
+the stride quickens step by step, and a beat missed in the drive costs
+most. A perfect race is about 8.0 s, a good one 9 s, a weak one 10.5 to
+11 s; par stays 10 s a race (30 000), a target a decent newcomer reaches
+once the rhythm clicks. Cut-off 10.5 s after the gun.
 
 **Scoring.** Lower wins: the sum of three race times (gun to line, ms, with
 reaction time and false-start penalties included). A race not finished by
