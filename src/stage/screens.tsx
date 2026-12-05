@@ -6,7 +6,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { GameChannel } from '../client/gamechannel';
 import { MINIGAMES, formatScore } from '../minigames/meta';
-import { PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
+import { GESTURE_CAPTIONS, PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
 import type { StageViewInstance } from '../minigames/types';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import { isCharacterId, type CharacterId } from '../shared/characters';
@@ -224,7 +224,7 @@ export function Intro({ beat }: { beat: BeatOf<'intro'> }) {
       </div>
       {gesture && (
         <div class="intro-hint">
-          <GestureHint gesture={gesture} now={serverTime} scale={2} />
+          <GestureHint gesture={gesture} caption={GESTURE_CAPTIONS[gesture]} now={serverTime} scale={2} />
         </div>
       )}
     </div>

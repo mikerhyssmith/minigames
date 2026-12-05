@@ -3,6 +3,7 @@ import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { loaders } from '../../src/minigames/index';
 import { stageViews } from '../../src/minigames/stage-views';
 import { hasGlyph } from '../../src/minigames/pixel/font';
+import { GESTURE_CAPTIONS } from '../../src/minigames/pixel/hand';
 
 const SPORTS = ['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint'];
 // Games that have passed their critic and been unparked (docs/sports.md, "Unparking").
@@ -14,7 +15,10 @@ describe('the eight sports games', () => {
     // A missing glyph draws as '?': "scores; closer" once read "scores? closer" on Curling's card.
     for (const id of SPORTS) {
       const m = MINIGAMES[id]!;
-      for (const line of [m.title, m.instruction, m.howTo ?? '']) {
+      // The hand's caption is on the card too: plain words (not the gesture's id), at most 30 characters.
+      const caption = m.gesture ? GESTURE_CAPTIONS[m.gesture] : '';
+      expect(caption.length, `${id}: caption "${caption}"`).toBeLessThanOrEqual(30);
+      for (const line of [m.title, m.instruction, m.howTo ?? '', caption]) {
         for (const ch of line.toUpperCase()) {
           if (ch !== ' ') expect(hasGlyph(ch), `${id}: "${ch}" in "${line}"`).toBe(true);
         }

@@ -17,6 +17,19 @@ export const GESTURES = [
 ] as const;
 export type GestureId = (typeof GESTURES)[number];
 
+// The plain words that go under each hand on an intro card: two to four words, what the thumb does.
+// A game may pass its own caption in play; this is the one the cards and the dev pages use.
+export const GESTURE_CAPTIONS: Record<GestureId, string> = {
+  'pull-release': 'PULL BACK, LET GO',
+  'hold-sides': 'HOLD A SIDE',
+  drag: 'DRAG ACROSS',
+  'tap-spot': 'TAP THE SPOT',
+  'hold-drag-release': 'HOLD, DRAG, LET GO',
+  'tap-timing': 'TAP IN TIME',
+  'hold-modulate': 'HOLD AND LET GO',
+  'tap-rhythm': 'TAP ON THE BEAT',
+};
+
 // What the hand is doing at an instant.
 //   up       hovering over the screen, glove raised
 //   press    finger down (squashed glove); a 3-step ring where it landed

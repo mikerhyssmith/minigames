@@ -9,7 +9,7 @@ import { PixelText } from '../../ui/pixel-text';
 import { GestureHint } from '../../ui/gesture';
 import {
   ICON, PAL, bar, button, circle, createPixelCanvas, dither, drawSprite, line, nameTag, panel, rect, sprite,
-  teamRamp, text, tag, textWidth, GESTURES, type PalName,
+  teamRamp, text, tag, textWidth, GESTURES, GESTURE_CAPTIONS, type PalName,
 } from '../pixel';
 
 const params = new URLSearchParams(location.search);
@@ -134,10 +134,7 @@ section('UI', 300, (c) => {
 // ---------------------------------------------------------------- gestures
 // All eight, animated on the page clock (?freeze=MS stops it), as <GestureHint>:
 // with the hand at 1x and at 2x (the default on intro cards).
-const CAPTIONS: Record<string, string> = {
-  'pull-release': 'PULL BACK, LET GO', 'hold-sides': 'HOLD A SIDE', drag: 'DRAG ACROSS', 'tap-spot': 'TAP HERE',
-  'hold-drag-release': 'HOLD, DRAG, LET GO', 'tap-timing': 'TAP ON GREEN', 'hold-modulate': 'HOLD AND NUDGE', 'tap-rhythm': 'TAP TWICE',
-};
+const CAPTIONS: Record<string, string> = GESTURE_CAPTIONS;
 const frozen = params.has('freeze') ? Number(params.get('freeze')) : null;
 const clock = (): number => (frozen !== null && Number.isFinite(frozen) ? frozen : performance.now());
 function gestureSection(label: string, scale: number): void {

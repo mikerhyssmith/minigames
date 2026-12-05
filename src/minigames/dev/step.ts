@@ -13,7 +13,7 @@
 
 import { COUNTDOWN_MS, INTRO_MS } from '../../shared/constants';
 import { setKitClock } from '../kit';
-import { PAL, PX_H, PX_W, createPixelCanvas, drawGestureHint, text, textWidth, type PixelCanvas } from '../pixel';
+import { GESTURE_CAPTIONS, PAL, PX_H, PX_W, createPixelCanvas, drawGestureHint, text, textWidth, type PixelCanvas } from '../pixel';
 import type { MinigameInstance, MinigameModule, MinigamePlayer } from '../types';
 import type { MinigameMeta } from '../meta';
 import { createDevRelay, type DevRelay } from './relay';
@@ -109,7 +109,7 @@ export function drawIntroCard(c: CanvasRenderingContext2D, meta: MinigameMeta, t
     text(c, line, PX_W / 2, y, { align: 'center', colour: PAL.mist });
     y += 12;
   }
-  if (meta.gesture) drawGestureHint(c, meta.gesture, PX_W / 2, 214, t, meta.gesture.replace(/-/g, ' ').toUpperCase());
+  if (meta.gesture) drawGestureHint(c, meta.gesture, PX_W / 2, 214, t, GESTURE_CAPTIONS[meta.gesture]);
   else text(c, 'NO GESTURE', PX_W / 2, 214, { align: 'center', colour: PAL.slate });
 }
 

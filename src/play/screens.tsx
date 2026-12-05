@@ -4,7 +4,7 @@ import { CHARACTERS, isCharacterId, type CharacterId } from '../shared/character
 import { MAX_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH } from '../shared/constants';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import { MINIGAMES, formatScore } from '../minigames/meta';
-import { PAL, animLength, drawHead, inkOn, teamRamp, textWidth } from '../minigames/pixel';
+import { GESTURE_CAPTIONS, PAL, animLength, drawHead, inkOn, teamRamp, textWidth } from '../minigames/pixel';
 import { CharacterSprite } from '../ui/character';
 import { GestureHint } from '../ui/gesture';
 import { PixelText } from '../ui/pixel-text';
@@ -348,7 +348,7 @@ function Intro({ beat, serverNow }: { beat: Extract<Beat, { kind: 'intro' }>; se
         <Lines text={meta?.title ?? 'Next game'} scale={2} colour={PAL.white} shadow />
         <Lines text={meta?.instruction ?? 'Get ready!'} colour={PAL.mist} />
         {meta?.howTo && <Lines text={meta.howTo} colour={PAL.white} />}
-        {meta?.gesture && <GestureHint gesture={meta.gesture} scale={hintScale} now={now} />}
+        {meta?.gesture && <GestureHint gesture={meta.gesture} caption={GESTURE_CAPTIONS[meta.gesture]} scale={hintScale} now={now} />}
       </Mid>
       <span class="spacer" />
     </Screen>
