@@ -51,6 +51,7 @@ export function countdownLabel(goAt: number, now: number): string | null {
 // where the picture fills the height) it is a small badge in the picture's top right corner, over
 // the score, which is still nothing: it must not cover the game's title or the strip under it, which
 // is what a newcomer reads during the countdown. top and right are CSS px from the box's edges.
+// In the corner the digits are 2x and the words (GET READY, GO!) 1x, so nothing reaches the title.
 export const COUNT_ABOVE_PX = 32; // art px the big number needs: 3 padding, a 3x glyph, 2 spare
 export interface CountdownSpot { place: 'above' | 'corner'; top: number; right: number }
 export function countdownSpot(boxW: number, boxH: number, dpr: number, px: number): CountdownSpot {

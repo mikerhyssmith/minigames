@@ -87,5 +87,6 @@ body { overflow: hidden; }
 .dev-step-count { font-size: 14vmin; align-items: flex-start; padding-top: 2vmin; background: none; }
 /* No strip above the picture: a badge in its top right corner, over the score (as the phone shell does). */
 .dev-step-count.dev-step-corner { inset: auto; left: auto; bottom: auto; display: block; font-size: 7vmin; line-height: 1; padding: 0.6vmin 1.4vmin; background: #0d0b1e; text-shadow: none; }
+.dev-step-count.dev-step-corner.dev-step-word { font-size: 3.5vmin; }
 .dev-step-count[hidden] { display: none; }
 .dev-error { margin: 24px; color: var(--bad); font-weight: 700; }

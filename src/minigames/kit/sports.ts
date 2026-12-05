@@ -98,6 +98,7 @@ export interface RivalRow {
   character?: string;
   score: number | null; // null: no result yet
   text: string;         // what to show for the score ("176", "12.34s", "3 saves")
+  tentative?: boolean;  // a projection, not a result yet: the stage board draws its text in mist
 }
 
 export type RankedRow = RivalRow & { place: number | null };

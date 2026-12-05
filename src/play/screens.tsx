@@ -411,7 +411,7 @@ function CountdownOverlay({ goAt, serverNow }: { goAt: number; serverNow: () => 
     return (
       <div class="overlay countdown corner" aria-live="polite" ref={box}>
         <div class="count-badge" style={`top:${spot.top}px;right:${spot.right}px`}>
-          <PixelText key={label} class="count" text={label} scale={word ? 1 : 2} colour={colour} />
+          <PixelText key={label} class="count" text={label} scale={label === 'GO!' || word ? 1 : 2} colour={colour} />
         </div>
       </div>
     );

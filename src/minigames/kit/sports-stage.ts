@@ -147,7 +147,7 @@ export function mountSportsStage(
       const name = r.name.length > chars ? r.name.slice(0, Math.max(0, chars)) : r.name;
       const ty = y + Math.floor((rowH - 7) / 2);
       text(c, name, textX, ty, { colour: dim ? PAL.mist : lead ? PAL.white : PAL.mist });
-      text(c, score, innerX + innerW - 2, ty, { colour: dim ? PAL.mist : PAL.white, align: 'right' });
+      text(c, score, innerX + innerW - 2, ty, { colour: dim || r.tentative ? PAL.mist : PAL.white, align: 'right' });
     }
   }
 

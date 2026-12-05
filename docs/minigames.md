@@ -456,7 +456,9 @@ done? }`; `spec.direction` is `'higher-wins'` or `'lower-wins'`. `standings()`
 lists best first, ties share a place (1, 1, 3), players without a result last
 with `place: null`, in player order. Races rank by live position from ghosts,
 so the drawing helpers take plain `RivalRow`s (`id, name, colour, character?,
-score | null, text`) that a game builds from the book or from ghost distances;
+score | null, text, tentative?`) that a game builds from the book or from ghost
+distances (`tentative: true` marks a projection, which the stage board draws in
+mist until it is a result);
 `rankRows(rows, direction)` sorts them and `ordinal(n)` writes 1st, 12th, 21st.
 
 **Rival strip (phone).** In a game's `draw`, under the HUD row:

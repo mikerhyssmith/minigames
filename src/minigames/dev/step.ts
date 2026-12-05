@@ -245,6 +245,7 @@ export function startStep(o: StepOptions): StepHandle {
       const spot = countdownSpot(box.width, box.height, window.devicePixelRatio || 1, Math.min(box.width / PX_W, box.height / PX_H));
       const corner = spot.place === 'corner';
       overlay.classList.toggle('dev-step-corner', corner);
+      overlay.classList.toggle('dev-step-word', corner && !/^\d+$/.test(label));
       overlay.style.top = corner ? `${box.top - frame.top + spot.top}px` : '';
       overlay.style.right = corner ? `${frame.right - box.right + spot.right}px` : '';
     }
