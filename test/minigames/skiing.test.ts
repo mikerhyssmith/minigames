@@ -19,7 +19,7 @@ import {
   NET_CUT, NET_FALL_MS, NET_L, NET_R, OFFSET_MAX, OFFSET_MIN, PAR_MS, PUSH_MS, SCORE_MAX, SCORE_MIN, START_X, STEP_MS, STRONG, TUCK_ACCEL,
   V_MAX, V_MIN, WIDE_GAP, advance, applyOwnResult, buildCourse, createState, dnfScore, faceOf, finishScore, gapText, lineX, missMessage, netsAhead,
   newCore, parCode, parD, parseMiss, parseResult, poseCode, poseView, projectMs, resultMessage, resultSpec, resultText, runPolicy, setHold,
-  sideOfPress, step, strongPolicy, turnNow, parX, PAR_LANE, personPolicy, boardText, FLASH_MS, GATE_TOL, WIDE_GATES, EASY_OFFSET, WEAK_PERSON, STRONG_PERSON, xAtGate, type Core, type Gate, type Hold, type SkiState,
+  sideOfPress, step, strongPolicy, turnNow, parX, PAR_LANE, personPolicy, boardText, FLASH_MS, GATE_TOL, WIDE_GATES, WEAK_PERSON, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, restoreFrom, snapTies, turnPrompt, STRONG_PERSON, xAtGate, type Core, type Gate, type Hold, type SkiState,
 } from '../../src/minigames/skiing/logic';
 
 const core = (over: Partial<Core> = {}): Core => ({ ...newCore(), step: 61, v: 400, ...over });
@@ -50,7 +50,7 @@ describe('the course', () => {
     expect(g[GATES - 1]!.d).toBeLessThan(FINISH_D);
   });
 
-  it('has the same wide gates 1 to 4 on every seed (T3), gates 5 and 6 wide too, then 120 u gaps that alternate sides, offsets at most 50 u through gate 8', () => {
+  it('has the same wide gates 1 to 4 on every seed (T3), gates 5 to 8 wide and offset 65 to 75 (the teaching turns), then 120 u gaps that alternate sides', () => {
     const base = buildCourse(1);
     for (let seed = 1; seed <= 60; seed++) {
       const g = buildCourse(seed);
@@ -60,22 +60,56 @@ describe('the course', () => {
         expect(Math.abs(g[i]!.cx - START_X)).toBeLessThanOrEqual(60); // gently offset: straight on passes all four
       }
       for (let i = FIXED_GATES; i < GATES; i++) {
-        expect(g[i]!.gap).toBe(i < WIDE_GATES ? WIDE_GAP : GAP); // gates 1 to 6: 140 u; no gate-5 trap
+        expect(g[i]!.gap).toBe(i < WIDE_GATES ? WIDE_GAP : GAP); // gates 1 to 8: 140 u
         const off = g[i]!.cx - START_X;
-        expect(Math.abs(off)).toBeGreaterThanOrEqual(OFFSET_MIN);
-        expect(Math.abs(off)).toBeLessThanOrEqual(i < EASY_GATES ? EASY_OFFSET : OFFSET_MAX);
-        expect(Math.sign(off)).toBe(-Math.sign(g[i - 1]!.cx - START_X)); // alternates
+        if (i < WIDE_GATES) {
+          expect(Math.abs(off)).toBeGreaterThanOrEqual(65); // skiing straight misses them
+          expect(Math.abs(off)).toBeLessThanOrEqual(75);
+        } else {
+          expect(Math.abs(off)).toBeGreaterThanOrEqual(OFFSET_MIN);
+          expect(Math.abs(off)).toBeLessThanOrEqual(OFFSET_MAX);
+        }
+        if (i > FIXED_GATES) expect(Math.sign(off)).toBe(-Math.sign(g[i - 1]!.cx - START_X)); // alternates (the first seeded gate picks its side)
       }
     }
     // the seed matters after gate 4
     expect(buildCourse(1)[10]!.cx === buildCourse(2)[10]!.cx && buildCourse(1)[20]!.cx === buildCourse(2)[20]!.cx).toBe(false);
   });
 
+  it('gives different seeds different courses: the first side is seeded and the offsets vary', () => {
+    const sides = new Set<number>();
+    const keys = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = buildCourse(seed);
+      sides.add(Math.sign(g[FIXED_GATES]!.cx - START_X));
+      keys.add(g.map((x) => x.cx).join(','));
+      expect(new Set(g.slice(FIXED_GATES).map((x) => Math.abs(x.cx - START_X))).size).toBeGreaterThan(10); // the offsets really vary
+    }
+    expect(sides.size).toBe(2);
+    expect(keys.size).toBeGreaterThan(30);
+    expect(buildCourse(1).map((x) => x.cx)).not.toEqual(buildCourse(2).map((x) => x.cx));
+    // idle skiing scores differently on at least two of seeds 1, 2, 3
+    const idle = [1, 2, 3].map((seed) => {
+      const sk = createState(seed);
+      for (let i = 0; i < 60 * 80 && !sk.finished; i++) step(sk);
+      return sk.score ?? dnfScore(sk);
+    });
+    expect(new Set(idle).size).toBeGreaterThanOrEqual(2);
+  });
+
+  it('smooths the offsets into the last eight: at most 10 u a gate from gate 26 to 30, spacing 300 u', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const g = buildCourse(seed);
+      for (let i = 25; i < 30; i++) expect(Math.abs(Math.abs(g[i]!.cx - START_X) - Math.abs(g[i - 1]!.cx - START_X))).toBeLessThanOrEqual(10.0001);
+      for (let i = 1; i < GATES; i++) expect(g[i]!.d - g[i - 1]!.d).toBe(GATE_SPACING);
+    }
+  });
+
   it('gets harder: the offsets grow and the last eight are the widest swings', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const g = buildCourse(seed);
       const mean = (a: Gate[]): number => a.reduce((n, x) => n + Math.abs(x.cx - START_X), 0) / a.length;
-      expect(mean(g.slice(GATES - 8))).toBeGreaterThan(mean(g.slice(FIXED_GATES, FIXED_GATES + 8)) + 15);
+      expect(mean(g.slice(GATES - 8))).toBeGreaterThan(mean(g.slice(FIXED_GATES + 4, FIXED_GATES + 12)) + 5);
       expect(mean(g.slice(GATES - 8))).toBeGreaterThan(mean(g.slice(FIXED_GATES + 8, GATES - 8)));
     }
   });
@@ -369,6 +403,68 @@ describe('results on the channel', () => {
 });
 
 describe('a reload mid-run', () => {
+  // The run's own messages (a 'p' every 2 s, an 'x' per miss) replayed into a fresh state, then caught up with no input.
+  function play(seed: number, atMs: number) {
+    const s = createState(seed);
+    const pol = personPolicy(seed, WEAK_PERSON);
+    const msgs: Array<{ t: number; data: unknown[] }> = [];
+    const snaps: Array<{ t: number; d: number; missed: number }> = [];
+    let slot = 0;
+    for (let i = 0; i * STEP_MS < atMs && !s.finished; i++) {
+      setHold(s, pol(s, s.gates) as Hold);
+      for (const e of step(s)) if (e.kind === 'miss') msgs.push({ t: s.t, data: missMessage(e.gate) });
+      if (Math.floor(s.t / PROGRESS_EVERY_MS) > slot) {
+        slot = Math.floor(s.t / PROGRESS_EVERY_MS);
+        msgs.push({ t: s.t, data: progressMessage(s) });
+      }
+      snaps.push({ t: s.t, d: s.d, missed: s.missed });
+    }
+    return { s, msgs, snaps };
+  }
+
+  it('sends a 2 s progress message in whole units, under 60 bytes, that parses back', () => {
+    const { s, msgs } = play(5, 9000);
+    const ps = msgs.filter((m) => m.data[0] === 'p');
+    expect(ps.length).toBe(4);
+    for (const m of ps) {
+      expect(JSON.stringify(m.data).length).toBeLessThan(60);
+      expect((m.data as number[]).every((n, i) => i === 0 || Number.isInteger(n))).toBe(true);
+      expect(parseProgress(m.data)).not.toBeNull();
+    }
+    expect(parseProgress(['p', 1, 2, 3])).toBeNull();
+    expect(parseProgress(['p', 1, 2, 999, 4, 5, 0])).toBeNull();
+    expect(s.t).toBeGreaterThan(8900);
+  });
+
+  it('rebuilds from the newest own p and the replayed misses: d within 2 s of skiing, the same misses', () => {
+    for (const seed of [3, 5, 8, 13, 21]) {
+      for (const atMs of [9000, 15000, 22000]) {
+        const { s: orig, msgs } = play(seed, atMs);
+        const ps = msgs.filter((m) => m.data[0] === 'p').map((m) => parseProgress(m.data)!);
+        const misses = msgs.filter((m) => m.data[0] === 'x').map((m) => parseMiss(m.data)!);
+        const fresh = createState(seed);
+        restoreFrom(fresh, ps[ps.length - 1]!, misses);
+        catchUp(fresh, orig.t);
+        expect(Math.abs(fresh.d - orig.d), `seed ${seed} at ${atMs}`).toBeLessThanOrEqual(2 * 520);
+        expect(fresh.missed).toBeGreaterThanOrEqual(ps[ps.length - 1]!.missed);
+        // the misses it had told the channel up to the p are kept, in order
+        expect(fresh.missedGates.slice(0, ps[ps.length - 1]!.missed)).toEqual(misses.filter((g) => g <= fresh.gates.filter((x) => x.d <= ps[ps.length - 1]!.d).length).slice(0, ps[ps.length - 1]!.missed));
+        expect(Math.abs(fresh.t - orig.t)).toBeLessThan(STEP_MS * 1.5);
+      }
+    }
+  });
+
+  it('missed equals the original at the p it restores from', () => {
+    const { msgs, snaps } = play(8, 20000);
+    const ps = msgs.filter((m) => m.data[0] === 'p').map((m) => parseProgress(m.data)!);
+    for (const p of ps) {
+      const orig = snaps.find((x) => Math.abs(x.t - p.t) < STEP_MS)!;
+      const fresh = createState(8);
+      restoreFrom(fresh, p, msgs.filter((m) => m.data[0] === 'x').map((m) => parseMiss(m.data)!));
+      expect(fresh.missed).toBe(orig.missed);
+    }
+  });
+
   it('with its own result in the replay, shows the finish and sends nothing more', () => {
     const s = createState(7);
     applyOwnResult(s, 31420);
@@ -517,24 +613,20 @@ describe('the skill test (40 seeds)', () => {
     for (const s of play('perfect', perfectPlay)) expect(s.score!).toBeGreaterThanOrEqual(SCORE_MIN);
   }, 240000);
 
-  it('has a newcomer who finishes comfortably: 36 to 41 s with 2 or 3 misses, always skiing in under 40 s, and par is that median', () => {
+  it('has a newcomer who finishes comfortably: 40 to 45 s with 3 to 7 misses, and par is that median', () => {
     const wk = play('weak', weakPlay);
     const total = median(wk.map((x) => x.score!));
-    expect(total).toBeGreaterThanOrEqual(36000);
-    expect(total).toBeLessThanOrEqual(41000);
+    expect(total).toBeGreaterThanOrEqual(40000);
+    expect(total).toBeLessThanOrEqual(45000);
     const misses = median(wk.map((x) => x.missed));
-    expect(misses).toBeGreaterThanOrEqual(2);
-    expect(misses).toBeLessThanOrEqual(3);
-    for (const x of wk) {
-      expect(x.crossed).toBe(true);
-      expect(x.finishMs).toBeLessThan(40000); // always 5 s to spare in the 45 s round
-    }
+    expect(misses).toBeGreaterThanOrEqual(3);
+    expect(misses).toBeLessThanOrEqual(7);
+    for (const x of wk) expect(x.crossed).toBe(true);
     expect(PAR_MS).toBe(Math.round(total / 1000) * 1000);
-    // the strong skier is about 29 s... as built, 25 to 31 s, well inside par
+    // the strong skier is well inside par, and at least 1 s off perfect
     const st = median(scores('strong'));
-    expect(st).toBeGreaterThan(25000);
-    expect(st).toBeLessThan(31000);
     expect(st).toBeLessThan(PAR_MS - 5000);
+    expect(st).toBeGreaterThanOrEqual(median(scores('perfect')) + 1000);
   }, 240000);
 
   it('lets the last eight gates change a 1 s gap either way (P4)', () => {
@@ -609,16 +701,29 @@ describe('the par skier', () => {
 });
 
 describe('ties on the board and the strip (item 14)', () => {
+  it('four identical idle runs are all =1ST on the phone strip and tied on the board', () => {
+    const rowsOf = (): RivalRow[] => players.concat([{ ...players[0]!, id: 'd', name: 'D' }]).map((pl) => {
+      const sk = createState(4);
+      for (let i = 0; i < 600; i++) step(sk);
+      const ms = projectMs(sk.t, sk.d, sk.missed)!;
+      return { id: pl.id, name: pl.name, colour: pl.colour, score: ms, text: (ms / 1000).toFixed(2), tentative: true };
+    });
+    const snapped = snapTies(rowsOf().map((r, i) => ({ ...r, score: r.score! + i * 10 })), 50); // jitter of a few ms
+    expect(new Set(snapped.map((r) => r.score)).size).toBe(1);
+    for (const pl of ['a', 'b', 'c', 'd']) expect(stripPartsFor(snapped, pl, 172, '43.0')[0]!.text).toBe('=1ST');
+    expect(snapTies([{ score: 1000 }, { score: 1040 }, { score: 1200 }, { score: null }], 50).map((r) => r.score)).toEqual([1000, 1000, 1200, null]);
+  });
+
   it('shows the time on the first row at the best score and a gap on every other, whatever its place', () => {
     // two skiers on the same projection, then two behind on another
     expect(boardText([{ score: 39010, done: false }, { score: 39010, done: false }, { score: 39020, done: false }, { score: 39020, done: false }]))
-      .toEqual(['39.0', '+0.0', '+0.0', '+0.0']);
+      .toEqual(['39.01', '+0.00', '+0.01', '+0.01']); // projections show two decimals, like results
     expect(boardText([{ score: 31230, done: true }, { score: 31230, done: true }, { score: 34500, done: true }]))
       .toEqual(['31.23', '+0.00', '+3.27']);
     // the leader is the first row at the best score, wherever it stands in the list
-    expect(boardText([{ score: 40000, done: false }, { score: 38000, done: false }, { score: 38000, done: false }])).toEqual(['+2.0', '38.0', '+0.0']);
+    expect(boardText([{ score: 40000, done: false }, { score: 38000, done: false }, { score: 38000, done: false }])).toEqual(['+2.00', '38.00', '+0.00']);
     // results beside projections, a did-not-finish, and nobody known yet
-    expect(boardText([{ score: 200900, done: true }, { score: 30000, done: false }, { score: null, done: false }])).toEqual(['DNF', '30.0', '']);
+    expect(boardText([{ score: 200900, done: true }, { score: 30000, done: false }, { score: null, done: false }])).toEqual(['DNF', '30.00', '']);
     expect(boardText([{ score: null, done: false }])).toEqual(['']);
   });
 

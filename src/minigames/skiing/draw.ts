@@ -99,6 +99,16 @@ function callout(c: C, cx: number, top: number, str: string, colour: string, sca
   return { x, y: top, w, h };
 }
 
+// A 1x line on a panel with a pixel arrow beside it (the font has only a right arrow): dir 1 points right, -1 left.
+function arrowNote(c: C, cx: number, top: number, str: string, colour: string, dir: 1 | -1): void {
+  const w = textWidth(str) + 6 + 10;
+  const x = clamp(Math.round(cx - w / 2), 1, PX_W - w - 1);
+  panel(c, x, top, w, 11);
+  const tx = dir === 1 ? x + 3 : x + 13;
+  text(c, str, tx, top + 2, { colour });
+  triangleSide(c, dir === 1 ? x + w - 7 : x + 7, top + 5, dir, colour, 2);
+}
+
 // A 1x line on a panel, centred on cx.
 function note(c: C, cx: number, top: number, str: string, colour: string): void {
   const w = textWidth(str) + 6;
@@ -272,16 +282,14 @@ function drawMe(c: C, v: PhoneView): void {
 
 // A rival's name tag (above its head) must never sit on your skier: hidden when it would touch your figure, or the rival
 // is within NAME_HIDE_U of you down the course.
-let myX = 90;
-let myD = 0;
-function tagOnMe(_c: C, x: number, y: number): boolean {
-  const tag = { x: x - 24, y: y - 41, w: 48, h: 11 };
-  const me = skierBox(myX / PX_PER_X);
-  const overlap = tag.x < me.x + me.w && tag.x + tag.w > me.x && tag.y < me.y + me.h && tag.y + tag.h > me.y;
-  return overlap || Math.abs((y - SKIER_Y) / PX_PER_D) < NAME_HIDE_U + 0 * myD;
+function tagOnMe(x: number, y: number, myXu: number): boolean {
+  const t = { x: x - 24, y: y - 41, w: 48, h: 11 };
+  const me = skierBox(myXu);
+  const overlap = t.x < me.x + me.w && t.x + t.w > me.x && t.y < me.y + me.h && t.y + t.h > me.y;
+  return overlap || Math.abs((y - SKIER_Y) / PX_PER_D) < NAME_HIDE_U;
 }
 
-function drawRival(c: C, r: RivalView, me: number, near: boolean, ghostClock: number): void {
+function drawRival(c: C, r: RivalView, me: number, near: boolean, ghostClock: number, myXu: number): void {
   const x = xPx(r.x);
   const y = yPx(r.d, me);
   const ramp = teamRamp(r.player.colour);
@@ -292,7 +300,7 @@ function drawRival(c: C, r: RivalView, me: number, near: boolean, ghostClock: nu
       character: r.player.character as never, colour: r.player.colour, anim: pv.anim,
       t: pv.anim === 'skiPushOff' || pv.anim === 'fall' || pv.anim === 'cheer' ? ghostClock % 900 : ghostClock, view: 'side', facing: pv.facing, ghost: true,
     });
-    if (near && !tagOnMe(c, x, y)) nameTag(c, x, y - 41, r.player.name.toUpperCase().slice(0, 6), r.player.colour);
+    if (near && !tagOnMe(x, y, myXu)) nameTag(c, x, y - 41, r.player.name.toUpperCase().slice(0, 6), r.player.colour);
   } else if (r.kind === 'marker' || r.kind === 'mark') {
     marker(c, x, y, r.player.colour);
     text(c, initial(r.player), x + 4, y - 3, { colour: ramp.dark, shadow: false });
@@ -305,7 +313,8 @@ function drawEdges(c: C, rivals: RivalView[]): void {
     const list = rivals.filter((r) => r.kind === 'edge' && (edge === 'top') === (r.gapMs < 0)).sort((a, b) => a.x - b.x);
     let nextX = 12;
     for (const r of list) {
-      const full = `${initial(r.player)} ${(Math.abs(r.gapMs) / 1000).toFixed(1)}s`;
+      const stand = r.standMs === null ? '--' : `${r.standMs >= 0 ? '+' : '-'}${(Math.abs(r.standMs) / 1000).toFixed(1)}`;
+      const full = `${r.player.name.toUpperCase().slice(0, 3)} ${stand}`;
       const wide = textWidth(full) + 14;
       const cx = clamp(xPx(r.x), 14, PX_W - 18);
       const y = edge === 'top' ? TOP + 2 : PX_H - 13;
@@ -458,7 +467,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const nearest = [...v.rivals].filter((r) => r.kind === 'figure').sort((a, b) => a.pace - b.pace).slice(0, 3);
   for (const r of v.rivals) {
     if (r.kind === 'edge') continue;
-    figs.push({ y: yPx(r.d, me), draw: () => drawRival(c, r, me, nearest.includes(r), v.clock) });
+    figs.push({ y: yPx(r.d, me), draw: () => drawRival(c, r, me, nearest.includes(r), v.clock, s.x) });
   }
   figs.sort((a, b) => a.y - b.y);
   for (const f of figs) f.draw();
@@ -474,13 +483,16 @@ export function drawPhone(c: C, v: PhoneView): void {
     drawGestureHint(c, 'hold-sides', 90, 262, v.clock, 'HOLD A SIDE TO TURN');
   }
   // One line of 1x words at a time, over the skier's head (course already skied): never over the gates ahead or the HUD
-  if (playing && v.finalGates) callout(c, 90, TOP + 3, 'FINAL GATES', PAL.yellow);
+  if (v.phase === 'ready') {
+    note(c, 90, NOTE_Y, Math.floor(v.clock / 1800) % 2 === 0 ? 'TURN AS YOU PASS A GATE' : 'LET GO: YOU STILL DRIFT', PAL.yellow);
+  } else if (playing && v.finalGates) callout(c, 90, TOP + 3, 'FINAL GATES', PAL.yellow);
+  else if (playing && v.netNote) note(c, 90, NOTE_Y, 'NETS SLOW YOU', PAL.bad);
   else if (playing && v.warn) {
-    const w = textWidth(v.warn.text) + 6;
+    const str = v.warn.kind === 'nets' ? 'NETS AHEAD' : 'TURN';
+    const w = textWidth(str) + 16;
     const cx = v.warn.side < 0 ? 12 + w / 2 : 166 - w / 2;
-    note(c, cx, NOTE_Y, v.warn.text, v.warn.text === 'NETS!' ? PAL.bad : PAL.yellow);
-  } else if (playing && v.netNote) note(c, 90, NOTE_Y, 'NETS SLOW YOU', PAL.bad);
-  else if (playing && v.tuckNote) note(c, 90, NOTE_Y, 'LET GO = TUCK = FASTER', PAL.yellow);
+    arrowNote(c, cx, NOTE_Y, str, v.warn.kind === 'nets' ? PAL.bad : PAL.yellow, v.warn.side);
+  } else if (playing && v.tuckNote) note(c, 90, NOTE_Y, 'LET GO = TUCK = FASTER', PAL.yellow);
   const boxes = playing || v.phase === 'over' ? drawLabels(c, s, now) : [];
   void boxes;
 

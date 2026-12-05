@@ -6,9 +6,10 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { PX_H, TOP, drawPhone, yPx, type RivalView } from './draw';
 import {
-  FINAL_GATE, FINISH_D, GATES, PAR_MS, PROJECT_SPEED, STRONG, WEAK_PERSON, STRONG_PERSON, applyOwnResult, createState, dnfScore, missMessage,
-  netsAhead, parseMiss, parseResult, personPolicy, poseCode, projectMs, resultMessage, resultSpec, resultText, setHold, sideOfPress, step,
-  strongPolicy, turnNow, type Hold, type PersonOpts, type StrongOpts,
+  FINAL_GATE, FINISH_D, GATES, PAR_MS, PROGRESS_EVERY_MS, PROJECT_SPEED, STRONG, WEAK_PERSON, STRONG_PERSON, applyOwnResult, catchUp, createState,
+  dnfScore, missMessage, netsAhead, parseMiss, parseProgress, parseResult, personPolicy, poseCode, progressMessage, projectMs, restoreFrom,
+  resultMessage, resultSpec, resultText, setHold, sideOfPress, snapTies, step, strongPolicy, turnPrompt, type Hold, type PersonOpts, type Progress,
+  type StrongOpts,
 } from './logic';
 
 declare global {
@@ -21,7 +22,10 @@ const FIGURES = 5;             // rival figures at once (and the par skier makes
 const TRAIL_MS = 800;
 const NOTE_MS = 3000;          // LET GO = TUCK = FASTER
 const FINAL_MS = 2000;
-const FINISH_HOLD_MS = 700;    // the finish card is shown this long before the result is handed in (the stage sees it first)
+const OWN_RING_MS = 600;       // own (t, d) kept this long: the phone ranks you from where you were GHOST_DELAY_MS ago, as the stage does
+const TIE_MS = 50;             // projected or real finish times this close are a tie (the strip says =1ST)
+const HINT_MS = 2000;
+const HINT_GATE_U = 200;
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
@@ -39,14 +43,16 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const ownMisses = new Set<number>();               // from the replay after a reload
       let ownResult: number | null = null;
       let sent = false;
-      let warn: { text: string; side: 1 | -1 } | null = null;
+      let warn: { kind: 'turn' | 'nets'; side: 1 | -1 } | null = null;
+      let latestP: Progress | null = null;              // my newest own 'p', for a reload
+      let restoring: boolean | null = null;             // null: not decided yet (first update)
+      let lastProgressAt = 0;
+      const ring: Array<{ t: number; d: number }> = [];
       let warnAt = -1e9;
       let tuckAt = -1;
       let finalAt = -1;
       let lastNext = 0;
       let netsAt = -1;
-      if (ctx.now() > 1500) s.everTurned = true; // a phone that reloads mid-run has already played: no teaching hint
-      let handIn: { at: number; score: number } | null = null;
 
       kit.input({
         // The side is decided where the press started; letting go (or the browser cancelling) tucks.
@@ -54,6 +60,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       });
 
       kit.onMessage((m) => {
+        const prog = parseProgress(m.data);
+        if (prog) {
+          if (m.from === ctx.me.id && (!latestP || prog.t >= latestP.t)) latestP = prog;
+          return;
+        }
         const score = parseResult(m.data);
         if (score !== null) {
           book.push(m);
@@ -78,19 +89,27 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
       // The strip and the board compare like with like: finish times, and for skiers still on the course the finish
       // time they are on for. Nobody whose distance is not known shows `--` and ranks last.
+      const ownDelayedD = (): number => {
+        const at = kit.t - GHOST_DELAY_MS;
+        let d = 0;
+        for (const r of ring) if (r.t <= at) d = r.d;
+        return d;
+      };
+      // The same numbers the stage uses: a projection from each skier's ghost distance (delayed), your own taken at the same
+      // delay, and a gap under TIE_MS is a tie. `raw` keeps the unsnapped scores for the edge chips' standings.
       const rows = (): RivalRow[] => {
         const now = kit.phase === 'playing' ? kit.t : 0;
         const proj = (d: number | undefined, missed: number): { score: number | null; text: string; tentative: boolean } => {
           const ms = d === undefined ? null : projectMs(now, d, missed);
-          return ms === null ? { score: null, text: '', tentative: false } : { score: ms, text: (ms / 1000).toFixed(1), tentative: true };
+          return ms === null ? { score: null, text: '', tentative: false } : { score: ms, text: (ms / 1000).toFixed(2), tentative: true };
         };
         const alone = ctx.players.length <= 1;
-        return ctx.players.map((player) => {
+        const out: RivalRow[] = ctx.players.map((player) => {
           const r = book.get(player.id);
           let v: { score: number | null; text: string; tentative?: boolean };
           if (r) v = { score: r.score, text: r.text };
           else if (player.id === ctx.me.id) {
-            v = s.score !== null ? { score: s.score, text: resultText(s.score) } : proj(s.d, s.missed);
+            v = s.score !== null ? { score: s.score, text: resultText(s.score) } : proj(alone ? s.d : ownDelayedD(), s.missed);
             if (alone && v.score !== null && v.tentative) v.text = `PROJ ${v.text}`;
           } else v = proj(rivalState(player.id)?.d, misses.get(player.id) ?? 0);
           return {
@@ -98,12 +117,15 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             ...(v.tentative ? { tentative: true } : {}),
           };
         });
+        return snapTies(out, TIE_MS);
       };
 
       // What the phone shows of every rival, once per frame: the five nearest on the screen as dithered skiers, the
       // other on-screen skiers as markers, skiers off the screen as edge markers, finished skiers as a mark at the line.
       const rivalViews = (): RivalView[] => {
         const now = kit.t;
+        const rowList = rows();
+        const mine = rowList.find((r) => r.id === ctx.me.id)?.score ?? null;
         const views: RivalView[] = rivalPlayers.map((player) => {
           const done = book.get(player.id);
           const g = rivalState(player.id);
@@ -113,9 +135,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           if (!tr) trails.set(player.id, (tr = []));
           if (g && !done && (tr.length === 0 || tr[tr.length - 1]!.d !== d)) tr.push({ t: now, x, d });
           while (tr.length > 0 && now - tr[0]!.t > TRAIL_MS) tr.shift();
+          const theirs = rowList.find((r) => r.id === player.id)?.score ?? null;
           return {
             player, x, d, code: done && done.score < 200000 ? 6 : g?.code ?? 4, finished: !!done, kind: 'marker' as const,
             trail: tr.map((p) => ({ x: p.x, d: p.d })), gapMs: ((d - s.d) / PROJECT_SPEED) * 1000, pace: 0,
+            standMs: mine === null || theirs === null ? null : theirs - mine,
           };
         });
         const onScreen = (v: RivalView): boolean => {
@@ -153,23 +177,38 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           if (ownResult !== null && !s.finished) {
             // A reload after the run was over: the result is already out; show it and send nothing more.
             applyOwnResult(s, ownResult);
-            sent = true;
+            sent = true; // already out: handIn sends nothing
             kit.progress(1);
             kit.finish(ownResult);
             return;
           }
-          if (handIn && t >= handIn.at) {
-            kit.progress(1);
-            kit.finish(handIn.score);
-            handIn = null;
-            return;
+          if (restoring === null) restoring = latestP !== null;
+          if (restoring && latestP) {
+            // A reload: until the shared clock reaches my newest 'p', nothing is simulated (no input is known);
+            // then the run is rebuilt from it and carried on with no input to now.
+            if (t < latestP.t) return;
+            restoreFrom(s, latestP, ownMisses);
+            restoring = false;
+            lastProgressAt = Math.floor(t / PROGRESS_EVERY_MS);
+            for (const e of catchUp(s, t)) {
+              if (e.kind === 'miss' && !ownMisses.has(e.gate)) {
+                ownMisses.add(e.gate);
+                kit.send(missMessage(e.gate));
+              } else if (e.kind === 'finish' || e.kind === 'timeup') {
+                kit.progress(Math.min(1, s.d / FINISH_D));
+                kit.finish(e.score);
+                return;
+              }
+            }
           }
-          if (handIn) return;
           const events = step(s);
           if (!s.finished) kit.ghosts.publish(s.x, s.d, poseCode(s));
+          ring.push({ t: s.t, d: s.d });
+          while (ring.length > 0 && s.t - ring[0]!.t > OWN_RING_MS) ring.shift();
           for (const e of events) {
             if (e.kind === 'miss') {
               if (!ownMisses.has(e.gate)) kit.send(missMessage(e.gate));
+              ownMisses.add(e.gate);
               try {
                 navigator.vibrate?.(30);
               } catch {
@@ -178,14 +217,15 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             } else if (e.kind === 'net') {
               if (netsAt < 0) netsAt = t;
             } else if (e.kind === 'finish' || e.kind === 'timeup') {
-              if (!sent) {
-                sent = true;
-                kit.send(resultMessage(e.score));
-              }
               kit.progress(Math.min(1, s.d / FINISH_D));
-              if (e.kind === 'finish') handIn = { at: t + FINISH_HOLD_MS, score: e.score };
-              else kit.finish(e.score);
+              kit.finish(e.score); // the kit hands the result in through handIn below, with nothing held back
+              return;
             }
+          }
+          const slot = Math.floor(s.t / PROGRESS_EVERY_MS);
+          if (slot > lastProgressAt && !s.finished) {
+            lastProgressAt = slot;
+            kit.send(progressMessage(s));
           }
           if (s.next !== lastNext) {
             if (s.next === 1 && tuckAt < 0) tuckAt = t;
@@ -195,8 +235,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           if (!s.finished && t - warnAt >= 120) {
             warnAt = t;
             const net = netsAhead(s, s.gates, s.hold);
-            const turn = net === 0 ? turnNow(s, s.gates, s.hold) : 0;
-            warn = net !== 0 ? { text: 'NETS!', side: net } : turn !== 0 ? { text: 'TURN NOW', side: turn } : null;
+            const turn = net === 0 ? turnPrompt(s, s.gates, s.hold) : 0;
+            warn = net !== 0 ? { kind: 'nets', side: net } : turn !== 0 ? { kind: 'turn', side: turn } : null;
           }
           if (!s.finished && Math.floor(t / 250) !== Math.floor((t - 1000 / 60) / 250)) kit.progress(Math.min(1, s.d / FINISH_D));
           for (const [id, at] of dropAt) {
@@ -210,7 +250,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         draw(c, f) {
           const clock = ctx.now() + 10000; // runs in the countdown too
           const playing = f.phase === 'playing' && !s.finished;
-          const hint = f.phase === 'ready' || (playing && !s.everTurned); // the countdown, and until the first turn
+          const nextGate = s.gates[s.next];
+          // The HOLD boxes and LEFT/RIGHT: the countdown, then until 2 s after go or the next gate is within 200 u.
+          const hint = f.phase === 'ready' || (playing && f.t < HINT_MS && (!nextGate || nextGate.d - s.d >= HINT_GATE_U));
           drawPhone(c, {
             s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(), hint,
             warn: playing ? warn : null,
@@ -219,6 +261,13 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             finalGates: finalAt >= 0 && f.t - finalAt < FINAL_MS,
             par: true, parText: (PAR_MS / 1000).toFixed(1),
           });
+        },
+
+        // The kit's hand-in (a finish or time-up): the round's last message, so the stage has it before the reveal.
+        handIn(score) {
+          if (sent) return;
+          sent = true;
+          kit.send(resultMessage(score));
         },
 
         // At time-up (if the last step has not already said): the did-not-finish score.

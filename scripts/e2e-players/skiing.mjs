@@ -1,8 +1,7 @@
 // skiing: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // Slalom: hold the left or right half to carve, let go to tuck. 'good' skis like the skill test's strong skier: it asks the
 // game's own controller (window.__skiing.makeStrong(): looks 450 u ahead, cuts the line, reacts 150 ms late) what to
-// hold. 'poor' skis like the skill test's newcomer (the game's makeWeak(): notices each gate 150 +- 40 ms late (the skill test's newcomer takes 300 +- 80, but the
-// harness's touch events add their own delay and a real-time newcomer then loses to the idle player on some courses),
+// hold. 'poor' skis like the skill test's newcomer (the game's makeWeak(): starts each turn 300 +- 80 ms after passing a gate,
 // aims at the centre with an error of 15 u, starts late). 'idle' never touches the screen (it tucks straight down the
 // middle and misses most gates; the phone still sends its result when it crosses the line).
 //
@@ -53,7 +52,7 @@ export async function play({ role }) {
   // reaction times and aim errors) decide once per 1/60 s game step; the step count comes from the game's clock, d.t(), not
   // from the wall clock, so a slow or busy page changes what the player does as little as it can.
   const STEP = 1000 / 60;
-  const policy = role === 'good' ? dbg().makeStrong() : dbg().makeWeak({ reactMs: 150, reactSd: 40 }); // the harness's own touch delay is on top of its reaction
+  const policy = role === 'good' ? dbg().makeStrong() : dbg().makeWeak(); // the newcomer's own 300 +- 80 ms (the kit stamps a press at the event's own time)
   let lastT = -1;
   let want = 0;
   while (!T.gone() && Date.now() < deadline) {

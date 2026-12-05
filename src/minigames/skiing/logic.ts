@@ -512,6 +512,19 @@ export function projectMs(nowMs: number, d: number, missed: number): number | nu
   return Math.round(nowMs + ((FINISH_D - Math.min(FINISH_D, d)) / PROJECT_SPEED) * 1000 + MISS_MS * missed);
 }
 
+// Scores within `within` ms of the first of their group are one tie: each takes the group's first score (the lowest), so
+// the strip and the chips read them as equal. Rows keep their order; nobody without a score changes.
+export function snapTies<T extends { score: number | null }>(rows: T[], within: number): T[] {
+  const order = rows.map((r, i) => ({ i, s: r.score })).filter((x): x is { i: number; s: number } => x.s !== null).sort((a, b) => a.s - b.s || a.i - b.i);
+  const snapped = new Map<number, number>();
+  let first = 0;
+  order.forEach((x, k) => {
+    if (k === 0 || x.s - first > within) first = x.s;
+    snapped.set(x.i, first);
+  });
+  return rows.map((r, i) => (snapped.has(i) ? { ...r, score: snapped.get(i)! } : r));
+}
+
 // The stage board's score text, row by row (in the order the rows are given): the first row at the best score shows the
 // time, every other row its gap to it, whatever its place (a tie reads +0.00); a projection to a tenth, a result to a
 // hundredth; a did-not-finish says DNF; nobody known shows nothing.
@@ -523,7 +536,7 @@ export function boardText(rows: ReadonlyArray<{ score: number | null; done: bool
   return rows.map((r, i) => {
     if (r.score === null) return '';
     if (r.done && r.score >= DNF_BASE) return 'DNF';
-    const dp = r.done ? 2 : 1;
+    const dp = 2;
     return i === leader ? (r.score / 1000).toFixed(dp) : `+${(Math.max(0, r.score - best) / 1000).toFixed(dp)}`;
   });
 }
