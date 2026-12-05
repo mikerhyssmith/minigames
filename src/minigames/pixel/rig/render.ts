@@ -227,7 +227,11 @@ export function alongColour(tex: StripTexture, frac: number): ColourName {
   return col;
 }
 
-const NUMBER_GLYPH = ['###', '..#', '.#.']; // a "7": the 3 x 3 number on a bib or a shirt
+// the 3 x 3 number on a bib or a shirt, digits 0 to 9 (a texture's `number`, default 7)
+const NUMBER_GLYPHS: readonly (readonly string[])[] = [
+  ['###', '#.#', '###'], ['.#.', '.#.', '.#.'], ['##.', '.#.', '.##'], ['##.', '.##', '##.'], ['#.#', '###', '..#'],
+  ['.##', '.#.', '##.'], ['#..', '##.', '###'], ['###', '..#', '.#.'], ['.##', '###', '##.'], ['###', '###', '..#'],
+];
 
 interface Ctx {
   r: Raster;
@@ -265,7 +269,7 @@ function drawStrip(
           const gx = p.across - Math.floor((w - 3) / 2);
           const gy = row - 2;
           if (tex.pattern === 'bib' && p.across >= 1 && p.across <= w - 2 && row >= 1 && row <= 5) name = 'snow';
-          if (gx >= 0 && gx < 3 && gy >= 0 && gy < 3 && NUMBER_GLYPH[gy]![gx] === '#') name = tex.pattern === 'bib' ? (tex.patternColour ?? 'ink') : pc;
+          if (gx >= 0 && gx < 3 && gy >= 0 && gy < 3 && (NUMBER_GLYPHS[Math.abs(Math.floor(tex.number ?? 7)) % 10]!)[gy]![gx] === '#') name = tex.pattern === 'bib' ? (tex.patternColour ?? 'ink') : pc;
           break;
         }
       }

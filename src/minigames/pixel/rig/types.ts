@@ -117,6 +117,8 @@ export interface StripTexture {
   // 'pinstripe' = 1 px lines along, 'bib' = white patch with a 3x3 number, 'number' = number only.
   pattern?: 'hoops' | 'pinstripe' | 'sideStripe' | 'bib' | 'number' | 'zip';
   patternColour?: PalName | 'teamLight' | 'teamMid' | 'teamDark';
+  // 'bib' / 'number': the shirt number to draw, one digit 0 to 9 (a 3 x 3 glyph). Default 7.
+  number?: number;
 }
 
 export interface CharacterDef {
