@@ -114,12 +114,14 @@ const bTryDive = anim([
 
 // football keeper: gloves up, set wide; dives to screen left (mirror for right)
 const bKeeperSet = fp({ chest: [16, 13], hip: [16, 21], head: [16, 8], rh: [23, 14], lh: [9, 14], rf: [22, G], lf: [10, G], elbowR: [1, 0.6], elbowL: [-1, 0.6], kneeR: [1, 0], kneeL: [-1, 0], props: [gloves()] });
-function dive(take: number, stretch: number, dyS: number, dxS = -2): Anim {
+function dive(take: number, reach: number, shift: [number, number], hold: number): Anim {
+  // take-off, then a held reach that differs per height, then the landing
   return anim([
     rotatePose(bStand, take, HIPC, [-1, 1]),
-    rotatePose(bStand, stretch, HIPC, [dxS, dyS]),
+    rotatePose(bStand, reach, HIPC, shift),
+    rotatePose(bStand, reach, HIPC, [shift[0] - 1, shift[1]]),
     rotatePose(bStand, -90, HIPC, [-3, 8]),
-  ], [90, 220, 800], false);
+  ], [90, 220, hold, 700], false);
 }
 const keeperJump = anim([
   fp({ chest: [16, 14], hip: [16, 21], head: [16, 9], rh: [21, 12], lh: [11, 12], rf: [20, G], lf: [12, G], props: [gloves()] }),
@@ -238,9 +240,9 @@ export const BACK: Partial<Record<AnimName, Anim>> = {
   getUp: bGetUp,
   tryDive: bTryDive,
   keeperSet: anim([bKeeperSet], 500, true),
-  keeperDiveLow: dive(-35, -82, 8),
-  keeperDiveMid: dive(-30, -55, 2),
-  keeperDiveHigh: dive(-20, -32, -1, -1),
+  keeperDiveLow: dive(-50, -88, [-3, 8], 300),
+  keeperDiveMid: dive(-40, -90, [-3, -3], 400),
+  keeperDiveHigh: dive(-20, -28, [-1, -3], 400),
   keeperJump,
   keeperDown,
   batStance: bBatStance,

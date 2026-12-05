@@ -7,6 +7,7 @@ import { CHARACTERS, type CharacterId } from '../../../shared/characters';
 import { CharacterSprite } from '../../../ui/character';
 import { PAL } from '../palette';
 import { CHARACTER_DEFS } from '../characters';
+import { renderScene } from './scenes';
 import { animLength, drawCharacter, resolveAnim } from './render';
 import type { Anim, AnimName, PropKind } from './types';
 
@@ -70,6 +71,8 @@ function drawAt(c: CanvasRenderingContext2D, o: Live, t: number): void {
 
 export function renderCharacterGallery(el: HTMLElement): void {
   const q = new URLSearchParams(location.search);
+  const sc = q.get('scene');
+  if (sc) { renderScene(el, sc); return; }
   let scale = Math.max(1, Math.min(8, Number(q.get('scale')) || 2));
   let silhouette = q.get('silhouette') === '1';
   let only = q.get('only') ?? '';

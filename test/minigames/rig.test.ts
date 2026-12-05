@@ -163,3 +163,38 @@ describe('signature waves', () => {
     }
   });
 });
+
+describe('views, far size, handAt', () => {
+  const ids = [...CHARACTER_IDS, 'npc' as const];
+  it('rasterises every character in back view, and the NPC in front view, within the buffer', () => {
+    for (const id of ids) {
+      for (const view of ['back', 'front'] as const) {
+        for (const name of ['idle', 'run', 'cheer', 'slump', 'fall', 'keeperDiveLow', 'keeperDiveMid', 'keeperDiveHigh'] as AnimName[]) {
+          const a = resolveAnim(name, id, view);
+          expect(a.frames.length).toBeGreaterThan(0);
+          for (const p of a.frames) {
+            const r = rasterise(getCharacterDef(id), p, '#ff5a5f', 'right', undefined, false, view);
+            expect(r.w).toBe(BUF);
+          }
+        }
+      }
+    }
+  });
+  it('the three dives end in different places', async () => {
+    const { resolveAnim: ra } = await import('../../src/minigames/pixel/rig/render');
+    const hold = (n: AnimName) => ra(n, 'footballer', 'back').frames[2]!.hip[1];
+    expect(new Set([hold('keeperDiveLow'), hold('keeperDiveMid')]).size).toBe(2);
+  });
+  it('handAt mirrors x in the front view', async () => {
+    const { handAt } = await import('../../src/minigames/pixel/rig/render');
+    const b = handAt('idle', 0, 'back');
+    const f = handAt('idle', 0, 'front');
+    expect(f.front[0]).toBe(32 - b.front[0]);
+    expect(f.front[1]).toBe(b.front[1]);
+  });
+  it('far and normal sprites do not share a cache key', () => {
+    const p = ANIMS.idle.frames[0]!;
+    const k = (size: 'far' | 'normal') => cacheKey('rugby', p, '#ff5a5f', 'right', undefined, false, 'back', size);
+    expect(k('far')).not.toBe(k('normal'));
+  });
+});
