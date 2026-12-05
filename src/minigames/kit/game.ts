@@ -21,7 +21,9 @@ export interface Game {
   // kit.finish(score) here when the player is done; no more steps follow.
   update(dtMs: number, t: number): void;
   // Draw the current state. Called every animation frame, and once on every
-  // phase change and resize. c is in logical units (360 x 640), already clipped.
+  // phase change and resize. c is in logical units (360 x 640), already clipped;
+  // in pixel mode (mountGame's { pixel: true }) it is a 180 x 320 art-pixel
+  // buffer, smoothing off (input and ghosts stay in logical units; see toPx).
   draw(c: CanvasRenderingContext2D, f: Frame): void;
   // The score if time runs out (end() returns it unless finish already ran).
   score(): number;
@@ -56,6 +58,7 @@ export function mountGame(
   container: HTMLElement,
   ctx: MinigameContext,
   build: (kit: Kit) => Game,
+  opts: { pixel?: boolean } = {},
 ): MinigameInstance {
   let game: Game;
   let raf = 0;
@@ -95,7 +98,7 @@ export function mountGame(
     },
   });
 
-  const arena = createArena(container, () => render());
+  const arena = createArena(container, () => render(), { pixel: opts.pixel });
 
   const render = (): void => {
     if (destroyed) return;

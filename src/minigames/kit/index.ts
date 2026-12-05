@@ -3,6 +3,7 @@
 
 export { mountGame, AFTERGLOW_MS, type Game, type Kit, type Frame } from './game';
 export { type Arena } from './arena';
+export { toPx, PX_W, PX_H } from '../pixel/canvas';
 export { type InputHandlers } from './input';
 export { ARENA_W, ARENA_H, clamp, type Point } from './geometry';
 export { STEP_MS, type Phase } from './session';
