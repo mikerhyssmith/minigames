@@ -22,7 +22,7 @@ export { pedalFeet } from './geometry';
 
 // The buffer is the 32 x 32 frame plus padding all round, so a swung bat or a
 // raised stick can leave the frame.
-export const PAD = 8;
+export const PAD = 12;
 export const BUF = FRAME + PAD * 2;
 
 // ---------------------------------------------------------------- frame selection

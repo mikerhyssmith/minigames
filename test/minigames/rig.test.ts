@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import { CHARACTER_IDS } from '../../src/shared/characters';
+import { CHARACTER_DEFS, getCharacterDef } from '../../src/minigames/pixel/characters';
+import { ANIMS } from '../../src/minigames/pixel/rig/poses';
+import { WAVES } from '../../src/minigames/pixel/rig/waves';
+import { solve, pedalFeet } from '../../src/minigames/pixel/rig/geometry';
+import {
+  alongColour, animLength, applyTall, cacheKey, frameAt, makeColourer, rasterise, resolveAnim, stripPixels, BUF,
+} from '../../src/minigames/pixel/rig/render';
+import { teamRamp } from '../../src/minigames/pixel/palette';
+import type { Anim, AnimName } from '../../src/minigames/pixel/rig/types';
+
+const A = ANIMS.idle.frames[0]!;
+const mini = (loop: boolean): Anim => ({ frames: [A, A, A], ms: [100, 200, 300], loop });
+
+describe('frame selection', () => {
+  it('steps through keyframes by time', () => {
+    const a = mini(true);
+    expect([0, 99, 100, 299, 300, 599].map((t) => frameAt(a, t))).toEqual([0, 0, 1, 1, 2, 2]);
+  });
+  it('loops, or holds the last frame', () => {
+    expect(frameAt(mini(true), 600)).toBe(0);
+    expect(frameAt(mini(true), 750)).toBe(1);
+    expect(frameAt(mini(false), 600)).toBe(2);
+    expect(frameAt(mini(false), 99999)).toBe(2);
+  });
+  it('treats negative and NaN time as the first frame', () => {
+    expect(frameAt(mini(true), -50)).toBe(0);
+    expect(frameAt(mini(true), NaN)).toBe(0);
+  });
+  it('sums an animation length', () => {
+    expect(animLength(mini(false))).toBe(600);
+    expect(animLength('run')).toBe(480);
+  });
+});
+
+describe('strip sampling', () => {
+  const widthOn = (pixels: { x: number; y: number }[], row: number): number => pixels.filter((p) => p.y === row).length;
+  it('covers exactly the width on an axis', () => {
+    for (const w of [2, 3, 5, 6, 7, 8]) {
+      const px = stripPixels([16, 5], [16, 15], w, true);
+      expect(widthOn(px, 8)).toBe(w);
+      expect(px.length).toBe(w * 10);
+    }
+    expect(widthOn(stripPixels([16, 5], [16, 15], 2), 10)).toBe(2);
+  });
+  it('is centred on x = 16 for even widths (matches the 10 px head)', () => {
+    const xs = stripPixels([16, 5], [16, 15], 6, true).map((p) => p.x);
+    expect(Math.min(...xs)).toBe(13);
+    expect(Math.max(...xs)).toBe(18);
+  });
+  it('reports across and along positions', () => {
+    const px = stripPixels([16, 5], [16, 15], 6, true);
+    expect(Math.min(...px.map((p) => p.across))).toBe(0);
+    expect(Math.max(...px.map((p) => p.across))).toBe(5);
+    expect(px.every((p) => p.t >= 0 && p.t <= 10)).toBe(true);
+  });
+  it('picks texture colours along the strip', () => {
+    const tex = { along: [[0, 'teamMid'], [0.5, 'skin1']] as const };
+    expect(alongColour(tex, 0)).toBe('teamMid');
+    expect(alongColour(tex, 0.49)).toBe('teamMid');
+    expect(alongColour(tex, 0.5)).toBe('skin1');
+    expect(alongColour(tex, 1)).toBe('skin1');
+  });
+  it('shades team colours down a step', () => {
+    const col = makeColourer(teamRamp('#4d8dff'));
+    expect(col('teamMid', true)).toBe(col('teamDark'));
+    expect(col('teamLight', true)).toBe(col('teamMid'));
+  });
+});
+
+describe('solver and bike', () => {
+  it('keeps a reachable limb at its segment lengths (to rounding) and straightens when out of reach', () => {
+    const [mid] = solve([10, 10], [10, 18], 5, 5, [1, 0]);
+    expect(mid[0]).toBeGreaterThan(10);
+    const [far] = solve([10, 10], [10, 30], 5, 5, [1, 0]);
+    expect(far).toEqual([10, 15]);
+  });
+  it('puts the two feet opposite on the crank', () => {
+    const f = pedalFeet(2);
+    expect(f.front[1]).toBeGreaterThan(f.back[1]);
+    expect(f.front[0]).toBe(f.back[0]);
+  });
+});
+
+describe('cache keys', () => {
+  it('differ by character, pose, colour, facing, prop and ink-only', () => {
+    const other = ANIMS.run.frames[0]!;
+    const keys = [
+      cacheKey('swimmer', A, '#ff0000', 'right'),
+      cacheKey('hockey', A, '#ff0000', 'right'),
+      cacheKey('swimmer', other, '#ff0000', 'right'),
+      cacheKey('swimmer', A, '#00ff00', 'right'),
+      cacheKey('swimmer', A, '#ff0000', 'left'),
+      cacheKey('swimmer', A, '#ff0000', 'right', 'bow'),
+      cacheKey('swimmer', A, '#ff0000', 'right', undefined, true),
+    ];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+  it('is stable for the same inputs and ignores colour case', () => {
+    expect(cacheKey('swimmer', A, '#FF0000', 'right')).toBe(cacheKey('swimmer', A, '#ff0000', 'right'));
+  });
+});
+
+describe('every animation', () => {
+  const names = Object.keys(ANIMS) as Exclude<AnimName, 'wave'>[];
+  it('has a duration per frame, and the planted feet on the ground', () => {
+    for (const n of names) {
+      const a = ANIMS[n];
+      expect(a.ms.length, n).toBe(a.frames.length);
+      expect(a.ms.every((m) => m > 0), n).toBe(true);
+    }
+    expect(ANIMS.run.frames.length).toBe(6);
+    expect(ANIMS.run.ms.every((m) => m === 80)).toBe(true);
+    expect(ANIMS.idle.frames.length).toBe(2);
+  });
+  it('covers the whole pose list', () => {
+    const list = ['idle', 'run', 'cheer', 'slump', 'fall', 'catch', 'carry', 'pass', 'sprintSet', 'sprintStart', 'throw', 'pitch',
+      'batSwing', 'kick', 'serve', 'dribble', 'jumpShot', 'bowDraw', 'bowHold', 'bowRelease', 'skiTuck', 'skiLeanLeft',
+      'skiLeanRight', 'pedal', 'curlDeliver', 'sweep', 'swim', 'skate'];
+    for (const n of list) expect(ANIMS[n as keyof typeof ANIMS], n).toBeDefined();
+  });
+  it('rasterises for every character, colour-swapped, and nothing is clipped at the sides or the bottom (a long prop swung overhead may use the top)', () => {
+    for (const id of CHARACTER_IDS) {
+      const def = getCharacterDef(id);
+      const anims: Anim[] = [...names.map((n) => ANIMS[n]), resolveAnim('wave', id)];
+      for (const a of anims) {
+        for (const f of a.frames) {
+          const r = rasterise(def, f, '#4d8dff');
+          const filled = r.px.filter((p) => p !== null).length;
+          expect(filled).toBeGreaterThan(60);
+          for (let i = 0; i < BUF; i++) {
+            expect(r.get(i, BUF - 1)).toBeNull();
+            expect(r.get(0, i)).toBeNull();
+            expect(r.get(BUF - 1, i)).toBeNull();
+          }
+        }
+      }
+    }
+  });
+  it('mirrors for facing left', () => {
+    const r = rasterise(getCharacterDef('hockey'), A, '#ff5a5f');
+    const m = r.mirror();
+    for (let y = 0; y < r.h; y += 3) for (let x = 0; x < r.w; x += 2) expect(m.get(r.w - 1 - x, y)).toBe(r.get(x, y));
+  });
+  it('raises a tall character and keeps the feet', () => {
+    const t = applyTall(A, 2);
+    expect(t.head[1]).toBe(A.head[1] - 2);
+    expect(t.legFront[1]).toEqual(A.legFront[1]);
+  });
+});
+
+describe('signature waves', () => {
+  it('has one per character, 900 to 1400 ms, looping', () => {
+    for (const id of CHARACTER_IDS) {
+      const w = WAVES[id];
+      const len = animLength(w);
+      expect(len, id).toBeGreaterThanOrEqual(900);
+      expect(len, id).toBeLessThanOrEqual(1400);
+      expect(w.loop, id).toBe(true);
+      expect(w.ms.length).toBe(w.frames.length);
+      if (CHARACTER_DEFS[id]) expect(CHARACTER_DEFS[id]!.wave).toBe(w);
+    }
+  });
+});

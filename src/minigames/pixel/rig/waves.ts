@@ -23,12 +23,12 @@ function swimmerWave(): Anim {
     const a = -90 + 45 * k;
     const hand = (deg: number): XY => {
       const r = (deg * Math.PI) / 180;
-      return [Math.round(20 + 7 * Math.cos(r)), Math.round(14 + 7 * Math.sin(r))];
+      return [Math.round(18 + 8 * Math.cos(r)), Math.round(13 + 8 * Math.sin(r))];
     };
     const hint = (deg: number): XY => [0, Math.sin((deg * Math.PI) / 180) >= 0.2 ? 1 : -1];
     frames.push(pose({
-      chest: [20, 13], hip: [14, 19], head: [24, 9], headTurn: k % 4 === 3 ? 0 : 1,
-      hf: hand(a), hb: hand(a + 180), ff: [19, G], fb: [11, G],
+      chest: [18, 12], hip: [15, 19], head: [20, 7], headTurn: k % 4 === 3 ? 0 : 1,
+      hf: hand(a), hb: hand(a + 180), ff: [19, G], fb: [12, G],
       elbowF: hint(a), elbowB: hint(a + 180), kneeF: [1, 0.2], kneeB: [1, 0.2],
     }));
   }
@@ -105,7 +105,7 @@ function archerWave(): Anim {
   const rel = fromAnim('bowRelease', 0);
   const flight = (x: number): Pose => ({ ...fromAnim('bowRelease', 1), props: [{ kind: 'bow', hand: 'front', dir: 1 }, { kind: 'arrow', hand: 'front', dir: 0, at: [x, 11] }] });
   return loopAnim(
-    [fromAnim('bowDraw', 0), fromAnim('bowDraw', 1), fromAnim('bowDraw', 2), fromAnim('bowHold', 1), rel, flight(32), fromAnim('bowRelease', 1)],
+    [fromAnim('bowDraw', 0), fromAnim('bowDraw', 1), fromAnim('bowDraw', 2), fromAnim('bowHold', 1), rel, flight(30), fromAnim('bowRelease', 1)],
     [140, 140, 200, 360, 90, 100, 300],
   );
 }
@@ -123,7 +123,7 @@ function cyclistWave(): Anim {
     const f = pedalFeet(k);
     frames.push(pose({
       chest: [13, 9], hip: [11, 16], head: [14, 4],
-      hf: [19, 3], hb: [8, 2], ff: f.front, fb: f.back,
+      hf: [22, 3], hb: [4, 3], ff: f.front, fb: f.back,
       elbowF: [1, 0], elbowB: [-1, 0], kneeF: [1, -0.5], kneeB: [1, -0.5],
       bike: { crank: k },
     }));
@@ -162,7 +162,7 @@ function hoopsWave(): Anim {
   const d = ANIMS.dribble.frames;
   const j = ANIMS.jumpShot.frames;
   const frames = [d[0]!, d[1]!, d[2]!, d[3]!, d[0]!, d[1]!, d[2]!, d[3]!, j[0]!, j[1]!, j[2]!, j[3]!];
-  return loopAnim(frames, [90, 90, 90, 90, 90, 90, 90, 90, 140, 100, 200, 280]);
+  return loopAnim(frames, [85, 85, 85, 85, 85, 85, 85, 85, 140, 100, 200, 260]);
 }
 
 export const WAVES: Record<CharacterId, Anim> = {

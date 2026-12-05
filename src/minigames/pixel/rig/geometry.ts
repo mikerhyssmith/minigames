@@ -31,7 +31,7 @@ export function solve(root: XY, end: XY, upper: number, lower: number, hint: XY)
   const ex = dx / d;
   const ey = dy / d;
   if (d >= upper + lower) {
-    const k = upper / (upper + lower);
+    const k = upper / d;
     return [[Math.round(root[0] + dx * k), Math.round(root[1] + dy * k)], end];
   }
   const a = (upper * upper - lower * lower + d * d) / (2 * d);
