@@ -565,10 +565,12 @@ function drawSkisFlat(ctx: Ctx, pose: Pose): void {
     const m = Math.hypot(dx, dy) || 1;
     dx /= m;
     dy /= m;
-    const tail: XY = [ax - dx * 2, ay + 2 - dy * 2];
-    const tip: XY = [ax + dx * 14, ay + dy * 14];
-    for (const p of stripPixels(tail, tip, 3, true)) {
-      const dark = lean === 0 ? p.across !== 1 : lean > 0 ? p.across >= 1 : p.across <= 1;
+    const side = ax >= pose.hip[0] ? 1 : -1;
+    const ox = side; // the ski sits a pixel outside the boot so it shows beside the leg
+    const tail: XY = [ax + ox - dx * 2, ay + 2 - dy * 2];
+    const tip: XY = [ax + ox + dx * 14, ay + dy * 14];
+    for (const p of stripPixels(tail, tip, 4, true)) {
+      const dark = lean === 0 ? p.across === 0 || p.across === 3 : lean > 0 ? p.across >= 2 : p.across <= 1;
       let name: ColourName = dark ? 'charcoal' : 'orange';
       if (p.t > p.len - 2) name = 'gold';
       put(ctx, p.x, p.y, ctx.col(name));
