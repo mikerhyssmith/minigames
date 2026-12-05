@@ -607,8 +607,9 @@ arrows flying in; below it the shooting line, every archer drawing and
 releasing (from the draw messages); leaderboard; header `Arrow 4 of 6`.
 
 **Channel.** Normal `['n', arrow]` when the player starts to draw (the stage
-animates their archer) and `['r', arrow, ring, x, y]` when it lands (x, y
-relative to the centre, whole units).
+animates their archer) and `['r', arrow, ring, x, y, total]` when it lands
+(x, y relative to the centre, whole units; the score is computed from the
+whole-unit impact so the stage gets the same number).
 
 **One player and twelve.** Solo: par 42. Twelve: up to 72 arrows on a face;
 arrows from earlier ends fade to 40% on the phone.
@@ -701,35 +702,38 @@ take you from here on the stamina you have. A lap counter. Rivals: ghost
 riders on the same track at their distances (on screen when close, edge
 markers when not). Rival strip.
 
-**How a round unfolds.** Act one (0 to 24 s, two laps): follow the pacer.
+**How a round unfolds.** Act one (two laps, about 25 s): follow the pacer.
 In the zone you draft: stamina refills. Too far back you lose time and
 stamina refills slowly; too close (overlapping wheels) you wobble and lose
 speed for 0.8 s (`TOUCHED WHEELS`). The pacer surges and eases on a seeded
-pattern; it stands up on the pedals 0.6 s before a surge (the tell). Act two
-(from 24 s, `BELL LAP`): the pacer pulls off and the last lap is yours;
+pattern; a puff of exhaust and `!` over the derny 0.6 s before a surge are
+the tell. Act two (from the bell, when the pacer completes its second lap,
+`BELL LAP`): the pacer pulls off and the last lap is yours;
 holding drains stamina, and at zero your power drops to 40% (`LEGS GONE`).
 The reach marker makes the decision readable: launch when it touches the
 line. Finish line, then your time.
 
-**Numbers.** Track lap 250 m; race 3 laps (750 m). Speeds in m/s: pacer 9
+**Numbers.** Track lap 160 m; race 3 laps (480 m). Speeds in m/s: pacer 9
 rising to 12.5 with surges of +-1.5 every 3 to 5 s; holding accelerates at
 3.0 m/s^2 to 19 m/s; easing decelerates at 0.8 m/s^2 (0.55 in the draft).
 Slipstream zone: 0.5 to 2.5 m behind the pacer's wheel; overlap below 0.3 m.
 Stamina 0 to 100: +8/s in the zone, +2/s out of it and easing, -10/s holding
 out of the zone, -14/s holding in the sprint; a full bar is about 7 s of
-sprint, the last lap about 13 s, so launching at the right point matters. A
-good race is about 38 s.
+sprint, the last lap about 9 to 10 s, so launching at the right point
+matters. A good race is about 35 s.
 
-**Scoring.** Lower wins: finish time in ms. Shown as `38.21s`. Did not
+**Scoring.** Lower wins: finish time in ms. Shown as `35.21s`. Did not
 finish: `44000 + 20 * metres left`. Ties: ms.
 
 **Skill.** Feathering the throttle to sit in the zone through the surges
 (reading the tell), arriving at the bell with a full bar and close to the
 pacer, launching on time.
 
-**Stage.** The velodrome oval from above, every rider as their character
-going round, the derny until it pulls off, the bell, a finish photo with the
-order; leaderboard with gaps; header `2 laps to go`, `Bell lap`.
+**Stage.** The velodrome oval from above with every rider as their head
+icon going round (no figures from above), the derny as a marker until it
+pulls off; under it a side-view finish cam with the leading six as figures;
+the bell, the order at the line; leaderboard; header `2 laps to go`, `Bell
+lap`.
 
 **Channel.** Kit ghosts `['g', 0, d]` (d = distance in decimetres) with pose
 code (seated, standing, slumped), and normal `['f', ms]` at the finish.
@@ -743,7 +747,8 @@ riders solid at `far` with name tags, on two depth rows of the banking behind
 your line so they never cover you. The track is flat tone with lane lines; the
 slipstream zone is the one bright shape on it.
 
-**Starting numbers.** 44 s, 750 m, bell at 24 s, par 40 000 ms.
+**Starting numbers.** 44 s, 480 m, bell after two pacer laps (about 25 s), par
+40 000 ms.
 
 ### 3.8 100 Metres (`sprint`)
 
@@ -773,8 +778,8 @@ with footprints alternating left and right. Before the gun: `ON YOUR MARKS`,
 `SET` (characters in blocks), then the flash. Race pips (3) and your total.
 
 **How a round unfolds.** Three race windows of 14 s from go (at 0.5, 14.5,
-28.5 s). In each: marks at the window's start, set at 1.5 s, the gun 1.0 to
-2.0 s after set (seeded per race, the same for everyone), the cut-off 10.5 s
+28.5 s). In each: marks at the window's start, set at 1.5 s, the gun 0.8 to
+1.5 s after set (seeded per race, the same for everyone), the cut-off 10.5 s
 after the gun; the result shows over the next window's marks. Presses before
 set are ignored. A press between set and the gun is a false start: `FALSE START +0.5s`, and your runner starts 0.5 s after
 the gun. Race 1 is the forgiving one: the stride window is wider (+-80 ms).
@@ -784,8 +789,8 @@ Race 3 is announced `FINAL`.
 260 ms at top speed. A press within 25 ms of the beat is perfect, within 60
 ms good: each gives a push towards the next speed step (perfect more). No
 press in a stride: speed decays 12%. A press outside the window: a stumble,
-speed times 0.85. Top speed 12 m/s; a perfect race is about 8.5 s, a decent
-one 10 s. Cut-off 10.5 s after the gun.
+speed times 0.85. Top speed 12 m/s; a perfect race is about 8.0 s, a good
+one 9 s, a weak one 10 s. Cut-off 10.5 s after the gun.
 
 **Scoring.** Lower wins: the sum of three race times (gun to line, ms, with
 reaction time and false-start penalties included). A race not finished by
