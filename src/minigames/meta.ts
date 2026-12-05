@@ -195,6 +195,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'Let go to tuck and speed up.',
     gesture: 'hold-sides',
     par: 34000,
+    scoreRange: [21000, 283200], // 11 200 u at 520 u/s is over 21 s; DNF 200000 + 11200 + 36 * 2000
     parked: true,
   },
   rugby: {
@@ -223,6 +224,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'Watch the shadow. One dive.',
     gesture: 'tap-spot',
     par: 70000,
+    scoreRange: [0, 121188], // 12 saves * 10000 + 12 * 99 quality
     parked: true,
   },
   archery: {
@@ -252,6 +254,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'Watch for the slow ones.',
     gesture: 'tap-timing',
     par: 40000,
+    scoreRange: [0, 125640], // 12 home runs * 10000 + 12 * 470 ft
     parked: true,
   },
   cycling: {
