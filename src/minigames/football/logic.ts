@@ -62,6 +62,7 @@ export function makeDive(p: Point, t: number): Dive {
 // Where the gloves are at time t: on the straight line from the keeper to the tapped point.
 export function glovesAt(d: Dive, t: number): Point {
   const k = Math.min(1, Math.max(0, (t - d.t) / d.ms));
+  if (t - d.t >= d.ms - 1e-6) return { x: d.x, y: d.y };
   return { x: KEEPER.x + (d.x - KEEPER.x) * k, y: KEEPER.y + (d.y - KEEPER.y) * k };
 }
 

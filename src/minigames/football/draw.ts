@@ -32,8 +32,8 @@ export const LABEL_TOP = 172;          // the 2x outcome label, under the goal
 const SUB_TOP = 195;
 const NOTE_TOP = 210;
 const PROMPT_TOP = 224;
-const PIPS_TOP = 248;
-const CHIPS_TOP = 272;
+const PIPS_TOP = 256;
+const CHIPS_TOP = 280;
 const TAKER_START_Y = 46;
 const TAKER_COLOUR = PAL.charcoal;
 
@@ -316,7 +316,7 @@ export function gapText(diff: number): string {
   return v < 1 ? v.toFixed(1) : String(Math.round(v));
 }
 
-const PIP_W = 11;
+const PIP_W = 13;
 const PIP_GAP = 1;
 const PIPS_X = Math.round((PX_W - (SHOTS * PIP_W + (SHOTS - 1) * PIP_GAP)) / 2);
 
@@ -334,8 +334,8 @@ function drawPips(c: C, s: FootballState, t: number, k: number, playing: boolean
     const current = playing && i === k && !r;
     const fill = r ? (r.saved ? PAL.good : PAL.bad) : current ? (Math.floor(t / 400) % 2 === 0 ? PAL.yellow : PAL.white) : PAL.slate;
     rect(c, x + 1, PIPS_TOP + 1, PIP_W - 2, 9, fill);
-    if (r) text(c, r.saved ? ICON.tick : ICON.cross, x + 3, PIPS_TOP + 2, { colour: PAL.ink });
-    else text(c, String(i + 1), x + (i + 1 > 9 ? 1 : 3), PIPS_TOP + 2, { colour: current ? PAL.ink : PAL.mist });
+    if (r) text(c, r.saved ? ICON.tick : ICON.cross, x + 4, PIPS_TOP + 2, { colour: PAL.ink });
+    else text(c, String(i + 1), x + (i + 1 > 9 ? 1 : 4), PIPS_TOP + 2, { colour: current ? PAL.ink : PAL.mist });
   }
 }
 
@@ -425,8 +425,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const mine = s.dives[k] ?? null;
   const look = keeperLook({ dive: mine, k, result: result ?? null, now, home: KEEPER, scale: 0.5, origin: { x: 0, y: 0 }, lineY: LINE_Y, view: 'back', character: v.me.character as CharacterId });
   const saved = !!result?.saved;
-  const keeperOver = saved && now >= crossAt(k);
-  if (!keeperOver) drawKeeperAndTarget(c, look, v, mine, now, k);
+  drawKeeperAndTarget(c, look, v, mine, now, k);
 
   // the ball: on the spot before the kick, then its flight, then in the net (a goal) or in the gloves (a save)
   const tK = kickAt(kk);
@@ -442,7 +441,6 @@ export function drawPhone(c: C, v: PhoneView): void {
     }
   }
   drawTaker(c, pl, kk, tNow);
-  if (keeperOver) drawKeeperAndTarget(c, look, v, mine, now, k);
 
   // marks for the rivals, over everything (a tick or a cross by their marker or keeper)
   for (const r of v.rivals) {
@@ -533,7 +531,7 @@ function drawLabelAndNotes(c: C, v: PhoneView, now: number, k: number, tNow: num
     } else if (now < kickAt(k)) {
       str = 'WAIT FOR THE KICK';
     } else {
-      str = 'TAP WHERE IT GOES';
+      str = 'DIVE NOW!';
       col = Math.floor(now / 250) % 2 === 0 ? PAL.yellow : PAL.white;
     }
     if (str) note(c, 90, PROMPT_TOP, str, col);
