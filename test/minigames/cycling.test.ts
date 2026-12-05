@@ -7,7 +7,7 @@ import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
   ACCEL, BELL_M, DECEL, DECEL_DRAFT, DURATION_MS, GAIN_DRAFT, GAIN_EASE, DRAIN_OUT, DRAIN_SPRINT, GRACE_MS, LAP_M, PAR_MS, RACE_M,
   START_GAP, STEP_MS, TOUCH_GAP, TOUCH_MS, V_MAX, ZONE_FAR, ZONE_NEAR,
-  applyOwnResult, buildPacer, createState, dnfScore, gapNow, gapText, liveScore, pacerPosAt, pacerSpeedAt, parseResult, poseCode,
+  applyOwnResult, buildPacer, createState, dnfScore, gapNow, gapText, liveScore, projectMs, pacerPosAt, pacerSpeedAt, parseResult, poseCode,
   reachDistance, reachNow, resultMessage, resultSpec, ride, setHolding, step, tellAt,
   type Core, type CyclingState, type Mode,
 } from '../../src/minigames/cycling/logic';
@@ -493,6 +493,30 @@ describe('results on the channel', () => {
 });
 
 // ---------------------------------------------------------------- a reload
+describe('the strip compares like with like', () => {
+  it('projects a finish time from where a rider is, and gives nobody a time before they have a distance', () => {
+    expect(projectMs(0, 0)).toBeNull();
+    expect(projectMs(5000, 0)).toBeNull();
+    expect(projectMs(-100, 40)).toBeNull();
+    expect(projectMs(20000, 240)).toBe(35000);
+    expect(projectMs(20000, 300)!).toBeLessThan(projectMs(20000, 250)!); // further on is quicker
+    expect(projectMs(30000, 480)).toBe(30000);
+  });
+
+  it('a rival with no time shows nothing and ranks last, never as the leader', () => {
+    const ranked = rankRows(
+      [
+        { id: 'a', name: 'A', colour: '#fff', score: null, text: '' },
+        { id: 'b', name: 'B', colour: '#fff', score: projectMs(20000, 250), text: '' },
+        { id: 'c', name: 'C', colour: '#fff', score: 36100, text: '36.1' },
+      ],
+      'lower-wins',
+    );
+    expect(ranked.map((r) => r.id)).toEqual(['b', 'c', 'a']);
+    expect(ranked[2]!.place).toBeNull();
+  });
+});
+
 describe('a phone that reloads', () => {
   it('after finishing, its own replayed result gives the same score and sends nothing more', () => {
     const played = run(9, strongPolicy());

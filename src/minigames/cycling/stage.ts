@@ -7,7 +7,7 @@ import type { StageContext, StageViewInstance } from '../types';
 import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { PAL, drawCharacter, drawHead, circle, dither, rect, tag, teamRamp, text } from '../pixel';
 import {
-  BELL_M, DURATION_MS, LAP_M, RACE_M, buildPacer, dnfScore, gapText, liveScore, liveText, pacerPosAt, parseResult, pedalTime, poseName,
+  BELL_M, DURATION_MS, LAP_M, RACE_M, buildPacer, dnfScore, gapText, projectMs, pacerPosAt, parseResult, pedalTime, poseName,
   resultSpec, resultText,
 } from './logic';
 
@@ -107,9 +107,12 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
         // Time is up and the result has not arrived yet: it will be the did-not-finish score for where they stopped.
         score = dnfScore(lastRaw.get(r.id)! / 10);
         txt = 'DNF';
-      } else if (t > 0) {
-        score = liveScore(r.d);
-        txt = liveText(r.d);
+      } else {
+        const ms = projectMs(t, r.d);
+        if (ms !== null) {
+          score = ms;
+          txt = `${(ms / 1000).toFixed(1)}?`;
+        }
       }
       return { id: r.id, name: r.player.name, colour: r.player.colour, character: r.player.character, score, text: txt };
     });

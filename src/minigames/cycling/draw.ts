@@ -227,7 +227,9 @@ function drawRivals(c: C, v: PhoneView, me: number): void {
   if (parX >= -8 && parX <= PX_W + 8) {
     drawCharacter(c, parX - 4, ROW_FEET[parRow], { character: 'npc', colour: PAL.mist, anim: v.phase === 'playing' ? 'pedal' : 'bikeIdle', t: pedalTime(par), view: 'side', size: 'far' });
     const w = textWidth(parLabel) + 4;
-    tag(c, clamp(parX - Math.round(w / 2), 1, PX_W - w - 1), ROW_FEET[parRow] - 24, parLabel, PAL.steel);
+    // the big state banner sits in this band: leave the label off while it is up, never half-covered
+    const bannerUp = v.s.finished || (v.s.actTwo && v.s.t - v.s.pacer.bellMs < 2500);
+    if (!bannerUp) tag(c, clamp(parX - Math.round(w / 2), 1, PX_W - w - 1), ROW_FEET[parRow] - 24, parLabel, PAL.steel);
   } else if (parX > PX_W) {
     const w = textWidth('PAR') + 10;
     tag(c, PX_W - w - 1, ROW_FEET[parRow] - 14, 'PAR   ', PAL.steel);

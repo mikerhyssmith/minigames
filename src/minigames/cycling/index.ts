@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  DURATION_MS, PAR_MS, RACE_M, applyOwnResult, dnfScore, createState, liveScore, liveText, parseResult, poseCode, reachNow, resultMessage,
+  DURATION_MS, PAR_MS, RACE_M, applyOwnResult, dnfScore, createState, parseResult, projectMs, poseCode, reachNow, resultMessage,
   resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, tellAt, type CyclingState,
 } from './logic';
 
@@ -52,32 +52,25 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         }
       });
 
+      // The strip compares like with like: finish times, and for riders still on the road the finish time they are on
+      // for. Nobody whose distance is not known shows `--` and ranks last.
       const rows = (): RivalRow[] => {
         const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
+        const now = kit.phase === 'playing' ? kit.t : 0;
+        const proj = (d: number | undefined): { score: number | null; text: string } => {
+          const ms = d === undefined ? null : projectMs(now, d);
+          return ms === null ? { score: null, text: '' } : { score: ms, text: `${(ms / 1000).toFixed(1)}?` };
+        };
         return ctx.players.map((player) => {
           const r = book.get(player.id);
-          let score: number | null = null;
-          let text = '';
-          if (r) {
-            score = r.score;
-            text = r.text;
-          } else if (player.id === ctx.me.id) {
-            if (s.score !== null) {
-              score = s.score;
-              text = resultText(s.score);
-            } else if (kit.phase === 'playing') {
-              score = liveScore(s.pos);
-              text = liveText(s.pos);
-            }
-          } else {
+          let v: { score: number | null; text: string };
+          if (r) v = { score: r.score, text: r.text };
+          else if (player.id === ctx.me.id) v = s.score !== null ? { score: s.score, text: resultText(s.score) } : proj(s.pos);
+          else {
             const g = poses.get(player.id);
-            const d = g ? g.y / 10 : lastD.get(player.id);
-            if (d !== undefined && kit.phase === 'playing') {
-              score = liveScore(d);
-              text = liveText(d);
-            }
+            v = proj(g ? g.y / 10 : lastD.get(player.id));
           }
-          return { id: player.id, name: player.name, colour: player.colour, character: player.character, score, text };
+          return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: v.score, text: v.text };
         });
       };
 
