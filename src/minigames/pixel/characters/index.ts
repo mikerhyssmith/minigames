@@ -19,6 +19,10 @@ import { CYCLIST } from './cyclist';
 import { SPRINTER } from './sprinter';
 import { TENNIS } from './tennis';
 import { HOOPS } from './hoops';
+import { NPC } from './npc';
+
+// The opponent's data lives beside the twelve but is not a CharacterId (never selectable, never on the wire).
+export const NPC_DEF: CharacterDef = NPC;
 
 export const CHARACTER_DEFS: Partial<Record<CharacterId, CharacterDef>> = {
   swimmer: SWIMMER,
