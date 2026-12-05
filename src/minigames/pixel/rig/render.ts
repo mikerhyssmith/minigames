@@ -163,12 +163,17 @@ export class Raster {
     for (const i of add) this.px[i] = col;
   }
   // Ghost dither, fixed in sprite space: true = every other pixel (checkerboard), 'crowd' = one in four.
+  // The outer outline (an ink pixel with an empty 4-neighbour) stays solid; only the fill is dithered,
+  // so a white kit on snow keeps its edge.
   dithered(mode: true | 'crowd'): Raster {
     const r = new Raster(this.w, this.h);
     for (let y = 0; y < this.h; y++) {
       for (let x = 0; x < this.w; x++) {
-        const keep = mode === 'crowd' ? (x & 1) === 0 && (y & 1) === 0 : ((x + y) & 1) === 0;
-        if (keep) r.px[y * this.w + x] = this.px[y * this.w + x]!;
+        const c = this.px[y * this.w + x]!;
+        if (!c) continue;
+        const outline = c === PAL.ink && (!this.get(x - 1, y) || !this.get(x + 1, y) || !this.get(x, y - 1) || !this.get(x, y + 1));
+        const keep = outline || (mode === 'crowd' ? (x & 1) === 0 && (y & 1) === 0 : ((x + y) & 1) === 0);
+        if (keep) r.px[y * this.w + x] = c;
       }
     }
     return r;

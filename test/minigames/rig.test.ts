@@ -207,10 +207,16 @@ describe('ghost dither', () => {
     const half = r.dithered(true).px.filter(Boolean).length;
     const quarter = r.dithered('crowd').px.filter(Boolean).length;
     expect(half / n).toBeGreaterThan(0.4);
-    expect(half / n).toBeLessThan(0.6);
-    expect(quarter / n).toBeGreaterThan(0.15);
-    expect(quarter / n).toBeLessThan(0.35);
+    expect(half / n).toBeLessThan(0.75);
+    expect(quarter / n).toBeGreaterThan(0.2);
+    expect(quarter / n).toBeLessThan(0.55);
     r.dithered(true).px.forEach((c, i) => { if (c) expect(c).toBe(r.px[i]); });
+    // the outer outline stays whole: every ink pixel next to empty space survives
+    const d = r.dithered(true);
+    r.px.forEach((c, i) => {
+      const x = i % r.w, y = Math.floor(i / r.w);
+      if (c === '#0d0b1e' && (!r.get(x - 1, y) || !r.get(x + 1, y) || !r.get(x, y - 1) || !r.get(x, y + 1))) expect(d.px[i]).toBe(c);
+    });
   });
 });
 
