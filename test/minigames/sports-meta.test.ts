@@ -5,6 +5,8 @@ import { stageViews } from '../../src/minigames/stage-views';
 import { hasGlyph } from '../../src/minigames/pixel/font';
 
 const SPORTS = ['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint'];
+// Games that have passed their critic and been unparked (docs/sports.md, "Unparking").
+const UNPARKED = ['curling'];
 const GESTURES = ['pull-release', 'hold-sides', 'drag', 'tap-spot', 'hold-drag-release', 'tap-timing', 'hold-modulate', 'tap-rhythm'];
 
 describe('the eight sports games', () => {
@@ -20,12 +22,13 @@ describe('the eight sports games', () => {
     }
   });
 
-  it('have complete, parked meta entries', () => {
+  it('have complete meta entries, parked until they pass their critic', () => {
     for (const id of SPORTS) {
       const m = MINIGAMES[id]!;
       expect(m, id).toBeDefined();
       expect(m.id).toBe(id);
-      expect(m).toMatchObject({ live: 'custom', minPlayers: 1, parked: true });
+      expect(m).toMatchObject({ live: 'custom', minPlayers: 1 });
+      expect(m.parked === true, id).toBe(!UNPARKED.includes(id));
       expect(m.howTo!.length, id).toBeGreaterThan(0);
       expect(m.howTo!.length, id).toBeLessThanOrEqual(30);
       expect(GESTURES).toContain(m.gesture);

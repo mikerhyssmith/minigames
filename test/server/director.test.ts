@@ -550,18 +550,18 @@ describe('choosing the playlist', () => {
 
   it('never picks a parked game at random, but plays one named in a playlist', () => {
     const parked = GAME_IDS.filter((id) => MINIGAMES[id]!.parked);
-    expect(parked).toEqual(expect.arrayContaining(['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint']));
+    expect(parked).toEqual(expect.arrayContaining(['skiing', 'rugby', 'football', 'baseball']));
     for (let r = 0; r < 1; r += 0.01) {
       freshRoom(3, r);
       h.send('p0', { type: 'start' });
       for (const id of playlist()) expect(parked).not.toContain(id);
     }
     freshRoom();
-    h.send('p0', { type: 'start', playlist: ['curling', 'masher'] });
-    expect(playlist()).toEqual(['curling', 'masher']);
-    expect(beat()).toMatchObject({ kind: 'intro', totalRounds: 2, game: 'curling' });
+    h.send('p0', { type: 'start', playlist: ['skiing', 'masher'] });
+    expect(playlist()).toEqual(['skiing', 'masher']);
+    expect(beat()).toMatchObject({ kind: 'intro', totalRounds: 2, game: 'skiing' });
     h.advance(INTRO_MS + COUNTDOWN_MS);
-    expect(beat()).toMatchObject({ kind: 'live', game: 'curling' });
+    expect(beat()).toMatchObject({ kind: 'live', game: 'skiing' });
   });
 
   it('rejects an invalid explicit playlist and stays in the lobby', () => {

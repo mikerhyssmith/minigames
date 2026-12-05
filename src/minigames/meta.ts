@@ -182,7 +182,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'pull-release',
     par: 180,
     scoreRange: [0, 400], // four stones, 0 to 100 each
-    parked: true,
   },
   skiing: {
     id: 'skiing',
