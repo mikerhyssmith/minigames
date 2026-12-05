@@ -26,30 +26,40 @@ function mulberry(seed) {
 // Where each shot crosses the line, from the seed (mirrors buildRound in logic.ts).
 export function targets(seed) {
   const next = mulberry(seed);
-  const out = [];
+  const draws = [];
   for (let k = 0; k < SHOTS; k++) {
     const ax = next();
     const ay = next();
     const centre = next();
     next(); next(); next();
     next(); // the lean (rng.int)
+    draws.push({ ax, ay, centre });
+  }
+  // at most one shot from shot 3 within BODY_REACH + 10 of the keeper: the first drawn straight one, else shot 3
+  const natural = draws.findIndex((d, k) => k >= 2 && d.centre < 0.08);
+  const straightAt = natural >= 0 ? natural : 2;
+  const ZONE = 44;
+  return draws.map(({ ax, ay }, k) => {
     let x;
     let y;
     if (k < 2) {
       x = k === 0 ? 90 : 270;
       y = 310;
-    } else if (centre < 0.08) {
+    } else if (k === straightAt) {
       x = KEEPER.x + Math.round((ax - 0.5) * 30);
       y = KEEPER.y + Math.round((ay - 0.5) * 24);
     } else {
       x = 68 + Math.round(ax * 224);
       y = 230 + Math.round(ay * 84);
-      if (Math.hypot(x - KEEPER.x, y - KEEPER.y) < 42) x = x < KEEPER.x ? x - 40 : x + 40;
+      const dy = y - KEEPER.y;
+      if (Math.hypot(x - KEEPER.x, dy) <= ZONE) {
+        const dx = Math.ceil(Math.sqrt(Math.max(0, ZONE * ZONE - dy * dy))) + 1;
+        x = KEEPER.x + (x < KEEPER.x ? -dx : dx);
+      }
       x = Math.min(292, Math.max(68, x));
     }
-    out.push({ x, y });
-  }
-  return out;
+    return { x, y };
+  });
 }
 
 // What a bot's round is worth: about a third are sharp (8 to 11 saves), the rest middling (3 to 8).

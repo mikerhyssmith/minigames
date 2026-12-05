@@ -9,7 +9,7 @@ import {
   DEMO_POINT, FASTER_AT, GHOST_SLOTS, HARD_FROM, LABEL_TOP, LINE_Y, GTOP,
 } from '../../src/minigames/football/draw';
 import {
-  BEND_FROM, BEND_START, BODY_REACH, FIXED_SHOTS, GLOVE_REACH, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, SHOTS, ShootoutBook, ballAt, buildRound,
+  BEND_FROM, BEND_START, BODY_REACH, FIXED_SHOTS, GLOVE_REACH, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, STRAIGHT_ZONE, SHOTS, ShootoutBook, ballAt, buildRound,
   clampToMouth, crossAt, createState, diveKind, diveMessage, diveMs, finishAt, flightMs, glovesAt, judge, kickAt, makeDive,
   parseDive, parseResult, press, qualityOf, restoreDive, restoreResult, resultMessage, resultSpec, runStart, shadowAt,
   shotNumberAt, step, windowAt, STEP_MS, type FootballState, type Point, type ShotPlan,
@@ -292,7 +292,7 @@ describe('what the words say', () => {
       expect(all.filter((l) => l === 'STRAIGHT AT YOU? STAY PUT').length).toBe(1);
       expect(all.filter((l) => l === 'SOME SHOTS BEND').length).toBe(1);
       expect(all.filter((l) => l === 'FASTER NOW').length).toBe(1);
-      if (Math.hypot(p[straight]!.x - KEEPER.x, p[straight]!.y - KEEPER.y) > BODY_REACH) expect(straight).toBe(2); // none in reach: shot 3
+      expect(Math.hypot(p[straight]!.x - KEEPER.x, p[straight]!.y - KEEPER.y)).toBeLessThanOrEqual(BODY_REACH); // the note is true
     }
   });
 
@@ -322,6 +322,25 @@ describe('what the words say', () => {
       const at = takerAt(p, 0, t);
       expect(at, `t ${t}`).not.toBeNull();
       expect(at).toMatchObject({ x: takerStart(p).x, y: takerStart(p).y });
+    }
+  });
+});
+
+describe('a keeper who never moves', () => {
+  it('has exactly one shot from shot 3 within BODY_REACH + 10 of his centre, in every seed', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const near = buildRound(seed).map((p, k) => [k, Math.hypot(p.x - KEEPER.x, p.y - KEEPER.y)] as const).filter(([k, d]) => k >= 2 && d <= STRAIGHT_ZONE);
+      expect(near.length, `seed ${seed}`).toBe(1);
+      expect(near[0]![1]).toBeLessThanOrEqual(BODY_REACH);
+    }
+  });
+
+  it('saves at most one shot in 200 seeds, and big server-sized seeds too', () => {
+    const seeds = [...Array.from({ length: 200 }, (_, i) => i + 1), ...Array.from({ length: 200 }, (_, i) => Math.floor(Math.random() * 2 ** 32) >>> 0)];
+    for (const seed of seeds) {
+      const s = createState(seed);
+      for (let i = 0; i < 3000 && !s.finished; i++) step(s);
+      expect(s.saves, `seed ${seed}`).toBeLessThanOrEqual(1);
     }
   });
 });
@@ -574,7 +593,8 @@ function play(seed: number, who: Player, salt = 1): FootballState {
 }
 const median = (a: number[]): number => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
-const savesOf = (who: Player, salt = 1): number[] => SEEDS.map((sd) => play(sd, who, salt).saves);
+const SEEDS200 = Array.from({ length: 200 }, (_, i) => i + 1);
+const savesOf = (who: Player, salt = 1, seeds = SEEDS): number[] => seeds.map((sd) => play(sd, who, salt).saves);
 
 describe('skill', () => {
   const totals = (who: Player): number[] => SEEDS.map((sd) => play(sd, who).total);
@@ -609,12 +629,16 @@ describe('skill', () => {
     const rows: Record<string, number> = {};
     const means: Record<string, number> = {};
     for (const [name, p] of Object.entries({ strong, weak, idle, corner, guesser, masher })) {
-      const v = savesOf(p);
+      const v = savesOf(p, 1, SEEDS200);
       rows[name] = median(v);
       means[name] = Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100;
     }
     console.log('football median saves', rows, 'mean saves', means, 'par', PAR_SCORE / 10000);
     expect(rows['strong']).toBeGreaterThan(PAR_SCORE / 10000);
+    expect(rows['strong']).toBeGreaterThanOrEqual(10);
+    expect(rows['strong']).toBeLessThanOrEqual(11);
+    expect(rows['weak']).toBe(6);
+    expect(Math.max(...savesOf(idle, 1, SEEDS200))).toBeLessThanOrEqual(1);
     // par is a decent newcomer's result: the weak player sits at par, give or take a save
     expect(Math.abs(rows['weak']! - PAR_SCORE / 10000)).toBeLessThanOrEqual(1);
   });

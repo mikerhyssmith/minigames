@@ -92,31 +92,39 @@ export const BEND_FROM = 7;       // shot 8 on
 export const BEND_START = 0.6;    // the last 40% of the flight
 export const FIXED_SHOTS: Array<{ x: number; y: number }> = [{ x: 90, y: 310 }, { x: 270, y: 310 }];
 
+// From shot 3 at most one shot per game lands within STRAIGHT_ZONE of the keeper's centre: the first that the
+// seed draws as "straight at you", or shot 3 if it draws none. Every other target is kept out of the zone.
+export const STRAIGHT_ZONE = BODY_REACH + 10;
+export const STRAIGHT_FALLBACK = 2;
+
 export function buildRound(seed: number): ShotPlan[] {
   const rng = createRng(seed);
+  // The same number of draws for every shot, so a change to one shot never moves the others.
+  const draws = Array.from({ length: SHOTS }, () => ({
+    ax: rng.next(), ay: rng.next(), centre: rng.next(), hintRoll: rng.next(), bendRoll: rng.next(), bendSize: rng.next(), lean: 18 + rng.int(11),
+  }));
+  const natural = draws.findIndex((d, k) => k >= 2 && d.centre < 0.08);
+  const straightAt = natural >= 0 ? natural : STRAIGHT_FALLBACK;
   const out: ShotPlan[] = [];
   for (let k = 0; k < SHOTS; k++) {
-    // The same number of draws for every shot, so a change to one shot never moves the others.
-    const ax = rng.next();
-    const ay = rng.next();
-    const centre = rng.next();
-    const hintRoll = rng.next();
-    const bendRoll = rng.next();
-    const bendSize = rng.next();
-    const lean = 18 + rng.int(11);
+    const { ax, ay, hintRoll, bendRoll, bendSize, lean } = draws[k]!;
     let x: number;
     let y: number;
     if (k < 2) {
       ({ x, y } = FIXED_SHOTS[k]!);
-    } else if (centre < 0.08) {
+    } else if (k === straightAt) {
       // Straight at the keeper: standing still saves it.
       x = KEEPER.x + Math.round((ax - 0.5) * 30);
       y = KEEPER.y + Math.round((ay - 0.5) * 24);
     } else {
-      // Over the whole goal, never inside the keeper's standing reach.
+      // Over the whole goal, never inside the keeper's standing zone.
       x = 68 + Math.round(ax * 224);
       y = 230 + Math.round(ay * 84);
-      if (Math.hypot(x - KEEPER.x, y - KEEPER.y) < BODY_REACH + 8) x = x < KEEPER.x ? x - 40 : x + 40;
+      const dy = y - KEEPER.y;
+      if (Math.hypot(x - KEEPER.x, dy) <= STRAIGHT_ZONE) {
+        const dx = Math.ceil(Math.sqrt(Math.max(0, STRAIGHT_ZONE * STRAIGHT_ZONE - dy * dy))) + 1;
+        x = KEEPER.x + (x < KEEPER.x ? -dx : dx);
+      }
       x = Math.min(292, Math.max(68, x));
     }
     const side: -1 | 1 = x < KEEPER.x ? -1 : 1;
