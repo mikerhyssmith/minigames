@@ -179,10 +179,11 @@ const sprintMarks = pose({
   legB: [[9, 28], [4, 29]],
   elbowF: [-0.3, -1], elbowB: [-0.3, -1], kneeF: [1, -0.4],
 });
-// Set: hips raised well above the shoulders, arms straight down, head dropped between them.
+// Set: hips the highest point, arms straight and vertical from the shoulder to the line, the head in
+// line with the back (not tucked below the shoulders).
 const sprintSet = pose({
-  chest: [18, 25], hip: [12, 18], head: [22, 24],
-  hf: [21, 30], hb: [18, 30], ff: [16, G], fb: [8, G],
+  chest: [17, 22], hip: [11, 19], head: [21, 23],
+  hf: [18, 30], hb: [17, 30], ff: [15, G], fb: [8, G],
   elbowF: [0, 1], elbowB: [0, 1], kneeF: [1, -0.5], kneeB: [1, -0.4],
 });
 const sprintStart0 = pose({
