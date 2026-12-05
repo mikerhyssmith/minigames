@@ -404,7 +404,7 @@ function drawMap(c: C, v: PhoneView, k: number): void {
 
 // ---------------------------------------------------------------- the stage
 export const STAGE_WORLD = { w: 212, h: 166 };
-export const STAGE_MAP: MapXf = { cx: 106, cy: 156, xs: 0.27, ys: 0.3 };
+export const STAGE_MAP: MapXf = { cx: 106, cy: 160, xs: 0.27, ys: 0.26 };
 const STAGE_FLIGHT_MS = 900;
 
 export interface StageHit extends Hit {
@@ -425,7 +425,7 @@ export function drawStageWorld(c: C, v: StageView): void {
   dither(c, 0, 0, w, 6, PAL.ink, PAL.night);
   drawFan(c, m, 10, PAL.yellow);
   // the outfield wall labelled
-  text(c, '400 FT', spot(m, FENCE_FT, -45).x - 2, spot(m, FENCE_FT, -45).y - 8, { align: 'right', colour: PAL.yellow, shadow: true });
+  text(c, '400', spot(m, FENCE_FT, 45).x + 4, spot(m, FENCE_FT, 45).y - 3, { colour: PAL.yellow, shadow: true });
   const k = clamp(pitchAt(v.t), 0, PITCHES - 1);
   const pitch = k + 1;
   const done = v.t >= arrivalAt(v.round, k) && k >= 2;
@@ -447,11 +447,11 @@ export function drawStageWorld(c: C, v: StageView): void {
       const n = 14;
       for (let i = 1; i <= n * f; i++) {
         const g = i / n;
-        const arc = Math.sin(g * Math.PI) * hit.feet * 0.05;
+        const arc = Math.sin(g * Math.PI) * hit.feet * 0.02;
         rect(c, Math.round(m.cx + (p.x - m.cx) * g), Math.round(m.cy + (p.y - m.cy) * g - arc), 1, 1, teamRamp(hit.player.colour).light);
       }
       const g = f;
-      const arc = Math.sin(g * Math.PI) * hit.feet * 0.05;
+      const arc = Math.sin(g * Math.PI) * hit.feet * 0.02;
       const bx = Math.round(m.cx + (p.x - m.cx) * g);
       const by = Math.round(m.cy + (p.y - m.cy) * g - arc);
       rect(c, bx - 2, by - 2, 5, 5, PAL.ink);
@@ -465,15 +465,16 @@ export function drawStageWorld(c: C, v: StageView): void {
   // at most three home-run callouts at once, the newest first; the rest are marks only
   calls.sort((a, b) => b.at - a.at);
   const shown = calls.slice(0, 3);
-  shown.forEach((hit) => {
+  // a ticker in the empty top-left corner, so callouts never sit over the fence or each other
+  shown.forEach((hit, i) => {
     const str = `${hit.player.name.toUpperCase().slice(0, 8)} ${hit.feet} FT`;
-    const wd = textWidth(str) + 6;
-    const p = spot(m, hit.feet, hit.angle);
-    const x = clamp(p.x - Math.round(wd / 2), 1, w - wd - 1);
-    const y = clamp(p.y + 7, 12, h - 20);
-    panel(c, x, y, wd, 11, { raised: true });
-    text(c, str, x + 3, y + 2, { colour: PAL.yellow });
+    const wd = textWidth(str) + 14;
+    const y = 14 + i * 12;
+    panel(c, 4, y, wd, 11, { raised: true });
+    rect(c, 6, y + 3, 3, 5, teamRamp(hit.player.colour).mid);
+    text(c, str, 11, y + 2, { colour: PAL.yellow });
   });
+  if (shown.length > 0) text(c, 'HOME RUNS', 4, 5, { colour: PAL.mist });
   void line;
   void bar;
 }
