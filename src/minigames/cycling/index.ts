@@ -39,6 +39,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let nextProgress = PROGRESS_EVERY_MS;
       let updates = 0;
       let lateFinish: number | null = null;
+      let restoredFrom: (Progress & { at: number; upd: number; pos2?: number }) | null = null;
       // A change in the order, said in words for 2 s: who passed whom.
       let note: { text: string; tone: 'good' | 'warn' | 'bad'; until: number } | null = null;
       let lastAhead = new Set<string>();
@@ -114,6 +115,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         state: s,
         t: () => kit.t,
         rivals: () => rivalViews().map((r) => ({ id: r.player.id, kind: r.kind })),
+        restored: () => restoredFrom,
         gap: () => gapNow(s),
         pacerSpeed: () => pacerSpeedAt(s.pacer, s.t),
         pacerSpeedAhead: (ms: number) => pacerSpeedAt(s.pacer, s.t + ms),
@@ -143,7 +145,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           let events: CyclingEvent[];
           if (restore !== null) {
             // A reload mid-race: back to the last 'p' this rider sent, then on with no input to the game clock.
+            restoredFrom = { ...restore, at: s.t, upd: t };
             events = catchUp(s, restore, Math.max(s.t, t));
+            restoredFrom.pos2 = s.pos;
             restore = null;
             nextProgress = (Math.floor(s.t / PROGRESS_EVERY_MS) + 1) * PROGRESS_EVERY_MS;
           } else {

@@ -47,7 +47,7 @@ export function targets(seed) {
       y = 310;
     } else if (k === straightAt) {
       x = KEEPER.x + Math.round((ax - 0.5) * 30);
-      y = KEEPER.y + Math.round((ay - 0.5) * 24);
+      y = 292 + Math.round(ay * 20);
     } else {
       x = 68 + Math.round(ax * 224);
       y = 230 + Math.round(ay * 84);

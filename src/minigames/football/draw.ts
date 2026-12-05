@@ -10,8 +10,8 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  BEND_FROM, BODY_REACH, FIXED_SHOTS, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, SHOTS, SPOT, TAKEOFF_MS, ballAt, crossAt, diveKind, flightMs,
-  kickAt, runStart, shadowAt, shotNumberAt, type BookDive, type Dive, type FootballState, type Point, type ShotPlan, type ShotResult,
+  BEND_FROM, BODY_REACH, DIVE_BASE_MS, DIVE_SPEED, FIXED_SHOTS, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, SHOTS, SPOT, TAKEOFF_MS, ballAt, crossAt, diveKind, flightMs,
+  guideFraction, kickAt, runStart, shadowAt, shotNumberAt, type BookDive, type Dive, type FootballState, type Point, type ShotPlan, type ShotResult,
 } from './logic';
 import type { CharacterId } from '../../shared/characters';
 
@@ -93,7 +93,7 @@ export interface LookIn {
 const diveOf = (d: Dive | BookDive): { x: number; y: number; t: number; ms: number } => {
   const t = 't' in d ? d.t : d.ms;
   const to = { x: Math.min(GOAL.r, Math.max(GOAL.l, d.x)), y: Math.min(GOAL.line, Math.max(GOAL.top, d.y)) };
-  const ms = 'ms' in d && 't' in d ? d.ms : 150 + (Math.hypot(to.x - KEEPER.x, to.y - KEEPER.y) / 900) * 1000;
+  const ms = 'ms' in d && 't' in d ? d.ms : DIVE_BASE_MS + (Math.hypot(to.x - KEEPER.x, to.y - KEEPER.y) / DIVE_SPEED) * 1000;
   return { x: to.x, y: to.y, t, ms };
 };
 
@@ -227,8 +227,16 @@ export function flightFrame(plan: ShotPlan, f: number, tx: (p: Point) => Point):
 const phoneXf = (p: Point): Point => ({ x: px(p.x), y: px(p.y) });
 
 // The shadow's trail and the shadow itself, then the ball.
-function drawFlight(c: C, plan: ShotPlan, f: number, tx: (p: Point) => Point, spot: Point): void {
+function drawFlight(c: C, plan: ShotPlan, f: number, tx: (p: Point) => Point, spot: Point, guide = 0): void {
   const fr = flightFrame(plan, f, tx);
+  // the guide: the shadow's remaining path, dotted, to a small cross at its end; under the shadow and the ball
+  if (f < guide) {
+    const end = tx({ x: plan.x, y: plan.y });
+    const len = Math.max(1, Math.round(Math.hypot(end.x - fr.shadow.x, end.y - fr.shadow.y)));
+    for (let i = 4; i < len - 2; i += 2) rect(c, Math.round(fr.shadow.x + ((end.x - fr.shadow.x) * i) / len), Math.round(fr.shadow.y + ((end.y - fr.shadow.y) * i) / len), 1, 1, PAL.mist);
+    rect(c, end.x - 2, end.y, 5, 1, PAL.mist);
+    rect(c, end.x, end.y - 2, 1, 5, PAL.mist);
+  }
   // the ground shadow, with a dotted trail of where it has been
   const n = Math.floor(Math.hypot(fr.shadow.x - spot.x, fr.shadow.y - spot.y) / SHADOW_TRAIL);
   for (let i = 1; i < n; i++) {
@@ -305,19 +313,31 @@ export function labelFor(r: ShotResult, where?: { plan: Point; tap: Point | null
 }
 
 // The words said under the goal during a shot's run-up, in order of importance, at most two (one at a time).
-export const FASTER_AT = BEND_FROM + 1; // shot 9
+export const FAST_AT = BEND_FROM + 1;   // shot 9: the fast ones, read from the run-up
+export const GUIDE_SHORT_AT = 4;        // shot 5
+export const GUIDE_GONE_AT = 8;         // shot 9
+export const STRAIGHT_NOTE = 'STRAIGHT AND LOW? STAY PUT';
 export function straightShot(plans: ShotPlan[]): number {
   const i = plans.findIndex((p) => Math.hypot(p.x - KEEPER.x, p.y - KEEPER.y) <= BODY_REACH);
   return i >= 0 ? i : 2;
 }
+// A shot above and near the keeper that looks like a straight one but is not (the stay-put shot is low).
+export const isHighCentral = (p: Point): boolean => p.y < KEEPER.y - 20 && Math.hypot(p.x - KEEPER.x, p.y - KEEPER.y) <= 80;
+// The run-up rule as built: the taker's run from the left means the shot usually goes right (seven times in ten).
+export const runUpRule = (hint: -1 | 1): string => (hint > 0 ? 'FROM LEFT: USUALLY RIGHT' : 'FROM RIGHT: USUALLY LEFT');
 export function teachLines(plans: ShotPlan[], results: Array<ShotResult | null>, k: number): string[] {
   const out: string[] = [];
   const prev = k > 0 ? results[k - 1] : null;
   if (prev && prev.dived && prev.late) out.push('DIVE SOONER');
-  if (k === straightShot(plans)) out.push('STRAIGHT AT YOU? STAY PUT');
+  // the first goal from a high central shot with no dive: said at the next run-up, once
+  const j = results.findIndex((r, i) => i < k && !!r && !r.saved && !r.dived && isHighCentral(plans[i]!));
+  if (j >= 0 && j === k - 1) out.push('HIGH? TAP ABOVE YOU');
+  if (k === straightShot(plans)) out.push(STRAIGHT_NOTE);
+  if (k === FAST_AT) out.push('FAST NOW: READ THE RUN-UP');
+  if (k === GUIDE_SHORT_AT) out.push('SHORTER GUIDE');
+  if (k === GUIDE_GONE_AT) out.push('NO GUIDE NOW');
   if (k === BEND_FROM) out.push('SOME SHOTS BEND');
-  if (k === FASTER_AT) out.push('FASTER NOW');
-  if (k < 4) out.push(k === 2 ? 'THE RUN-UP HINTS THE SIDE' : 'GO TO THE SHADOW, NOT THE BALL');
+  if (k < 4) out.push(k === 2 ? runUpRule(plans[k]!.hint) : "GO TO THE SHADOW'S END");
   return out.slice(0, 2);
 }
 
@@ -491,7 +511,7 @@ export function drawPhone(c: C, v: PhoneView): void {
       drawProp(c, SPOT_PX.x, SPOT_PX.y, { kind: 'football', size: 3 });
       rect(c, SPOT_PX.x - 1, SPOT_PX.y + 2, 3, 1, PAL.ink);
     } else if (tNow < tK + flightMs(kk)) {
-      drawFlight(c, pl, (tNow - tK) / flightMs(kk), phoneXf, SPOT_PX);
+      drawFlight(c, pl, (tNow - tK) / flightMs(kk), phoneXf, SPOT_PX, guideFraction(kk));
     } else if (!demo && now < crossAt(k) + 900) {
       const at = phoneXf({ x: pl.x, y: pl.y });
       if (!saved || now < crossAt(k) + 300) drawProp(c, at.x, at.y, { kind: 'football', size: 9 });
@@ -578,8 +598,8 @@ function drawLabelAndNotes(c: C, v: PhoneView, now: number, k: number, tNow: num
 
   if (demo) {
     // the countdown: the hand says where, these two say when and what to follow
-    line1(c, NOTE_A, 'DIVE AS IT IS KICKED', PAL.yellow);
-    line1(c, NOTE_B, 'GO TO THE SHADOW, NOT THE BALL', PAL.yellow);
+    // one line at a time under the hand's words, in turns of 1.2 s
+    line1(c, NOTE_A, Math.floor(v.clock / 1200) % 2 === 0 ? 'MOST SAVES WINS' : "GO TO THE SHADOW'S END", PAL.yellow);
   } else if (playing) {
     const lines = teachLines(s.plans, s.results, k);
     if (lines.length && tNow >= runStart(k) && tNow < crossAt(k)) {

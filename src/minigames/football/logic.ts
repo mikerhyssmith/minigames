@@ -36,7 +36,7 @@ export const finishAt = (): number => crossAt(SHOTS - 1) + FINISH_AFTER_MS;
 export const shotNumberAt = (t: number): number => Math.min(SHOTS, Math.max(1, Math.floor((t - FIRST_RUN_UP + EPS) / SHOT_MS) + 1));
 
 // ---------------------------------------------------------------- the dive
-export const DIVE_BASE_MS = 150;
+export const DIVE_BASE_MS = 120;
 export const DIVE_SPEED = 900; // u/s
 export const TAKEOFF_MS = 100; // the take-off frame; then the full stretch
 
@@ -96,6 +96,10 @@ export const FIXED_SHOTS: Array<{ x: number; y: number }> = [{ x: 90, y: 310 }, 
 // seed draws as "straight at you", or shot 3 if it draws none. Every other target is kept out of the zone.
 export const STRAIGHT_ZONE = BODY_REACH + 10;
 export const STRAIGHT_FALLBACK = 2;
+export const STRAIGHT_Y = 292;  // the stay-put shot is 292 to 312 u: the lower third of the mouth starts at 287
+
+// The guide: the shadow's remaining path, drawn dotted for this fraction of the flight, by shot.
+export const guideFraction = (k: number): number => (k < 4 ? 0.4 : k < 8 ? 0.2 : 0);
 
 export function buildRound(seed: number): ShotPlan[] {
   const rng = createRng(seed);
@@ -114,8 +118,9 @@ export function buildRound(seed: number): ShotPlan[] {
       ({ x, y } = FIXED_SHOTS[k]!);
     } else if (k === straightAt) {
       // Straight at the keeper: standing still saves it.
+      // Always low (the lower third of the mouth), so that "straight and low" is true.
       x = KEEPER.x + Math.round((ax - 0.5) * 30);
-      y = KEEPER.y + Math.round((ay - 0.5) * 24);
+      y = STRAIGHT_Y + Math.round(ay * 20);
     } else {
       // Over the whole goal, never inside the keeper's standing zone.
       x = 68 + Math.round(ax * 224);

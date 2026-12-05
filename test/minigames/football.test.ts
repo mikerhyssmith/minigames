@@ -6,11 +6,11 @@ import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
   keeperLook, labelFor, ballSize, flightFrame, takerAt, windowOf, gapText, missWord, teachLines, straightShot, initialsFor, takerStart,
-  DEMO_POINT, FASTER_AT, GHOST_SLOTS, HARD_FROM, LABEL_TOP, LINE_Y, GTOP,
+  DEMO_POINT, FAST_AT, STRAIGHT_NOTE, isHighCentral, runUpRule, GHOST_SLOTS, HARD_FROM, LABEL_TOP, LINE_Y, GTOP,
 } from '../../src/minigames/football/draw';
 import {
   BEND_FROM, BEND_START, BODY_REACH, FIXED_SHOTS, GLOVE_REACH, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, STRAIGHT_ZONE, SHOTS, ShootoutBook, ballAt, buildRound,
-  clampToMouth, crossAt, createState, diveKind, diveMessage, diveMs, finishAt, flightMs, glovesAt, judge, kickAt, makeDive,
+  guideFraction, clampToMouth, crossAt, createState, diveKind, diveMessage, diveMs, finishAt, flightMs, glovesAt, judge, kickAt, makeDive,
   parseDive, parseResult, press, qualityOf, restoreDive, restoreResult, resultMessage, resultSpec, runStart, shadowAt,
   shotNumberAt, step, windowAt, STEP_MS, type FootballState, type Point, type ShotPlan,
 } from '../../src/minigames/football/logic';
@@ -142,7 +142,7 @@ describe('the schedule', () => {
 });
 
 describe('the dive', () => {
-  it('takes 150 ms plus distance over 900 u/s: about 290 ms to a corner', () => {
+  it('takes 120 ms plus distance over 900 u/s: about 260 ms to a corner', () => {
     expect(diveMs(KEEPER)).toBe(150);
     expect(diveMs({ x: 60, y: 220 })).toBeGreaterThan(280);
     expect(diveMs({ x: 60, y: 220 })).toBeLessThan(310);
@@ -273,13 +273,16 @@ describe('what the words say', () => {
   it('teaches the shadow on shots 1 to 4, the run-up hint on shot 3, each rule once, never more than two lines', () => {
     const plans = buildRound(9);
     const none: Array<null> = new Array(SHOTS).fill(null);
-    expect(teachLines(plans, none, 0)).toEqual(['GO TO THE SHADOW, NOT THE BALL']);
-    expect(teachLines(plans, none, 1)).toEqual(['GO TO THE SHADOW, NOT THE BALL']);
-    expect(teachLines(plans, none, 3)).toContain('GO TO THE SHADOW, NOT THE BALL');
-    expect(teachLines(plans, none, 2)).toContain('THE RUN-UP HINTS THE SIDE');
+    expect(teachLines(plans, none, 0)).toEqual(["GO TO THE SHADOW'S END"]);
+    expect(teachLines(plans, none, 1)).toEqual(["GO TO THE SHADOW'S END"]);
+    expect(teachLines(plans, none, 3)).toContain("GO TO THE SHADOW'S END");
+    expect(teachLines(plans, none, 2)).toContain(runUpRule(plans[2]!.hint));
     expect(teachLines(plans, none, BEND_FROM)).toContain('SOME SHOTS BEND');
-    expect(teachLines(plans, none, FASTER_AT)).toContain('FASTER NOW');
-    expect(FASTER_AT).toBe(8); // shot 9
+    expect(teachLines(plans, none, FAST_AT)).toContain('FAST NOW: READ THE RUN-UP');
+    expect(teachLines(plans, none, FAST_AT)).not.toContain('FASTER NOW');
+    expect(FAST_AT).toBe(8); // shot 9
+    expect(teachLines(plans, none, 4)).toContain('SHORTER GUIDE');
+    expect(teachLines(plans, none, 8)).toContain('NO GUIDE NOW');
     for (let seed = 0; seed < 100; seed++) {
       const p = buildRound(seed);
       const straight = straightShot(p);
@@ -289,9 +292,9 @@ describe('what the words say', () => {
         expect(lines.length).toBeLessThanOrEqual(2);
         all.push(...lines);
       }
-      expect(all.filter((l) => l === 'STRAIGHT AT YOU? STAY PUT').length).toBe(1);
+      expect(all.filter((l) => l === STRAIGHT_NOTE).length).toBe(1);
       expect(all.filter((l) => l === 'SOME SHOTS BEND').length).toBe(1);
-      expect(all.filter((l) => l === 'FASTER NOW').length).toBe(1);
+      expect(all.filter((l) => l === 'FAST NOW: READ THE RUN-UP').length).toBe(1);
       expect(Math.hypot(p[straight]!.x - KEEPER.x, p[straight]!.y - KEEPER.y)).toBeLessThanOrEqual(BODY_REACH); // the note is true
     }
   });
@@ -323,6 +326,51 @@ describe('what the words say', () => {
       expect(at, `t ${t}`).not.toBeNull();
       expect(at).toMatchObject({ x: takerStart(p).x, y: takerStart(p).y });
     }
+  });
+});
+
+describe('the guide, the run-up rule and the stay-put shot', () => {
+  it('the guide shows for 40% of the flight on shots 1 to 4, 20% on 5 to 8, never after', () => {
+    for (let k = 0; k < SHOTS; k++) expect(guideFraction(k)).toBe(k < 4 ? 0.4 : k < 8 ? 0.2 : 0);
+  });
+
+  it('says the run-up rule in 24 characters or fewer, and it is the rule the rounds are built with', () => {
+    expect(runUpRule(1)).toBe('FROM LEFT: USUALLY RIGHT');
+    expect(runUpRule(-1)).toBe('FROM RIGHT: USUALLY LEFT');
+    for (const t of [runUpRule(1), runUpRule(-1)]) expect(t.length).toBeLessThanOrEqual(24);
+    let agree = 0;
+    let total = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      for (const p of buildRound(seed).slice(2)) {
+        total++;
+        // a taker who starts on the left (hint +1) means the shot goes to the right of the keeper
+        if ((p.hint > 0) === (p.x > KEEPER.x)) agree++;
+      }
+    }
+    expect(agree / total).toBeGreaterThan(0.6);
+    expect(agree / total).toBeLessThan(0.8);
+  });
+
+  it('the stay-put shot is always low, and says so', () => {
+    expect(STRAIGHT_NOTE).toBe('STRAIGHT AND LOW? STAY PUT');
+    for (let seed = 1; seed <= 400; seed++) {
+      const p = buildRound(seed);
+      const i = straightShot(p);
+      expect(p[i]!.y, `seed ${seed}`).toBeGreaterThanOrEqual(GOAL.top + ((GOAL.line - GOAL.top) * 2) / 3);
+      expect(isHighCentral(p[i]!)).toBe(false);
+    }
+  });
+
+  it('after the first goal from a high central shot with no dive, says HIGH? TAP ABOVE YOU once, at the next run-up', () => {
+    const plans = buildRound(5).map((p) => ({ ...p }));
+    plans[5] = { ...plans[5]!, x: 190, y: 235 };
+    expect(isHighCentral(plans[5]!)).toBe(true);
+    const results = new Array(SHOTS).fill(null) as Array<ReturnType<typeof judge> | null>;
+    results[5] = { saved: false, quality: 0, dived: false, early: false, late: false, at: 0 };
+    expect(teachLines(plans, results, 6)).toContain('HIGH? TAP ABOVE YOU');
+    expect(teachLines(plans, results, 7)).not.toContain('HIGH? TAP ABOVE YOU');
+    results[5] = { saved: false, quality: 0, dived: true, early: false, late: false, at: 0 };
+    expect(teachLines(plans, results, 6)).not.toContain('HIGH? TAP ABOVE YOU');
   });
 });
 
