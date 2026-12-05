@@ -63,6 +63,8 @@ export const FIRST_SPEED = 150;          // its one defender stands until he com
 export const COMMIT_DIST = 130;          // a defender commits when he is this far from the runner (about 0.35 s of closing)
 export const COMMIT_TURN = (120 * Math.PI) / 180; // rad/s once committed
 export const AVG_S = 0.5;                // before he commits a defender aims at where the runner has been on average this long
+export const MIN_GAP = 140;              // ... but no nearer to him than this (a tackle's recycle gives him the time to see it)
+export const LAST_LINE_MIN = 300;        // once he has passed a line, a new one forms only if the try line is this far off
 export const TRY_CLEAR = 90;             // a new line never sets up within this of the try line
 
 // ---------------------------------------------------------------- poses
@@ -79,17 +81,17 @@ export const defendersIn = (attack: number): number => Math.min(MAX_DEFENDERS, a
 export function speedRange(attack: number): [number, number] {
   if (attack <= 1) return [150, 156];
   if (attack === 2) return [154, 170];
-  if (attack === 3) return [198, 210];
-  return [206, 210];
+  if (attack === 3) return [206, 218];
+  return [214, 226];
 }
 
 // Half the width of the line, about the middle of the pitch: the line closes in each attack, so the gaps are small
 // and a sidestep has to be bigger to get round it (the line's angles tighten).
-export const halfWidthOf = (attack: number): number => [140, 126, 92, 78, 68, 60][Math.min(5, Math.max(0, attack - 1))]!;
+export const halfWidthOf = (attack: number): number => [140, 140, 84, 66, 60, 56][Math.min(5, Math.max(0, attack - 1))]!;
 
 // How far the line is staggered in depth (half the range, u): later lines come at him in waves, so a second defender
 // arrives soon after the first.
-export const depthOf = (attack: number): number => [24, 30, 80, 90, 100, 100][Math.min(5, Math.max(0, attack - 1))]!;
+export const depthOf = (attack: number): number => [24, 30, 150, 160, 170, 170][Math.min(5, Math.max(0, attack - 1))]!;
 
 // How loosely the line is spread: a fraction of the slot width. Tighter (more even, smaller gaps) each attack.
 export function spreadOf(attack: number): number {
@@ -213,8 +215,9 @@ export function createState(seed: number): RugbyState {
 // A new line of defenders LINE_GAP ahead of the runner, standing set at the moment it forms.
 export function spawnLine(s: RugbyState): void {
   const dist = ATTACK_LEN - s.y;
-  // 360 u ahead, but never within TRY_CLEAR of the line; a runner already that close has them stand on the line
-  const gap = s.attack === 1 && s.line === 1 ? FIRST_LINE_AHEAD : dist <= TRY_CLEAR ? dist : Math.min(LINE_GAP, dist - TRY_CLEAR);
+  // 360 u ahead, but not past the line: nearer the line than that a line sets up TRY_CLEAR short of it, and never closer to
+  // him than MIN_GAP, so a runner next to the line has them stand on it
+  const gap = s.attack === 1 && s.line === 1 ? FIRST_LINE_AHEAD : Math.min(LINE_GAP, Math.max(dist - TRY_CLEAR, MIN_GAP));
   const base = s.y + gap;
   s.defenders = lineSpecs(s.seed, s.attack, s.line).map((sp) => {
     const y = Math.min(ATTACK_LEN, base + sp.dy);
@@ -473,7 +476,8 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
   if (all) {
     s.gone.push(...s.defenders);
     s.line += 1;
-    spawnLine(s);
+    if (ATTACK_LEN - s.y >= LAST_LINE_MIN) spawnLine(s);
+    else s.defenders = []; // the last stretch to the line is open
     s.draggedThisPhase = false;
     events.push({ kind: 'line' });
   }

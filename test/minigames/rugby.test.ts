@@ -17,8 +17,8 @@ const CAP_STEP = (DRAG_CAP * STEP_MS) / 1000; // the most a step may move him
 // runner goes to it at up to 450 u/s.
 const SWIPE_STEPS = 2;
 const SIDELINE_MARGIN = 45;
-const STRONG = { reactMs: 150, reactSd: 50, stepSd: 10, clear: 56 };  // reaction to a red arrow (ms), step-size error (u), clear air wanted (u)
-const WEAK = { reactMs: 330, reactSd: 100, stepSd: 25, clear: 70 };  // ... and how far past the defender it aims
+const STRONG = { reactMs: 200, reactSd: 50, stepSd: 10, clear: 56 };  // reaction to a red arrow (ms), step-size error (u), clear air wanted (u)
+const WEAK = { reactMs: 250, reactSd: 80, stepSd: 25, clear: 70 };  // ... and how far past the defender it aims
 
 function gauss(rand: () => number): number {
   let u = 0;
@@ -58,9 +58,14 @@ function person(kind: 'strong' | 'weak', rand: () => number): Policy {
       if (kind === 'strong') {
         // the nearest spot with clear air round every defender still to come
         const live = s.defenders.filter((z) => !z.passed).map((z) => arrival(s, z));
-        const spots = live.flatMap((px) => [px - STRONG.clear, px + STRONG.clear]).filter((c) => c >= SIDELINE_MARGIN && c <= FIELD_R - 25);
-        const free = spots.filter((c) => live.every((px) => Math.abs(c - px) >= STRONG.clear - 2));
-        const pool = free.length > 0 ? free : spots.length > 0 ? spots : [s.x];
+        // the nearest spot with clear air round every defender still to come: as much air as there is room for
+        let pool: number[] = [];
+        for (const clear of [STRONG.clear, 44, 36, 30]) {
+          const spots = live.flatMap((px) => [px - clear, px + clear]).filter((c) => c >= SIDELINE_MARGIN && c <= FIELD_R - 25);
+          pool = spots.filter((c) => live.every((px) => Math.abs(c - px) >= clear - 2));
+          if (pool.length > 0) break;
+        }
+        if (pool.length === 0) pool = [s.x];
         goal = pool.reduce((best, c) => (Math.abs(c - s.x) < Math.abs(best - s.x) ? c : best));
       } else {
         const px = arrival(s, d);
@@ -68,7 +73,6 @@ function person(kind: 'strong' | 'weak', rand: () => number): Policy {
         goal = px + side * WEAK.clear;
       }
       goal = Math.max(SIDELINE_MARGIN, Math.min(FIELD_R - 25, goal + gauss(rand) * p.stepSd));
-      if (process.env.RUGBY_DEBUG === kind) console.log(kind, 'act', (s.t / 1000).toFixed(2), 'x', Math.round(s.x), 'goal', Math.round(goal), 'defs', s.defenders.map((z) => `${Math.round(z.x)},${Math.round(z.y - s.y)}${z.committed ? 'c' : ''}`).join(' '));
       rest = goal - s.tx;
       break;
     }
@@ -106,8 +110,7 @@ function play(kind: string, seed: number): Played {
   const policy = POLICIES[kind]!(() => rng.next());
   for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
     addDrag(s, policy(s));
-    const ev = step(s);
-    if (process.env.RUGBY_DEBUG === kind && seed === 1) for (const e of ev) if (e.kind !== 'timeup') console.log(kind, (s.t / 1000).toFixed(2), JSON.stringify(e), 'x', Math.round(s.x), 'a', s.attack, 'l', s.line, 'def', s.defenders.map((d) => `${Math.round(d.x)},${Math.round(d.y - s.y)}${d.committed ? 'c' : ''}`).join(' '));
+    step(s);
   }
   return { score: scoreOf(s), tries: s.tries, metres: metresOf(s), s };
 }
@@ -241,6 +244,54 @@ describe('Breakaway: the rules', () => {
     expect(COMMIT_DIST).toBe(130);
   });
 
+  // A lone defender 520 u ahead, running at `speed`, aimed at the runner in the middle; the runner swipes `size` u to the
+  // side `ms` after the defender commits (negative: before), in one quick swipe (two steps). True if he gets past.
+  const loneDefender = (seed: number, speed: number, ms: number, size: number, dx0: number): boolean => {
+    const s = createState(seed);
+    s.defenders = [];
+    for (let i = 0; i < 40; i++) step(s);
+    s.defenders = [{ id: 99, x: s.x + dx0, y: s.y + 520, a: 0, speed, fixed: false, committed: false, commitAt: null, passed: false, born: 0, lungeAt: null }];
+    const d = s.defenders[0]!;
+    d.a = Math.atan2(s.x - d.x, d.y - s.y);
+    // find when he commits, with a dry run
+    const probe = createState(seed);
+    probe.defenders = [];
+    for (let i = 0; i < 40; i++) step(probe);
+    probe.defenders = [{ ...d }];
+    let commitT = Infinity;
+    for (let i = 0; i < 400 && commitT === Infinity; i++) {
+      step(probe);
+      if (probe.defenders[0]!.committed) commitT = probe.defenders[0]!.commitAt!;
+    }
+    const at = commitT + ms;
+    let rest = 0;
+    let swiped = false;
+    for (let i = 0; i < 600; i++) {
+      if (!swiped && s.t >= at) {
+        swiped = true;
+        rest = size;
+      }
+      if (Math.abs(rest) > 0.01) {
+        const dx = rest / 2;
+        addDrag(s, Math.abs(rest) < 1 ? rest : dx);
+        rest -= Math.abs(rest) < 1 ? rest : dx;
+      }
+      if (step(s).some((e) => e.kind === 'tackle')) return false;
+      if (d.passed || d.y < s.y - 30) return true;
+    }
+    return true;
+  };
+
+  it('a step started on the commit frame beats a lone defender on every seed; one 0.4 s before the commit does not', () => {
+    for (const seed of SEEDS) {
+      const speed = 150 + (seed % 4) * 20;
+      const dx0 = ((seed % 5) - 2) * 14;
+      const side = dx0 > 0 ? -1 : 1;
+      expect(loneDefender(seed, speed, 0, 60 * side, dx0), `on the commit, seed ${seed}`).toBe(true);
+      expect(loneDefender(seed, speed, -400, 60 * side, dx0), `0.4 s early, seed ${seed}`).toBe(false);
+    }
+  });
+
   it('gives seeds 1, 2 and 3 different lines, and the same seed the same line', () => {
     const sig = (seed: number): string => JSON.stringify([1, 2, 3].map((a) => lineSpecs(seed, a, 1).map((d) => Math.round(d.x))));
     expect(new Set([sig(1), sig(2), sig(3)]).size).toBe(3);
@@ -293,12 +344,12 @@ describe('Breakaway: the result message and a reload', () => {
   it('keeps the latest result per player and ends at the final one', () => {
     const book = new ResultBook(PLAYERS, resultSpec);
     const msg = (data: unknown[], at: number): GameMessage => ({ from: 'a', at, data } as GameMessage);
-    book.push(msg(['r', 1, 40, 10040, 2, 1, 0], 1000));
-    book.push(msg(['r', 1, 90, 10090, 2, 2, 400], 2000));
+    book.push(msg(['r', 1, 40, 10040, 2, 1, 0, 180], 1000));
+    book.push(msg(['r', 1, 90, 10090, 2, 2, 400, 120], 2000));
     expect(book.get('a')!.score).toBe(10090);
     expect(book.get('a')!.done).toBe(false);
-    book.push(msg(['r', 2, 100, 20100, 3, 1, 0, 1], 3000));
-    book.push(msg(['r', 0, 0, 0, 1, 1, 0], 4000)); // after the final: ignored
+    book.push(msg(['r', 2, 100, 20100, 3, 1, 0, 180, 1], 3000));
+    book.push(msg(['r', 0, 0, 0, 1, 1, 0, 180], 4000)); // after the final: ignored
     expect(book.get('a')!.score).toBe(20100);
     expect(book.get('a')!.done).toBe(true);
     expect(book.get('b')).toBeNull();
@@ -323,6 +374,8 @@ describe('Breakaway: the result message and a reload', () => {
     for (const m of sent) restoreFromResult(fresh, parseResult(m)!, 18000);
     expect(fresh.tries).toBe(last.tries);
     expect(fresh.attack).toBe(last.attack);
+    expect(fresh.x).toBe(last.x); // the reload keeps his x
+    expect(fresh.tx).toBe(last.x);
     expect(scoreOf(fresh)).toBeGreaterThanOrEqual(last.tries * 10000);
     // catch-up steps up to now (a phone that is late): no new tackle or try result
     let events = 0;
@@ -379,7 +432,7 @@ describe('Breakaway: the skill test (40 seeds)', () => {
   const metres = (k: string): number[] => res[k]!.map((r) => r.metres);
 
   it('prints the medians and the par they suggest', () => {
-    const rows = kinds.map((k) => `${k.padEnd(7)} median ${median(tries(k))} tries, ${median(metres(k))} m (mean ${mean(tries(k)).toFixed(2)} tries)`);
+    const rows = kinds.map((k) => `${k.padEnd(7)} median ${median(tries(k))} tries, ${median(metres(k))} m (mean ${mean(tries(k)).toFixed(2)} tries, ${mean(res[k]!.map((r) => r.metres)).toFixed(0)} m, ${mean(res[k]!.map((r) => r.s.tackles)).toFixed(1)} tackles)`);
     const suggested = median(tries('weak')) * 10000 + median(metres('weak'));
     console.log(`\n${rows.join('\n')}\nsuggested par ${suggested} against the meta's ${PAR_SCORE}`);
     expect(suggested).toBeGreaterThan(0);
@@ -400,8 +453,27 @@ describe('Breakaway: the skill test (40 seeds)', () => {
   it('every degenerate player has a median at least a try below weak, and below par', () => {
     for (const k of ['zigzag', 'drift', 'hugger']) {
       expect(median(tries(k)), k).toBeLessThanOrEqual(median(tries('weak')) - 1);
+      expect(mean(tries(k)), `${k}: mean`).toBeLessThanOrEqual(mean(tries('weak')) - 0.8);
       expect(median(res[k]!.map((r) => r.score)), k).toBeLessThan(PAR_SCORE);
     }
+  });
+
+  it('weak is a decent newcomer: median 2 tries, mean at least 1.8', () => {
+    expect(median(tries('weak'))).toBe(2);
+    expect(mean(tries('weak'))).toBeGreaterThanOrEqual(1.8);
+  });
+
+  it('P4: the last attack in hand at the clock is worth at least 20% of strong\'s total', () => {
+    // the most the last attack can add is one more try (10 000 plus the metres of a whole attack: 50)
+    const totals = res.strong!.map((r) => r.score);
+    const share = 10050 / mean(totals);
+    // what strong actually gains in the last 10 s of the round (the share of its final total)
+    const early = res.strong!.map((r) => {
+      const t30 = r.s.attacks.filter((a) => a.triedAt !== null && a.triedAt <= 30000).length;
+      return r.score - (t30 * 10050);
+    });
+    console.log(`P4: the last attack is worth ${(share * 100).toFixed(0)}% of strong's mean total (${mean(totals).toFixed(0)}); strong's tries after 30 s: ${(mean(res.strong!.map((r) => r.tries - r.s.attacks.filter((a) => a.triedAt !== null && a.triedAt <= 30000).length))).toFixed(2)} of ${mean(tries('strong')).toFixed(2)} (${early.length} seeds)`);
+    expect(share).toBeGreaterThanOrEqual(0.2);
   });
 
   it('strong leaves room: at least one try below the most the rules allow', () => {
