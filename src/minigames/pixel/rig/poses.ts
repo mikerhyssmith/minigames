@@ -172,9 +172,9 @@ const pass2 = pose({
 // ---------------------------------------------------------------- sprinting
 
 const sprintSet = pose({
-  chest: [19, 23], hip: [12, 19], head: [24, 20],
-  hf: [23, 30], hb: [20, 30], ff: [15, G], fb: [6, G],
-  elbowF: [-0.3, -1], elbowB: [-0.3, -1], kneeF: [1, -0.6], kneeB: [1, -0.3],
+  chest: [18, 21], hip: [12, 18], head: [22, 17],
+  hf: [21, 30], hb: [18, 30], ff: [16, G], fb: [6, G],
+  elbowF: [-0.3, -1], elbowB: [-0.3, -1], kneeF: [1, -0.5], kneeB: [1, -0.3],
 });
 const sprintStart0 = pose({
   chest: [21, 14], hip: [14, 19], head: [25, 11],
