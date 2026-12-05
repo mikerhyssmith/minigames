@@ -3,8 +3,9 @@
 // the words that say what is going on. Everything is whole art pixels from the pixel kit's palette
 // (docs/art.md) and a function of the state and the game clock.
 //
-// Layout (px, 180 x 320): HUD 0-29 | outcome labels 32-54 | banking rows 56-100 | track 104-146 | legs bar,
-// status, clock and throttle panels 150-196 | the gesture hint and the end card 200-315.
+// Layout (px, 180 x 320): HUD 0-29 | one banner 31-52 | the world 56-184 (a 20 px wall, then the banked track with
+// the rivals in three depth rows and your lane at the bottom) = 40% of the screen | legs bar and the two status
+// lines 185-225 | the throttle pad 230-272 (taller, with the hint hand, while the hint shows).
 
 import type { MinigamePlayer } from '../types';
 import {
@@ -21,11 +22,12 @@ type C = CanvasRenderingContext2D;
 
 export const FRONT_X = 70;   // px: your front hub
 export const PX_PER_M = 6;
-export const GY = 126;       // the ground under the wheels
-const TRACK_TOP = 93;
-const TRACK_BOT = 137;
+export const GY = 162;       // the ground under the wheels
+const WALL_TOP = 56;
+const TRACK_TOP = 76;
+const TRACK_BOT = 184;
 const WHEEL_R = 6;           // the rig's wheel, px (so a gap of g metres is 6 g px between the tyres)
-const ROW_FEET = [88, 70] as const; // the two banking rows' feet (near, far)
+const ROW_FEET = [96, 114, 132] as const; // the three banking rows' feet (far, middle, near)
 const LABEL_TOP = 31;
 const NEAR_M = 11;           // a rival this far behind or ...
 const FAR_M = 17;            // ... ahead is on the screen; beyond that an edge marker
@@ -40,7 +42,7 @@ export interface RivalView {
   d: number;               // metres: the front wheel (the line, once finished)
   pose: number;
   finished: boolean;
-  row: 0 | 1;
+  row: 0 | 1 | 2;
   kind: 'figure' | 'marker' | 'edge' | 'mark';
 }
 
@@ -91,24 +93,22 @@ function triangle(c: C, x: number, y: number, dir: 1 | -1, colour: string): void
 
 // ---------------------------------------------------------------- the venue
 function drawVenue(c: C, me: number): void {
-  // The banking behind the track is the rivals' two rows and nothing else: 36 px of the 320.
-  rect(c, 0, 53, PX_W, 18, PAL.navy);                  // far row
-  rect(c, 0, 53, PX_W, 1, PAL.slate);
-  rect(c, 0, 71, PX_W, 18, PAL.indigo);                // near row
-  rect(c, 0, 71, PX_W, 1, PAL.slate);
-  rect(c, 0, 88, PX_W, 1, PAL.navy);
-  // posts on the banking every 20 m, scrolling with the track
+  // the wall behind the track: 20 px of the 320 (the rivals' rows are on the track itself)
+  rect(c, 0, WALL_TOP, PX_W, 20, PAL.navy);
+  rect(c, 0, WALL_TOP, PX_W, 1, PAL.slate);
+  // posts on the wall every 20 m, scrolling with the track
   const first = Math.floor((me - FRONT_X / PX_PER_M) / 20) * 20;
   for (let m = first; m < me + 32; m += 20) {
     const x = xOf(m, me);
     if (x < -2 || x > PX_W) continue;
-    rect(c, x, 54, 1, 35, PAL.night);
+    rect(c, x, WALL_TOP + 1, 1, 19, PAL.night);
   }
   // the track
-  rect(c, 0, 89, PX_W, 4, PAL.woodD);
+  rect(c, 0, TRACK_TOP - 4, PX_W, 4, PAL.woodD);
   rect(c, 0, TRACK_TOP, PX_W, TRACK_BOT - TRACK_TOP, PAL.wood);
-  rect(c, 0, TRACK_TOP, PX_W, 1, PAL.woodD);
   rect(c, 0, TRACK_BOT, PX_W, 2, PAL.woodD);
+  // faint lines between the depth rows
+  for (const y of [105, 123, 141]) dither(c, 0, y, PX_W, 1, PAL.wood, PAL.woodD);
   // lane dashes every 4 m, and a lane line below the wheels
   const f4 = Math.floor((me - FRONT_X / PX_PER_M) / 4) * 4;
   for (let m = f4; m < me + 32; m += 4) {
@@ -139,7 +139,7 @@ function drawFinish(c: C, me: number): void {
     for (let k = 0; k < 2; k++) rect(c, x + k * 2, y, 2, 2, ((y - TRACK_TOP) / 2 + k) % 2 === 0 ? PAL.ink : PAL.snow);
   }
   rect(c, x, TRACK_TOP - 5, 4, 5, PAL.yellow);
-  text(c, 'FINISH', x + 7, TRACK_BOT - 9, { colour: PAL.white, shadow: true });
+  text(c, 'FINISH', x + 7, TRACK_BOT - 8, { colour: PAL.white, shadow: true });
 }
 
 // ---------------------------------------------------------------- the pacer, the zone, the flag
@@ -193,27 +193,27 @@ function drawDerny(c: C, s: CyclingState, t: number, me: number, clock: number):
   }
 }
 
-// The reach flag on the track at the reach distance (or an edge arrow with the metres when it is off the screen).
+// The reach flag on the track at how far a full sprint would take you: red while it falls short of the line, green once
+// it covers it (or an edge flag with the metres when it is off the screen). Its words sit under your wheels.
 function drawReach(c: C, s: CyclingState, me: number): void {
   const r = reachNow(s);
   const x = xOf(r.at, me) + 3; // the front tyre's nose
-  const colour = r.green ? PAL.good : PAL.yellow;
+  const colour = r.green ? PAL.good : PAL.bad;
+  const label = r.green ? 'GREEN: GO!' : `REACH ${Math.round(r.at - s.pos)}m`;
+  const w = textWidth(label) + 4;
+  const ty = GY + 9;
   if (x > PX_W - 12) {
-    const far = Math.round(r.at - s.pos);
-    const label = `REACH ${far}m`;
-    const w = textWidth(label) + 4;
-    tag(c, PX_W - w - 1, GY - 36, label, r.green ? PAL.good : PAL.orange);
-    rect(c, PX_W - 4, GY - 28, 3, 28, colour);
+    tag(c, PX_W - w - 1, ty, label, r.green ? PAL.good : PAL.bad);
+    rect(c, PX_W - 5, GY - 28, 4, 28, PAL.ink);
+    rect(c, PX_W - 4, GY - 27, 2, 26, colour);
     return;
   }
   rect(c, x, GY - 28, 2, 28, PAL.ink);
   rect(c, x, GY - 27, 1, 26, PAL.snow);
-  rect(c, x + 1, GY - 28, 10, 7, PAL.ink);
-  rect(c, x + 1, GY - 27, 9, 5, colour);
-  rect(c, x + 1, GY - 27, 9, 1, PAL.snow);
-  const label = r.green ? 'REACH: SPRINT NOW' : 'REACH';
-  const w = textWidth(label) + 4;
-  tag(c, clamp(x - Math.round(w / 2), 1, PX_W - w - 1), GY - 36, label, r.green ? PAL.good : PAL.orange);
+  rect(c, x + 1, GY - 28, 12, 9, PAL.ink);
+  rect(c, x + 2, GY - 27, 10, 7, colour);
+  rect(c, x + 2, GY - 27, 10, 1, PAL.snow);
+  tag(c, clamp(x - Math.round(w / 2), 1, PX_W - w - 1), ty, label, r.green ? PAL.good : PAL.bad);
 }
 
 // ---------------------------------------------------------------- the riders
@@ -222,14 +222,12 @@ function drawRivals(c: C, v: PhoneView, me: number): void {
   // the par rider: the opponent at far size in mist, riding the par time evenly
   const par = clamp((RACE_M * Math.max(0, v.phase === 'ready' ? 0 : t)) / PAR_MS, 0, RACE_M);
   const parX = xOf(par, me);
-  const parRow = 1;
+  const parRow = 0;
   const parLabel = `BEAT PAR ${(PAR_MS / 1000).toFixed(0)}s`;
   if (parX >= -8 && parX <= PX_W + 8) {
     drawCharacter(c, parX - 4, ROW_FEET[parRow], { character: 'npc', colour: PAL.mist, anim: v.phase === 'playing' ? 'pedal' : 'bikeIdle', t: pedalTime(par), view: 'side', size: 'far' });
     const w = textWidth(parLabel) + 4;
-    // the big state banner sits in this band: leave the label off while it is up, never half-covered
-    const bannerUp = v.s.finished || (v.s.actTwo && v.s.t - v.s.pacer.bellMs < 2500);
-    if (!bannerUp) tag(c, clamp(parX - Math.round(w / 2), 1, PX_W - w - 1), ROW_FEET[parRow] - 24, parLabel, PAL.steel);
+    tag(c, clamp(parX - Math.round(w / 2), 1, PX_W - w - 1), ROW_FEET[parRow] - 24, parLabel, PAL.steel);
   } else if (parX > PX_W) {
     const w = textWidth('PAR') + 10;
     tag(c, PX_W - w - 1, ROW_FEET[parRow] - 14, 'PAR   ', PAL.steel);
@@ -305,11 +303,11 @@ function drawMe(c: C, v: PhoneView, me: number): void {
 // The last lap looks harder (P3): a red band under the stands, the boards in warning colours, and speed streaks
 // along the track that lengthen with your speed.
 function drawLastLap(c: C, s: CyclingState, me: number, t: number): void {
-  rect(c, 0, 51, PX_W, 2, PAL.bad);
+  rect(c, 0, 53, PX_W, 2, PAL.bad);
   const n = Math.round(s.speed / 3);
   for (let i = 0; i < n; i++) {
-    const lane = (i * 7) % 5;
-    const y = TRACK_TOP + 6 + lane * 7 + (i % 2);
+    const lane = (i * 5) % 7;
+    const y = TRACK_TOP + 8 + lane * 14 + (i % 2);
     const len = 4 + Math.round(s.speed / 2);
     const x = ((((i * 37) - Math.floor(me * PX_PER_M * 2.2 + t * 0.0)) % 200) + 200) % 200 - 10;
     rect(c, x, y, len, 1, PAL.woodD);
@@ -318,7 +316,7 @@ function drawLastLap(c: C, s: CyclingState, me: number, t: number): void {
 
 // ---------------------------------------------------------------- the HUD
 function lapText(s: CyclingState): string {
-  if (s.actTwo) return 'BELL LAP';
+  if (s.pos >= RACE_M - LAP_M) return 'BELL LAP'; // this rider's own last lap
   return `LAP ${Math.min(LAPS - 1, Math.floor(s.pos / LAP_M) + 1)}/${LAPS}`;
 }
 
@@ -349,6 +347,32 @@ function drawHud(c: C, v: PhoneView, me: number): void {
 }
 
 // ---------------------------------------------------------------- the panels under the track
+// Every status line is at most 24 characters (it must fit the phone at 390 px).
+function statusA(v: PhoneView): { text: string; colour: string } {
+  const { s } = v;
+  const gap = gapNow(s);
+  if (v.phase === 'ready') return { text: 'STAY IN THE GREEN', colour: PAL.good };
+  if (s.finished) {
+    const ok = s.score !== null && s.score <= DURATION_MS;
+    return { text: ok ? 'FINISHED' : 'TIME UP', colour: ok ? PAL.good : PAL.bad };
+  }
+  if (s.touchedMs > 0) return { text: 'TOUCHED WHEELS', colour: PAL.bad };
+  if (s.legs && s.holding) return { text: 'LEGS GONE: EASE OFF', colour: PAL.bad };
+  if (s.actTwo) {
+    const r = reachNow(s);
+    if (r.green) return { text: 'GO!', colour: PAL.good };
+    if (s.holding && s.stamina < 30) return { text: 'EASE OFF: LEGS LOW', colour: PAL.orange };
+    return { text: 'SPRINT ON GREEN', colour: PAL.yellow };
+  }
+  if (s.holding && s.stamina < 30) return { text: 'EASE OFF: LEGS LOW', colour: PAL.orange };
+  if (s.holding && gap < 0.9) return { text: 'EASE OFF: TOO CLOSE', colour: PAL.orange };
+  if (s.zone) return s.holding ? { text: 'EASE IN GREEN: REFILL', colour: PAL.yellow } : { text: 'REFILLING IN THE GREEN', colour: PAL.good };
+  if (gap > ZONE_FAR) return { text: `TOO FAR BACK ${gap.toFixed(1)}m: HOLD`, colour: PAL.yellow };
+  return { text: 'EASE OFF: TOO CLOSE', colour: PAL.orange };
+}
+
+export const LESSONS = ['EASE IN GREEN: REFILL', 'LEGS EMPTY = SLOW', 'FLAG GREEN = SPRINT HOME', 'RACE STARTS AT GO'] as const;
+
 function drawPanels(c: C, v: PhoneView): void {
   const { s } = v;
   const playing = v.phase === 'playing';
@@ -356,58 +380,15 @@ function drawPanels(c: C, v: PhoneView): void {
   // the legs bar, named
   const low = s.stamina < 25;
   const colour = s.legs ? PAL.bad : low ? PAL.orange : PAL.teal;
-  text(c, 'LEGS', 4, 143, { colour: PAL.mist });
-  bar(c, 28, 141, 80, 8, s.stamina / 100, colour);
+  text(c, 'LEGS', 4, 187, { colour: PAL.mist });
+  bar(c, 28, 185, 80, 8, s.stamina / 100, colour);
   const pct = `${Math.round(s.stamina)}%`;
-  text(c, pct, 112, 143, { colour: s.legs ? PAL.bad : PAL.white });
+  text(c, pct, 112, 187, { colour: s.legs ? PAL.bad : PAL.white });
   const kmh = `${Math.round(s.speed * 3.6)}km/h`;
-  text(c, kmh, 176, 143, { align: 'right', colour: PAL.mist });
+  text(c, kmh, 176, 187, { align: 'right', colour: PAL.mist });
 
-  // line A: what is true now, and why
-  let a = '';
-  let ac: string = PAL.white;
-  const gap = gapNow(s);
-  if (ready) {
-    a = 'STAY IN THE GREEN';
-    ac = PAL.good;
-  } else if (s.finished) {
-    a = s.score !== null && s.score <= DURATION_MS ? 'FINISHED' : 'TIME UP';
-    ac = s.score !== null && s.score <= DURATION_MS ? PAL.good : PAL.bad;
-  } else if (s.touchedMs > 0) {
-    a = 'WHEELS TOUCHED: NO POWER';
-    ac = PAL.bad;
-  } else if (s.legs && s.holding) {
-    a = 'LEGS GONE: EASE OFF TO RECOVER';
-    ac = PAL.bad;
-  } else if (s.holding && s.stamina < 30 && !s.legs && !(s.actTwo && reachNow(s).green)) {
-    a = 'EASE OFF: LEGS ARE RUNNING OUT';
-    ac = PAL.orange;
-  } else if (!s.actTwo && s.holding && gap < 0.9) {
-    a = 'EASE OFF: WHEELS ABOUT TO TOUCH';
-    ac = PAL.orange;
-  } else if (s.actTwo) {
-    const r = reachNow(s);
-    if (r.green) {
-      a = 'SPRINT! LEGS LAST TO THE LINE';
-      ac = PAL.good;
-    } else if (s.stamina < 30) {
-      a = 'LEGS LOW: EASE OFF TO REFILL';
-      ac = PAL.orange;
-    } else {
-      a = 'WAIT FOR THE GREEN FLAG';
-      ac = PAL.yellow;
-    }
-  } else if (s.zone) {
-    a = 'IN THE GREEN: LEGS REFILL';
-    ac = PAL.good;
-  } else if (gap > ZONE_FAR) {
-    a = `TOO FAR BACK ${gap.toFixed(1)}m: HOLD`;
-    ac = PAL.yellow;
-  } else {
-    a = 'TOO CLOSE: EASE OFF';
-    ac = PAL.orange;
-  }
-  line1(c, 153, a, ac);
+  const a = statusA(v);
+  line1(c, 197, a.text, a.colour);
 
   // line B: the next thing and when (never a silent wait)
   let b = '';
@@ -417,18 +398,16 @@ function drawPanels(c: C, v: PhoneView): void {
     b = v.note.text;
     bc = TONE[v.note.tone];
   } else if (ready) {
-    // teach the three indicators before they matter, one at a time
-    const lessons = ['GREEN ZONE: DRAFT = REFILL', 'LEGS BAR: EMPTY = SLOW', 'REACH FLAG: SPRINT ENDS HERE', 'RACE STARTS AT GO'];
-    b = lessons[Math.floor(v.clock / 800) % lessons.length];
-  }
-  else if (playing && !s.finished && left <= 3000) {
+    // teach the indicators before they matter, one at a time
+    b = LESSONS[Math.floor(v.clock / 800) % LESSONS.length]!;
+  } else if (playing && !s.finished && left <= 3000) {
     b = `TIME UP IN ${Math.max(1, Math.ceil(left / 1000))}`;
     bc = Math.floor(s.t / 250) % 2 === 0 ? PAL.bad : PAL.white;
   } else if (s.finished) b = '';
   else if (!s.actTwo) {
     const toBell = Math.max(0, s.pacer.bellMs - s.t);
     if (toBell <= 3000) {
-      b = `DERNY PULLS OFF IN ${Math.max(1, Math.ceil(toBell / 1000))}`;
+      b = `PACER OFF IN ${Math.max(1, Math.ceil(toBell / 1000))}`;
       bc = Math.floor(s.t / 250) % 2 === 0 ? PAL.yellow : PAL.white;
     } else {
       const laps = Math.max(1, Math.ceil((BELL_M - pacerPosAt(s.pacer, s.t)) / LAP_M));
@@ -436,28 +415,32 @@ function drawPanels(c: C, v: PhoneView): void {
     }
   } else {
     const since = s.t - (s.bellAt ?? 0);
-    b = since < 2200 ? 'DERNY HAS PULLED OFF: YOUR LAP' : `${Math.max(0, Math.round(RACE_M - s.pos))}m TO THE LINE`;
+    b = since < 2200 ? 'PACER OFF: YOUR LAP' : `${Math.max(0, Math.round(RACE_M - s.pos))}m TO THE LINE`;
     bc = since < 2200 ? PAL.yellow : PAL.mist;
   }
-  if (b !== '') line1(c, 167, b, bc);
+  if (b !== '') line1(c, 211, b, bc);
 }
 
-// The pad: the thing you press (anywhere on the screen works; this is where the hand shows it). It always says what
-// the throttle is doing and what holding does now.
+// The pad: the thing you press (anywhere on the screen works; this is where the hand shows it). It says what the
+// throttle is doing, and it is only as tall as its words need, unless the hint hand is on it.
+const PAD_Y = 227;
 function drawPad(c: C, v: PhoneView): void {
   const { s } = v;
   if (s.finished) return;
   const held = s.holding && s.touchedMs <= 0;
-  panel(c, 4, 184, 172, 128, { raised: held });
+  panel(c, 4, PAD_Y, 172, v.hint ? 74 : 38, { raised: held });
   const head = held ? (s.actTwo ? 'SPRINTING!' : 'PEDALLING!') : 'HOLD TO PEDAL';
-  text(c, head, 90, 189, { align: 'center', scale: 2, colour: held ? PAL.yellow : PAL.white, shadow: true });
-  const sub = s.actTwo ? (held ? 'LEGS DRAIN: LET GO TO EASE' : 'HOLD TO SPRINT: WATCH THE FLAG') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
-  text(c, sub, 90, 207, { align: 'center', colour: PAL.mist });
+  text(c, head, 90, PAD_Y + 4, { align: 'center', scale: 2, colour: held ? PAL.yellow : PAL.white, shadow: true });
+  const sub = s.actTwo ? (held ? 'LEGS DRAIN: LET GO TO EASE' : 'HOLD ON GREEN: LET GO TO WAIT') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
+  text(c, sub, 90, PAD_Y + 22, { align: 'center', colour: PAL.mist });
 }
 
 // ---------------------------------------------------------------- labels and the end card
 function drawLabels(c: C, s: CyclingState, now: number): void {
-  for (const l of s.labels) drawLabel(c, l, now);
+  // one banner at a time: the newest replaces the older, never two stacked
+  const live = s.labels.filter((l) => now - l.at >= 0 && now - l.at <= 1600);
+  const l = live[live.length - 1];
+  if (l) drawLabel(c, l, now);
 }
 
 function drawLabel(c: C, l: Label, now: number): void {
@@ -477,7 +460,7 @@ function drawEndCard(c: C, v: PhoneView): void {
   const w = Math.max(textWidth(big, dnf ? 2 : 3), textWidth(small)) + 12;
   const h = dnf ? 38 : 46;
   const x = Math.round((PX_W - w) / 2);
-  const y = 190;
+  const y = 232;
   panel(c, x, y, w, h, { raised: true });
   text(c, big, x + Math.floor(w / 2), y + 5, { align: 'center', scale: dnf ? 2 : 3, colour: dnf ? PAL.bad : PAL.yellow, shadow: true });
   text(c, small, x + Math.floor(w / 2), y + h - 13, { align: 'center', colour: PAL.mist });
@@ -503,13 +486,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawHud(c, v, me);
   drawPanels(c, v);
   drawPad(c, v);
-  if (v.hint) drawGestureHint(c, 'hold-modulate', 78, 252, v.clock, 'HOLD = FASTER');
-  // the bell, said in words at the moment and for two seconds
-  if (playing && s.bellAt !== null && s.t - s.bellAt < 2000) {
-    const w = textWidth('SPRINT WHEN THE FLAG IS GREEN') + 6;
-    panel(c, Math.round((PX_W - w) / 2), 222, w, 12, { raised: true });
-    text(c, 'SPRINT WHEN THE FLAG IS GREEN', 90, 224, { align: 'center', colour: PAL.yellow });
-  }
+  if (v.hint) drawGestureHint(c, 'hold-modulate', 78, PAD_Y + 52, v.clock, 'HOLD = FASTER');
   if (playing || v.phase === 'over') drawLabels(c, s, s.t);
   drawEndCard(c, v);
 }

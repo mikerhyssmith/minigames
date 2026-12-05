@@ -59,13 +59,16 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         const now = kit.phase === 'playing' ? kit.t : 0;
         const proj = (d: number | undefined): { score: number | null; text: string } => {
           const ms = d === undefined ? null : projectMs(now, d);
-          return ms === null ? { score: null, text: '' } : { score: ms, text: `${(ms / 1000).toFixed(1)}?` };
+          return ms === null ? { score: null, text: '' } : { score: ms, text: (ms / 1000).toFixed(1) };
         };
         return ctx.players.map((player) => {
           const r = book.get(player.id);
           let v: { score: number | null; text: string };
           if (r) v = { score: r.score, text: r.text };
-          else if (player.id === ctx.me.id) v = s.score !== null ? { score: s.score, text: resultText(s.score) } : proj(s.pos);
+          else if (player.id === ctx.me.id) {
+            v = s.score !== null ? { score: s.score, text: resultText(s.score) } : proj(s.pos);
+            if (s.score === null && v.score !== null) v.text = `PROJ ${v.text}`;
+          }
           else {
             const g = poses.get(player.id);
             v = proj(g ? g.y / 10 : lastD.get(player.id));
@@ -83,7 +86,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const g = poses.get(player.id);
           if (g) lastD.set(player.id, g.y / 10);
           const d = done ? RACE_M : g ? g.y / 10 : lastD.get(player.id) ?? 0;
-          return { player, d, pose: g?.s ?? 0, finished: !!done, row: (i % 2) as 0 | 1, kind: 'marker' as const };
+          return { player, d, pose: g?.s ?? 0, finished: !!done, row: (i % 3) as 0 | 1 | 2, kind: 'marker' as const };
         });
         const onScreen = (v: RivalView): boolean => v.d - s.pos >= -NEAR_M && v.d - s.pos <= FAR_M;
         const figs = views.filter((v) => !v.finished && onScreen(v)).sort((a, b) => Math.abs(a.d - s.pos) - Math.abs(b.d - s.pos)).slice(0, FIGURES);
