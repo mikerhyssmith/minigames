@@ -15,6 +15,23 @@ const MARGIN = 4;
 const MAX_ROWS = 12;
 const MOVE_STEP_MS = 60;
 const MOVE_STEPS = 3;
+// The board re-sorts at most this often, so every move finishes before the next starts. In a race the
+// order comes from live positions and two close rivals can swap on every frame: without this, their
+// rows sat half way between two slots, one on top of the other, with an empty slot beside them.
+export const RESORT_MS = 500;
+
+// The order the board shows: the wanted order, taken up at most once every RESORT_MS. A row that
+// joins or leaves is taken up at once. Pure, so it is tested without a canvas.
+export interface BoardOrder { ids: string[]; since: number }
+export function settleOrder(prev: BoardOrder | null, want: string[], now: number): BoardOrder {
+  if (!prev) return { ids: want, since: now - RESORT_MS };
+  const same = prev.ids.length === want.length && prev.ids.every((id, i) => id === want[i]);
+  if (same) return prev;
+  const members = prev.ids.length === want.length && want.every((id) => prev.ids.includes(id));
+  // now < since: the clock went back (a new round on the same view); take the order up.
+  if (!members || now - prev.since >= RESORT_MS || now < prev.since) return { ids: want, since: now };
+  return prev;
+}
 
 export interface SportsStageOptions {
   world: { w: number; h: number };
@@ -75,9 +92,18 @@ export function mountSportsStage(
   const px = createPixelCanvas(host, STAGE_W, STAGE_H);
   const c = px.c;
 
+  let order: BoardOrder | null = null;
+  let heldPlaces = new Map<string, number | null>();
+
   function drawBoard(c: C, rows: RankedRow[], now: number): void {
     panel(c, boardX, boardY, boardW, boardH);
-    const shown = rows.slice(0, MAX_ROWS);
+    const top12 = rows.slice(0, MAX_ROWS);
+    order = settleOrder(order, top12.map((r) => r.id), now);
+    const byId = new Map(top12.map((r) => [r.id, r]));
+    // While the board holds an older order, each row keeps the place it had in that order (its score
+    // text stays live), so the places always read 1, 2, 3 down the board.
+    if (order.ids.every((id, i) => id === top12[i]!.id)) heldPlaces = new Map(top12.map((r) => [r.id, r.place]));
+    const shown = order.ids.map((id) => ({ ...byId.get(id)!, place: heldPlaces.get(id) ?? byId.get(id)!.place }));
     const pitch = Math.min(16, Math.floor((boardH - 6) / Math.max(1, shown.length)));
     const rowH = pitch - 1;
     const innerX = boardX + 2;
@@ -96,16 +122,19 @@ export function mountSportsStage(
         m.since = now;
       }
     }
-    // Draw in slot order of their displayed positions; leaders' highlight follows the row.
-    for (const r of shown.slice().reverse()) {
+    // Rows at rest first, then the ones on the move, the one going up last. Each row has a solid face,
+    // so where two rows cross one covers the other; the leader's highlight follows its row.
+    const placed = shown.map((r, i) => {
       const m = moves.get(r.id)!;
-      const i = shown.indexOf(r);
       const k = Math.min(MOVE_STEPS, Math.floor((now - m.since) / MOVE_STEP_MS) + 1);
-      const slot = m.from + (i - m.from) * (k / MOVE_STEPS);
+      return { r, slot: m.from + (i - m.from) * (k / MOVE_STEPS), rise: k < MOVE_STEPS ? m.from - i : 0, moving: k < MOVE_STEPS && m.from !== i };
+    });
+    placed.sort((a, b) => Number(a.moving) - Number(b.moving) || a.rise - b.rise || b.slot - a.slot);
+    for (const { r, slot } of placed) {
       const y = Math.round(top + slot * pitch);
       const has = r.score !== null;
       const lead = has && r.place === 1;
-      if (lead) rect(c, innerX, y, innerW, rowH, PAL.indigo);
+      rect(c, innerX, y, innerW, rowH, lead ? PAL.indigo : PAL.navy);
       const dim = !has;
       const place = has && r.place !== null ? String(r.place) : '-';
       text(c, place, innerX + 2 + placeW - textWidth(place), y + Math.floor((rowH - 7) / 2), { colour: lead ? PAL.yellow : dim ? PAL.slate : PAL.white });

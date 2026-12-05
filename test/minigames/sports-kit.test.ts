@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RESORT_MS, settleOrder } from '../../src/minigames/kit/sports-stage';
 import {
   ResultBook, ordinal, rankRows, rivalStripText, type ResultSpec, type RivalRow,
 } from '../../src/minigames/kit/sports';
@@ -164,5 +165,30 @@ describe('rivalStripText', () => {
     const rows = Array.from({ length: 12 }, (_, i) => row(`p${i}`, `Player${i}`, 100 - i * 3));
     expect(rivalStripText(rows, 'p7', opts).length).toBeLessThanOrEqual(30);
     expect(rivalStripText(rows, 'p7', opts).startsWith('8TH  ')).toBe(true);
+  });
+});
+
+describe('the stage board order', () => {
+  it('takes a new order up at most once every RESORT_MS, so rows never stop half way through a swap', () => {
+    let o = settleOrder(null, ['a', 'b', 'c'], 1000);
+    expect(o.ids).toEqual(['a', 'b', 'c']);
+    // The first change is taken up at once (nothing moved recently).
+    o = settleOrder(o, ['b', 'a', 'c'], 1016);
+    expect(o).toEqual({ ids: ['b', 'a', 'c'], since: 1016 });
+    // Two close rivals swapping on every frame: the board holds until the last move is long done.
+    o = settleOrder(o, ['a', 'b', 'c'], 1032);
+    o = settleOrder(o, ['b', 'a', 'c'], 1048);
+    o = settleOrder(o, ['a', 'b', 'c'], 1016 + RESORT_MS - 1);
+    expect(o).toEqual({ ids: ['b', 'a', 'c'], since: 1016 });
+    o = settleOrder(o, ['a', 'b', 'c'], 1016 + RESORT_MS);
+    expect(o).toEqual({ ids: ['a', 'b', 'c'], since: 1016 + RESORT_MS });
+    // The same order again changes nothing, however long it lasts.
+    expect(settleOrder(o, ['a', 'b', 'c'], 99_000)).toBe(o);
+  });
+  it('takes a joiner, a leaver and a clock that went back at once', () => {
+    const o = settleOrder(settleOrder(null, ['a', 'b'], 0), ['b', 'a'], 10);
+    expect(settleOrder(o, ['b', 'a', 'c'], 20).ids).toEqual(['b', 'a', 'c']);
+    expect(settleOrder(o, ['a'], 20).ids).toEqual(['a']);
+    expect(settleOrder(o, ['a', 'b'], 5).ids).toEqual(['a', 'b']);
   });
 });
