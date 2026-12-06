@@ -870,7 +870,9 @@ for `GO`, sprint, and the legs you carried decide how far the sprint lasts.
 In act two the floor is 10 m/s for every rider, holding or easing (fix 9:
 a rider holding with no legs must never be slower than one who coasts), so
 every rider with no legs, idle included, arrives together at the bottom and
-nobody fails to finish. Card: `Hold when the pacer speeds up. At the bell,
+nobody fails to finish. But a rider whose legs run dry while holding in act
+two blows up (`BLOWN UP`, 8 m/s for the rest of the lap, fix 10), so
+launching before `GO` still costs: the red flag and `LEGS LOW` warn first. Card: `Hold when the pacer speeds up. At the bell,
 sprint on GO!` / `Save your legs for the bell.`
 
 **How a round unfolds.** Act one (two laps, about 25 s): follow the pacer.
