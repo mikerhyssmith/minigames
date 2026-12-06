@@ -511,9 +511,10 @@ the defender has committed, beats him; one made early lets him adjust.
 Tackle when a defender's centre is within 22 u of the runner's. A defender
 commits 130 u out: he crouches into `tackleLunge`, his chevron turns red, and
 his turn rate drops to 120 degrees a second, so a step on the red arrow beats
-him (fix 1). Attack 1's first line sets up 600 u ahead with one slow
-defender; a new line never sets up within 90 u of the try line, so there is
-no free try.
+him (fix 1). Attack 1's first line sets up 660 u ahead with one slow
+defender (no contact in the first 3 s); a new line never sets up within 90 u
+of the try line, so there is no free try; once fewer than 300 u remain no
+new line is set, so the last stretch after the last line is a breakaway.
 
 **Scoring.** Higher wins: `tries * 10000 + metres` (net ground made: 50 per
 try plus how far up the current attack you are, drive-backs counted, in
