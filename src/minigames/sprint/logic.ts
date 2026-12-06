@@ -667,6 +667,35 @@ export function liveScore(finishedTotal: number, sinceGunMs: number, dist: numbe
   return Math.round(finishedTotal + Math.max(0, sinceGunMs) + Math.max(0, TRACK_M - dist) * PACE_MS_PER_M);
 }
 
+// CUT-OFF IN n: said only when the race is in danger, that is the projected race time is within a second of the
+// cut-off (or there is no pace to project from) and the last 3 s are running. A runner on course for 10.7 s is not told.
+export const CUTOFF_WARN_MS = 3000;
+export const CUTOFF_MARGIN_MS = 1000;
+export function cutoffWarning(leftMs: number, projectedMs: number | null): boolean {
+  return leftMs > 0 && leftMs <= CUTOFF_WARN_MS && (projectedMs === null || projectedMs > CUTOFF_MS - CUTOFF_MARGIN_MS);
+}
+
+// One quantity per board row, the same on the stage and on every phone: the total over the races so far, as it stands.
+// A runner who has finished the race shows their result total; one still running shows the projected total (the
+// total before the race, the time so far and the distance left at an even pace: `liveScore`), a tentative row that
+// never shares a place. The text is that same number, so the rows are always in the order of their text. Race 1's
+// total before is nothing, so a running row there is the projected race time.
+export interface BoardEntry {
+  score: number | null;
+  text: string;
+  tentative: boolean;
+}
+export function boardEntry(before: number | null, done: number | null, sinceGunMs: number, dist: number | null): BoardEntry {
+  if (before === null) return { score: null, text: '--', tentative: false };
+  if (done !== null) {
+    const total = before + done;
+    return { score: total, text: (total / 1000).toFixed(1), tentative: false };
+  }
+  if (dist === null) return { score: null, text: '--', tentative: false };
+  const live = liveScore(before, sinceGunMs, dist);
+  return { score: live, text: (live / 1000).toFixed(1), tentative: true };
+}
+
 // A race in progress as it looks now: the time so far plus the distance left at the pace of the last second. The same
 // estimate is made for you and for every rival (from their ghosts), so the strip and the stage can order them. `null`
 // until there is a pace to go on.

@@ -347,6 +347,7 @@ export interface PhoneView {
   mePose: RunnerView;
   hint: boolean;
   nLanes: number;
+  projMs: number | null;     // your projected race time, from your own pace (null: nothing to go on yet)
   hudTitle: string;          // what the strip's numbers are: PROJECTED, TOTALS, ...
   stripPar: number;          // the par the strip shows a solo player: one race's, or the races run so far
 }
@@ -495,12 +496,12 @@ export function drawPhone(c: C, v: PhoneView): void {
       : PAL.slate;
     rect(c, x + 1, y + 1, 8, 4, fill);
   }
-  const cutoffWarn = v.phase !== 'ready' && r.mode === 'run' && sched.cutoff - s.t <= 3000 && sched.cutoff - s.t > 0;
+  const cutoffWarn = v.phase !== 'ready' && r.mode === 'run' && cutoffWarning(sched.cutoff - s.t, v.projMs);
   if (!cutoffWarn) text(c, `RACE ${s.k + 1} OF ${RACES}`, 42, 22, { colour: PAL.mist }); // the cut-off words need the room
   if (v.phase !== 'ready') {
     const sinceGun = s.t - sched.gun;
     const left = sched.cutoff - s.t;
-    if (r.mode === 'run' && left <= 3000 && left > 0) {
+    if (cutoffWarn) {
       text(c, `CUT-OFF IN ${Math.ceil(left / 1000)}`, 176, 22, { align: 'right', colour: PAL.orange });
     } else {
       const shown = r.mode === 'done' ? (r.timeMs ?? 0) : sinceGun;

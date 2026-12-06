@@ -3,10 +3,10 @@
 // finished times in the strip), nothing here reads them into the rules.
 
 import type { MinigameContext, MinigameInstance } from '../types';
-import { GHOST_DELAY_MS, ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
+import { GHOST_DELAY_MS, ResultBook, STEP_MS, mountGame, ordinal, rankRows, type RivalRow } from '../kit';
 import { drawPhone, screenX, type Fig } from './draw';
 import {
-  RACES, POSE, PAR_RACE_MS, PaceTracker, RaceBook, TRACK_M, createState, finishMessage, parDistance, parseFinish, press, projectRace,
+  RACES, POSE, PAR_RACE_MS, boardEntry, PaceTracker, RaceBook, TRACK_M, createState, finishMessage, parDistance, parseFinish, press, projectRace,
   restore, resultSpec, runnerView, score, step, FALSE_TAG, type PoseCode,
 } from './logic';
 
@@ -118,18 +118,28 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const mine = p.id === ctx.me.id;
           let sc2: number | null = null;
           let text = '';
+          let tentative = false;
           if (inRace) {
             const done = mine ? s.times[k] : races.time(p.id, k);
-            if (done !== null && done !== undefined) {
-              sc2 = done;
-              text = mine && rivalPlayers.length === 0 ? `TIME ${(done / 1000).toFixed(1)}` : (done / 1000).toFixed(1);
-            } else {
-              const d = mine ? s.race.dist : seen.get(p.id)?.d ?? 0;
-              const proj = projectRace(t - sc.gun, d, paceOf(p.id).pace());
-              if (proj !== null) {
-                sc2 = proj;
-                text = mine && rivalPlayers.length === 0 ? `PROJ ${(proj / 1000).toFixed(1)}` : (proj / 1000).toFixed(1);
+            const d = mine ? s.race.dist : seen.get(p.id)?.d ?? 0;
+            if (rivalPlayers.length === 0) {
+              // alone: your projected race time against the par runner, by your own pace
+              if (done !== null && done !== undefined) {
+                sc2 = done;
+                text = `TIME ${(done / 1000).toFixed(1)}`;
+              } else {
+                const proj = projectRace(t - sc.gun, d, paceOf(p.id).pace());
+                if (proj !== null) {
+                  sc2 = proj;
+                  text = `PROJ ${(proj / 1000).toFixed(1)}`;
+                }
               }
+            } else {
+              // with rivals the rows are the stage's: the same quantity from the same function (`boardEntry`)
+              const e = boardEntry(finishedTotal(p.id, k), done ?? null, t - sc.gun, mine || seen.has(p.id) || d > 0 ? d : null);
+              sc2 = e.score;
+              text = e.text === '--' ? '' : e.text;
+              tentative = e.tentative;
             }
           } else {
             const tot = upto === 0 ? null : finishedTotal(p.id, upto);
@@ -138,7 +148,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               text = (tot / 1000).toFixed(1);
             }
           }
-          return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: sc2, text };
+          return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: sc2, text, ...(tentative ? { tentative: true } : {}) };
         });
       };
 
@@ -221,9 +231,21 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             (f.phase === 'playing' && s.race.mode !== 'done' &&
               (s.strideCount < HINT_STRIDES || (s.race.mode === 'wait' && !s.race.falseStart && f.t > sched.gun + HINT_AGAIN_MS)));
           const rowsNow = f.phase === 'ready' ? ctx.players.map((p) => ({ id: p.id, name: p.name, colour: p.colour, character: p.character, score: null, text: '' })) : rows(f.t);
+          // The header's place is the TV's: from the same rows, the same order. Your place in this race comes only once you are in.
+          let hudTitle = f.phase === 'ready' ? '100 METRES' : strip.title;
+          if (f.phase === 'playing' && rivalPlayers.length > 0 && raceMode(f.t)) {
+            if (s.race.mode === 'done' && s.times[s.k] !== null) {
+              const mine = s.times[s.k]!;
+              const place = 1 + ctx.players.filter((p) => p.id !== ctx.me.id && (races.time(p.id, s.k) ?? Infinity) < mine).length;
+              hudTitle = `${ordinal(place).toUpperCase()} THIS RACE`;
+            } else {
+              const place = rankRows(rowsNow, 'lower-wins', 'text').find((r) => r.id === ctx.me.id)?.place;
+              if (place) hudTitle = `${ordinal(place).toUpperCase()} OVERALL`;
+            }
+          }
           drawPhone(c, {
             s, t: f.t, now: ctx.now(), clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rowsNow, figs: lastFigs, myD, mePose,
-            hint, nLanes: rivalPlayers.length + 1, hudTitle: f.phase === 'ready' ? '100 METRES' : strip.title, stripPar: strip.par,
+            hint, nLanes: rivalPlayers.length + 1, projMs: s.race.mode === 'run' ? projectRace(f.t - sched.gun, s.race.dist, paceOf(ctx.me.id).pace()) : null, hudTitle, stripPar: strip.par,
           });
         },
 

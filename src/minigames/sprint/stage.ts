@@ -8,7 +8,7 @@ import { GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { PAL, drawCharacter, drawHead, line, panel, rect, shadow, tag, teamRamp, text, textWidth } from '../pixel';
 import { isCharacterId } from '../../shared/characters';
 import {
-  FINAL_BANNER_MS, PAR_RACE_MS, POSE, POSE_ANIM, RACES, RaceBook, TRACK_M, buildSchedule, liveScore, parDistance, resultSpec, raceAt,
+  FINAL_BANNER_MS, PAR_RACE_MS, POSE, POSE_ANIM, RACES, RaceBook, TRACK_M, buildSchedule, boardEntry, parDistance, resultSpec, raceAt,
   type PoseCode,
 } from './logic';
 
@@ -67,9 +67,9 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     }
     return n;
   };
-  // During a race the board is live: finished totals plus this race as it stands (from the ghosts), `52 m` for a
-  // runner still running and, for one who has finished, the running total (race 1: the race time, which is the total). Once everyone is in, or the cut-off has gone,
-  // it is the book again: the same totals the phones and the server have.
+  // During a race the board is live, one quantity per row (`boardEntry`, shared with the phones): the total as it stands,
+  // projected for a runner still on the track (tentative) and the result for one who has finished. Once everyone is
+  // in, or the cut-off has gone, it is the book again: the same totals the phones and the server have.
   const rows = (): RivalRow[] => {
     const t = ctx.now();
     const k = raceAt(t);
@@ -84,23 +84,9 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     return ctx.players.map((p) => {
       const before = totalBefore(p.id, k);
       const done = races.time(p.id, k);
-      let score: number | null = null;
-      let label = '--';
-      let running = false; // still on the track: the text is metres, not a score, so it never ties on text
-      if (before !== null) {
-        if (done !== null) {
-          score = before + done;
-          label = k > 0 ? secs(score) : secs(done); // from race 2 on a finished runner shows the running total, so the board is the standing
-        } else {
-          const g = ghosts.pose(p.id, t);
-          if (g) {
-            score = liveScore(before, t - sc.gun, g.x / 10);
-            label = `${Math.min(99, Math.floor(g.x / 10))} m`;
-            running = true;
-          }
-        }
-      }
-      return { id: p.id, name: p.name, colour: p.colour, character: p.character, score, text: label, ...(running ? { tentative: true } : {}) };
+      const g = done === null ? ghosts.pose(p.id, t) : null;
+      const e = boardEntry(before, done, t - sc.gun, g ? g.x / 10 : null);
+      return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: e.score, text: e.text, ...(e.tentative ? { tentative: true } : {}) };
     });
   };
   const status = (): string => `Race ${raceAt(ctx.now()) + 1} of ${RACES}`;
