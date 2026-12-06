@@ -226,7 +226,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'tap-spot',
     par: 60000,
     scoreRange: [0, 121188], // 12 saves * 10000 + 12 * 99 quality
-    parked: true,
   },
   archery: {
     id: 'archery',
