@@ -379,7 +379,10 @@ function drawMap(c: C, v: PhoneView, k: number): void {
   rect(c, MAP_X + 2, MAP_Y + 2, MAP_W - 4, MAP_H - 5, PAL.night);
   drawFan(c, m, MAP_Y + 9, PAL.yellow);
   text(c, '400', spot(m, FENCE_FT, 45).x + 3, spot(m, FENCE_FT, 45).y - 3, { colour: PAL.yellow });
-  if (v.phase === 'ready' || k <= 1) text(c, 'HIT IT OVER THE FENCE', MAP_X + MAP_W - 4, MAP_Y + 3, { align: 'right', colour: PAL.mist });
+  // with the RIVALS label on the left the hint is shorter and yellow, so the two never read as one sentence
+  if (v.phase === 'ready' || k <= 1) {
+    text(c, v.rivals.length > 0 ? 'OVER THE FENCE' : 'HIT IT OVER THE FENCE', MAP_X + MAP_W - 4, MAP_Y + 3, { align: 'right', colour: v.rivals.length > 0 ? PAL.yellow : PAL.mist });
+  }
   if (v.rivals.length > 0) text(c, 'RIVALS', 6, MAP_Y + 3, { colour: PAL.mist });
 
   // the rail of rivals: a chip each, lit when their ball is down on this pitch
