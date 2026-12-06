@@ -978,7 +978,15 @@ free (a slip on them costs nothing; `NEW BEAT`, `SLOWER BEAT`). A slip is a
 beat with no tap or a tap off the beat, counted by two pips beside the gear
 (fix 5), and at most one down-shift happens in any four strides, so
 shifts never start a cascade. A beat already counted as a stumble
-is not also a miss.
+is not also a miss, and a late tap (within half a period after a missed
+beat's window) is judged against that beat: one slip, `LATE`, never a second
+slip on the next beat (fix 6; early and late cost the same). A free stride
+shows `FREE` in yellow, never a red miss. Par is the weak median (fix 6
+re-measures it). The phone shows the overall place from the same live score
+as the stage (`3RD OVERALL`), the race place only after each finish; board
+rows for runners still going show their projected total, so the column is
+one quantity in order. `CUT-OFF IN N` only when the projected race time is
+over 11 s.
 
 **Scoring.** Lower wins: the sum of three race times (gun to line, ms, with
 reaction time and false-start penalties included). A race not finished by
