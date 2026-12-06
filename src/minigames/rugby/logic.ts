@@ -97,7 +97,7 @@ export function speedRange(attack: number): [number, number] {
   if (attack <= 1) return [172, 180];
   if (attack === 2) return [180, 188];
   if (attack === 3) return [244, 254];
-  return [300, 310];
+  return [260, 270];
 }
 
 // Half the width of the line, about the middle of the pitch: the line closes in each attack, so the gaps are small
@@ -389,7 +389,7 @@ export function commitDefender(d: Defender, q: Quarry): void {
   // where the runner will be if he holds the heading he has now, and the first moment this defender could be there
   const rx = q.x - d.x;
   const ry = q.y - d.y; // negative: he is ahead of the runner
-  const vx = q.vxl;
+  const vx = q.vx;
   const vy = q.vy;
   // |(rx + vx T, ry + vy T)| = speed T
   const A = vx * vx + vy * vy - d.speed * d.speed;
@@ -589,7 +589,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
   q.free = s.t >= s.noCommitUntil;
   commitFans(s.defenders, q);
   for (const d of s.defenders) stepDefender(d, q, dt, !d.passed);
-  for (let k = 0; k < 10; k++) separate(s.defenders); // a few passes: three in a row settle too
+  for (let k = 0; k < 40; k++) separate(s.defenders); // a few passes: three in a row settle too
 
   // try first: the ball is over the line
   if (s.y >= ATTACK_LEN) {
