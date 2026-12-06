@@ -323,7 +323,7 @@ function drawMeter(c: C, v: PhoneView): void {
   if (v.phase === 'playing') {
     if (r.mode === 'run') word = offBeat ? null : 'TAP ON THE BEAT'; // the red OFF THE BEAT line says what to do instead
     else if (r.mode === 'wait' && r.falseStart) { word = 'FALSE START: WAIT'; col = PAL.bad; }
-    else if (r.mode === 'wait' && t < s.sched[s.k]!.gun) { word = t < s.sched[s.k]!.set ? 'GET READY' : 'WAIT FOR THE GUN'; col = PAL.white; }
+    else if (r.mode === 'wait' && t < s.sched[s.k]!.gun) { word = 'NOT YET: WAIT FOR THE GUN'; col = PAL.white; }
     else if (r.mode === 'wait') word = 'TAP NOW!';
   }
   if (v.hint && !ready && !offBeat && !(v.phase === 'playing' && r.mode === 'wait' && !r.falseStart && t < s.sched[s.k]!.gun)) { word = 'TAP ON THE BEAT'; col = PAL.yellow; }
@@ -399,11 +399,15 @@ export function drawPhone(c: C, v: PhoneView): void {
       tags.push({ x: off < 0 ? 0 : PX_W - textWidth(name) - 4, y: feet - 10, label: name, colour });
       continue;
     }
+    // within 2 m of the edge (8 px) a runner is half out of the picture: an edge chip says who, whatever else is drawn
+    const nearEdge = x < 6 + 2 * PX_PER_M ? -1 : x > PX_W - 6 - 2 * PX_PER_M ? 1 : 0;
+    if (nearEdge !== 0) tags.push({ x: nearEdge < 0 ? 0 : PX_W - textWidth(name) - 4, y: feet - 10, label: name, colour });
     if (!f.figure) {
       marker(c, x, feet - 4, f.player?.colour ?? PAL.mist);
       continue;
     }
     drawFigure(c, x, feet, f, 'far');
+    if (nearEdge !== 0) continue;
     if (f.player && !named.has(f.player.id)) continue;
     tags.push({ x: x - Math.floor((textWidth(name) + 4) / 2), y: feet - 24, label: name === 'PAR' ? `PAR ${(PAR_RACE_MS / 1000).toFixed(0)}s` : name, colour });
   }
@@ -482,7 +486,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   text(c, v.hudTitle, 4, 2, { colour: PAL.mist });
   const total = secs(s.total);
   text(c, total, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
-  text(c, 'TOTAL', 176 - textWidth(total) - 4, 2, { align: 'right', colour: PAL.mist });
+  text(c, 'DONE', 176 - textWidth(total) - 4, 2, { align: 'right', colour: PAL.mist });
   drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'lower-wins', par: v.stripPar, parText: (v.stripPar / 1000).toFixed(1), gapText, w: 172, tieWithin: 'text' });
   // race pips, then the clock
   for (let i = 0; i < RACES; i++) {

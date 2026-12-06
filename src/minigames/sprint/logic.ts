@@ -19,7 +19,7 @@
 //  6. A false start (a press before the gun): the runner leaves 0.5 s late; FALSE START +0.5s is said at once.
 //  7. The cut-off: a runner not home 12 s after the gun is stopped at the distance reached; NO FINISH and the metres
 //     short are said, and CUT-OFF IN counts down when the projection is near the limit.
-// A FREE stride (the first after a shift up, the first two after a shift down) costs nothing on any of paths 1 to 4:
+// A FREE stride (the first two of race 1, the first after a shift up, the first two after a shift down) costs nothing on any of paths 1 to 4:
 // yellow FREE, no pip. Nothing else slows a runner: the speed eases to the gear's target, and no rival ever enters.
 //
 // Rivals never enter these rules (S6): the only things here that read the channel are `restore` (your own finished
@@ -267,6 +267,7 @@ function endFlying(r: RaceState, at: number, out: SprintEvent[]): void {
 // within FORGIVE_STRIDES strides: one slip is forgiven (a newcomer who slips now and then is not stuck in low gears).
 export const FORGIVE_STRIDES = 4;
 export const FREE_AFTER_UP = 1;    // strides a slip costs nothing on, after a shift up (NEW BEAT)
+export const FREE_AT_START = 2;    // strides a slip costs nothing on after the start press, in race 1 only
 export const FREE_AFTER_DOWN = 2;  // and after a shift down (SLOWER BEAT): the beat slows, so taps on the old rhythm land early
 // A free stride (the first after any shift) never counts. At most one down-shift in any four strides.
 function shiftDown(_s: SprintState, r: RaceState, at: number, out: SprintEvent[]): void {
@@ -393,11 +394,12 @@ function process(s: SprintState, e: Ev, out: SprintEvent[]): void {
 }
 
 // Run the rules up to game time `to`, in order, whatever happens on the way.
-function runTo(s: SprintState, to: number, out: SprintEvent[]): void {
+// `beforeMiss`: a press made at the very millisecond a beat's window closes is still inside it (the miss waits).
+function runTo(s: SprintState, to: number, out: SprintEvent[], beforeMiss = false): void {
   for (let guard = 0; guard < 400; guard++) {
     if (s.clock >= to) return;
     const e = nextEvent(s);
-    if (!e || e.at > to) {
+    if (!e || e.at > to || (beforeMiss && e.kind === 'miss' && e.at === to)) {
       integrate(s, to);
       return;
     }
@@ -422,7 +424,7 @@ export function step(s: SprintState, _dtMs = STEP_MS): SprintEvent[] {
 // A press at game time `at` (the touch's own time): the start, a false start, a stride or a stumble.
 export function press(s: SprintState, at: number): SprintEvent[] {
   const out: SprintEvent[] = [];
-  if (at > s.clock) runTo(s, at, out);
+  if (at > s.clock) runTo(s, at, out, true);
   const r = s.race;
   const sched = s.sched[r.k]!;
   const when = Math.max(at, s.clock);
@@ -445,6 +447,10 @@ export function press(s: SprintState, at: number): SprintEvent[] {
     r.v = START_SPEED;
     r.lastBeat = when;
     r.due = when + periodOf(r.gear, false);
+    if (r.k === 0) {
+      r.freeLeft = FREE_AT_START; // race 1 opens gently: the first strides are free, as after a shift
+      r.freeDir = 1;
+    }
     s.everStarted = true;
     out.push({ kind: 'start', race: r.k, at: when, reaction: r.reaction });
     return out;

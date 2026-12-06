@@ -410,9 +410,9 @@ describe('strides: the gears', () => {
 
   it('race 1 takes a press 70 ms off the beat; races 2 and 3 do not', () => {
     const one = started(0);
-    expect(press(one.s, one.s.race.due! + 70).at(-1)!.kind).toBe('hit');
+    expect(press(one.s, one.s.race.due! + 75).at(-1)!.kind).toBe('hit');
     const two = started();
-    expect(press(two.s, two.s.race.due! + 70).at(-1)!.kind).toBe('stumble');
+    expect(press(two.s, two.s.race.due! + 75).at(-1)!.kind).toBe('late'); // past race 2's 70 ms: the beat's late tap, not a hit
   });
 
   it('six perfects in a row, once in top gear, is FLYING: period 250, a faster target, lost on the first press that is not perfect', () => {
@@ -536,6 +536,45 @@ describe('late taps and every way to lose a gear or speed', () => {
       expect(out.late!.slipsAfter).toBe(out.early!.slipsAfter);
       // the speed: a miss is x0.88 and a stumble x0.85 (the rule's own numbers); nothing else is taken
       expect(Math.abs(out.late!.v - out.early!.v)).toBeLessThan(0.05);
+    }
+  });
+
+  it('the window end and the late-half end meet: every press is exactly GOOD, LATE or a new press, at every gear', () => {
+    const W = beatWindow(2);
+    for (let g = 0; g <= TOP_GEAR; g++) {
+      const kinds = (off: number, wait = false): { ev: string[]; slips: number; gear: number; gear0: number; flash: string | undefined } => {
+        const s = run(2);
+        toGear(s, g);
+        const gear0 = s.race.gear;
+        const half = periodOf(gear0, s.race.flying) / 2;
+        const due = s.race.due!;
+        const at = due + (off === Infinity ? half : off);
+        if (wait) while (s.t < due + W + 1) step(s); // the miss has been counted
+        const ev = press(s, at).map((e) => e.kind).filter((e) => e !== 'flying');
+        return { ev, slips: s.race.slips, gear: s.race.gear, gear0, flash: s.flash?.text };
+      };
+      // window end: -1 and +0 are hits, +1 is a stumble (one pip, forgiven)
+      expect(kinds(W - 1).ev).toEqual(['hit']);
+      expect(kinds(W).ev).toEqual(['hit']);
+      const over = kinds(W + 1);
+      expect(over.ev).toEqual(['miss', 'late']); // the press at +1 is the missed beat's late tap
+      expect(over).toMatchObject({ slips: 1, gear: over.gear0, flash: 'LATE' });
+      // just inside the half period: still LATE, one pip
+      const s0 = run(2);
+      toGear(s0, g);
+      const half = periodOf(s0.race.gear, s0.race.flying) / 2;
+      const inside = kinds(half - 1);
+      expect(inside.ev).toEqual(['miss', 'late']);
+      expect(inside.slips).toBe(1);
+      // at the half period and after it is a new press: the miss was the first slip, this stumble the second
+      for (const off of [half, half + 1]) {
+        const k = kinds(off);
+        expect(k.ev.filter((e) => e === 'late')).toEqual([]);
+        expect(k.ev).toContain('stumble');
+      }
+      // exactly one of the three, never none: below the window it is a hit or an early stumble
+      expect(kinds(-W - 1).ev).toEqual(['stumble']);
+      expect(kinds(-W).ev).toEqual(['hit']);
     }
   });
 
