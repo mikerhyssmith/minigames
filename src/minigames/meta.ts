@@ -287,7 +287,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     par: 31000,
     goWord: '', // the game draws its own ON YOUR MARKS, SET and the gun: a word from the kit would say it twice
     scoreRange: [21000, 83000], // three races of at least 7 s; at most 12000 + 150 * 100 (+500) each
-    parked: true,
   },
 };
 
