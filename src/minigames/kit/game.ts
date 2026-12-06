@@ -15,14 +15,17 @@ export interface Frame {
   t: number;       // game time in ms, a whole number of 1/60 s steps
   phase: Phase;
   overMs: number;  // wall ms since the game ended (0 while playing), capped at AFTERGLOW_MS; for cosmetics only
+  // Wall ms since the game was mounted, while it waits in its ready state (the countdown); 0 from
+  // go. The ready state is a demonstration and is drawn every frame: move it with this.
+  readyMs: number;
 }
 
 export interface Game {
   // One 1/60 s step. t is game time in ms at the end of the step. Call
   // kit.finish(score) here when the player is done; no more steps follow.
   update(dtMs: number, t: number): void;
-  // Draw the current state. Called every animation frame, and once on every
-  // phase change and resize. c is in logical units (360 x 640), already clipped;
+  // Draw the current state. Called every animation frame (in the ready state too:
+  // the countdown is a demonstration), and once on every phase change and resize. c is in logical units (360 x 640), already clipped;
   // in pixel mode (mountGame's { pixel: true }) it is a 180 x 320 art-pixel
   // buffer, smoothing off (input and ghosts stay in logical units; see toPx).
   draw(c: CanvasRenderingContext2D, f: Frame): void;
@@ -77,6 +80,7 @@ export function mountGame(
   let game: Game;
   let raf = 0;
   let overAt = 0;
+  const mountedAt = clockNow();
   let destroyed = false;
   let startedAt: number | null = null; // clockNow() at start(); the game clock of the channel
   const unbind: Array<() => void> = [];
@@ -125,7 +129,8 @@ export function mountGame(
     if (destroyed) return;
     const overMs = session.phase === 'over' ? Math.min(AFTERGLOW_MS, clockNow() - overAt) : 0;
     const c = arena.begin();
-    game.draw(c, { t: session.t, phase: session.phase, overMs });
+    const readyMs = session.phase === 'ready' ? Math.max(0, clockNow() - mountedAt) : 0;
+    game.draw(c, { t: session.t, phase: session.phase, overMs, readyMs });
     arena.end();
   };
 
@@ -136,7 +141,7 @@ export function mountGame(
       if (destroyed) return;
       session.advance();
       render();
-      const animating = session.phase === 'playing' || clockNow() - overAt < AFTERGLOW_MS;
+      const animating = session.phase !== 'over' || clockNow() - overAt < AFTERGLOW_MS;
       if (animating) raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -189,6 +194,7 @@ export function mountGame(
   held = null;
   for (const m of early) dispatch(m);
   render();
+  loop(); // the ready state is drawn every frame until go
 
   return {
     start() {

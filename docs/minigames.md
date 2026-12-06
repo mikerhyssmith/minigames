@@ -40,6 +40,11 @@ sports commentator.
   Send the round's last message from there (`kit.send`, not volatile). It is
   relayed at once, so the stage has the same number before the reveal, and a
   game has no reason to stop early to let the stage catch up.
+- **The countdown is a demonstration, and it moves.** A kit game's `draw` is
+  called every animation frame while the game waits in its ready state, with
+  `f.readyMs` (wall ms since it was mounted; 0 from go). Use it to loop the
+  gesture demo and to take turns between two countdown lines; a game does not
+  run a repaint loop of its own.
 - **Did not finish.** In lower-wins races, a player who runs out of time
   scores `durationMs` plus a penalty for the distance left, so unfinished
   players still rank by how far they got.

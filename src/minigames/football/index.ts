@@ -20,13 +20,11 @@ const FIGURES_SHOWN = 6; // at most this many rival keepers drawn as dithered fi
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
-  let stopReady = (): void => {};
   const instance = mountGame(
     container,
     ctx,
     (kit) => {
       const s = createState(ctx.seed);
-      const mountedAt = performance.now();
       const book = new ResultBook(ctx.players, resultSpec);
       const shoot = new ShootoutBook();
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
@@ -118,23 +116,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         const open = f.phase === 'playing' && now >= runStart(k) && now < crossAt(k) && !s.dives[k];
         // The hand: in the countdown and through shot 2, and again after a shot with no dive, up to shot 4.
         const hint = f.phase === 'ready' || (f.phase === 'playing' && open && (k < 2 || (k < 4 && !s.dives[k - 1])));
-        drawPhone(c, { s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(now), hint, readyMs: performance.now() - mountedAt });
-      };
-
-      // The kit paints the ready state once; the countdown is a demonstration, so keep it moving until go.
-      let readyRaf = 0;
-      const readyLoop = (): void => {
-        readyRaf = 0;
-        if (kit.phase !== 'ready') return;
-        const c = kit.arena.begin();
-        paint(c, { t: 0, phase: 'ready', overMs: 0 });
-        kit.arena.end();
-        readyRaf = requestAnimationFrame(readyLoop);
-      };
-      readyRaf = requestAnimationFrame(readyLoop);
-      stopReady = (): void => {
-        if (readyRaf) cancelAnimationFrame(readyRaf);
-        readyRaf = 0;
+        drawPhone(c, { s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(now), hint, readyMs: f.readyMs });
       };
 
       return {
@@ -164,7 +146,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     ...instance,
     destroy() {
       if (debug && window.__football === debug) delete window.__football; // the next game's object stays
-      stopReady();
       instance.destroy();
     },
   };
