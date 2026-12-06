@@ -879,7 +879,8 @@ nobody fails to finish. But a rider whose hold began with at least 30 legs and
 ran dry in act two blows up (`BLOWN UP`, 6 m/s for 3 s, then the floor: fix
 11), so launching before `GO` still costs, while a tired rider dabbing at
 the pad never blows up. `LEGS LOW` always comes at least 1 s before a
-blow-up, on either flag; after `GO` it is the one line allowed beside `GO!`.
+blow-up, on either flag; after `GO` it is the one line allowed beside `GO!`, with
+`LEGS GONE: EASE OFF` for a rider still holding on empty legs after a spell.
 Every rider with the phone in hand finishes. Card: `Hold when the pacer speeds up. At the bell,
 sprint on GO!` / `Save your legs for the bell.`
 
