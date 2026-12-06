@@ -38,6 +38,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let ownResult: number | null = null;     // from the replay after a reload
       let sent = false;
       let restore: Progress | null = null;     // this rider's own latest 'p' from the replay after a reload
+      let ownProj = 0;                         // the projection in this rider's own latest 'p': what the stage board has for them, so the strip and the board agree
       let nextProgress = PROGRESS_EVERY_MS;
       let updates = 0;
       let restoredFrom: (Progress & { at: number; upd: number; pos2?: number }) | null = null;
@@ -85,7 +86,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const row = stageRow({
             result: r ? { score: r.score, text: r.text } : mine && s.score !== null ? { score: s.score, text: resultText(s.score) } : undefined,
             t: s.t, d, lastRaw: Math.round(d * 10),
-            proj: mine ? (own === null ? 0 : Math.round(own / 100)) : rp ?? 0,
+            proj: mine ? (ownProj > 0 ? ownProj : own === null ? 0 : Math.round(own / 100)) : rp ?? 0,
             pacer: s.pacer, pressed: mine ? s.everPressed : pressedSeen.has(player.id), order,
           });
           const text = mine && row.tentative ? `PROJ ${row.text}` : row.text;
@@ -157,7 +158,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           }
           if (!s.finished) kit.ghosts.publish(0, s.pos * 10, poseCode(s));
           if (!s.finished && s.t >= nextProgress) {
-            kit.send(progressMessage(s));
+            const pm = progressMessage(s);
+            kit.send(pm);
+            ownProj = parseProgress(pm)?.proj ?? ownProj;
             nextProgress += PROGRESS_EVERY_MS;
           }
           for (const e of events) {
