@@ -39,6 +39,64 @@ export function placeLabel(place: number, shared: boolean): string {
   return shared && place < 10 ? `=${place}` : String(place);
 }
 
+// A name gets this many letters before a gap or a projection keeps its decimals.
+export const MIN_NAME_CHARS = 6;
+// Stands for the letters left out when two names would read the same: "Gr'm" and "Gr'd".
+export const NAME_MARK = "'";
+
+// One decimal fewer on each number in a score text, rounded: "+10.56", "+10.6", "+11". Null when
+// there is none left to drop.
+export function fewerDecimals(s: string): string | null {
+  if (!/\d\.\d/.test(s)) return null;
+  return s.replace(/\d+\.\d+/g, (n) => Number(n).toFixed(n.length - n.indexOf('.') - 2));
+}
+
+export interface BoardCell { name: string; text: string; trim: boolean }
+
+// What each board row writes in `room` px of name and score. A name comes before decimals: where a
+// name would get fewer than minNameChars letters, a row marked `trim` (a gap or a projection, never
+// a result) drops decimals from its score until the name fits. Names that would then read the same
+// get the letters that tell them apart: more of the name if dropping decimals makes room, else the
+// start, NAME_MARK and the first letter that differs. Pure, so it is tested without a canvas.
+export function fitBoard(cells: BoardCell[], room: number, minNameChars = MIN_NAME_CHARS): Array<{ name: string; score: string }> {
+  const charsFor = (score: string): number => Math.max(0, Math.floor((room - textWidth(score) - 3 + 1) / CELL_W));
+  const names = cells.map((c) => Array.from(c.name));
+  const scores = cells.map((c) => c.text);
+  const want = (i: number, n: number): void => {
+    const need = Math.min(n, names[i]!.length);
+    while (cells[i]!.trim && charsFor(scores[i]!) < need) {
+      const less = fewerDecimals(scores[i]!);
+      if (less === null) break;
+      scores[i] = less;
+    }
+  };
+  const shown = (i: number): string => names[i]!.slice(0, charsFor(scores[i]!)).join('');
+  // Rows that read the same though their names differ, with the length of the start they share.
+  const clashes = (): Array<{ rows: number[]; shared: number }> => {
+    const groups = new Map<string, number[]>();
+    cells.forEach((_, i) => groups.set(shown(i), [...(groups.get(shown(i)) ?? []), i]));
+    const out: Array<{ rows: number[]; shared: number }> = [];
+    for (const rows of groups.values()) {
+      if (new Set(rows.map((i) => cells[i]!.name)).size < 2) continue;
+      let shared = 0;
+      while (rows.every((i) => names[i]![shared] !== undefined && names[i]![shared] === names[rows[0]!]![shared])) shared++;
+      out.push({ rows, shared });
+    }
+    return out;
+  };
+  cells.forEach((_, i) => want(i, minNameChars));
+  for (const g of clashes()) for (const i of g.rows) want(i, g.shared + 1);
+  const out = cells.map((_, i) => ({ name: shown(i), score: scores[i]! }));
+  for (const g of clashes()) {
+    for (const i of g.rows) {
+      const chars = charsFor(scores[i]!);
+      const letter = names[i]![g.shared];
+      if (chars >= 3 && letter !== undefined) out[i]!.name = names[i]!.slice(0, chars - 2).join('') + NAME_MARK + letter;
+    }
+  }
+  return out;
+}
+
 export interface SportsStageOptions {
   world: { w: number; h: number };
   drawWorld(c: CanvasRenderingContext2D, t: number): void; // t = ms since go (ctx.now()); draw in px
@@ -47,6 +105,8 @@ export interface SportsStageOptions {
   // Scores this close share a place, written "=1" on the board (default 0: equal scores only).
   // Give the precision the score text shows: 50 for times in ms shown to a tenth.
   tieWithin?: number;
+  // Letters a name gets before a gap or a projection keeps its decimals (default MIN_NAME_CHARS).
+  minNameChars?: number;
   status?(): string;
   banner?(): string | null;
 }
@@ -125,6 +185,14 @@ export function mountSportsStage(
     const innerW = boardW - 4;
     const top = boardY + 3;
     const placeW = 2 * CELL_W - 1;
+    const textX = innerX + 2 + placeW + 4 + 12 + 2;
+    // A score that may lose decimals to the name: a projection, or a gap ("+1.25"). Never a result.
+    const fitted = fitBoard(
+      shown.map((r) => ({ name: r.name, text: r.text !== '' ? r.text : '--', trim: r.tentative === true || /^[+-]/.test(r.text) })),
+      innerX + innerW - 2 - textX,
+      opts.minNameChars,
+    );
+    const fitOf = new Map(shown.map((r, i) => [r.id, fitted[i]!]));
     for (let i = 0; i < shown.length; i++) {
       const r = shown[i]!;
       let m = moves.get(r.id);
@@ -154,12 +222,7 @@ export function mountSportsStage(
       const place = has && r.place !== null ? placeLabel(r.place, (sharers.get(r.place) ?? 0) > 1) : '-';
       text(c, place, innerX + 2 + placeW - textWidth(place), y + Math.floor((rowH - 7) / 2), { colour: lead ? PAL.yellow : dim ? PAL.slate : PAL.white });
       head(c, innerX + 2 + placeW + 4 + 1, y + Math.floor((rowH - 10) / 2), r, dim);
-      const textX = innerX + 2 + placeW + 4 + 12 + 2;
-      const score = r.text !== '' ? r.text : '--';
-      const scoreW = textWidth(score);
-      const nameRoom = innerX + innerW - 2 - scoreW - 3 - textX;
-      const chars = Math.floor((nameRoom + 1) / CELL_W);
-      const name = r.name.length > chars ? r.name.slice(0, Math.max(0, chars)) : r.name;
+      const { name, score } = fitOf.get(r.id)!;
       const ty = y + Math.floor((rowH - 7) / 2);
       text(c, name, textX, ty, { colour: dim ? PAL.mist : lead ? PAL.white : PAL.mist });
       text(c, score, innerX + innerW - 2, ty, { colour: dim || r.tentative ? PAL.mist : PAL.white, align: 'right' });

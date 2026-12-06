@@ -491,7 +491,15 @@ draws `FINAL STONE` and the like at 2x over the world. While mounted,
 `rows()`. Rows with the same score share a place, written `=1`; pass
 `tieWithin` (score units) when the score text shows less than the score holds
 (50 for times in ms shown to a tenth), so two rows that read the same are not
-ranked apart. When the view is taken down (the reveal), the board's last rows are
+ranked apart. Beside a 212 px world a row has nine characters for its name and
+score together, and the name comes first: where a name would get fewer than six
+letters (`minNameChars`), a gap (text starting `+` or `-`) or a projection
+(`tentative`) drops decimals, rounded, until the name fits (`+10.56`, `+10.6`,
+`+11`). A result is never trimmed; its name is cut instead. Two names that would
+then read the same get the letters that tell them apart: more of the name if
+that fits, else the start, an apostrophe and the first letter that differs
+(`Gr'a`, `Gr'm`). So a game writes its score text at full precision and does
+not size its world for the board. When the view is taken down (the reveal), the board's last rows are
 left in `window.__sportsStageLast` (`[{ id, score }]`), and the e2e test
 compares those with the server's results.
 

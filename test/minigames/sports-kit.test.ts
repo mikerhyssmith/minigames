@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RESORT_MS, placeLabel, settleOrder } from '../../src/minigames/kit/sports-stage';
+import { RESORT_MS, fewerDecimals, fitBoard, placeLabel, settleOrder } from '../../src/minigames/kit/sports-stage';
 import {
   ResultBook, ordinal, rankRows, rivalStripText, type ResultSpec, type RivalRow,
 } from '../../src/minigames/kit/sports';
@@ -91,6 +91,53 @@ describe('placeLabel', () => {
     expect(placeLabel(1, false)).toBe('1');
     expect(placeLabel(9, true)).toBe('=9');
     expect(placeLabel(10, true)).toBe('10');
+  });
+});
+
+describe('fewerDecimals', () => {
+  it('drops one decimal at a time, rounded, and keeps what is round it', () => {
+    expect(fewerDecimals('+10.56')).toBe('+10.6');
+    expect(fewerDecimals('+10.6')).toBe('+11');
+    expect(fewerDecimals('+11')).toBeNull();
+    expect(fewerDecimals('9.96s')).toBe('10.0s');
+    expect(fewerDecimals('3  192m')).toBeNull();
+    expect(fewerDecimals('DNF')).toBeNull();
+  });
+});
+
+describe('fitBoard', () => {
+  // The board beside a 212 px world: 59 px for a name and its score, nine characters between them.
+  const ROOM = 59;
+  const cell = (name: string, text: string, trim = false) => ({ name, text, trim });
+  it('leaves a row that fits alone', () => {
+    expect(fitBoard([cell('Mum', '+10.56', true), cell('Grandad', '10')], ROOM)).toEqual([
+      { name: 'Mum', score: '+10.56' }, { name: 'Grandad', score: '10' },
+    ]);
+  });
+  it('drops decimals from a gap or a projection until the name has six letters', () => {
+    expect(fitBoard([cell('Cousin', '+10.56', true), cell('Uncle', '+2.25', true), cell('Grandad', '41.5', true)], ROOM)).toEqual([
+      { name: 'Cousin', score: '+11' }, { name: 'Uncle', score: '+2.3' }, { name: 'Grandad', score: '42' },
+    ]);
+  });
+  it('never trims a result: the name is cut instead', () => {
+    expect(fitBoard([cell('Grandad', '33.53')], ROOM)).toEqual([{ name: 'Gran', score: '33.53' }]);
+  });
+  it('asks for no more letters than minNameChars', () => {
+    expect(fitBoard([cell('Grandad', '+2.25', true)], ROOM, 4)).toEqual([{ name: 'Gran', score: '+2.25' }]);
+  });
+  it('tells two names apart by dropping decimals for more letters', () => {
+    // six letters of each read "Grandm": the seventh letter needs the last decimal
+    expect(fitBoard([cell('Grandma', '+2.5', true), cell('Grandmo', '+3.5', true)], ROOM, 4)).toEqual([
+      { name: 'Grandma', score: '+3' }, { name: 'Grandmo', score: '+4' },
+    ]);
+  });
+  it('falls back to the start, a mark and the letter that differs', () => {
+    expect(fitBoard([cell('Grandad', '33.53'), cell('Grandma', '34.10'), cell('Mum', '35.00')], ROOM)).toEqual([
+      { name: "Gr'a", score: '33.53' }, { name: "Gr'm", score: '34.10' }, { name: 'Mum', score: '35.00' },
+    ]);
+  });
+  it('leaves two players with the same name alone', () => {
+    expect(fitBoard([cell('Grandad', '33.53'), cell('Grandad', '34.10')], ROOM).map((r) => r.name)).toEqual(['Gran', 'Gran']);
   });
 });
 
