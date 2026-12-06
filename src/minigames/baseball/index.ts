@@ -76,11 +76,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       };
 
       // The pitch the player is on: the first whose swing window has not closed.
-      const pitch = (): { k: number; number: number; type: string; flight: number; windupEnd: number; arrival: number; swung: boolean } | null => {
+      const pitch = (): { k: number; number: number; shown: number; type: string; flight: number; windupEnd: number; arrival: number; swung: boolean } | null => {
         for (let k = 0; k < PITCHES; k++) {
           if (kit.t < swingCloseAt(s.round, k)) {
             const p = s.round.pitches[k]!;
-            return { k, number: pitchNumber(kit.t), type: p.type, flight: p.flight, windupEnd: releaseAt(s.round, k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
+            return { k, number: k + 1, shown: pitchNumber(kit.t), type: p.type, flight: p.flight, windupEnd: releaseAt(s.round, k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
           }
         }
         return null;

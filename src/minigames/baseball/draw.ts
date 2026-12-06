@@ -340,7 +340,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (playing || v.phase === 'over') for (const x of s.swings) if (x && x.resolved) drawWords(c, x, v.now);
   if (v.hint && !wordsUp) {
     // the caption says what to do now; the prompt line below stays out of its way
-    const waiting = !playing || v.t < releaseAt(s.round, k) || v.t >= swingCloseAt(s.round, k);
+    const waiting = !playing || v.t < releaseAt(s.round, kk) || v.t >= swingCloseAt(s.round, kk);
     const hc = hintClock(v);
     drawGestureHint(c, 'tap-timing', HINT.x, HINT.y, hc, undefined, 1);
     // pitch 1 names the marker once
@@ -386,7 +386,7 @@ function drawMap(c: C, v: PhoneView, k: number): void {
   // and the result beside it (HR, the feet, or K) from the moment their ball is decided until the next windup
   const cols = v.rivals.length > 8 ? 3 : 2;
   v.rivals.forEach((r, i) => {
-    const x = 6 + (i % cols) * 23;
+    const x = 6 + (i % cols) * 28;
     const y = 44 + Math.floor(i / cols) * 9;
     const ramp = teamRamp(r.player.colour);
     const lit = !!r.cur;
