@@ -513,7 +513,9 @@ fix 3, 50 m before, which held at most about four tries in 40 s and left
 newcomer, weak and good at 2 or 3). A
 tackle ends the phase: you are driven back 4 m (never past the attack's
 start), the ball is recycled there and a new defensive line (seeded by
-attack and phase) sets up 250 u in front of you (fix 3; 360 before), at least
+attack and phase) sets up 250 u in front of you in attacks 1 and 2 and 220 u from attack 3
+(fix 7; 360 before fix 3), defender speeds never falling from one attack to
+the next, at least
 60 u from a touchline (fix 4); you run again after 1.2 s.
 Without the drive-back, a player who never touches the screen gains about
 185 u a phase, about two tries in 40 s, which is par. Crossing the line scores a try (`TRY!`, 1.5 s of
