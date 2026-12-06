@@ -223,7 +223,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     shadow(c, px, feetOf(0) + 1, 8);
     drawCharacter(c, px, feetOf(0), { character: 'npc', colour: PAL.mist, anim: POSE_ANIM[parCode], t: pd * 70, view: 'side', size });
     const tags: Array<{ x: number; y: number; label: string; colour: string }> = [];
-    if (big) tags.push({ x: Math.min(STAGE_WORLD.w - 40, px + 10), y: feetOf(0) - 9, label: `PAR ${(PAR_RACE_MS / 1000).toFixed(0)}s`, colour: PAL.mist });
+    if (big) tags.push({ x: Math.min(STAGE_WORLD.w - textWidth(`PAR ${(PAR_RACE_MS / 1000).toFixed(0)}s`) - 6, px + 10), y: feetOf(0) - 9, label: `PAR ${(PAR_RACE_MS / 1000).toFixed(0)}s`, colour: PAL.mist });
     ctx.players.forEach((p, i) => {
       const lane = i + 1;
       const r = runner(p, t);
