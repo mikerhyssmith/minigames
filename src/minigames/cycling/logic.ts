@@ -18,7 +18,7 @@ export const RACE_M = LAP_M * LAPS;      // 480: the finish line, for the front 
 export const BELL_M = LAP_M * (LAPS - 1); // the bell rings when the pacer's back wheel completes this
 export const DURATION_MS = 44000;         // meta.durationMs (test/minigames/cycling.test.ts checks)
 export const LIMIT_MS = DURATION_MS;       // the race clock stops with the round: a rider short of the line gets the did-not-finish score, handed in by the kit
-export const PAR_MS = 41400;              // meta.par: the solo yardstick (the test checks they agree)
+export const PAR_MS = 38500;              // meta.par: the solo yardstick (the test checks they agree)
 export const STEP_MS = 1000 / 60;         // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 
@@ -38,11 +38,11 @@ export const STAMINA_MAX = 100;
 export const GAIN_EASE = 4;        // act two: easing refills this much a second (fix 6)
 // Fix 8: in act one the rider rides in the pacer's wake at the pacer's speed and only the legs change. Legs per second
 // or per surge, tuned to the targets.
-export const SURGE_MISS = 15;      // a speed-up not answered at all costs this many legs; a part answer costs in proportion
+export const SURGE_MISS = 42;      // a speed-up not answered at all costs this many legs; a part answer costs in proportion
 export const SURGE_LATE_MS = 200;  // a hold that starts by this long after the surge begins covers it in full
 export const EASE_DRAIN = 12;      // holding through PACER EASES (TOO CLOSE): legs per second
 export const HOLD_DRAIN = 10;      // holding at any other time in act one: legs per second
-export const REFILL = 2;           // easing in act one refills this much a second, capped at 100
+export const REFILL = 1;           // easing in act one refills this much a second, capped at 100
 export const EASE_WINDOW_MS = 1500; // an ease lasts this long from the tell's end
 export const SIT_M = 1.5;          // cosmetic: the rider sits back this far in the wind and is pulled forward again
 export const DRAIN_SPRINT = 12.5;   // holding in act two
@@ -143,7 +143,7 @@ export function tellAt(pacer: Pacer, ms: number): boolean {
 }
 // A speed-up is on or about to be, for the phone's HOLD line: from the tell until SURGE_WINDOW_MS after it begins (the
 // ~1 s of holding that keeps the green). +1 for a speed-up, 0 otherwise.
-export const SURGE_WINDOW_MS = 1000; // a speed-up lasts about this long from its start
+export const SURGE_WINDOW_MS = 750; // a speed-up lasts about this long from its start
 export function surgeWindow(pacer: Pacer, ms: number): number {
   for (const sg of pacer.surges) {
     if (sg.delta > 0 && ms >= sg.at - TELL_MS && ms < sg.at + SURGE_WINDOW_MS && ms < pacer.bellMs) return 1;

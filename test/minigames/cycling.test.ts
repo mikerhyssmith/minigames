@@ -8,12 +8,13 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook, rankRows, rivalStripText, type RivalRow } from '../../src/minigames/kit/sports';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  projectBell, ACT2_FLOOR, FREE_TOUCH_COST, PRESS_COST, WARN_LEAD_S, GO_AT_M, STILL_MS, WARN_CLOSING, WARN_GAP, ZONE_SETTLE, closingFast, projectOwnMs, tellDir,
-  ACCEL, BELL_M, DRAG, DRAG_DRAFT, V_CLAMP, PACER_V0, FIRST_SURGE_JITTER, PACER_EASE, DURATION_MS, LIMIT_MS, GAIN_DRAFT, GAIN_EASE, DRAIN_ZONE, CHASE_LEGS, TOW_RISE, FAR_BACK_M, FLAG_PRESSED, surgeWindow, DROP_FLOOR, DRAIN_OUT, DRAIN_SPRINT, GRACE_MS, LAP_M, PAR_MS, RACE_M,
-  START_GAP, STEP_MS, TIRED_V, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, stageRow, TOUCH_GAP, TOUCH_MS, V_MAX, ZONE_FAR, ZONE_NEAR,
+  projectBell, ACT2_FLOOR, PRESS_COST, GO_AT_M, STILL_MS, projectOwnMs, tellDir,
+  ACCEL, BELL_M, DRAG, V_CLAMP, PACER_V0, FIRST_SURGE_JITTER, PACER_EASE, DURATION_MS, LIMIT_MS, GAIN_EASE, FLAG_PRESSED, surgeWindow, DRAIN_SPRINT, GRACE_MS, LAP_M, PAR_MS, RACE_M,
+  SURGE_MISS, SURGE_LATE_MS, SURGE_WINDOW_MS, EASE_DRAIN, EASE_WINDOW_MS, HOLD_DRAIN, REFILL, SIT_M, surgeIn, easeIn,
+  START_GAP, STEP_MS, TIRED_V, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, stageRow, V_MAX, ZONE_FAR, ZONE_NEAR,
   applyOwnResult, buildPacer, createState, dnfScore, gapNow, gapText, liveScore, projectMs, pacerPosAt, pacerSpeedAt, parseResult, poseCode,
   TELL_MS, reachDistance, reachNow, resultMessage, resultSpec, ride, setHolding, step, tellAt,
-  type Core, type CyclingState, type Mode,
+  type Core, type CyclingState,
 } from '../../src/minigames/cycling/logic';
 
 type Policy = (s: CyclingState) => boolean;
@@ -36,31 +37,26 @@ const runSteps = (s: CyclingState, n: number, hold: boolean): void => {
 };
 
 // ---------------------------------------------------------------- the riders of the skill test
-// Fix 6: the tow carries a rider who lets go in the green at the pacer's base speed, and only a surge moves them. So a
-// rider's act one is answering the surges: hold when the tell says SPEEDS UP, let go otherwise, chase back if dropped.
-// `surgeRider` is that rider, with named constants for how well it does it. Both ends are people, not machines:
-//   strong: answers every surge, 250 ms after the tell, holding about a second; sees the gap and the flag at once-ish.
+// Fix 8: in act one the rider is in the pacer's wake and only the legs move: hold when the tell says SPEEDS UP (and
+// until the surge ends), let go otherwise. `surgeRider` is that rider, with named constants for how well it does it.
+//   strong: answers every surge, 250 ms after the tell, holding about a second.
 //   weak: the round-3 critic's first ride: answers 70% of the surges, 350 +- 100 ms after the tell, holding
-//         400 +- 150 ms; when off the back chases while the legs are 20% or more; at the bell waits for GO.
+//         400 +- 150 ms (so it often covers a surge only partly); at the bell waits for GO.
 const STRONG_ANSWER = 1;
 const STRONG_REACT_MS = 250;
 const STRONG_HOLD_MS = 1100;
 const STRONG_SEE_MS = 150;
-const STRONG_BAND_HI = 3.5;     // after answering a surge it keeps the gap between these (m): holds when it opens past the first, lets go inside the second
-const STRONG_BAND_LO = 1.5;
-const STRONG_STOP_GAP = 1.5;     // and lets go of an answer once this close
 const WEAK_ANSWER = 0.7;
 const WEAK_REACT_MS = 350;
 const WEAK_REACT_JITTER = 100;
 const WEAK_HOLD_MS = 400;
 const WEAK_HOLD_JITTER = 150;
-const WEAK_CHASE_LEGS = 20;    // off the back it chases while the legs are at least this (%), and eases below
 const WEAK_LEGS_LOW = 30;      // LEGS LOW shows below this while holding
 const WEAK_EASE_MS = 900;      // how long it eases once the words said so
 const WEAK_EASE_JITTER = 300;
-interface RiderSpec { answer: number; react: number; reactJitter: number; hold: number; holdJitter: number; see: number; seeJitter: number; legsLowEase: boolean; bandHi: number; bandLo: number; stopGap: number }
-const STRONG_SPEC: RiderSpec = { answer: STRONG_ANSWER, react: STRONG_REACT_MS, reactJitter: 0, hold: STRONG_HOLD_MS, holdJitter: 0, see: STRONG_SEE_MS, seeJitter: 0, legsLowEase: false, bandHi: STRONG_BAND_HI, bandLo: STRONG_BAND_LO, stopGap: STRONG_STOP_GAP };
-const WEAK_SPEC: RiderSpec = { answer: WEAK_ANSWER, react: WEAK_REACT_MS, reactJitter: WEAK_REACT_JITTER, hold: WEAK_HOLD_MS, holdJitter: WEAK_HOLD_JITTER, see: WEAK_REACT_MS, seeJitter: WEAK_REACT_JITTER, legsLowEase: true, bandHi: 0, bandLo: 0, stopGap: 0 };
+interface RiderSpec { answer: number; react: number; reactJitter: number; hold: number; holdJitter: number; see: number; seeJitter: number; legsLowEase: boolean }
+const STRONG_SPEC: RiderSpec = { answer: STRONG_ANSWER, react: STRONG_REACT_MS, reactJitter: 0, hold: STRONG_HOLD_MS, holdJitter: 0, see: STRONG_SEE_MS, seeJitter: 0, legsLowEase: false };
+const WEAK_SPEC: RiderSpec = { answer: WEAK_ANSWER, react: WEAK_REACT_MS, reactJitter: WEAK_REACT_JITTER, hold: WEAK_HOLD_MS, holdJitter: WEAK_HOLD_JITTER, see: WEAK_REACT_MS, seeJitter: WEAK_REACT_JITTER, legsLowEase: true };
 function surgeRider(seed: number, o: RiderSpec): Policy {
   let a = (seed * 2654435761 + 777) >>> 0;
   const rnd = (): number => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296); // 0..1
@@ -68,14 +64,12 @@ function surgeRider(seed: number, o: RiderSpec): Policy {
   const plan = buildPacer(seed).surges.filter((g) => g.delta > 0).map((g) => ({
     at: g.at - TELL_MS + o.react + sym() * o.reactJitter, len: o.hold + sym() * o.holdJitter, on: rnd() < o.answer,
   }));
-  const seen: { t: number; gap: number; go: boolean; low: boolean }[] = [];
+  const seen: { t: number; go: boolean; low: boolean }[] = [];
   let easeUntil = -1;
   let wasLow = false;
-  let chase = false;
-  let band = false;
   return (s) => {
     const delay = o.see + sym() * o.seeJitter;
-    seen.push({ t: s.t, gap: gapNow(s), go: s.actTwo && reachNow(s).go, low: s.holding && s.stamina < WEAK_LEGS_LOW });
+    seen.push({ t: s.t, go: s.actTwo && reachNow(s).go, low: s.holding && s.stamina < WEAK_LEGS_LOW });
     while (seen.length > 2 && seen[1]!.t <= s.t - delay) seen.shift();
     const v = seen[0]!;
     if (s.legs) return false; // LEGS GONE: EASE OFF, it says
@@ -88,17 +82,6 @@ function surgeRider(seed: number, o: RiderSpec): Policy {
       }
       return true;
     }
-    if (v.gap > ZONE_FAR) {
-      chase = s.stamina >= WEAK_CHASE_LEGS; // TOO FAR BACK: HOLD, but only while the legs are there
-      return chase;
-    }
-    chase = false;
-    if (o.bandHi > 0) {
-      if (v.gap > o.bandHi) band = true;
-      else if (v.gap < o.bandLo) band = false;
-      if (band) return true;
-    }
-    if (gapNow(s) < o.stopGap) return false;
     for (const q of plan) if (q.on && s.t >= q.at && s.t < q.at + q.len) return true;
     return false;
   };
@@ -106,35 +89,6 @@ function surgeRider(seed: number, o: RiderSpec): Policy {
 const strongPolicy = (seed = 0): Policy => surgeRider(seed, STRONG_SPEC);
 const weakPolicy = (seed = 0): Policy => surgeRider(seed, WEAK_SPEC);
 
-// An ideal feathered seat for the fastest-possible search: it holds exactly as much as keeps a steady gap. The
-// presses cost nothing in that search (stamina is reset), so it is a bound, not a rider.
-function featherPolicy(seed = 0, crisp = false): Policy {
-  let best = 0;
-  let a = (seed * 2654435761 + 12345) >>> 0;
-  const rnd = (): number => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
-  let held = false;
-  let until = 0;
-  let greenSeen = -1;
-  const decide = (s: CyclingState): boolean => {
-    if (s.actTwo) {
-      const r = reachNow(s);
-      if (r.at > best) best = r.at;
-      if (r.go && greenSeen < 0 && !crisp) greenSeen = s.t + 150 + rnd() * 150;
-      return crisp ? r.go || RACE_M - s.pos < 60 : (greenSeen >= 0 && s.t >= greenSeen) || RACE_M - s.pos < 60;
-    }
-    const seen = tellAt(s.pacer, s.t + 300);
-    const vp = seen ? pacerSpeedAt(s.pacer, s.t + 600) : pacerSpeedAt(s.pacer, s.t);
-    const rel = s.speed - vp;
-    return rel <= 0 ? gapNow(s) - rel * 0.5 > 1.5 : gapNow(s) - (rel + 0.8) ** 2 / 1.1 > 1.0;
-  };
-  return (s) => {
-    if (s.t >= until) {
-      held = decide(s);
-      until = crisp ? s.t + 50 : s.t + 160 + rnd() * 200;
-    }
-    return held;
-  };
-}
 const idlePolicy: Policy = () => false;
 const holdAllPolicy: Policy = () => true;
 // press-release spam at hz presses a second (down for half of each period)
@@ -145,50 +99,35 @@ const spamPolicy = (hz: number): Policy => (s) => Math.floor((s.t * hz * 2) / 10
 const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
-// The fastest a rider can go, as a real bound by search: every act-one seat (a steady feathered gap behind the
-// pacer from 0.6 to 3 m, or the strong rider's crisp tell-reading), then every launch point in act two (every 100 ms
-// after the bell up to 5 s) with two hold patterns (hold to the line; hold until the legs are at 20% and ease
-// for 400 ms, then hold on). The seat's presses cost nothing and the bar is full at the bell: an ideal rider.
-// Nobody with a finger on a phone is below the minimum of all of them.
+// The fastest a rider can go, as a real bound by search: act one is the ideal rider (holds through every speed-up from
+// its tell to its end, never otherwise, so the bar is full at the bell), then every launch point in act two (every
+// 100 ms after the bell up to 5 s) with two hold patterns (hold to the line; hold until the legs are at 20% and ease
+// for 400 ms, then hold on). Nobody with a finger on a phone is below the minimum of all of them.
 const fastestCache = new Map<number, number>();
 function fastest(seed: number): number {
   const cached = fastestCache.get(seed);
   if (cached !== undefined) return cached;
   let best = Infinity;
-  const gaps = [0.5, 0.6, 1.2, 2, 3];
-  const seats: Policy[] = gaps.map((g): Policy => (s) => gapNow(s) > g);
-  seats.push(featherPolicy(seed, true));
-  for (const [k, seat] of seats.entries()) {
-    const base = createState(seed);
-    for (let i = 0; i < 2700 && !base.actTwo; i++) {
-      base.stamina = 100; // an ideal rider feathers for free (presses cost nothing) and so reaches the bell with a full bar
-      base.legs = false;
-      setHolding(base, seat(base), base.t);
-      step(base);
-    }
-    if (!base.actTwo) continue;
-    if (k < gaps.length) {
-      // the ideal feathered seat: level with the pacer's speed at the bell, exactly `gap` behind it
-      base.speed = pacerSpeedAt(base.pacer, base.t);
-      base.pos = pacerPosAt(base.pacer, base.t) - gaps[k]!;
-    }
-    base.stamina = 100;
-    base.touchedMs = 0;
-    for (const pattern of [0, 1]) {
-      for (let delay = 0; delay <= 5000; delay += 100) {
-        const s = structuredClone(base);
-        let easeUntil = -1;
-        for (let i = 0; i < 2000 && !s.finished; i++) {
-          let hold = s.t - (s.bellAt ?? 0) >= delay;
-          if (pattern === 1 && hold) {
-            if (easeUntil < 0 && s.stamina < 20) easeUntil = s.t + 400;
-            if (easeUntil >= 0 && s.t < easeUntil) hold = false;
-          }
-          setHolding(s, hold, s.t);
-          step(s);
+  const base = createState(seed);
+  for (let i = 0; i < 2700 && !base.actTwo; i++) {
+    setHolding(base, surgeIn(base.pacer, base.t) !== undefined, base.t);
+    step(base);
+  }
+  base.stamina = 100;
+  for (const pattern of [0, 1]) {
+    for (let delay = 0; delay <= 5000; delay += 100) {
+      const s = structuredClone(base);
+      let easeUntil = -1;
+      for (let i = 0; i < 2000 && !s.finished; i++) {
+        let hold = s.t - (s.bellAt ?? 0) >= delay;
+        if (pattern === 1 && hold) {
+          if (easeUntil < 0 && s.stamina < 20) easeUntil = s.t + 400;
+          if (easeUntil >= 0 && s.t < easeUntil) hold = false;
         }
-        if (s.score !== null && s.score <= DURATION_MS) best = Math.min(best, s.score);
+        setHolding(s, hold, s.t);
+        step(s);
       }
+      if (s.score !== null && s.score <= DURATION_MS) best = Math.min(best, s.score);
     }
   }
   fastestCache.set(seed, best);
