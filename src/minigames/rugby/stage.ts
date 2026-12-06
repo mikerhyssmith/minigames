@@ -6,7 +6,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld, type StageFlash, type StageRunner } from './draw';
-import { ATTACK_LEN, LAST_TEN_LABEL_MS, LAST_TEN_MS, liveScore, parseResult, resultSpec, scoreText, totalGround, triesWord } from './logic';
+import { ATTACK_LEN, LAST_TEN_LABEL_MS, LAST_TEN_MS, liveScore, parseResult, resultSpec, shortText, totalGround, triesWord } from './logic';
 
 declare global {
   interface Window {
@@ -54,10 +54,10 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const scoreOf = (id: string): { score: number | null; text: string } => {
     const k = known.get(id)!;
     const r = book.get(id);
-    if (!r) return k.gAt >= 0 ? { score: liveScore(0, k.gD), text: scoreText(liveScore(0, k.gD)) } : { score: null, text: '' };
+    if (!r) return k.gAt >= 0 ? { score: liveScore(0, k.gD), text: shortText(liveScore(0, k.gD)) } : { score: null, text: '' };
     if (r.done || k.gAt <= k.rAt) return { score: r.score, text: r.text };
     const sc = liveScore(k.tries, k.gD);
-    return { score: sc, text: scoreText(sc) };
+    return { score: sc, text: shortText(sc) };
   };
 
   const rows = (): RivalRow[] =>

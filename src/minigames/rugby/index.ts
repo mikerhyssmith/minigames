@@ -6,8 +6,8 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  ATTACK_LEN, DURATION_MS, HINT_RETURN_MS, STEP_MS, addDrag, createState, dLineOf, liveScore, metresOf, parseResult, poseCodeOf,
-  poseOf, resultMessage, totalGround, resultSpec, restoreFromResult, runSpeed, scoreOf, scoreText, step, type ParsedResult,
+  ATTACK_LEN, DURATION_MS, HINT_RETURN_MS, STEP_MS, addDrag, createState, dLineOf, liveScore, metresOf, parseProgress, parseResult, poseCodeOf, progressMessage, restoreTarget, PROGRESS_EVERY_MS,
+  poseOf, resultMessage, shortText, totalGround, resultSpec, restoreFromResult, runSpeed, scoreOf, step, type ParsedResult,
 } from './logic';
 
 declare global {
@@ -36,6 +36,15 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let sentFinal = false;
       let ended = false;
 
+      let ownR: { r: ParsedResult; at: number } | null = null;
+      let ownP: { p: NonNullable<ReturnType<typeof parseProgress>>; at: number } | null = null;
+      let nextP = PROGRESS_EVERY_MS;
+      const reload = (): void => {
+        if (s.steps !== 0) return;
+        const target = restoreTarget(ownR, ownP);
+        if (target) restoreFromResult(s, target, Math.max(0, ctx.now()));
+      };
+
       kit.input({ drag: (dx) => addDrag(s, dx) });
 
       kit.onMessage((m) => {
@@ -52,13 +61,19 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               k.codeAt = m.at;
             }
           }
+        } else if (d[0] === 'p' && m.from === ctx.me.id) {
+          const p = parseProgress(d);
+          if (p && (!ownP || m.at >= ownP.at)) ownP = { p, at: m.at };
+          reload();
         } else if (d[0] === 'r') {
           const r = parseResult(d);
           book.push(m);
           if (!r) return;
           if (m.from === ctx.me.id) {
-            // A reload: the replay hands back our own results before the first step; the latest one is where we carry on.
-            if (s.steps === 0) restoreFromResult(s, r, Math.max(0, ctx.now()));
+            // A reload: the replay hands back our own messages before the first step; the newer of the latest 'r' and
+            // 'p' is where we carry on.
+            ownR = { r, at: m.at };
+            reload();
           } else {
             const k = known.get(m.from);
             if (k) {
@@ -75,19 +90,19 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         const r = book.get(id);
         if (!k || !r) {
           // no result yet: the ghost alone says where they are, with no tries
-          if (k && k.gAt >= 0) return { score: liveScore(0, k.gD), text: scoreText(liveScore(0, k.gD)) };
+          if (k && k.gAt >= 0) return { score: liveScore(0, k.gD), text: shortText(liveScore(0, k.gD)) };
           return { score: null, text: '' };
         }
         if (r.done || !k.r || k.gAt <= k.rAt) return { score: r.score, text: r.text };
         const sc = liveScore(k.r.tries, k.gD);
-        return { score: sc, text: scoreText(sc) };
+        return { score: sc, text: shortText(sc) };
       };
 
       const rows = (): RivalRow[] =>
         ctx.players.map((player) => {
           if (player.id === ctx.me.id) {
             const sc = scoreOf(s);
-            return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: sc, text: scoreText(sc) };
+            return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: sc, text: shortText(sc) };
           }
           const v = scoreOfRival(player.id);
           return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: v.score, text: v.text };
@@ -147,6 +162,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           if (ended) return;
           const live = t >= s.resumeAt;
           const events = step(s);
+          if (t >= nextP) {
+            nextP = t + PROGRESS_EVERY_MS;
+            if (live && (s.mode === 'run' || s.mode === 'recycle') && dLineOf(s) > 0) kit.send(progressMessage(s, t));
+          }
           if (live && s.mode !== 'over') kit.ghosts.publish(s.x, dLineOf(s), poseCodeOf(poseOf(s)));
           for (const e of events) {
             if (e.kind === 'tackle' || e.kind === 'try') {

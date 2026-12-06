@@ -6,7 +6,7 @@ import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
   ATTACK_LEN, COMMIT_DIST, DRAG_CAP, FIRST_LINE_AHEAD, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
-  STEP_MS, TRY_PAUSE_MS, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
+  STEP_MS, TRY_PAUSE_MS, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
 
@@ -490,5 +490,57 @@ describe('Breakaway: the skill test (40 seeds)', () => {
     expect(early.length).toBeGreaterThan(20);
     expect(late.length).toBeGreaterThan(10);
     expect(mean(late) / mean(early)).toBeGreaterThanOrEqual(1.25);
+  });
+});
+
+describe('Breakaway: the state message and the board text', () => {
+  it('sends whole units that parse back, and the short board text names tries and metres', () => {
+    const s = createState(5);
+    for (let i = 0; i < 300; i++) { addDrag(s, i % 40 < 20 ? 3.3 : -3.3); step(s); }
+    const m = progressMessage(s, 5123.6);
+    expect(m.every((v, i) => i === 0 || Number.isInteger(v))).toBe(true);
+    const p = parseProgress(m)!;
+    expect(p.x).toBe(Math.round(s.x));
+    expect(p.dLine).toBe(dLineOf(s));
+    expect(parseProgress(['p', 1, 2])).toBeNull();
+    expect(parseProgress(['r', 1, 2, 3, 4, 5])).toBeNull();
+    expect(shortText(30192)).toBe('3T 192m');
+    expect(resultSpec.fold(undefined, { from: 'a', at: 1, data: ['r', 3, 192, 30192, 4, 1, 0, 180, 1] } as never)!.text).toBe('3T 192m');
+  });
+
+  it('a reload rebuilds from the newer of the last result and the last state message, and keeps x and the ground', () => {
+    const s = createState(7);
+    const sent: Array<{ at: number; m: unknown[] }> = [];
+    for (let i = 0; i < Math.round(15000 / STEP_MS); i++) {
+      addDrag(s, Math.sin(i / 25) * 4);
+      const ev = step(s);
+      const at = Math.round(i * STEP_MS);
+      if (ev.some((e) => e.kind === 'tackle' || e.kind === 'try')) sent.push({ at, m: resultMessage(s) });
+      else if (at > 0 && at % 2000 < STEP_MS && s.mode === 'run' && dLineOf(s) > 0) sent.push({ at, m: progressMessage(s, at) });
+    }
+    let r = null as { r: ReturnType<typeof parseResult> & object; at: number } | null;
+    let p = null as { p: ReturnType<typeof parseProgress> & object; at: number } | null;
+    for (const e of sent) {
+      const pr = parseResult(e.m);
+      if (pr) r = { r: pr, at: e.at };
+      const pp = parseProgress(e.m);
+      if (pp) p = { p: pp, at: e.at };
+    }
+    expect(p).not.toBeNull();
+    const target = restoreTarget(r, p)!;
+    const newerIsP = !r || p!.at > r.at;
+    const fresh = createState(7);
+    restoreFromResult(fresh, target, 15000);
+    if (newerIsP) {
+      expect(fresh.x).toBe(p!.p.x);
+      expect(dLineOf(fresh)).toBe(p!.p.dLine);
+      expect(fresh.attack).toBe(p!.p.attack);
+    } else {
+      expect(fresh.x).toBe(r!.r.x);
+    }
+    expect(fresh.tries).toBe(r ? r.r.tries : 0);
+    // a state message sent earlier than the result does not win
+    expect(restoreTarget({ r: { ...(r?.r ?? parseResult(['r', 1, 50, 10050, 2, 1, 0, 180])!) }, at: 9000 }, { p: { t: 0, x: 100, dLine: 900, attack: 1, line: 2 }, at: 8000 })!.x).toBe(r?.r.x ?? 180);
+    expect(restoreTarget(null, null)).toBeNull();
   });
 });

@@ -243,6 +243,8 @@ export const scoreFrom = (tries: number, metres: number): number => tries * 1000
 export const liveScore = (tries: number, dLine: number): number =>
   scoreFrom(tries, tries * 50 + (dLine <= 0 ? 0 : Math.max(0, Math.min(50, Math.floor((ATTACK_LEN - dLine) / M)))));
 export const triesWord = (n: number): string => (n === 1 ? 'try' : 'tries');
+// The stage board's short text (the name gets the room): tries and metres, `3T 192m`.
+export const shortText = (score: number): string => `${Math.floor(score / 10000)}T ${score % 10000}m`;
 export const scoreText = (score: number): string => `${Math.floor(score / 10000)} ${triesWord(Math.floor(score / 10000))} ${score % 10000}m`;
 
 export function poseOf(s: RugbyState): PoseName {
@@ -561,7 +563,7 @@ export const resultSpec: ResultSpec = {
     const r = parseResult(m.data);
     if (!r) return undefined;
     if (prev?.done) return undefined; // the final result stands
-    return { score: r.total, text: `${r.tries} ${triesWord(r.tries)} ${r.metres}m`, attempts: r.attack, done: r.final };
+    return { score: r.total, text: `${r.tries}T ${r.metres}m`, attempts: r.attack, done: r.final };
   },
 };
 
@@ -593,4 +595,37 @@ export function restoreFromResult(s: RugbyState, r: ParsedResult, nowMs: number)
   s.labels = [];
   // the line he would have met next
   spawnLine(s);
+}
+
+// ---------------------------------------------------------------- the state message
+// ['p', t, x, dLine, attack, line]: a normal message every 2 s while running (whole units; t = ms since go, line = the
+// line number the runner is on), so a reload comes back to where he was and not only to his last tackle or try.
+export const PROGRESS_TAG = 'p';
+export const PROGRESS_EVERY_MS = 2000;
+
+export function progressMessage(s: RugbyState, t: number): unknown[] {
+  return [PROGRESS_TAG, Math.round(t), Math.round(s.x), dLineOf(s), s.attack, s.line];
+}
+
+export interface ParsedProgress { t: number; x: number; dLine: number; attack: number; line: number }
+
+export function parseProgress(data: unknown): ParsedProgress | null {
+  if (!Array.isArray(data) || data[0] !== PROGRESS_TAG) return null;
+  const v = data.slice(1, 6);
+  if (v.length < 5 || v.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return null;
+  const [t, x, dLine, attack, line] = v as number[];
+  return {
+    t: Math.max(0, Math.round(t!)), x: Math.max(FIELD_L, Math.min(FIELD_R, Math.round(x!))), dLine: Math.max(0, Math.min(ATTACK_LEN, Math.round(dLine!))),
+    attack: Math.max(1, Math.round(attack!)), line: Math.max(1, Math.round(line!)),
+  };
+}
+
+// The result a reload rebuilds from: the newer of the player's own 'r' and 'p' (by the time they were sent). The tries
+// come from the result; where he stood (x, how far up the attack, the attack and line) from whichever is newer.
+export function restoreTarget(r: { r: ParsedResult; at: number } | null, p: { p: ParsedProgress; at: number } | null): ParsedResult | null {
+  if (!r && !p) return null;
+  if (!p || (r && r.at >= p.at)) return r!.r;
+  const base: ParsedResult = r ? r.r : { tries: 0, metres: 0, total: 0, attack: 1, line: 1, y: 0, x: START_X, final: false };
+  // a 'p' from an attack older than the result's (a try came after it) is not newer, so `at` decides; the tries are the result's
+  return { ...base, attack: p.p.attack, line: p.p.line, y: ATTACK_LEN - p.p.dLine, x: p.p.x };
 }

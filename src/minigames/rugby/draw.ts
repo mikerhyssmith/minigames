@@ -240,7 +240,9 @@ export function drawPhone(c: C, v: PhoneView): void {
           character: r.player.character as never, colour: r.player.colour, anim: poseName(r.code), t: r.code === 4 || r.code === 5 || r.code === 6 || r.code === 7 ? r.poseT : v.clock,
           view: 'back', ghost: true, prop: 'rugbyBall',
         });
-        if (r.near < 3) {
+        // a rival within 30 u of the runner gets no tag: it would sit on him
+        const nearMe = Math.abs(r.total - myTotal) < 30 + 84 && Math.abs(r.x - s.x) < 40;
+        if (r.near < 3 && !nearMe) {
           const name = r.player.name.slice(0, 6).toUpperCase();
           tags.push({ near: r.near, cx: x, top: feet - 42, w: textWidth(name) + 4, draw: () => nameTag(c, x, feet - 42, name, r.player.colour) });
         }
@@ -291,7 +293,7 @@ export function drawPhone(c: C, v: PhoneView): void {
     const lt = Math.max(0, now - (s.tackler.lungeAt ?? s.modeAt));
     drawCharacter(c, rx + 6 * side, RUNNER_FEET + 1, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: lt, view: 'front' });
   }
-  const taken: Array<{ l: number; r: number; t: number; b: number }> = [];
+  const taken: Array<{ l: number; r: number; t: number; b: number }> = [{ l: rx - 14, r: rx + 14, t: RUNNER_FEET - 36, b: RUNNER_FEET + 2 }]; // the runner's own place
   for (const t of tags.sort((a, b) => a.near - b.near)) {
     const box = { l: Math.round(t.cx - t.w / 2) - 1, r: Math.round(t.cx + t.w / 2) + 1, t: t.top - 1, b: t.top + 11 };
     if (box.b > LABEL_TOP - 1 || box.t < PITCH_TOP) continue;
@@ -354,9 +356,9 @@ export function drawPhone(c: C, v: PhoneView): void {
     if (s.mode === 'recycle') lines.push(['RUN IN 1', PAL.white]);
     if (s.mode === 'try') lines.push(['NEW ATTACK, 50 m', PAL.white]);
     if (s.moreAt !== null && s.mode === 'run' && now - s.moreAt < MORE_NOTE_MS) lines.push(['MORE TACKLERS EACH TRY', PAL.yellow]);
-    if (v.hint && s.mode === 'run') lines.push(['STEP WHEN HIS ARROW TURNS RED', PAL.yellow]);
+    if (v.hint && s.mode === 'run') lines.push(['STEP ON THE RED ARROW', PAL.yellow]);
     if (v.phase === 'ready') {
-      if (lines.length === 0) lines.push(['STEP WHEN HIS ARROW TURNS RED', PAL.yellow]);
+      if (lines.length === 0) lines.push(['STEP ON THE RED ARROW', PAL.yellow]);
     }
     const top = v.hint && s.mode === 'run' ? RUNNER_FEET + 44 : y;
     const first = lines[0];
@@ -373,7 +375,7 @@ export const parTotal = (now: number): number => Math.min(PAR_TRIES * ATTACK_LEN
 export const STAGE_WORLD = { w: 196, h: 172 };
 const SW_L = 8;                  // nobody has moved yet, px
 const SW_R = 184;                // the leader, px
-const ROW_FEET = [128, 145, 162] as const;
+const ROW_FEET = [88, 124, 160] as const;
 const BAND_Y = 30;               // the TRY flashes live above the pitch
 export const STAGE_SCALE_MIN = 3 * ATTACK_LEN; // the pitch shows at least this much ground (3 tries) end to end
 
@@ -411,7 +413,7 @@ export function drawStageWorld(c: C, v: StageViewState): void {
   const scale = stageScale(v.runners);
   rect(c, 0, 0, w, h, PAL.night);
   // the pitch side-on: stripes every 5 m of the attack; a white line and a number at every try's worth of ground
-  const top = 74;
+  const top = 6;
   for (let k = 0; k < 12; k++) {
     const x0 = Math.round(SW_L + (k / 12) * (SW_R - SW_L));
     const x1 = Math.round(SW_L + ((k + 1) / 12) * (SW_R - SW_L));
@@ -427,7 +429,7 @@ export function drawStageWorld(c: C, v: StageViewState): void {
   }
   // the leader's end of the pitch, and the posts planted on the grass there
   rect(c, SW_R + 4, top - 2, 2, h - top + 2, PAL.white);
-  const baseY = top + 34;
+  const baseY = top + 84;
   shadow(c, SW_R + 4, baseY + 1, 30);
   for (const dx of [-6, 6]) {
     rect(c, SW_R + 4 + dx - 1, baseY - 40, 3, 41, PAL.ink);
@@ -437,13 +439,19 @@ export function drawStageWorld(c: C, v: StageViewState): void {
   rect(c, SW_R + 4 - 6, baseY - 25, 13, 1, PAL.white);
 
   // runners: three depth rows, near ones drawn later; near-equals spread a few px apart; the leader last, ringed
-  const order = v.runners.slice().sort((a, b) => Number(a.leader) - Number(b.leader) || ROW_FEET[a.row]! - ROW_FEET[b.row]! || a.total - b.total);
-  const used: Array<{ x: number; row: number }> = [];
+  // runners within 1 m of each other spread over the three rows and a few px apart in x, so a group shows every head
+  const byTotal = v.runners.slice().sort((a, b) => b.total - a.total);
+  const spot = new Map<StageRunner, { x: number; row: number }>();
+  let clusterTop = Infinity;
+  let idx = 0;
+  for (const r of byTotal) {
+    if (clusterTop - r.total > 30) { clusterTop = r.total; idx = 0; } else idx++;
+    spot.set(r, { x: stageX(clusterTop, scale) - Math.floor(idx / 3) * 8 - (idx % 3) * 2, row: idx % 3 });
+  }
+  const order = v.runners.slice().sort((a, b) => Number(a.leader) - Number(b.leader) || ROW_FEET[spot.get(a)!.row]! - ROW_FEET[spot.get(b)!.row]! || a.total - b.total);
   for (const r of order) {
-    let x = stageX(r.total, scale);
-    for (const u of used) if (u.row === r.row && Math.abs(u.x - x) < 8) x = u.x + 8;
-    used.push({ x, row: r.row });
-    const feet = ROW_FEET[r.row]!;
+    const x = Math.max(SW_L, spot.get(r)!.x);
+    const feet = ROW_FEET[spot.get(r)!.row]!;
     const anim = SIDE_ANIM[r.code] ?? 'carryRun';
     shadow(c, x, feet + 1, 14);
     drawCharacter(c, x, feet, {
