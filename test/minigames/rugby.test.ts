@@ -8,6 +8,7 @@ import {
   ATTACK_LEN, COMMIT_TTC, COMMIT_GRACE_MS, COMMIT_FAN_REACH, BODY_W, TARGET_PAD, TACKLE_RESTART, COMMIT_WARN_MS, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, lineGapOf, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
   STEP_MS, TRY_PAUSE_MS, rivalSpot, rivalRise, totalGround, LAST_TEN_MS, bannerAt, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
+  LANE_HALF, TACKLE_R,
 } from '../../src/minigames/rugby/logic';
 
 const CAP_STEP = (DRAG_CAP * STEP_MS) / 1000; // the most a step may move him
@@ -328,6 +329,19 @@ describe('Breakaway: the rules', () => {
     expect(inLane, 'tackled stepping 20 u in the lane').toBeGreaterThanOrEqual(36);
   });
 
+  // Fix 11: the band is only as wide as a step the runner can answer. 250 ms after the commit, stepping straight out at full
+  // speed by the band's half width plus a body, he is clear before the defender's dive reaches him, on at least 36 of 40 seeds.
+  it('a 250 ms reaction stepping straight out at full speed clears the LANE_HALF band on at least 36 of 40 seeds', () => {
+    let ok = 0;
+    for (const seed of SEEDS) {
+      const speed = 150 + (seed % 4) * 20;
+      const dx0 = ((seed % 4) + 1) * 12 * (seed % 2 === 0 ? 1 : -1);
+      const side = dx0 > 0 ? -1 : 1;
+      if (loneDefender(seed, speed, 250, (LANE_HALF + TACKLE_R) * side, dx0)) ok++;
+    }
+    expect(ok, `cleared the ${LANE_HALF} u band`).toBeGreaterThanOrEqual(36);
+  });
+
   it('a 250 ms step away beats a lone committed defender at every angle from head-on to 60 degrees', () => {
     for (const deg of [0, 15, 30, 45, 60]) {
       let ok = 0;
@@ -410,7 +424,7 @@ describe('Breakaway: the rules', () => {
     expect(short / total).toBeLessThanOrEqual(0.01);
   });
 
-  it('no tackle comes less than COMMIT_WARN_MS after that defender\'s lane showed, for idle, drift, weak and strong over 40 seeds', () => {
+  it('no tackle by a committed defender comes less than COMMIT_WARN_MS after his lane showed, for idle, drift, weak and strong over 40 seeds', () => {
     let tackles = 0;
     let least = Infinity;
     for (const kind of ['idle', 'drift', 'weak', 'strong']) {
@@ -423,8 +437,8 @@ describe('Breakaway: the rules', () => {
           for (const e of step(s)) {
             if (e.kind === 'tackle' && !e.touch) {
               tackles++;
-              expect(s.tackler!.committed, `${kind} seed ${seed}`).toBe(true);
-              least = Math.min(least, s.t - s.tackler!.commitAt!);
+              // fix 11, rule 2: a defender who has not committed tackles on contact; only a committed one owes the warning
+              if (s.tackler!.committed) least = Math.min(least, s.t - s.tackler!.commitAt!);
             }
           }
         }

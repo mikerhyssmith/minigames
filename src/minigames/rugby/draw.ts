@@ -11,7 +11,7 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, LANE_LEN, M, MORE_NOTE_MS, rivalRise, PAR_SCORE, PAR_TRIES, START_X, DURATION_MS,
+  ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, LANE_LEN, LANE_HALF, TACKLE_R, M, MORE_NOTE_MS, rivalRise, PAR_SCORE, PAR_TRIES, START_X, DURATION_MS,
   bannerAt, nearTouch, totalGround, pickedOut, poseName, triesWord, viewBack, metresOf,
   GETUP_AT_MS, DIVE_MS, type Defender, type Label, type PoseName, type RugbyState,
 } from './logic';
@@ -140,15 +140,16 @@ function drawLane(c: C, d: Defender, cam: number): void {
   const len = LANE_LEN / 2;
   const sx = Math.sin(d.a);
   const sy = Math.cos(d.a); // screen down is towards the runner
+  const hw = Math.round(Math.max(LANE_HALF, TACKLE_R) / 2 / Math.max(0.5, Math.cos(d.a))); // half the band's width, in pixels, across a row
   for (let k = 0; k <= len; k++) {
     const px = Math.round(x0 + sx * k);
     const py = Math.round(y0 + sy * k);
-    rect(c, px - 4, py - 1, 9, 3, PAL.ink);
+    rect(c, px - hw - 1, py - 1, 2 * hw + 3, 3, PAL.ink);
   }
   for (let k = 0; k <= len; k++) {
     const px = Math.round(x0 + sx * k);
     const py = Math.round(y0 + sy * k);
-    rect(c, px - 3, py, 7, 1, PAL.bad);
+    rect(c, px - hw, py, 2 * hw + 1, 1, PAL.bad);
   }
 }
 

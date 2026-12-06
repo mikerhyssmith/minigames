@@ -30,7 +30,7 @@ export const RUN_UP_MS = 400;           // he sets off from standing (the mark, 
 export const DRAG_CAP = 450;            // u/s: how fast the runner moves to where the thumb has taken the target
 export const LINE_GAP = 220;            // a new line sets up this far in front of the runner
 export const TACKLE_R = 22;
-export const LANE_HALF = 60;            // fix 11: a committed defender tackles anything within this of his locked lane (u)
+export const LANE_HALF = 36;            // fix 11: a committed defender tackles anything within this of his locked lane (u)
 export const DRIVE_BACK = 4 * M;        // 120 u
 export const RECYCLE_MS = 1200;
 export const TRY_PAUSE_MS = 1500;
@@ -235,6 +235,14 @@ export function createState(seed: number): RugbyState {
   return s;
 }
 
+// Fix 11: the grace is up to COMMIT_GRACE_MS, but never so long that the line, closing on a runner who is still getting up to
+// speed, would reach its first commit later than COMMIT_TTC plus a margin before contact: a line near the try line commits sooner.
+export function graceOf(s: RugbyState): number {
+  let near = Infinity;
+  for (const d of s.defenders) near = Math.min(near, (d.y - s.y - TACKLE_R) / (d.speed + RUN_SPEED / 2));
+  return Math.max(0, Math.min(COMMIT_GRACE_MS, (near - COMMIT_TTC - 0.15) * 1000));
+}
+
 // Line gap by attack: a newcomer gets room early, the later lines come nearer (fix 7).
 export const lineGapOf = (attack: number): number => (attack <= 2 ? 250 : LINE_GAP);
 
@@ -246,11 +254,11 @@ export function spawnLine(s: RugbyState, restart = false): void {
   const gap = s.attack === 1 && s.line === 1 ? FIRST_LINE_AHEAD : Math.min(lineGapOf(s.attack), Math.max(dist - TRY_CLEAR, MIN_GAP));
   let ahead = gap;
   const specs = lineSpecs(s.seed, s.attack, s.line);
-  if (restart && !(s.attack === 1 && s.line === 1)) {
+  if (!(s.attack === 1 && s.line === 1)) {
     // fix 11: the first line after a restart or an attack's start sets up far enough that, when the grace ends, its first
     // commit still leaves COMMIT_TTC of lane: the grace plus the warning, at the closing speed of its fastest defender
     const fastest = Math.max(...specs.map((sp) => sp.speed));
-    ahead = Math.max(ahead, TACKLE_R + ((COMMIT_GRACE_MS / 1000) + COMMIT_TTC) * (RUN_SPEED + fastest));
+    ahead = Math.max(ahead, TACKLE_R + ((restart ? COMMIT_GRACE_MS / 1000 : 0) + COMMIT_TTC) * (RUN_SPEED + fastest));
   }
   const base = s.y + ahead;
   s.defenders = specs.map((sp) => {
@@ -560,7 +568,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
       s.mode = 'run';
       s.modeAt = s.t;
       s.runFrom = s.t;
-      s.noCommitUntil = s.t + COMMIT_GRACE_MS;
+      s.noCommitUntil = s.t + graceOf(s);
       s.tackler = null;
       if (s.redHintDue === 1) { s.redHintDue = 2; s.redHintAt = s.t; }
       events.push({ kind: 'line' });
@@ -579,7 +587,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
       s.mode = 'run';
       s.modeAt = s.t;
       s.runFrom = s.t;
-      s.noCommitUntil = s.t + COMMIT_GRACE_MS;
+      s.noCommitUntil = s.t + graceOf(s);
       s.gone = [];
       s.tackler = null;
       s.draggedThisPhase = false;
