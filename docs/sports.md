@@ -513,8 +513,8 @@ fix 3, 50 m before, which held at most about four tries in 40 s and left
 newcomer, weak and good at 2 or 3). A
 tackle ends the phase: you are driven back 4 m (never past the attack's
 start), the ball is recycled there and a new defensive line (seeded by
-attack and phase) sets up 250 u in front of you in attacks 1 and 2 and 220 u from attack 3
-(fix 7; 360 before fix 3), defender speeds never falling from one attack to
+attack and phase) sets up 250 to 280 u in front of you in attacks 1 and 2 (fix 9 tunes it
+to the weak target) and 220 u from attack 3 (fix 7; 360 before fix 3), defender speeds never falling from one attack to
 the next, at least
 60 u from a touchline (fix 4); you run again after 1.2 s.
 Without the drive-back, a player who never touches the screen gains about
@@ -534,7 +534,7 @@ sideways, wherever the runner is heading (fix 5; fix 4 committed on the
 runner's current line, so a step sideways into a fresh defender was tackled
 as little as 33 ms after his lane showed). A defender whose lane has shown
 for less than 400 ms cannot tackle: contact then is a bump (`BUMPED`, the
-runner's forward speed halved for 0.4 s, 0.8 s from attack 3 so the last
+runner's forward speed halved for 0.4 s, 1.2 s from attack 3 so the last
 third still costs a good player time: fix 8), so stepping into a fresh defender
 still costs, but never without warning. No defender commits in the last
 0.5 s of the round. At most two commits start in any 0.3 s, and chasing
