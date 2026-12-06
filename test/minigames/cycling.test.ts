@@ -1072,6 +1072,18 @@ describe('PROJ and the board are honest', () => {
     expect(statusA(view(own)).text).toBe('EASE OFF: LEGS LOW');
   });
 
+  it('off the back with no legs the line says to ease, never to hold; with legs it says hold', () => {
+    const view = (s: CyclingState) => ({ s, phase: 'playing' }) as unknown as Parameters<typeof statusA>[0];
+    const back = createState(1);
+    // 12 s in, lap 1, far behind the pacer, not pressing
+    Object.assign(back, { t: 12000, step: 720, pos: 20, speed: 7, stamina: 60, holding: false });
+    expect(statusA(view(back)).text).toMatch(/^TOO FAR BACK .*: HOLD$/);
+    Object.assign(back, { stamina: 0, legs: true });
+    expect(statusA(view(back)).text).toBe('LEGS GONE: EASE TO REFILL');
+    Object.assign(back, { stamina: 0, legs: false });
+    expect(statusA(view(back)).text).toBe('LEGS GONE: EASE TO REFILL');
+  });
+
   it('the words: one green (the zone), GO and WAIT on the flag, SPRINT ON GO, the two lessons one line at a time, BEAT PAR off the rival row', () => {
     const src = readFileSync('src/minigames/cycling/draw.ts', 'utf8');
     expect(src).toContain("'WAIT'");

@@ -123,6 +123,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     direction: resultSpec.direction,
     rows,
     tieWithin: 50,
+    minNameChars: 5, // the tenths tell a pack apart: a name gives up its sixth letter for them
     status,
     banner: () => {
       const since = ctx.now() - pacer.bellMs;

@@ -375,6 +375,8 @@ export function statusA(v: PhoneView): { text: string; colour: string } {
   if (closingFast(s)) return { text: 'CLOSING FAST: EASE NOW', colour: PAL.orange };
   if (s.holding && gap < 0.9) return { text: 'EASE OFF: TOO CLOSE', colour: PAL.orange };
   if (s.zone) return s.holding ? { text: 'EASE IN GREEN: REFILL', colour: PAL.yellow } : { text: 'REFILLING IN THE GREEN', colour: PAL.good };
+  // No legs and off the back: holding would only crawl. Easing brings the legs back (slowly, out of the zone).
+  if (gap > ZONE_FAR && (s.legs || s.stamina <= 0)) return { text: 'LEGS GONE: EASE TO REFILL', colour: PAL.bad };
   if (gap > ZONE_FAR) return { text: `TOO FAR BACK ${gap.toFixed(1)}m: HOLD`, colour: PAL.yellow };
   return { text: s.holding ? 'EASE OFF: TOO CLOSE' : 'IN THE GREEN: EASE', colour: s.holding ? PAL.orange : PAL.good };
 }
