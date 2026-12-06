@@ -80,9 +80,10 @@ interface MinigameContext {
 - `howTo?: string`: the second line of the intro card, at most 30 characters.
 - `goWord?: string`: the word the countdown ends on, on the phones and the
   stage, in place of `GO!`: for a game whose play opens with a wait, where
-  `GO!` would be a lie (100 Metres: `MARKS`, three seconds before the gun).
-  Three to six characters, drawn in white with a beep, not the go sound; `''`
-  shows no word at all. The countdown itself (`Ready?`, 3, 2, 1) is unchanged.
+  `GO!` would be a lie. Three to six characters, drawn in white with a beep,
+  not the go sound; `''` shows no word at all (100 Metres, which draws its own
+  `ON YOUR MARKS` three seconds before the gun). The countdown itself
+  (`Ready?`, 3, 2, 1) is unchanged.
 - `gesture?`: one of `pull-release`, `hold-sides`, `drag`, `tap-spot`,
   `hold-drag-release`, `tap-timing`, `hold-modulate`, `tap-rhythm` (the exported
   type `Gesture`): the animated hand shown on the intro card and, with

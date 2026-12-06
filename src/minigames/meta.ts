@@ -24,8 +24,8 @@ export interface MinigameMeta {
   par?: number;        // the solo target, in score units
   parked?: boolean;    // never picked at random; an explicit playlist may name it
   // The word the countdown ends on, on the phones and the stage, in place of GO!: for a game whose
-  // play opens with a wait, where GO! would be a lie (100 Metres: 'MARKS', three seconds before the
-  // gun). Three to six characters, or '' for no word at all.
+  // play opens with a wait, where GO! would be a lie. Three to six characters, or '' for no word at
+  // all (100 Metres, which draws its own ON YOUR MARKS three seconds before the gun).
   goWord?: string;
   // Optional: the lowest and highest score an honest phone can report. The server clamps results into
   // it, so a modified phone cannot claim an impossible score (docs/netcode.md, "Security").
@@ -285,7 +285,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'On the beat, not faster.',
     gesture: 'tap-rhythm',
     par: 31000,
-    goWord: 'MARKS',
+    goWord: '', // the game draws its own ON YOUR MARKS, SET and the gun: a word from the kit would say it twice
     scoreRange: [21000, 83000], // three races of at least 7 s; at most 12000 + 150 * 100 (+500) each
     parked: true,
   },
