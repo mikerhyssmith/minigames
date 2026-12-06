@@ -837,8 +837,8 @@ the weak median (a newcomer who reads the pitch type 60% of the time, +-50 ms).
 pacer pulls off, and it becomes a flat-out sprint where the one who goes too
 early fades. Two acts: patience, then a finish that turns.
 
-**Intro card.** Title `Keirin`. Instruction: `Hold to pedal, let go in the
-green. At the bell, sprint on GO!` How: `Hold when the pacer speeds up.` Gesture
+**Intro card.** Title `Keirin`. Instruction: `Hold when the pacer speeds
+up. At the bell, sprint on GO!` How: `Save your legs for the bell.` Gesture
 icon: hold-modulate (caption `HOLD AND LET GO`).
 
 **Control.** Press and hold anywhere to pedal hard; let go to ease off. That
@@ -851,6 +851,22 @@ the sprint, a "reach" marker on the track ahead: how far a full sprint would
 take you from here on the stamina you have. A lap counter. Rivals: ghost
 riders on the same track at their distances (on screen when close, edge
 markers when not). Rival strip.
+
+**Fix 8 redesign (supersedes the act-one rules below where they differ).**
+Seven rounds showed that position behind the pacer is all or nothing: a rider
+either keeps the tow (and is then as fast as anyone) or loses it (and does
+not finish), and every setting between those was measured to split riders
+into the two groups. So in act one position no longer decides anything; legs
+do. You cannot lose the pacer: you ride in its wake for both laps. Each surge
+is a timed event: hold through `PACER SPEEDS UP` and you stay sheltered at no
+cost; hold late, short or not at all and you take the surge in the wind
+(`IN THE WIND`, legs lost in proportion to how much of it you missed).
+Holding at any other time drains legs, holding through `PACER EASES` costs
+more (`TOO CLOSE`), and easing in the wake refills slowly. Everyone reaches
+the bell, with the legs they have saved, and the bell lap is unchanged: wait
+for `GO`, sprint, and the legs you carried decide how far the sprint lasts.
+Nobody fails to finish. Card: `Hold when the pacer speeds up. At the bell,
+sprint on GO!` / `Save your legs for the bell.`
 
 **How a round unfolds.** Act one (two laps, about 25 s): follow the pacer.
 Easing in the zone you draft: stamina refills (holding in the zone gains
