@@ -179,7 +179,7 @@ describe('Breakaway: the rules', () => {
     step(s);
     const x0 = s.x;
     addDrag(s, 1000);
-    expect(s.tx).toBe(FIELD_R);
+    expect(s.tx).toBe(FIELD_R - TARGET_PAD); // was `toBe(FIELD_R)` before fix 4 clamped the target 12 u inside the touchline
     step(s);
     expect(s.x - x0).toBeCloseTo(CAP_STEP, 6);
     expect(CAP_STEP * 60).toBeCloseTo(450, 6);
@@ -244,7 +244,7 @@ describe('Breakaway: the rules', () => {
     let at = -1;
     let ttc = Infinity;
     for (let i = 0; i < 200 && !d.committed; i++) {
-      ttc = timeToContact(d, { x: s.x, y: s.y, vxl: 0, vy: runSpeed(s), avgX: s.x, t: s.t });
+      ttc = timeToContact(d, { x: s.x, y: s.y, vxl: 0, vx: 0, vy: runSpeed(s), avgX: s.x, t: s.t });
       step(s);
       if (d.committed) at = i;
     }
@@ -347,11 +347,12 @@ describe('Breakaway: the rules', () => {
         const policy = POLICIES[kind]!(() => rng.next());
         // per defender: when he committed, and how his distance to the runner went
         const track = new Map<number, { at: number; best: number; bestT: number; done: boolean }>();
+        const cleared = new Set<number>(); // commits of a line a tackle ended: not measured, and not picked up again from `gone`
         for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
           addDrag(s, policy(s));
           const ev = step(s);
           for (const d of [...s.defenders, ...s.gone]) {
-            if (!d.committed) continue;
+            if (!d.committed || cleared.has(d.id)) continue;
             let e = track.get(d.id);
             if (!e) { e = { at: d.commitAt!, best: Infinity, bestT: 0, done: false }; track.set(d.id, e); }
             if (e.done) continue;
@@ -360,12 +361,46 @@ describe('Breakaway: the rules', () => {
             if (d.passed || s.t - e.at > 1500) e.done = true;
           }
           // a tackle or recycle ends every open commit at this instant
-          if (ev.some((x) => x.kind === 'tackle' || x.kind === 'try')) for (const e of track.values()) if (!e.done) { e.bestT = Math.min(e.bestT, s.t); e.done = true; }
+          // a tackle ends the tackler's commit at this instant; the line's other commits are cleared, not measured
+          if (ev.some((x) => x.kind === 'tackle')) for (const [id, e] of track) if (!e.done) { if (s.tackler?.id === id) { e.bestT = s.t; e.done = true; } else { track.delete(id); cleared.add(id); } }
         }
         for (const e of track.values()) { total++; if (e.bestT - e.at < 400) short++; }
       }
     }
     console.log(`COMMIT-TIMES: ${short} of ${total} commits had under 400 ms to contact or closest approach`);
+    expect(short / total).toBeLessThanOrEqual(0.01);
+  });
+
+  // The same measure for a runner who holds a course (standing still, or drifting at 120 u/s): there the rule is the whole
+  // story, because nobody steps into a defender after his commit.
+  it('for a runner on a steady course, 99% of commits give at least 400 ms to contact', () => {
+    let total = 0;
+    let short = 0;
+    for (const kind of ['idle', 'drift']) {
+      for (const seed of SEEDS) {
+        const s = createState(seed);
+        const rng = createRng(seed * 77 + 5);
+        const policy = POLICIES[kind]!(() => rng.next());
+        const track = new Map<number, { at: number; best: number; bestT: number; done: boolean }>();
+        const cleared = new Set<number>(); // commits of a line a tackle ended: not measured, and not picked up again from `gone`
+        for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
+          addDrag(s, policy(s));
+          const ev = step(s);
+          for (const d of [...s.defenders, ...s.gone]) {
+            if (!d.committed || cleared.has(d.id)) continue;
+            let e = track.get(d.id);
+            if (!e) { e = { at: d.commitAt!, best: Infinity, bestT: 0, done: false }; track.set(d.id, e); }
+            if (e.done) continue;
+            const dist = Math.hypot(d.x - s.x, d.y - s.y);
+            if (dist < e.best) { e.best = dist; e.bestT = s.t; }
+            if (d.passed || s.t - e.at > 1500) e.done = true;
+          }
+          if (ev.some((x) => x.kind === 'tackle')) for (const [id, e] of track) if (!e.done) { if (s.tackler?.id === id) { e.bestT = s.t; e.done = true; } else { track.delete(id); cleared.add(id); } }
+        }
+        for (const e of track.values()) { total++; if (e.bestT - e.at < 400) short++; }
+      }
+    }
+    expect(total).toBeGreaterThan(500);
     expect(short / total).toBeLessThanOrEqual(0.01);
   });
 
