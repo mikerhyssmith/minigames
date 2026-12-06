@@ -19,6 +19,7 @@
 //  6. A false start (a press before the gun): the runner leaves 0.5 s late; FALSE START +0.5s is said at once.
 //  7. The cut-off: a runner not home 12 s after the gun is stopped at the distance reached; NO FINISH and the metres
 //     short are said, and CUT-OFF IN counts down when the projection is near the limit.
+// A FREE stride forgives its first press only: a second press inside the same stride is a normal stumble.
 // A FREE stride (the first two of race 1, the first after a shift up, the first two after a shift down) costs nothing on any of paths 1 to 4:
 // yellow FREE, no pip. Nothing else slows a runner: the speed eases to the gear's target, and no rival ever enters.
 //
@@ -140,6 +141,7 @@ export interface RaceState {
   freeDir: 1 | -1;          // which shift made them free (NEW BEAT after an up-shift, SLOWER BEAT after a down-shift)
   lateDue: number | null;   // the beat that was just counted a miss: a press within lateHalf of it is that beat's late tap (LATE), not a stumble on the next one
   lateHalf: number;         // half the period of the gear the missed beat was in
+  freeSpent: boolean;       // the free stride's one forgiven press has been used: a further press inside it is judged as on any stride
   lateFree: boolean;        // that miss was on a free stride (a late tap then costs nothing and is not red)
   slips: number;            // the slip pips: 1 after a forgiven slip (until FORGIVE_STRIDES strides have passed), 2 when a second slip came but a gear had just dropped
   downAt: number;           // `strides + stumbles` at the last down-shift (-Infinity: none): at most one down-shift in four strides
@@ -212,7 +214,7 @@ export type SprintEvent =
 
 function freshRace(k: number): RaceState {
   return {
-    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, gear: 0, streak: 0, slipDue: null, freeLeft: 0, freeDir: 1, lateDue: null, lateHalf: 0, lateFree: false, slips: 0, downAt: -Infinity, failAt: -Infinity, perfects: 0, flying: false,
+    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, gear: 0, streak: 0, slipDue: null, freeLeft: 0, freeDir: 1, lateDue: null, lateHalf: 0, lateFree: false, freeSpent: false, slips: 0, downAt: -Infinity, failAt: -Infinity, perfects: 0, flying: false,
     flyAt: -Infinity, flyEvent: null, shiftAt: -Infinity, shiftDir: 1, dist: 0, due: null, lastBeat: null,
     strides: 0, hits: 0, perfectHits: 0, stumbles: 0, stumbleAt: -Infinity, finishAt: null, timeMs: null, dnf: false,
   };
@@ -366,6 +368,7 @@ function process(s: SprintState, e: Ev, out: SprintEvent[]): void {
       const free = r.freeLeft > 0 || r.slipDue === r.due;
       const onFree = r.freeLeft > 0;
       if (r.freeLeft > 0) r.freeLeft--;
+      r.freeSpent = false;
       r.lateDue = r.due; // a press just after this window is this beat's late tap
       r.lateHalf = periodOf(r.gear, r.flying) / 2;
       r.lateFree = free;
@@ -458,7 +461,7 @@ export function press(s: SprintState, at: number): SprintEvent[] {
   // running: judged against the beat that is due
   s.strideEver = true;
   s.strideCount++;
-  const free = r.freeLeft > 0; // the free strides end when the stride does (a hit), not on a stumble: the beat stays due
+  const free = r.freeLeft > 0 && !r.freeSpent; // one press a free stride is forgiven, not a burst. The free strides end when the stride does (a hit), not on a stumble: the beat stays due
   if (r.lateDue !== null) {
     // The beat that was just counted a miss: a press shortly after its window is that beat's late tap. One slip (the
     // miss), no stumble on top, never a second slip on the next beat.
@@ -479,6 +482,7 @@ export function press(s: SprintState, at: number): SprintEvent[] {
     // a hit: the streak grows and three in a row shift up. The run of perfects counts through the shifts, so a
     // runner who has been perfect all the way is FLYING the moment top gear is reached.
     if (r.freeLeft > 0) r.freeLeft--;
+    r.freeSpent = false;
     r.streak++;
     if (perfect) r.perfects++;
     else {
@@ -510,6 +514,7 @@ export function press(s: SprintState, at: number): SprintEvent[] {
     if (!free) r.v *= STUMBLE_FACTOR;
     r.stumbles++;
     r.stumbleAt = when;
+    if (free) r.freeSpent = true;
     if (!free) shiftDown(s, r, when, out);
     r.slipDue = r.due;
     s.flash = free ? { text: 'FREE', tone: 'warn', at: when } : { text: 'STUMBLE', tone: 'bad', at: when };
