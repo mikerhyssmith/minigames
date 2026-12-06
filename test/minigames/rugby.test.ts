@@ -5,7 +5,7 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  ATTACK_LEN, COMMIT_TTC, COMMIT_BURST, COMMIT_BURST_MS, BODY_W, TARGET_PAD, TACKLE_RESTART, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
+  ATTACK_LEN, COMMIT_TTC, COMMIT_BURST, COMMIT_BURST_MS, BODY_W, TARGET_PAD, TACKLE_RESTART, COMMIT_WARN_MS, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
   STEP_MS, TRY_PAUSE_MS, rivalSpot, rivalRise, totalGround, LAST_TEN_MS, bannerAt, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
@@ -408,6 +408,44 @@ describe('Breakaway: the rules', () => {
     }
     expect(total).toBeGreaterThan(500);
     expect(short / total).toBeLessThanOrEqual(0.01);
+  });
+
+  it('no tackle comes less than COMMIT_WARN_MS after that defender\'s lane showed, for idle, drift, weak and strong over 40 seeds', () => {
+    let tackles = 0;
+    let least = Infinity;
+    for (const kind of ['idle', 'drift', 'weak', 'strong']) {
+      for (const seed of SEEDS) {
+        const s = createState(seed);
+        const rng = createRng(seed * 77 + 5);
+        const policy = POLICIES[kind]!(() => rng.next());
+        for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
+          addDrag(s, policy(s));
+          for (const e of step(s)) {
+            if (e.kind === 'tackle' && !e.touch) {
+              tackles++;
+              expect(s.tackler!.committed, `${kind} seed ${seed}`).toBe(true);
+              least = Math.min(least, s.t - s.tackler!.commitAt!);
+            }
+          }
+        }
+      }
+    }
+    expect(tackles).toBeGreaterThan(500);
+    expect(least).toBeGreaterThanOrEqual(COMMIT_WARN_MS - 1e-6);
+  });
+
+  it('the bump is a rare safety net: at most 5 a run at the median, for strong and for weak', () => {
+    for (const kind of ['strong', 'weak']) {
+      const counts = SEEDS.map((seed) => {
+        const s = createState(seed);
+        const rng = createRng(seed * 77 + 5);
+        const policy = POLICIES[kind]!(() => rng.next());
+        let n = 0;
+        for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) { addDrag(s, policy(s)); for (const e of step(s)) if (e.kind === 'bump') n++; }
+        return n;
+      });
+      expect(median(counts), kind).toBeLessThanOrEqual(5);
+    }
   });
 
   it('at most COMMIT_BURST commits start in any COMMIT_BURST_MS, and chasing defenders keep BODY_W apart', () => {

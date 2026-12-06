@@ -52,7 +52,7 @@ export const FORM_MS = 180;             // a new line is drawn dithered this lon
 export const HINT_RETURN_MS = 3000;     // the drag hint comes back after this long without a drag
 export const MORE_NOTE_MS = 3000;       // attack 2's `MORE TACKLERS EACH TRY`
 export const PAR_TRIES = 2;
-export const PAR_SCORE = 20086;         // meta.par (test/minigames/rugby.test.ts checks they agree)
+export const PAR_SCORE = 20089;         // meta.par (test/minigames/rugby.test.ts checks they agree)
 export const SIDESTEP_POSE = DRAG_CAP / 2;
 export const SCORE_MAX = 50300;         // meta.scoreRange[1]
 
@@ -92,10 +92,10 @@ export const defendersIn = (attack: number): number => Math.min(MAX_DEFENDERS, a
 
 // Defender speed range by attack (u/s): slow in attack 1, nearer the top of 150 to 210 from attack 3.
 export function speedRange(attack: number): [number, number] {
-  if (attack <= 1) return [176, 184];
-  if (attack === 2) return [190, 200];
-  if (attack === 3) return [236, 246];
-  return [244, 254];
+  if (attack <= 1) return [170, 178];
+  if (attack === 2) return [160, 170];
+  if (attack === 3) return [256, 266];
+  return [252, 262];
 }
 
 // Half the width of the line, about the middle of the pitch: the line closes in each attack, so the gaps are small
