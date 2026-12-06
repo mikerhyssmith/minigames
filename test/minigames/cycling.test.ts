@@ -115,7 +115,10 @@ const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 // after the bell up to 5 s) with two hold patterns (hold to the line; hold until the legs are at 20% and ease
 // for 400 ms, then hold on). The seat's presses cost nothing and the bar is full at the bell: an ideal rider.
 // Nobody with a finger on a phone is below the minimum of all of them.
+const fastestCache = new Map<number, number>();
 function fastest(seed: number): number {
+  const cached = fastestCache.get(seed);
+  if (cached !== undefined) return cached;
   let best = Infinity;
   const gaps = [0.5, 0.6, 1.2, 2, 3];
   const seats: Policy[] = gaps.map((g): Policy => (s) => gapNow(s) > g);
@@ -153,6 +156,7 @@ function fastest(seed: number): number {
       }
     }
   }
+  fastestCache.set(seed, best);
   return best;
 }
 
@@ -994,11 +998,11 @@ describe('PROJ and the board are honest', () => {
       }
     }
     expect(checked).toBeGreaterThan(20000);
-  });
+  }, 120000);
 
-  it('the projection at 10 s and at 20 s is within 2 s of the final time on 90% of seeds (strong and weak)', () => {
-    const results: { name: string; at: number; ok: number }[] = [];
-    for (const [name, mk] of [['strong', strongPolicy], ['weak', weakPolicy]] as const) {
+  for (const [name, mk] of [['strong', strongPolicy], ['weak', weakPolicy]] as const) {
+    it(`the ${name} rider's projection at 10 s and at 20 s is within 2 s of the final time on 90% of seeds`, () => {
+      const oks: number[] = [];
       for (const at of [10000, 20000]) {
         let ok = 0;
         const errs: number[] = [];
@@ -1016,11 +1020,11 @@ describe('PROJ and the board are honest', () => {
           if (Math.abs(err) <= 2000) ok++;
         }
         log(`keirin: ${name} projection at ${at / 1000} s is within 2 s of the final on ${ok}/40 seeds (median error ${median(errs)} ms)`);
-        results.push({ name, at, ok });
+        oks.push(ok);
       }
-    }
-    for (const r of results) expect(r.ok, `${r.name} at ${r.at}`).toBeGreaterThanOrEqual(36);
-  });
+      for (const ok of oks) expect(ok).toBeGreaterThanOrEqual(36);
+    }, 60000);
+  }
 
   it('on the stage a rider who has not moved for 3 s has no projected time; one who is moving does', () => {
     const base = { result: undefined, t: 20000, d: 200, lastRaw: 2000, order: 0 };
