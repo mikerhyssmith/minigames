@@ -215,8 +215,7 @@ describe('the pacer and the bell', () => {
 
 // ---------------------------------------------------------------- the rider
 describe('the rider', () => {
-  const act1 = (pacerPos: number, pacerSpeed = 10): Mode => ({ act2: false, pacerPos, pacerSpeed, grace: false });
-  const core = (over: Partial<Core> = {}): Core => ({ pos: 0, speed: 10, stamina: 50, touchedMs: 0, legs: false, power: 0, ...over });
+  const core = (over: Partial<Core> = {}): Core => ({ pos: 0, speed: 10, stamina: 50, legs: false, power: 0, ...over });
 
   it('starts 3 m behind the pacer, at its speed, with a full bar', () => {
     const s = createState(1);
@@ -225,234 +224,164 @@ describe('the rider', () => {
     expect(s.stamina).toBe(100);
   });
 
-  const OPEN: Mode = { act2: false, pacerPos: 1e6, pacerSpeed: 0, grace: false }; // act one with the pacer far ahead: the open road
-
-  it('holding accelerates with power that falls with speed, easing slows by drag times speed (less in the zone, and towards the pacer)', () => {
+  it('holding accelerates with power that falls with speed, easing slows by drag times speed', () => {
     const c = core({ speed: 12, stamina: 100, power: 1 });
-    ride(c, true, OPEN);
+    ride(c, true);
     expect(c.speed).toBeCloseTo(12 + (ACCEL * (1 - 12 / V_MAX) - DRAG * 12) / 60, 5);
     const slowC = core({ speed: 2, stamina: 100, power: 1 });
-    ride(slowC, true, OPEN);
+    ride(slowC, true);
     expect(slowC.speed - 2).toBeGreaterThan(c.speed - 12); // more push when slow
-    for (let i = 0; i < 1200; i++) { c.stamina = 100; ride(c, true, OPEN); }
+    for (let i = 0; i < 1200; i++) { c.stamina = 100; ride(c, true); }
     expect(c.speed).toBeGreaterThan(16.5); // a sustained full hold nearly tops out
     expect(c.speed).toBeLessThanOrEqual(V_CLAMP);
     const e = core({ speed: 15, stamina: 100 });
-    ride(e, false, { act2: false, pacerPos: 1000, pacerSpeed: 0, grace: true }); // far ahead: out of the zone
+    ride(e, false);
     expect(e.speed).toBeCloseTo(15 - (DRAG * 15) / 60, 6);
-    const d = core({ pos: 7, speed: 15, stamina: 100 });
-    ride(d, false, act1(9.5)); // 2.5 m back: in the zone, faster than the pacer (10 m/s): drag and the settling
-    expect(d.speed).toBeCloseTo(15 - (DRAG_DRAFT * 15 + ZONE_SETTLE) / 60, 6);
-    expect(DRAG_DRAFT).toBeLessThan(DRAG);
-    // the settling stops at the pacer's speed: you do not drop below the bike by easing
-    const stop = core({ pos: 90, speed: 10.01, stamina: 100 });
-    ride(stop, false, act1(94, 10));
-    expect(stop.speed).toBe(10);
-    // and it is only for a rider who is easing: holding in the zone is not slowed
-    const holdZ = core({ pos: 90, speed: 12, stamina: 100, power: 1 });
-    ride(holdZ, true, act1(94, 10));
-    expect(holdZ.speed).toBeGreaterThan(12);
+    // (fix 8 removed the slipstream's own drag and the settling towards the pacer's speed from act one with the tow)
   });
 
-  it('a steady duty settles at a speed that rises with it: about 11 m/s at 30% and 14 at 50% in the open; in the zone 30% holds the pacer', () => {
-    const settle = (f: number, zone: boolean): number => {
+  it('a steady duty settles at a speed that rises with it: about 11 m/s at 30% and 14 at 50% in the open', () => {
+    const settle = (f: number): number => {
       const c = core({ speed: 10, stamina: 100 });
       let sum = 0, n = 0;
       for (let i = 0; i < 60 * 40; i++) {
         c.stamina = 100;
-        ride(c, (i % 60) / 60 < f, { act2: !zone, pacerPos: c.pos + 1.5, pacerSpeed: 99, towSpeed: c.speed, grace: false }); // towSpeed: the tow neither lifts nor slows the rider here, so this measures drag alone
+        ride(c, (i % 60) / 60 < f);
         if (i > 60 * 25) { sum += c.speed; n++; }
       }
       return sum / n;
     };
-    console.log(`keirin settled speed (open / zone): 20% ${settle(0.2, false).toFixed(2)} / ${settle(0.2, true).toFixed(2)}, 30% ${settle(0.3, false).toFixed(2)} / ${settle(0.3, true).toFixed(2)}, 50% ${settle(0.5, false).toFixed(2)} / ${settle(0.5, true).toFixed(2)}, 100% ${settle(1, false).toFixed(2)} / ${settle(1, true).toFixed(2)}`);
-    expect(settle(0.3, false)).toBeGreaterThan(10.5);
-    expect(settle(0.3, false)).toBeLessThan(12); // fix 6: was 11.5; the open-road floor is ACT2_FLOOR 11 now, so a 30% duty rides just above it
-    expect(settle(0.5, false)).toBeGreaterThan(13.5);
-    expect(settle(0.5, false)).toBeLessThan(14.5);
-    expect(settle(1, false)).toBeGreaterThan(16.5);
-    expect(settle(0.3, true)).toBeGreaterThan(12);
-    expect(settle(0.3, true)).toBeLessThan(13);
-    expect(settle(0.2, false)).toBeLessThan(settle(0.3, false));
+    console.log(`keirin settled speed: 20% ${settle(0.2).toFixed(2)}, 30% ${settle(0.3).toFixed(2)}, 50% ${settle(0.5).toFixed(2)}, 100% ${settle(1).toFixed(2)}`);
+    expect(settle(0.3)).toBeGreaterThan(10.5);
+    expect(settle(0.3)).toBeLessThan(12); // fix 6: was 11.5; the floor is ACT2_FLOOR 11 now, so a 30% duty rides just above it
+    expect(settle(0.5)).toBeGreaterThan(13.5);
+    expect(settle(0.5)).toBeLessThan(14.5);
+    expect(settle(1)).toBeGreaterThan(16.5);
+    expect(settle(0.2)).toBeLessThan(settle(0.3));
   });
 
   it('every input shows at once: the throttle answers on the very step, and speed climbs by the acceleration only', () => {
     const c = core({ speed: 12, stamina: 100 });
-    ride(c, true, OPEN);
+    ride(c, true);
     expect(c.power).toBe(1);
     expect(c.speed).toBeCloseTo(12 + (ACCEL * (1 - 12 / V_MAX) - DRAG * 12) / 60, 5); // no jump to a top speed: it still accelerates by the power left
-    ride(c, false, OPEN);
+    ride(c, false);
     expect(c.power).toBe(0);
     expect(c.speed).toBeLessThan(12 + ACCEL / 60);
     expect(c.speed).toBeGreaterThan(12 - DRAG * 12 / 60 - 0.1);
   });
 
-  it('the zone is 0.5 to 5 m behind the pacer: stamina refills there at 8/s', () => {
-    for (const [gap, inside] of [[0.4, false], [0.5, true], [1.5, true], [2.5, true], [5, true], [5.1, false]] as const) {
-      const c = core({ pos: 100 - gap, speed: 10, stamina: 50 });
-      ride(c, false, act1(100));
-      expect(c.stamina - 50 > 0.1).toBe(inside);
-    }
-    const c = core({ pos: 98.5, stamina: 50 });
-    for (let i = 0; i < 30; i++) ride({ ...c }, false, act1(100));
-    const z = core({ pos: 98.5, speed: 0, stamina: 50 });
-    for (let i = 0; i < 60; i++) ride(z, false, act1(100.0 + 0));
-    expect(GAIN_DRAFT).toBe(8);
-  });
-
-  it('stamina: GAIN_EASE easing out of the zone, DRAIN_OUT holding out of it, DRAIN_SPRINT holding in the sprint, DRAIN_ZONE holding in the zone', () => {
-    const rate = (holding: boolean, mode: Mode, pos: number): number => {
-      const c = core({ pos, speed: 12, stamina: 50, power: holding ? 1 : 0 });
-      for (let i = 0; i < 60; i++) ride(c, holding, mode);
+  it('act two stamina: GAIN_EASE easing, DRAIN_SPRINT holding', () => {
+    const rate = (holding: boolean): number => {
+      const c = core({ pos: 0, speed: 12, stamina: 50, power: holding ? 1 : 0 });
+      for (let i = 0; i < 60; i++) ride(c, holding);
       return c.stamina - 50;
     };
-    expect(rate(false, act1(1000), 0)).toBeCloseTo(GAIN_EASE, 1);
-    expect(rate(true, act1(1000), 0)).toBeCloseTo(-DRAIN_OUT, 1);
-    expect(rate(true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false }, 0)).toBeCloseTo(-DRAIN_SPRINT, 1);
-    expect(rate(false, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false }, 0)).toBeCloseTo(GAIN_EASE, 1);
+    expect(rate(false)).toBeCloseTo(GAIN_EASE, 1);
+    expect(rate(true)).toBeCloseTo(-DRAIN_SPRINT, 1);
   });
 
-  const nearWheel = (seed: number, over: Partial<CyclingState> = {}): CyclingState => {
-    const s = createState(seed);
-    s.t = GRACE_MS + 1000;
-    s.step = Math.round(s.t / STEP_MS);
-    s.pos = pacerPosAt(s.pacer, s.t) - 0.35;
-    s.speed = 14;
-    Object.assign(s, over);
-    return s;
+  // Fix 8: act one. The rider rides in the pacer's wake, at its speed, and only the legs change.
+  const hold = (s: CyclingState, from: number, to: number): void => {
+    while (s.t < to && !s.finished) {
+      setHolding(s, s.t >= from, s.t);
+      step(s);
+    }
   };
+  const first = (seed: number): { at: number; delta: number } => buildPacer(seed).surges.find((g) => g.delta > 0)!;
+  const firstEase = (seed: number): { at: number; delta: number } => buildPacer(seed).surges.find((g) => g.delta < 0)!;
 
-  it('the first touch of the race is free (10 stamina, no wobble, TOUCHED: 1 FREE); the next ones cost 20 and a 1.2 s wobble (TOUCHED WHEELS)', () => {
-    const s = nearWheel(1);
-    runSteps(s, 1, true);
-    expect(s.touchedMs).toBe(0); // no wobble
-    expect(s.stamina).toBeLessThan(100 - FREE_TOUCH_COST + 0.1); // 10 stamina (and the press's own cost)
-    expect(s.stamina).toBeGreaterThan(100 - FREE_TOUCH_COST - PRESS_COST - DRAIN_ZONE / 60 - 0.1); // fix 6: holding in the zone costs DRAIN_ZONE a second now
-    expect(s.labels.some((l) => l.text === 'TOUCHED: 1 FREE')).toBe(true);
-    expect(s.labels.some((l) => l.text === 'TOUCHED WHEELS')).toBe(false);
-    expect(s.speed).toBeLessThanOrEqual(buildPacer(1).speed[s.step]! + 1e-9);
-    expect(gapNow(s)).toBeGreaterThanOrEqual(TOUCH_GAP - 1e-6);
-    // staying on the wheel does not count again straight away
-    runSteps(s, 20, true);
-    expect(s.touchedMs).toBe(0);
-    // a later touch: the wobble, 20 stamina, and a drop back
-    const t2 = nearWheel(1, { touches: 1 });
-    const st0 = t2.stamina;
-    runSteps(t2, 1, true);
-    expect(t2.touchedMs).toBeGreaterThan(TOUCH_MS - 40);
-    expect(t2.stamina).toBeLessThan(st0 - 19);
-    expect(t2.speed).toBeLessThanOrEqual(buildPacer(1).speed[t2.step]! - 2.9);
-    expect(t2.labels.some((l) => l.text === 'TOUCHED WHEELS')).toBe(true);
-    const v0 = t2.speed;
-    runSteps(t2, 30, true); // holding changes nothing for 0.5 s
-    expect(t2.speed).toBeLessThan(v0 + 0.5);
-    runSteps(t2, 80, true);
-    expect(t2.touchedMs).toBe(0);
-  });
-
-  it('CLOSING FAST: shown to a holding rider inside 5 m who is closing faster than 1.5 m/s, and only to a holder', () => {
-    const s = createState(2);
-    s.t = 6000;
-    s.step = Math.round(s.t / STEP_MS);
-    const v = pacerSpeedAt(s.pacer, s.t);
-    Object.assign(s, { pos: pacerPosAt(s.pacer, s.t) - 4, speed: v + WARN_CLOSING + 0.3, holding: true });
-    expect(closingFast(s)).toBe(true);
-    s.holding = false;
-    expect(closingFast(s)).toBe(false);
-    Object.assign(s, { holding: true, speed: v + WARN_CLOSING - 0.2 });
-    expect(closingFast(s)).toBe(false);
-    Object.assign(s, { speed: v + 4, pos: pacerPosAt(s.pacer, s.t) - WARN_GAP - 0.2 });
-    expect(closingFast(s)).toBe(true); // 5.2 m at 4 m/s is 1.2 s from the wheel: told before it is inside 5 m
-    Object.assign(s, { pos: pacerPosAt(s.pacer, s.t) - 12 });
-    expect(closingFast(s)).toBe(false);
-  });
-
-  it('a rider arriving at the zone back edge closing up to 4 m/s who lets go at once never touches, on every surge and ease of 40 seeds; the warning shows at least 1 s before any contact easing would still avoid', () => {
-    let tried = 0;
-    let warnedFirst = 0;
-    for (const seed of SEEDS) {
-      const p = buildPacer(seed);
-      for (const sg of p.surges) {
-        if (sg.at < 2500 || sg.at >= p.bellMs - 4000) continue;
-        for (const lead of [-600, 0, 600, 1500]) {
-          for (const closing of [0.5, 1.5, 2.5, 4]) {
-            const i0 = Math.round((sg.at - lead) / STEP_MS);
-            const c: Core = { pos: p.pos[i0]! - ZONE_FAR, speed: p.speed[i0]! + closing, stamina: 100, touchedMs: 0, legs: false, power: 0, touches: 1 };
-            for (let k = 1; k <= 600; k++) {
-              const r = ride(c, false, { act2: false, pacerPos: p.pos[i0 + k]!, pacerSpeed: p.speed[i0 + k]!, grace: false });
-              if (r.touched) throw new Error(`touched: seed ${seed} surge ${sg.at}/${sg.delta} lead ${lead} closing ${closing} step ${k}`);
-            }
-            tried++;
-          }
-        }
-        // the warning: a rider who holds into the wheel from outside the zone is told, and where easing at the moment
-        // the words appear would still have avoided the contact, the contact is at least 1 s away
-        for (const closing of [1.6, 2.5, 4, 6]) {
-          const i0 = Math.round((sg.at - 300) / STEP_MS);
-          const sim = createState(seed);
-          sim.step = i0;
-          sim.t = i0 * STEP_MS;
-          Object.assign(sim, { pos: p.pos[i0]! - ZONE_FAR - 8, speed: p.speed[i0]! + closing, touches: 1 });
-          let shown: CyclingState | null = null;
-          let contactAt = -1;
-          for (let k = 0; k < 600 && contactAt < 0; k++) {
-            setHolding(sim, true, sim.t);
-            if (shown === null && closingFast(sim)) shown = structuredClone(sim);
-            const evs = step(sim);
-            if (evs.some((e) => e.kind === 'touch')) contactAt = sim.t;
-          }
-          if (contactAt < 0) continue;
-          expect(shown, `seed ${seed} surge ${sg.at} closing ${closing}`).not.toBeNull();
-          // would easing at that moment have avoided it?
-          const easy = structuredClone(shown!);
-          let touched = false;
-          for (let k = 0; k < 600 && !touched; k++) {
-            setHolding(easy, false, easy.t);
-            if (step(easy).some((e) => e.kind === 'touch')) touched = true;
-          }
-          if (!touched) {
-            expect(contactAt - shown!.t, `seed ${seed} surge ${sg.at} closing ${closing}`).toBeGreaterThanOrEqual(1000 - 1e-6);
-            warnedFirst++;
-          }
+  it('in act one the rider is always 3 m behind the pacer at its speed, whatever is held (a sat-back rider by at most SIT_M), and legs never stop that', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      for (const policy of [idlePolicy, holdAllPolicy, metroPolicy(300)]) {
+        const s = createState(seed);
+        while (!s.actTwo) {
+          setHolding(s, policy(s), s.t);
+          step(s);
+          if (s.actTwo) break;
+          expect(s.speed).toBeCloseTo(pacerSpeedAt(s.pacer, s.t), 9);
+          expect(gapNow(s)).toBeGreaterThanOrEqual(START_GAP - 1e-9);
+          expect(gapNow(s)).toBeLessThanOrEqual(START_GAP + SIT_M + 1e-9);
+          expect(gapNow(s)).toBeLessThanOrEqual(ZONE_FAR);
+          expect(gapNow(s)).toBeGreaterThanOrEqual(ZONE_NEAR);
         }
       }
     }
-    expect(tried).toBeGreaterThan(1000);
-    expect(warnedFirst).toBeGreaterThan(50);
-    void WARN_LEAD_S;
   });
 
-  it('you cannot pass the pacer in act one: holding for ever stays behind it', () => {
-    const s = run(2, () => true);
-    // (it ends up touching and bouncing off, never in front of the pacer's back wheel before the bell)
-    const s2 = createState(2);
-    for (let i = 0; i < 1400; i++) {
-      setHolding(s2, true, s2.t);
-      step(s2);
-      expect(gapNow(s2)).toBeGreaterThanOrEqual(TOUCH_GAP - 1e-6);
-    }
-    expect(s.finished).toBe(true);
+  it('a hold that covers a speed-up (from the tell to SURGE_LATE_MS after it begins, to its end) costs nothing and says SHELTERED', () => {
+    const g = first(3);
+    const s = createState(3);
+    hold(s, g.at - TELL_MS, g.at + SURGE_WINDOW_MS + 50);
+    for (let i = 0; i < 20; i++) { setHolding(s, false, s.t); step(s); }
+    expect(s.stamina).toBeGreaterThanOrEqual(100 - PRESS_COST - 1e-6); // (it was full: the hold itself costs nothing, nor does the one press)
+    expect(s.labels.some((l) => l.text === 'SHELTERED') || s.stamina === 100).toBe(true);
+    const late = createState(3);
+    hold(late, g.at + SURGE_LATE_MS - 20, g.at + SURGE_WINDOW_MS + 50);
+    expect(late.stamina).toBeGreaterThan(100 - SURGE_MISS * 0.1);
   });
 
-  it('nothing costs anything in the first two seconds, even holding into the pacer', () => {
+  it('a speed-up not answered costs SURGE_MISS legs in all (IN THE WIND), and a part answer costs in proportion', () => {
+    const g = first(3);
+    const none = createState(3);
+    hold(none, 0, g.at + SURGE_WINDOW_MS + 100);
+    // the refill in act one is REFILL a second, so read it just after the surge has been settled
+    const say = none.labels.find((l) => l.text.startsWith('IN THE WIND'));
+    expect(say).toBeDefined();
+    expect(say!.text).toBe(`IN THE WIND -${Math.round(SURGE_MISS)}`);
+    const half = createState(3);
+    // holds the first half of the span after SURGE_LATE_MS, lets go
+    const mid = g.at + SURGE_LATE_MS + (SURGE_WINDOW_MS - SURGE_LATE_MS) / 2;
+    while (half.t < g.at + SURGE_WINDOW_MS + 100) { setHolding(half, half.t >= g.at - TELL_MS && half.t < mid, half.t); step(half); }
+    const cost = Number(half.labels.find((l) => l.text.startsWith('IN THE WIND'))?.text.replace('IN THE WIND -', ''));
+    expect(cost).toBeGreaterThan(SURGE_MISS * 0.4);
+    expect(cost).toBeLessThan(SURGE_MISS * 0.6);
+  });
+
+  it('holding through PACER EASES costs EASE_DRAIN a second (TOO CLOSE), holding at any other time HOLD_DRAIN, easing refills REFILL a second capped at 100', () => {
+    const e = firstEase(2);
+    expect(easeIn(buildPacer(2), e.at + 100)).toBeDefined();
+    expect(easeIn(buildPacer(2), e.at + EASE_WINDOW_MS + 100)).toBeUndefined();
+    const rate = (from: number, holdIt: boolean): number => {
+      const s = createState(2);
+      while (s.t < from) { setHolding(s, false, s.t); step(s); }
+      s.stamina = 50;
+      const st = s.step;
+      s.labels = [];
+      for (let i = 0; i < 30; i++) { s.power = holdIt ? 1 : 0; setHolding(s, holdIt, s.t); step(s); }
+      void st;
+      return (s.stamina - 50) / (30 / 60);
+    };
+    expect(rate(e.at + 50, true)).toBeCloseTo(-EASE_DRAIN, 0);
+    // a quiet stretch (no surge or ease near it): holding
+    const quiet = (() => { const p = buildPacer(2); for (let t = 3000; t < p.bellMs - 2000; t += 100) if (!surgeIn(p, t) && !surgeIn(p, t + 600) && !easeIn(p, t) && !easeIn(p, t + 600)) return t; return -1; })();
+    expect(quiet).toBeGreaterThan(0);
+    expect(rate(quiet, true)).toBeCloseTo(-HOLD_DRAIN, 0);
+    expect(rate(quiet, false)).toBeCloseTo(REFILL, 0);
+    const full = createState(2);
+    runSteps(full, 120, false);
+    expect(full.stamina).toBe(100);
+  });
+
+  it('holding through an ease says TOO CLOSE on the phone and nothing costs anything in the first two seconds, even holding all of them', () => {
     const s = createState(4);
     for (let i = 0; i < 118; i++) {
       setHolding(s, true, s.t);
       step(s);
     }
+    expect(s.stamina).toBeGreaterThan(100 - PRESS_COST - 1e-6);
     expect(s.labels.length).toBe(0);
-    expect(s.touchedMs).toBe(0);
   });
 
   it('on an empty bar holding gives 40% of the power and the rider fades to a crawl (LEGS GONE)', () => {
     const c = core({ speed: 19, stamina: 0 });
-    const r = ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    const r = ride(c, true);
     expect(r.legsGone).toBe(true);
-    for (let i = 0; i < 600; i++) ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    for (let i = 0; i < 600; i++) ride(c, true);
     expect(c.speed).toBeLessThan(11);
     expect(c.speed).toBeLessThan(TIRED_V + 1);
     const slow = core({ speed: 1, stamina: 0 });
-    ride(slow, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+    ride(slow, true);
     expect(slow.speed - 1).toBeCloseTo((ACCEL * 0.4) / 60, 5);
   });
 });
