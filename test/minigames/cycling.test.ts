@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { textWidth } from '../../src/minigames/pixel';
+import { statusA } from '../../src/minigames/cycling/draw';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook, rankRows } from '../../src/minigames/kit/sports';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
@@ -986,6 +987,21 @@ describe('PROJ and the board are honest', () => {
     expect(src).toContain('PACER SPEEDS UP');
     expect(src).toContain('PACER EASES');
     expect(src).not.toMatch(/SURGE!|!SURGE/);
+  });
+
+  it('SPRINT ON GO and GO! show on your own bell lap only: an idle phone still on lap 1 when the pacer pulls off does not see them', () => {
+    const view = (s: CyclingState) => ({ s, phase: 'playing' }) as unknown as Parameters<typeof statusA>[0];
+    const idle = createState(1);
+    Object.assign(idle, { actTwo: true, t: 27000, step: 1620, pos: 5 });
+    expect(statusA(view(idle)).text).not.toMatch(/GO/);
+    const own = createState(1);
+    Object.assign(own, { actTwo: true, t: 27000, step: 1620, pos: 326, speed: 11, stamina: 100 });
+    expect(statusA(view(own)).text).toBe('SPRINT ON GO');
+    own.pos = 380;
+    expect(statusA(view(own)).text).toBe('GO!');
+    own.holding = true;
+    own.stamina = 20;
+    expect(statusA(view(own)).text).toBe('EASE OFF: LEGS LOW');
   });
 
   it('the words: one green (the zone), GO and WAIT on the flag, SPRINT ON GO, the two lessons one line at a time, BEAT PAR off the rival row', () => {

@@ -318,6 +318,9 @@ function drawLastLap(c: C, s: CyclingState, me: number, t: number): void {
 }
 
 // ---------------------------------------------------------------- the HUD
+// The pacer is off and this rider is on their own last lap: the only time GO and SPRINT ON GO mean anything.
+const ownBellLap = (s: CyclingState): boolean => s.actTwo && s.pos >= RACE_M - LAP_M;
+
 function lapText(s: CyclingState): string {
   if (s.pos >= RACE_M - LAP_M) return 'BELL LAP'; // this rider's own last lap
   return `LAP ${Math.min(LAPS - 1, Math.floor(s.pos / LAP_M) + 1)}/${LAPS}`;
@@ -351,7 +354,7 @@ function drawHud(c: C, v: PhoneView, me: number): void {
 
 // ---------------------------------------------------------------- the panels under the track
 // Every status line is at most 24 characters (it must fit the phone at 390 px).
-function statusA(v: PhoneView): { text: string; colour: string } {
+export function statusA(v: PhoneView): { text: string; colour: string } {
   const { s } = v;
   const gap = gapNow(s);
   if (v.phase === 'ready') return { text: 'GET READY', colour: PAL.good };
@@ -361,10 +364,11 @@ function statusA(v: PhoneView): { text: string; colour: string } {
   }
   if (s.touchedMs > 0) return { text: 'TOUCHED WHEELS', colour: PAL.bad };
   if (s.legs && s.holding) return { text: 'LEGS GONE: EASE OFF', colour: PAL.bad };
+  if (s.actTwo && !ownBellLap(s)) return { text: 'PACER IS OFF: PEDAL ON', colour: PAL.yellow };
   if (s.actTwo) {
     const r = reachNow(s);
-    if (r.go) return { text: 'GO!', colour: PAL.yellow };
     if (s.holding && s.stamina < 30) return { text: 'EASE OFF: LEGS LOW', colour: PAL.orange };
+    if (r.go) return { text: 'GO!', colour: PAL.yellow };
     return { text: 'SPRINT ON GO', colour: PAL.yellow };
   }
   if (s.holding && s.stamina < 30) return { text: 'EASE OFF: LEGS LOW', colour: PAL.orange };
@@ -419,7 +423,7 @@ function drawPanels(c: C, v: PhoneView): void {
     }
   } else {
     const since = s.t - (s.bellAt ?? 0);
-    b = since < 2200 ? 'PACER OFF: YOUR LAP' : `${Math.max(0, Math.round(RACE_M - s.pos))}m TO THE LINE`;
+    b = since < 2200 ? (ownBellLap(s) ? 'PACER OFF: YOUR LAP' : 'PACER OFF: PEDAL ON') : `${Math.max(0, Math.round(RACE_M - s.pos))}m TO THE LINE`;
     bc = since < 2200 ? PAL.yellow : PAL.mist;
   }
   if (b !== '') line1(c, 211, b, bc);
@@ -435,7 +439,7 @@ function drawPad(c: C, v: PhoneView): void {
   panel(c, 4, PAD_Y, 172, v.hint ? 74 : 38, { raised: held });
   const head = held ? (s.actTwo ? 'SPRINTING!' : 'PEDALLING!') : 'HOLD TO PEDAL';
   text(c, head, 90, PAD_Y + 4, { align: 'center', scale: 2, colour: held ? PAL.yellow : PAL.white, shadow: true });
-  const sub = s.actTwo ? (held ? 'LEGS DRAIN: EASE TO SAVE' : 'SPRINT ON GO') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
+  const sub = s.actTwo ? (!ownBellLap(s) ? 'PACER IS OFF' : held ? 'LEGS DRAIN: EASE TO SAVE' : 'SPRINT ON GO') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
   text(c, sub, 90, PAD_Y + 22, { align: 'center', colour: PAL.mist });
 }
 
@@ -487,7 +491,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawZone(c, s, t, me);
   drawDerny(c, s, t, me, v.clock);
   drawMe(c, v, me);
-  if (!s.finished && s.actTwo && playing) drawReach(c, s, me);
+  if (!s.finished && ownBellLap(s) && playing) drawReach(c, s, me);
   drawZoneWord(c, s, t, me);
   drawHud(c, v, me);
   drawPanels(c, v);
