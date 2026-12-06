@@ -1,7 +1,8 @@
 // The sports stage view: the game's world on the left, a live leaderboard on the
 // right, all in pixels on the 320 x 180 stage grid (docs/art.md). Everything is a
 // function of ctx.now() and the rows the game gives, so a reloaded stage draws the
-// same picture. A row that changes place moves in three whole steps, not smoothly.
+// same picture. A row that changes place is drawn in its new slot at once and wears a mark for
+// a moment (green on the way up, red on the way down): rows never cross or cover each other.
 
 import type { StageContext, StageViewInstance } from '../types';
 import { PAL, createPixelCanvas, rect, panel, text, textWidth, CELL_W, teamRamp } from '../pixel';
@@ -13,11 +14,11 @@ export const STAGE_W = 320;
 export const STAGE_H = 180;
 const MARGIN = 4;
 const MAX_ROWS = 12;
-const MOVE_STEP_MS = 60;
-const MOVE_STEPS = 3;
-// The board re-sorts at most this often, so every move finishes before the next starts. In a race the
-// order comes from live positions and two close rivals can swap on every frame: without this, their
-// rows sat half way between two slots, one on top of the other, with an empty slot beside them.
+// How long a row that changed place wears its mark. Shorter than RESORT_MS, so a mark is gone before
+// the next change.
+export const MARK_MS = 400;
+// The board re-sorts at most this often. In a race the order comes from live positions and two close
+// rivals can swap on every frame: without this the board would never hold still long enough to read.
 export const RESORT_MS = 500;
 
 // The order the board shows: the wanted order, taken up at most once every RESORT_MS. A row that
@@ -31,6 +32,23 @@ export function settleOrder(prev: BoardOrder | null, want: string[], now: number
   // now < since: the clock went back (a new round on the same view); take the order up.
   if (!members || now - prev.since >= RESORT_MS || now < prev.since) return { ids: want, since: now };
   return prev;
+}
+
+// The order the board wants: best first, except that rows sharing a place keep the order the board
+// already shows them in. A pack on the same projection would otherwise shuffle on every re-sort
+// though nobody's place changed. Pure, so it is tested without a canvas.
+export function holdTies(prev: string[] | null, rows: Array<{ id: string; place: number | null }>): string[] {
+  const ids = rows.map((r) => r.id);
+  if (!prev) return ids;
+  const at = new Map(prev.map((id, i) => [id, i]));
+  const was = (id: string): number => at.get(id) ?? prev.length;
+  for (let a = 0; a < rows.length; ) {
+    let b = a + 1;
+    while (b < rows.length && rows[a]!.place !== null && rows[b]!.place === rows[a]!.place) b++;
+    if (b - a > 1) ids.splice(a, b - a, ...ids.slice(a, b).sort((x, y) => was(x) - was(y)));
+    a = b;
+  }
+  return ids;
 }
 
 // How a place reads in the board's two-character column: "=1" when it is shared. From 10th down
@@ -51,27 +69,46 @@ export const NAME_MARK = "'";
 // there is none left to drop.
 export function fewerDecimals(s: string): string | null {
   if (!/\d\.\d/.test(s)) return null;
-  return s.replace(/\d+\.\d+/g, (n) => Number(n).toFixed(n.length - n.indexOf('.') - 2));
+  return dropDecimals(s, 1);
+}
+
+// `n` decimals fewer on each number, rounded once from what was written (never a rounding of a rounding).
+function dropDecimals(s: string, n: number): string {
+  return s.replace(/\d+\.\d+/g, (num) => Number(num).toFixed(Math.max(0, num.length - num.indexOf('.') - 1 - n)));
+}
+
+// The decimals a score text shows (of its first number that has any).
+function decimalsOf(s: string): number {
+  const m = /\d\.(\d+)/.exec(s);
+  return m ? m[1]!.length : 0;
 }
 
 export interface BoardCell { name: string; text: string; trim: boolean }
 
 // What each board row writes in `room` px of name and score. A name comes before decimals: where a
 // name would get fewer than minNameChars letters, a row marked `trim` (a gap or a projection, never
-// a result) drops decimals from its score until the name fits. Names that would then read the same
-// get the letters that tell them apart: more of the name if dropping decimals makes room, else the
-// start, NAME_MARK and the first letter that differs. Pure, so it is tested without a canvas.
+// a result) drops decimals from its score until the name fits, and then every such row on the board
+// drops as many: "35.6" never sits beside "36". Names that would then read the same get the letters
+// that tell them apart: more of the name if dropping decimals makes room, else the start, NAME_MARK
+// and the first letter that differs. Pure, so it is tested without a canvas.
 export function fitBoard(cells: BoardCell[], room: number, minNameChars = MIN_NAME_CHARS): Array<{ name: string; score: string }> {
   const charsFor = (score: string): number => Math.max(0, Math.floor((room - textWidth(score) - 3 + 1) / CELL_W));
   const names = cells.map((c) => Array.from(c.name));
   const scores = cells.map((c) => c.text);
+  const drops = cells.map(() => 0);
+  const drop = (i: number): void => {
+    drops[i]!++;
+    scores[i] = dropDecimals(cells[i]!.text, drops[i]!);
+  };
   const want = (i: number, n: number): void => {
     const need = Math.min(n, names[i]!.length);
-    while (cells[i]!.trim && charsFor(scores[i]!) < need) {
-      const less = fewerDecimals(scores[i]!);
-      if (less === null) break;
-      scores[i] = less;
-    }
+    while (cells[i]!.trim && charsFor(scores[i]!) < need && decimalsOf(scores[i]!) > 0) drop(i);
+  };
+  // Every row that may be trimmed and was written with decimals shows as few as the one that lost most.
+  const level = (): void => {
+    const rows = cells.map((_, i) => i).filter((i) => cells[i]!.trim && decimalsOf(cells[i]!.text) > 0);
+    const least = Math.min(...rows.map((i) => decimalsOf(scores[i]!)));
+    for (const i of rows) while (decimalsOf(scores[i]!) > least) drop(i);
   };
   const shown = (i: number): string => names[i]!.slice(0, charsFor(scores[i]!)).join('');
   // Rows that read the same though their names differ, with the length of the start they share.
@@ -88,7 +125,9 @@ export function fitBoard(cells: BoardCell[], room: number, minNameChars = MIN_NA
     return out;
   };
   cells.forEach((_, i) => want(i, minNameChars));
+  level();
   for (const g of clashes()) for (const i of g.rows) want(i, g.shared + 1);
+  level();
   const out = cells.map((_, i) => ({ name: shown(i), score: scores[i]! }));
   for (const g of clashes()) {
     for (const i of g.rows) {
@@ -163,8 +202,9 @@ export function mountSportsStage(
   const boardY = MARGIN;
   const boardH = STAGE_H - 2 * MARGIN;
 
-  // Where each row was last drawn, for the stepped move: id -> { slot (target), from slot, since }.
-  const moves = new Map<string, { slot: number; from: number; since: number }>();
+  // Where each row is drawn, for the mark it wears after a change: id -> its slot, how many slots it
+  // rose by (negative: fell) and when.
+  const moves = new Map<string, { slot: number; rise: number; since: number }>();
 
   const ranked = (): RankedRow[] => rankRows(opts.rows(), opts.direction, opts.tieWithin ?? 0);
 
@@ -177,11 +217,12 @@ export function mountSportsStage(
   function drawBoard(c: C, rows: RankedRow[], now: number): void {
     panel(c, boardX, boardY, boardW, boardH);
     const top12 = rows.slice(0, MAX_ROWS);
-    order = settleOrder(order, top12.map((r) => r.id), now);
+    const want = holdTies(order ? order.ids : null, top12);
+    order = settleOrder(order, want, now);
     const byId = new Map(top12.map((r) => [r.id, r]));
     // While the board holds an older order, each row keeps the place it had in that order (its score
     // text stays live), so the places always read 1, 2, 3 down the board.
-    if (order.ids.every((id, i) => id === top12[i]!.id)) heldPlaces = new Map(top12.map((r) => [r.id, r.place]));
+    if (order.ids.every((id, i) => id === want[i])) heldPlaces = new Map(top12.map((r) => [r.id, r.place]));
     const shown = order.ids.map((id) => ({ ...byId.get(id)!, place: heldPlaces.get(id) ?? byId.get(id)!.place }));
     // A shared place reads "=1". Worked out from what is shown, so it is right while an order is held.
     const sharers = new Map<number, number>();
@@ -204,32 +245,27 @@ export function mountSportsStage(
     const fitOf = new Map(shown.map((r, i) => [r.id, fitted[i]!]));
     for (let i = 0; i < shown.length; i++) {
       const r = shown[i]!;
-      let m = moves.get(r.id);
-      if (!m) moves.set(r.id, (m = { slot: i, from: i, since: now - MOVE_STEP_MS * MOVE_STEPS }));
-      if (m.slot !== i) {
-        // Start from where it is drawn now, so a second change mid-move does not jump.
-        const k = Math.min(MOVE_STEPS, Math.floor((now - m.since) / MOVE_STEP_MS) + 1);
-        m.from = Math.round(m.from + (m.slot - m.from) * (k / MOVE_STEPS));
+      const m = moves.get(r.id);
+      if (!m) moves.set(r.id, { slot: i, rise: 0, since: now - MARK_MS });
+      else if (m.slot !== i) {
+        m.rise = m.slot - i;
         m.slot = i;
         m.since = now;
       }
     }
-    // Rows at rest first, then the ones on the move, the one going up last. Each row has a solid face,
-    // so where two rows cross one covers the other; the leader's highlight follows its row.
-    const placed = shown.map((r, i) => {
-      const m = moves.get(r.id)!;
-      const k = Math.min(MOVE_STEPS, Math.floor((now - m.since) / MOVE_STEP_MS) + 1);
-      return { r, slot: m.from + (i - m.from) * (k / MOVE_STEPS), rise: k < MOVE_STEPS ? m.from - i : 0, moving: k < MOVE_STEPS && m.from !== i };
-    });
-    placed.sort((a, b) => Number(a.moving) - Number(b.moving) || a.rise - b.rise || b.slot - a.slot);
-    for (const { r, slot } of placed) {
-      const y = Math.round(top + slot * pitch);
+    for (let i = 0; i < shown.length; i++) {
+      const r = shown[i]!;
+      const y = top + i * pitch;
       const has = r.score !== null;
       const lead = has && r.place === 1;
       rect(c, innerX, y, innerW, rowH, lead ? PAL.indigo : PAL.navy);
       const dim = !has;
+      // The mark of a row that has just changed place. now < since: the clock went back (a new round).
+      const m = moves.get(r.id)!;
+      const mark = m.rise !== 0 && now >= m.since && now - m.since < MARK_MS ? (m.rise > 0 ? PAL.good : PAL.bad) : null;
+      if (mark) rect(c, innerX, y, 1, rowH, mark);
       const place = has && r.place !== null ? placeLabel(r.place, (sharers.get(r.place) ?? 0) > 1) : '-';
-      text(c, place, innerX + 2 + placeW - textWidth(place), y + Math.floor((rowH - 7) / 2), { colour: lead ? PAL.yellow : dim ? PAL.slate : PAL.white });
+      text(c, place, innerX + 2 + placeW - textWidth(place), y + Math.floor((rowH - 7) / 2), { colour: mark ?? (lead ? PAL.yellow : dim ? PAL.slate : PAL.white) });
       head(c, innerX + 2 + placeW + 4 + 1, y + Math.floor((rowH - 10) / 2), r, dim);
       const { name, score } = fitOf.get(r.id)!;
       const ty = y + Math.floor((rowH - 7) / 2);

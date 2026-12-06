@@ -489,8 +489,11 @@ dropped before names are cut below three characters.
 t), rows(), direction, status?(), banner?() })` draws the 320 x 180 stage grid:
 your world at the left (clipped, origin at its top-left, `t = ctx.now()`), a live
 leaderboard on the right (up to twelve rows: place, head, name, score text; the
-leader on `indigo`; no result dimmed; a row that changes place moves in three
-whole-px steps). `status()` is passed through to the stage header; `banner()`
+leader on `indigo`; no result dimmed; a row that changes place is drawn in its
+new slot at once, with a 1 px edge and its place number in `good` on the way up
+or `bad` on the way down for 400 ms: rows never cross or cover each other; rows
+that share a place keep the order the board already shows, so a pack on one
+projection does not shuffle). `status()` is passed through to the stage header; `banner()`
 draws `FINAL STONE` and the like at 2x over the world. While mounted,
 `window.__sportsStage = { rows(), status() }`. The returned instance also has
 `rows()`. Rows with the same score share a place, written `=1`. When the score
@@ -502,7 +505,8 @@ the same `tieWithin`, so the phone and the stage give the same places. Beside a 
 score together, and the name comes first: where a name would get fewer than six
 letters (`minNameChars`), a gap (text starting `+` or `-`) or a projection
 (`tentative`) drops decimals, rounded, until the name fits (`+10.56`, `+10.6`,
-`+11`). A result is never trimmed; its name is cut instead. Two names that would
+`+11`), and every other gap or projection on the board then drops as many, so
+`35.6` never sits beside `36`. A result is never trimmed; its name is cut instead. Two names that would
 then read the same get the letters that tell them apart: more of the name if
 that fits, else the start, an apostrophe and the first letter that differs
 (`Gr'a`, `Gr'm`). So a game writes its score text at full precision and does

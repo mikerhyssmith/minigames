@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RESORT_MS, fewerDecimals, fitBoard, placeLabel, settleOrder } from '../../src/minigames/kit/sports-stage';
+import { RESORT_MS, fewerDecimals, fitBoard, holdTies, placeLabel, settleOrder } from '../../src/minigames/kit/sports-stage';
 import {
   ResultBook, ordinal, rankRows, rivalStripText, type ResultSpec, type RivalRow,
 } from '../../src/minigames/kit/sports';
@@ -114,10 +114,27 @@ describe('fitBoard', () => {
       { name: 'Mum', score: '+10.56' }, { name: 'Grandad', score: '10' },
     ]);
   });
-  it('drops decimals from a gap or a projection until the name has six letters', () => {
+  it('drops decimals from a gap or a projection until the name has six letters, the same on every such row', () => {
     expect(fitBoard([cell('Cousin', '+10.56', true), cell('Uncle', '+2.25', true), cell('Grandad', '41.5', true)], ROOM)).toEqual([
-      { name: 'Cousin', score: '+11' }, { name: 'Uncle', score: '+2.3' }, { name: 'Grandad', score: '42' },
+      { name: 'Cousin', score: '+11' }, { name: 'Uncle', score: '+2' }, { name: 'Grandad', score: '42' },
     ]);
+  });
+  it('trims every projection alike when one long name needs the room: 35.6 never sits beside 36', () => {
+    // The Keirin board before the bell: "Auntie" needs its sixth letter, so "Bro" loses his decimal too.
+    const KEIRIN = 53; // eight characters: "Auntie" and "35.6" are two too many
+    expect(fitBoard([cell('Me', '34.8', true), cell('Auntie', '35.6', true), cell('Bro', '35.6', true)], KEIRIN)).toEqual([
+      { name: 'Me', score: '35' }, { name: 'Auntie', score: '36' }, { name: 'Bro', score: '36' },
+    ]);
+  });
+  it('leaves results and rows with no decimals out of it', () => {
+    const KEIRIN = 53;
+    expect(fitBoard([cell('Mum', '36.93'), cell('Auntie', '35.6', true), cell('Bro', '37.2', true), cell('Sis', '--', true)], KEIRIN)).toEqual([
+      { name: 'Mum', score: '36.93' }, { name: 'Auntie', score: '36' }, { name: 'Bro', score: '37' }, { name: 'Sis', score: '--' },
+    ]);
+  });
+  it('rounds once from what was written, not a rounding of a rounding', () => {
+    // 2.45 is 2 to no decimals; by way of 2.5 it would have read 3
+    expect(fitBoard([cell('Cousin', '+10.56', true), cell('Uncle', '+2.45', true)], ROOM)[1]).toEqual({ name: 'Uncle', score: '+2' });
   });
   it('never trims a result: the name is cut instead', () => {
     expect(fitBoard([cell('Grandad', '33.53')], ROOM)).toEqual([{ name: 'Gran', score: '33.53' }]);
@@ -250,6 +267,15 @@ describe('rivalStripText', () => {
 });
 
 describe('the stage board order', () => {
+  it('keeps rows that share a place in the order the board already shows', () => {
+    const rows = [{ id: 'a', place: 1 }, { id: 'd', place: 2 }, { id: 'c', place: 2 }, { id: 'b', place: 2 }, { id: 'e', place: 5 }];
+    expect(holdTies(null, rows)).toEqual(['a', 'd', 'c', 'b', 'e']);
+    expect(holdTies(['a', 'b', 'c', 'd', 'e'], rows)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    // a real change of place still moves the row; a newcomer to the group goes after the ones held
+    expect(holdTies(['e', 'b', 'c', 'a'], rows)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    // rows with no place are left in the order given
+    expect(holdTies(['y', 'x'], [{ id: 'x', place: null }, { id: 'y', place: null }])).toEqual(['x', 'y']);
+  });
   it('takes a new order up at most once every RESORT_MS, so rows never stop half way through a swap', () => {
     let o = settleOrder(null, ['a', 'b', 'c'], 1000);
     expect(o.ids).toEqual(['a', 'b', 'c']);
