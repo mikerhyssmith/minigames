@@ -168,6 +168,9 @@ describe('rankRows', () => {
     expect(rankRows(times, 'lower-wins', 'text').map((r) => [r.id, r.place, r.tied ?? false])).toEqual([
       ['a', 1, true], ['b', 1, true], ['c', 3, false], ['d', 4, true], ['e', 4, true], ['f', null, false],
     ]);
+    // a projection's text is not its score: two runners both at "45 m" are not level
+    const running = [{ ...row('a', 'Mum', 20100, '45 m'), tentative: true }, { ...row('b', 'Dad', 20300, '45 m'), tentative: true }];
+    expect(rankRows(running, 'lower-wins', 'text').map((r) => r.place)).toEqual([1, 2]);
     // within 50 would tie 10.9 with 11.0 and rank the two 10.4s apart
     expect(rankRows(times, 'lower-wins', 50).map((r) => r.place)).toEqual([1, 2, 3, 3, 5, null]);
   });

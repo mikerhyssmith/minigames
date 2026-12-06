@@ -86,6 +86,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       const done = races.time(p.id, k);
       let score: number | null = null;
       let label = '--';
+      let running = false; // still on the track: the text is metres, not a score, so it never ties on text
       if (before !== null) {
         if (done !== null) {
           score = before + done;
@@ -95,10 +96,11 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
           if (g) {
             score = liveScore(before, t - sc.gun, g.x / 10);
             label = `${Math.min(99, Math.floor(g.x / 10))} m`;
+            running = true;
           }
         }
       }
-      return { id: p.id, name: p.name, colour: p.colour, character: p.character, score, text: label };
+      return { id: p.id, name: p.name, colour: p.colour, character: p.character, score, text: label, ...(running ? { tentative: true } : {}) };
     });
   };
   const status = (): string => `Race ${raceAt(ctx.now()) + 1} of ${RACES}`;

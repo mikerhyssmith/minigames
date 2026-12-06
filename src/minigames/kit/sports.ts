@@ -115,7 +115,8 @@ export interface RivalRow {
 export type RankedRow = RivalRow & { place: number | null; tied?: boolean };
 
 // How rows come to share a place: scores no further apart than a number (0: equal scores only), or
-// 'text': rows next to each other whose score text reads the same. 'text' is for a board that
+// 'text': rows next to each other whose score text reads the same (never a `tentative` row, whose
+// text is not its score: two runners both at "45 m" are not level). 'text' is for a board that
 // shows results at less precision than the score holds: two rows never read the same and rank
 // apart, and never read differently and share a place.
 export type Tie = number | 'text';
@@ -128,6 +129,7 @@ export function rankRows(rows: RivalRow[], direction: Direction, tie: Tie = 0): 
       const a = ranked[k - 1]!;
       const b = ranked[k]!;
       if (b.place === null || a.place === null || b.item.text === '' || a.item.text !== b.item.text) continue;
+      if (a.item.tentative || b.item.tentative) continue; // a projection's text is not its score
       b.place = a.place;
       a.tied = b.tied = true;
     }
