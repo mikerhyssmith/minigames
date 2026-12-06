@@ -242,6 +242,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     rows,
     tieWithin: 'text', // rows next to each other that read the same share a place
     header: 'TOTAL',
+    minNameChars: 5, // in a sprint the tenths are the race: a name gives up its sixth letter for them
     status,
     banner: () => {
       const since = ctx.now() - sched[RACES - 1]!.start;
