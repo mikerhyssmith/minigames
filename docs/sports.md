@@ -730,8 +730,10 @@ the crowd counts the home runs. Everyone faces the same pitch at the same
 moment, so "Mum hit that one 431 feet" lands while you watch your own ball
 fly.
 
-**Intro card.** Title `Home Run Derby`. Instruction: `Tap just before the
-ball reaches you. Hit it over the fence!` How: `Watch for the slow ones.`
+**Intro card.** Title `Home Run Derby`. Instruction: `Tap before the ball
+reaches the box. Hit it over the fence!` (the swing meets the ball 120 ms
+after the tap; the first changeup and the first curve are named before they
+are thrown and get the timing bar, fix 4) How: `Watch for the slow ones.`
 Gesture icon: tap-timing.
 
 **Control.** Press anywhere to swing, judged at the touch (`hold(true)`).
