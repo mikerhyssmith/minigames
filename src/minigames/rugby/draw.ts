@@ -288,7 +288,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (!onPitch && edgeNear) {
     const en = edgeNear as { r: RivalView; top: boolean; gapU: number };
     const ex = clamp(wx(en.r.x), PX_L + 14, PX_R - 14);
-    const ef = en.top ? PITCH_TOP + 12 : 322 + 12;
+    const ef = en.top ? PITCH_TOP + 2 + 30 + 14 : 288 + 16; // half of him clear of the three rows of chips, half under them
     items.push({ y: ef, draw: () => figure(c, ex, ef, {
       character: en.r.player.character as never, colour: en.r.player.colour, anim: poseName(en.r.code), t: v.clock,
       view: 'back', ghost: true, prop: 'rugbyBall',
