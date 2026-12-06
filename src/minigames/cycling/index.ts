@@ -169,12 +169,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               const score = e.kind === 'finish' ? e.ms : e.score;
               kit.progress(Math.min(1, s.pos / RACE_M));
               kit.finish(score);
-            } else if (e.kind === 'touch') {
-              try {
-                navigator.vibrate?.(30);
-              } catch {
-                // not supported
-              }
             }
           }
           if (!s.finished && t - lastCheck >= 250 && t > 3000) {

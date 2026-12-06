@@ -15,7 +15,7 @@ import {
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   BELL_M, DURATION_MS, LIMIT_MS, LAP_M, LAPS, PAR_MS, RACE_M, ZONE_FAR, ZONE_NEAR, gapNow, pacerPosAt, pedalTime, poseName,
-  reachNow, tellDir, closingFast, gapText, surgeWindow, CHASE_LEGS, type CyclingState, type Label,
+  reachNow, tellDir, gapText, surgeIn, easeIn, type CyclingState, type Label,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -293,7 +293,7 @@ function afterLine(s: CyclingState, v: PhoneView): number {
 
 function drawMe(c: C, v: PhoneView, me: number): void {
   const { s } = v;
-  const holding = s.holding && s.touchedMs <= 0 && !s.finished;
+  const holding = s.holding && !s.finished;
   const x = FRONT_X - 9; // the bike's anchor: its front hub is 9 px right of it
   let anim: 'pedal' | 'pedalSprint' | 'bikeArmsUp' | 'bikeSlump' = holding ? 'pedalSprint' : 'pedal';
   let t = pedalTime(me);
@@ -306,7 +306,7 @@ function drawMe(c: C, v: PhoneView, me: number): void {
     t = Math.max(0, v.t - s.finishedAt) + v.overMs;
   }
   // wheels touching: a stepped wobble
-  const wob = s.touchedMs > 0 ? (Math.floor(s.t / 60) % 2 === 0 ? -1 : 1) : 0;
+  const wob = 0;
   shadow(c, x, GY + 1, 26);
   drawCharacter(c, x + wob, GY, { character: v.me.character as never, colour: v.me.colour, anim, t, view: 'side' });
 }
@@ -364,31 +364,25 @@ function drawHud(c: C, v: PhoneView, me: number): void {
 // Every status line is at most 24 characters (it must fit the phone at 390 px).
 export function statusA(v: PhoneView): { text: string; colour: string } {
   const { s } = v;
-  const gap = gapNow(s);
   if (v.phase === 'ready') return { text: 'GET READY', colour: PAL.good };
   if (s.finished) {
     const ok = s.score !== null && s.score <= DURATION_MS;
     return { text: ok ? 'FINISHED' : 'TIME UP', colour: ok ? PAL.good : PAL.bad };
   }
-  if (s.touchedMs > 0) return { text: 'TOUCHED WHEELS', colour: PAL.bad };
   if (s.legs && s.holding) return { text: 'LEGS GONE: EASE OFF', colour: PAL.bad };
   // From the pull-off the one instruction is the flag's: WAIT FOR GO until it turns, GO! after (fix 6, item 4)
   if (s.actTwo) return reachNow(s).go ? { text: 'GO!', colour: PAL.yellow } : { text: 'WAIT FOR GO', colour: PAL.bad };
-  if (closingFast(s)) return { text: 'CLOSING FAST: EASE NOW', colour: PAL.orange };
-  // Off the back: hold to chase while there are legs for it, ease to refill when there are not (never both)
-  if (gap > ZONE_FAR) {
-    if (s.legs || s.stamina < CHASE_LEGS) return { text: 'LEGS LOW: EASE TO REFILL', colour: PAL.bad };
-    return { text: `TOO FAR BACK ${gap.toFixed(1)}m: HOLD`, colour: PAL.yellow };
-  }
+  // Act one (fix 8): one instruction, by what the pacer is doing and what you are doing
+  const surge = surgeIn(s.pacer, s.t);
+  if (s.holding && easeIn(s.pacer, s.t)) return { text: 'TOO CLOSE: LET GO', colour: PAL.orange };
+  if (surge) return s.holding ? { text: 'SHELTERED', colour: PAL.good } : { text: 'HOLD: PACER SPEEDS UP', colour: PAL.orange };
   if (s.holding && s.stamina < 30) return { text: 'EASE OFF: LEGS LOW', colour: PAL.orange };
-  if (s.holding && gap < 0.9) return { text: 'EASE OFF: TOO CLOSE', colour: PAL.orange };
-  if (surgeWindow(s.pacer, s.t) > 0 && s.stamina >= CHASE_LEGS) return { text: 'HOLD: PACER SPEEDS UP', colour: PAL.orange };
-  if (s.zone) return s.holding ? { text: 'EASE IN GREEN: REFILL', colour: PAL.yellow } : { text: 'REFILLING IN THE GREEN', colour: PAL.good };
-  return { text: s.holding ? 'EASE OFF: TOO CLOSE' : 'IN THE GREEN: EASE', colour: s.holding ? PAL.orange : PAL.good };
+  if (s.holding) return { text: 'LET GO: SAVE YOUR LEGS', colour: PAL.orange };
+  return { text: 'IN THE WAKE: LEGS REFILL', colour: PAL.good };
 }
 
 // The countdown's two lines, one at a time every LESSON_MS, in step with the demonstration (demo.ts).
-export const LESSONS = ['LET GO IN THE GREEN', 'HOLD WHEN IT SPEEDS UP'] as const;
+export const LESSONS = ['HOLD WHEN IT SPEEDS UP', 'LET GO WHEN IT EASES', 'SAVE YOUR LEGS FOR THE BELL'] as const;
 export const LESSON_MS = 2000;
 
 function drawPanels(c: C, v: PhoneView): void {
@@ -444,7 +438,7 @@ function drawPanels(c: C, v: PhoneView): void {
 const PAD_Y = 227;
 // The pad's words: SPRINTING! only after GO, never on lap 2; before GO it says WAIT whatever the thumb is doing.
 export function padWords(s: CyclingState): { head: string; sub: string } {
-  const held = s.holding && s.touchedMs <= 0;
+  const held = s.holding;
   if (s.actTwo) {
     const go = reachNow(s).go;
     return { head: go ? (held ? 'SPRINTING!' : 'GO!') : 'WAIT', sub: '' };
@@ -455,7 +449,7 @@ export function padWords(s: CyclingState): { head: string; sub: string } {
 function drawPad(c: C, v: PhoneView): void {
   const { s } = v;
   if (s.finished) return;
-  const held = s.holding && s.touchedMs <= 0;
+  const held = s.holding;
   panel(c, 4, PAD_Y, 172, v.hint ? 74 : 38, { raised: held });
   const { head, sub } = padWords(s);
   const go = s.actTwo && head !== 'WAIT';
