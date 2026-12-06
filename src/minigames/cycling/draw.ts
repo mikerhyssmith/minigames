@@ -15,7 +15,7 @@ import {
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   BELL_M, DURATION_MS, LIMIT_MS, LAP_M, LAPS, PAR_MS, RACE_M, ZONE_FAR, ZONE_NEAR, gapNow, pacerPosAt, pedalTime, poseName,
-  reachNow, tellDir, closingFast, gapText, type CyclingState, type Label,
+  reachNow, tellDir, closingFast, gapText, surgeWindow, CHASE_LEGS, type CyclingState, type Label,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -30,6 +30,7 @@ const WHEEL_R = 6;           // the rig's wheel, px (so a gap of g metres is 6 g
 const ROW_FEET = [96, 114, 132] as const; // the three banking rows' feet (far, middle, near)
 const LABEL_TOP = 31;
 const PAR_TAG_Y = 59;          // the par rider's words sit on the wall, above every rival row
+const DERNY_LEAVES_MS = 1000; // the derny lifts off the track over the first 600 ms after the pull-off and is gone by this
 const NEAR_M = 15;           // a rival this far behind or ...
 const FAR_M = 19;            // ... ahead is on the screen; beyond that an edge marker
 const FIGURES = 5;           // rival figures at once; with the par rider that is the six ghosts of the art bible
@@ -57,6 +58,8 @@ export interface PhoneView {
   rows: RivalRow[];
   rivals: RivalView[];
   hint: boolean;
+  readyMs: number;         // wall ms into the countdown (0 once it is over): the lines and the demonstration run on it
+  demoT?: number;          // the demonstration's own time while the countdown shows it
   won: boolean;            // nobody seen has beaten your time
   solo: boolean;
   note: { text: string; tone: 'good' | 'warn' | 'bad' } | null; // a change in the order, said in words (1x, line B)
@@ -173,12 +176,16 @@ function drawZoneWord(c: C, s: CyclingState, t: number, me: number): void {
   tag(c, x, GY + 7, 'THE GREEN', PAL.good);
 }
 
+// The derny is on the track until it has lifted off after the pull-off.
+export const dernyShown = (s: CyclingState, t: number): boolean => t - s.pacer.bellMs <= DERNY_LEAVES_MS;
+
 function drawDerny(c: C, s: CyclingState, t: number, me: number, clock: number): void {
   const pos = pacerPosAt(s.pacer, t);
   const hub = dernyHub(pos, me);
   const x = hub + 10; // the prop's anchor: its rear hub is 10 px left of it
   if (x < -20 || x > PX_W + 24) return;
   const after = t - s.pacer.bellMs;
+  if (!dernyShown(s, t)) return; // the pacer has pulled off the track: it is never drawn again (not ahead of a rider at the finish)
   const lift = after < 0 ? 0 : Math.min(4, Math.floor(after / 150)) * 5;
   const y = GY - lift;
   shadow(c, x, y + 1, 26);
@@ -318,7 +325,7 @@ function drawLastLap(c: C, s: CyclingState, me: number, t: number): void {
 }
 
 // ---------------------------------------------------------------- the HUD
-// The pacer is off and this rider is on their own last lap: the only time GO and SPRINT ON GO mean anything.
+// The pacer is off and this rider is on their own last lap (the header, the lap counter and the B line use it).
 const ownBellLap = (s: CyclingState): boolean => s.actTwo && s.pos >= RACE_M - LAP_M;
 
 function lapText(s: CyclingState): string {
@@ -348,7 +355,7 @@ function drawHud(c: C, v: PhoneView, me: number): void {
   text(c, lap, 90, 2, { align: 'center', colour: s.actTwo ? (blink ? PAL.yellow : PAL.white) : PAL.white, shadow: true });
   const togo = `${Math.max(0, Math.ceil(RACE_M - me))}m TO GO`;
   text(c, togo, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
-  drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'lower-wins', par: PAR_MS, parText: `${(PAR_MS / 1000).toFixed(1)}s`, gapText, w: 172 });
+  drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'lower-wins', par: PAR_MS, parText: `${(PAR_MS / 1000).toFixed(1)}s`, gapText, w: 172, tieWithin: 50 });
   drawMap(c, v);
 }
 
@@ -364,24 +371,24 @@ export function statusA(v: PhoneView): { text: string; colour: string } {
   }
   if (s.touchedMs > 0) return { text: 'TOUCHED WHEELS', colour: PAL.bad };
   if (s.legs && s.holding) return { text: 'LEGS GONE: EASE OFF', colour: PAL.bad };
-  if (s.actTwo && !ownBellLap(s)) return { text: 'PACER IS OFF: PEDAL ON', colour: PAL.yellow };
-  if (s.actTwo) {
-    const r = reachNow(s);
-    if (s.holding && s.stamina < 30) return { text: 'EASE OFF: LEGS LOW', colour: PAL.orange };
-    if (r.go) return { text: 'GO!', colour: PAL.yellow };
-    return { text: 'SPRINT ON GO', colour: PAL.yellow };
+  // From the pull-off the one instruction is the flag's: WAIT FOR GO until it turns, GO! after (fix 6, item 4)
+  if (s.actTwo) return reachNow(s).go ? { text: 'GO!', colour: PAL.yellow } : { text: 'WAIT FOR GO', colour: PAL.bad };
+  if (closingFast(s)) return { text: 'CLOSING FAST: EASE NOW', colour: PAL.orange };
+  // Off the back: hold to chase while there are legs for it, ease to refill when there are not (never both)
+  if (gap > ZONE_FAR) {
+    if (s.legs || s.stamina < CHASE_LEGS) return { text: 'LEGS LOW: EASE TO REFILL', colour: PAL.bad };
+    return { text: `TOO FAR BACK ${gap.toFixed(1)}m: HOLD`, colour: PAL.yellow };
   }
   if (s.holding && s.stamina < 30) return { text: 'EASE OFF: LEGS LOW', colour: PAL.orange };
-  if (closingFast(s)) return { text: 'CLOSING FAST: EASE NOW', colour: PAL.orange };
   if (s.holding && gap < 0.9) return { text: 'EASE OFF: TOO CLOSE', colour: PAL.orange };
+  if (surgeWindow(s.pacer, s.t) > 0 && s.stamina >= CHASE_LEGS) return { text: 'HOLD: PACER SPEEDS UP', colour: PAL.orange };
   if (s.zone) return s.holding ? { text: 'EASE IN GREEN: REFILL', colour: PAL.yellow } : { text: 'REFILLING IN THE GREEN', colour: PAL.good };
-  // No legs and off the back: holding would only crawl. Easing brings the legs back (slowly, out of the zone).
-  if (gap > ZONE_FAR && (s.legs || s.stamina <= 0)) return { text: 'LEGS GONE: EASE TO REFILL', colour: PAL.bad };
-  if (gap > ZONE_FAR) return { text: `TOO FAR BACK ${gap.toFixed(1)}m: HOLD`, colour: PAL.yellow };
   return { text: s.holding ? 'EASE OFF: TOO CLOSE' : 'IN THE GREEN: EASE', colour: s.holding ? PAL.orange : PAL.good };
 }
 
-export const LESSONS = ['LET GO IN THE GREEN', 'TOUCH THE BIKE: LOSE LEGS'] as const;
+// The countdown's two lines, one at a time every LESSON_MS, in step with the demonstration (demo.ts).
+export const LESSONS = ['LET GO IN THE GREEN', 'HOLD WHEN IT SPEEDS UP'] as const;
+export const LESSON_MS = 2000;
 
 function drawPanels(c: C, v: PhoneView): void {
   const { s } = v;
@@ -409,7 +416,7 @@ function drawPanels(c: C, v: PhoneView): void {
     bc = TONE[v.note.tone];
   } else if (ready) {
     // teach the indicators before they matter, one at a time
-    b = LESSONS[Math.floor(v.clock / 800) % LESSONS.length]!;
+    b = LESSONS[Math.floor(v.readyMs / LESSON_MS) % LESSONS.length]!;
   } else if (playing && !s.finished && left <= 3000) {
     b = `TIME UP IN ${Math.max(1, Math.ceil(left / 1000))}`;
     bc = Math.floor(s.t / 250) % 2 === 0 ? PAL.bad : PAL.white;
@@ -434,21 +441,25 @@ function drawPanels(c: C, v: PhoneView): void {
 // The pad: the thing you press (anywhere on the screen works; this is where the hand shows it). It says what the
 // throttle is doing, and it is only as tall as its words need, unless the hint hand is on it.
 const PAD_Y = 227;
+// The pad's words: SPRINTING! only after GO, never on lap 2; before GO it says WAIT whatever the thumb is doing.
+export function padWords(s: CyclingState): { head: string; sub: string } {
+  const held = s.holding && s.touchedMs <= 0;
+  if (s.actTwo) {
+    const go = reachNow(s).go;
+    return { head: go ? (held ? 'SPRINTING!' : 'GO!') : 'WAIT', sub: '' };
+  }
+  return held ? { head: 'PEDALLING!', sub: 'LET GO TO EASE OFF' } : { head: 'HOLD TO PEDAL', sub: 'ANYWHERE ON THE SCREEN' };
+}
+
 function drawPad(c: C, v: PhoneView): void {
   const { s } = v;
   if (s.finished) return;
   const held = s.holding && s.touchedMs <= 0;
   panel(c, 4, PAD_Y, 172, v.hint ? 74 : 38, { raised: held });
-  // On the bell lap the status line above carries the one instruction; this panel names the state in one word and says
-  // nothing under it (never HOLD TO PEDAL under GO!). With GO showing and the thumb up it says GO! itself.
-  const bell = ownBellLap(s);
-  const go = bell && reachNow(s).go;
-  const head = bell
-    ? held ? 'SPRINTING!' : go ? 'GO!' : 'WAIT'
-    : held ? (s.actTwo ? 'SPRINTING!' : 'PEDALLING!') : 'HOLD TO PEDAL';
-  const sub = bell ? '' : s.actTwo ? '' : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
+  const { head, sub } = padWords(s);
+  const go = s.actTwo && head !== 'WAIT';
   const yHead = sub === '' ? PAD_Y + 11 : PAD_Y + 4;
-  text(c, head, 90, yHead, { align: 'center', scale: 2, colour: held || go ? PAL.yellow : PAL.white, shadow: true });
+  text(c, head, 90, yHead, { align: 'center', scale: 2, colour: head !== 'WAIT' && (held || go) ? PAL.yellow : PAL.white, shadow: true });
   if (sub !== '') text(c, sub, 90, PAD_Y + 22, { align: 'center', colour: PAL.mist });
 }
 
@@ -489,7 +500,7 @@ function drawEndCard(c: C, v: PhoneView): void {
 export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
   const playing = v.phase === 'playing';
-  const t = v.phase === 'ready' ? 0 : s.t;
+  const t = v.phase === 'ready' ? (v.demoT ?? 0) : s.t;
   const me = s.pos + afterLine(s, v);
   rect(c, 0, 0, PX_W, 320, PAL.night);
   drawVenue(c, me);
@@ -500,7 +511,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawZone(c, s, t, me);
   drawDerny(c, s, t, me, v.clock);
   drawMe(c, v, me);
-  if (!s.finished && ownBellLap(s) && playing) drawReach(c, s, me);
+  if (!s.finished && s.actTwo && playing) drawReach(c, s, me);
   drawZoneWord(c, s, t, me);
   drawHud(c, v, me);
   drawPanels(c, v);

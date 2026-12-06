@@ -18,7 +18,7 @@ export const RACE_M = LAP_M * LAPS;      // 480: the finish line, for the front 
 export const BELL_M = LAP_M * (LAPS - 1); // the bell rings when the pacer's back wheel completes this
 export const DURATION_MS = 44000;         // meta.durationMs (test/minigames/cycling.test.ts checks)
 export const LIMIT_MS = DURATION_MS;       // the race clock stops with the round: a rider short of the line gets the did-not-finish score, handed in by the kit
-export const PAR_MS = 41700;              // meta.par: the solo yardstick (the test checks they agree)
+export const PAR_MS = 41400;              // meta.par: the solo yardstick (the test checks they agree)
 export const STEP_MS = 1000 / 60;         // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 
@@ -38,6 +38,8 @@ export const WARN_CLOSING = 1.5;   // ...and closing faster than this (m/s) whil
 export const FREE_TOUCH_COST = 10; // the first touch of the race: this much stamina, no wobble
 export const FREE_CONTACT_MS = 600; // after it the wheels may stay in contact this long before a second touch counts
 export const ACT2_FLOOR = 11;      // easing in act two slows you towards this, never to a standstill (fix 6: was 10)
+export const DROP_FLOOR = 10.3;    // fix 6: easing off the back in act one slows towards this, never to a standstill
+export const CHASE_LEGS = 20;      // fix 6: off the back the phone says HOLD (chase) only with at least this much legs, else EASE TO REFILL
 export const GO_AT_M = 110;        // the bell flag turns at this distance to go at the latest
 export const TOUCH_GAP = 0.3;      // closer than this the wheels touch
 export const TOUCH_MS = 1200;      // no power for this long after touching
@@ -45,9 +47,10 @@ export const TOUCH_LOSS = 3;       // m/s lost
 export const GRACE_MS = 2000;      // nothing costs anything in the first two seconds (T3)
 export const START_GAP = 3;        // the rider starts this far behind the pacer
 export const STAMINA_MAX = 100;
-export const GAIN_DRAFT = 5;       // stamina per second in the zone
+export const GAIN_DRAFT = 8;       // stamina per second in the zone
 export const GAIN_EASE = 4;        // out of the zone and easing off (and in the sprint): fix 6, a dropped rider refills (was 2)
-export const DRAIN_OUT = 35;       // holding out of the zone
+export const DRAIN_ZONE = 10;       // holding in the zone (fix 6: blind holders pay for it)
+export const DRAIN_OUT = 50;       // holding out of the zone
 export const DRAIN_SPRINT = 12.5;   // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
 export const TIRED_V = 10;         // ...and a rider on empty bleeds speed down to this (fix 6: was 8)
@@ -66,6 +69,7 @@ export const SURGE = 1.5;          // surges and eases of this many m/s...
 export const FIRST_SURGE_AT = 5000; // ...the first at 5 s +-1.5 s by seed and gentle (T3), then every 3 to 5 s
 export const FIRST_SURGE_JITTER = 1500;
 export const FIRST_SURGE = 1;
+export const TOW_RISE = 0.15;       // fix 6: m/s^2 the tow follows the pacer UP by (a surge of d m/s leaves an easing rider d^2 / (2 TOW_RISE) m behind); it follows a slowing pacer at once
 export const SURGE_MIN_MS = 3000;
 export const SURGE_SPAN_MS = 2001;
 export const PACER_ACCEL = 2;      // how fast the pacer speeds up (a surge)
@@ -106,6 +110,7 @@ export function buildPacer(seed: number): Pacer {
   }
   const speed = [PACER_V0];
   const tow = [PACER_V0];
+  let towOff = 0;
   const pos = [START_GAP];
   let v = PACER_V0;
   let p = START_GAP;
@@ -131,7 +136,8 @@ export function buildPacer(seed: number): Pacer {
     v += Math.max(-PACER_EASE * DT, Math.min(PACER_ACCEL * DT, dv));
     p += v * DT;
     speed.push(v);
-    tow.push(Math.min(v, base));
+    towOff = Math.min(v - base, towOff + TOW_RISE * DT);
+    tow.push(base + towOff);
     pos.push(p);
     if (bellMs < 0 && p >= BELL_M) bellMs = t;
   }
@@ -149,6 +155,16 @@ export const towSpeedAt = (pacer: Pacer, ms: number): number => pacer.tow[idx(pa
 export function tellAt(pacer: Pacer, ms: number): boolean {
   return tellDir(pacer, ms) > 0;
 }
+// A speed-up is on or about to be, for the phone's HOLD line: from the tell until SURGE_WINDOW_MS after it begins (the
+// ~1 s of holding that keeps the green). +1 for a speed-up, 0 otherwise.
+export const SURGE_WINDOW_MS = 1000;
+export function surgeWindow(pacer: Pacer, ms: number): number {
+  for (const sg of pacer.surges) {
+    if (sg.delta > 0 && ms >= sg.at - TELL_MS && ms < sg.at + SURGE_WINDOW_MS && ms < pacer.bellMs) return 1;
+  }
+  return 0;
+}
+
 // The tell in either direction: +1 the pacer is about to speed up, -1 it is about to ease, 0 nothing.
 export function tellDir(pacer: Pacer, ms: number): number {
   for (const s of pacer.surges) {
@@ -208,6 +224,7 @@ export function setHolding(s: CyclingState, down: boolean, t: number): void {
   if (s.finished) return;
   if (s.holding !== down) s.inputAt = t;
   s.holding = down;
+  if (down && !s.everPressed) say(s, 'HOLDING USES LEGS', 'warn'); // the first hold of the race, once
   if (down) s.everPressed = true;
 }
 
@@ -238,6 +255,8 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
   if ((c.contactMs ?? 0) > 0) c.contactMs = Math.max(0, c.contactMs! - STEP_MS);
   const gap0 = m.act2 ? Infinity : m.pacerPos - c.pos;
   const inZone = gap0 >= ZONE_NEAR && gap0 <= ZONE_FAR;
+  const dropped = !m.act2 && gap0 > ZONE_FAR;
+  const floorV = m.act2 ? ACT2_FLOOR : DROP_FLOOR; // off the back in act one: no tow, and easing slows you no further than ACT2_FLOOR
   const want = holding && c.touchedMs <= 0;
   if (want && c.power === 0 && !c.legs) c.stamina = Math.max(0, c.stamina - PRESS_COST);
   c.power = want ? Math.min(1, c.power + POWER_UP * DT) : Math.max(0, c.power - POWER_DOWN * DT);
@@ -252,23 +271,23 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
   let a: number;
   if (want && c.legs) a = c.speed > TIRED_V ? -FADE : ACCEL * LEGS_POWER;
   else {
-    const floor = m.act2 && c.speed <= ACT2_FLOOR; // easing in act two coasts on at 10 m/s, no slower
+    const floor = (m.act2 || dropped) && c.speed <= floorV; // easing in act two (or off the back in act one) coasts on at its floor, no slower
     a = p * ACCEL * Math.max(0, 1 - c.speed / V_MAX) - (floor ? 0 : (inZone ? DRAG_DRAFT : DRAG) * c.speed);
   }
   // the tow (fix 6): an easing rider in the zone is carried at the pacer's speed less its surges, so the green keeps
   // you through the steady rise and only a surge moves you
   const tow = m.towSpeed ?? m.pacerSpeed;
-  const towing = inZone && !m.act2 && !(want && c.legs) && p < 1;
+  const towing = inZone && !m.act2 && !(want && c.legs) && p < 1 && c.touchedMs <= 0; // no tow while wobbling after a touch
   const settling = towing && c.speed > tow;
   if (settling) a -= ZONE_SETTLE * (1 - p);
   else if (towing && c.speed < tow) a += TOW_ACCEL * (1 - p);
   const was = c.speed;
   c.speed = Math.max(0, Math.min(V_CLAMP, c.speed + a * DT));
   if (towing && ((settling && c.speed < tow) || (!settling && was < tow && c.speed > tow))) c.speed = tow; // you settle behind the bike, not below it
-  if (m.act2 && !(want && c.legs) && was > ACT2_FLOOR && c.speed < ACT2_FLOOR) c.speed = ACT2_FLOOR;
+  if ((m.act2 || dropped) && !(want && c.legs) && was > floorV && c.speed < floorV) c.speed = floorV;
   c.pos += c.speed * DT;
 
-  if (inZone && !m.act2) c.stamina += GAIN_DRAFT * (1 - p) * DT; // refills only while easing in the zone: holding there gains nothing
+  if (inZone && !m.act2) c.stamina += (-DRAIN_ZONE * p + GAIN_DRAFT * (1 - p)) * DT; // refills while easing in the zone; holding there gains nothing and costs a little (fix 6)
   else if (m.act2) c.stamina += (-DRAIN_SPRINT * p + GAIN_EASE * (1 - p)) * DT;
   else c.stamina += (-DRAIN_OUT * p + GAIN_EASE * (1 - p)) * DT;
   c.stamina = Math.max(0, Math.min(STAMINA_MAX, c.stamina));
@@ -455,6 +474,7 @@ export const PROGRESS_EVERY_MS = 2000;
 export const FLAG_LEGS = 1;
 export const FLAG_ACT_TWO = 2;
 export const FLAG_TOUCHED = 4;
+export const FLAG_PRESSED = 8; // this rider has pressed at least once (the stage shows `--` for one who has not, before the bell)
 export interface Progress {
   t: number;
   pos: number;      // dm
@@ -464,7 +484,7 @@ export interface Progress {
   proj: number;     // the sender's projected finish in 100 ms, 0 for none
 }
 export function progressMessage(s: CyclingState): unknown[] {
-  const flags = (s.legs ? FLAG_LEGS : 0) | (s.actTwo ? FLAG_ACT_TWO : 0) | (s.touchedMs > 0 ? FLAG_TOUCHED : 0);
+  const flags = (s.legs ? FLAG_LEGS : 0) | (s.actTwo ? FLAG_ACT_TWO : 0) | (s.touchedMs > 0 ? FLAG_TOUCHED : 0) | (s.everPressed ? FLAG_PRESSED : 0);
   // the last field is this rider's own projection in 100 ms (0: none), so the stage shows what the phone shows
   const proj = projectOwnMs(s);
   return [PROGRESS_TAG, Math.round(s.t), Math.round(s.pos * 10), Math.round(s.speed * 10), Math.round(s.stamina), flags, proj === null ? 0 : Math.round(proj / 100)];
@@ -521,6 +541,7 @@ export const liveText = (metres: number): string => `${Math.max(0, Math.floor(me
 // for, projected from where they are (as if they rode the rest at 16 m/s), against finish times. Nobody who has not
 // started (or whose distance is not known) is projected: they show `--` and rank last.
 export const PROJECT_SPEED = 16;
+export const FAR_BACK_M = 30;     // before the bell a rider this far behind the pacer shows `--` on the board
 export const STILL_MS = 3000;     // a rider who has not moved for this long is not projected
 export function projectMs(nowMs: number, metres: number): number | null {
   if (!(nowMs > 0) || !(metres > 0)) return null;
@@ -615,6 +636,7 @@ export interface StageRowInput {
   proj?: number;        // the rider's own projection from their 'p' message, in 100 ms (0 none); undefined: none heard
   pacer?: Pacer;        // the seeded pacer: before the pull-off a rider is projected from it (projectBell)
   idleMs?: number;      // how long the ghost distance has not moved (a rider who stopped has no projection)
+  pressed?: boolean;    // the rider has pressed at least once (false: no projection before the bell; undefined: not known)
 }
 export interface StageRow { score: number | null; text: string; tentative: boolean }
 export function stageRow(i: StageRowInput): StageRow {
@@ -622,6 +644,8 @@ export function stageRow(i: StageRowInput): StageRow {
   const none: StageRow = { score: null, text: '', tentative: false }; // `--`, ranked last
   if (i.t >= LIMIT_MS && i.lastRaw !== undefined) return { score: dnfScore(i.lastRaw / 10), text: 'DNF', tentative: true };
   if ((i.idleMs ?? 0) >= STILL_MS) return none;
+  // before the bell a rider who has not pressed, or who is far off the back, has no time worth showing (fix 6)
+  if (i.pacer && i.t < i.pacer.bellMs && (i.pressed === false || pacerPosAt(i.pacer, i.t) - i.d > FAR_BACK_M)) return none;
   const ms = i.proj !== undefined ? (i.proj > 0 ? i.proj * 100 : null) : i.pacer ? projectBell(i.pacer, i.t, i.d) : projectMs(i.t, i.d);
   if (ms === null || ms > LIMIT_MS) return none;
   // a tenth of a second, and the order of joining breaks a tie: equal paces do not swap every frame

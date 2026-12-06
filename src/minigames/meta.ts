@@ -269,7 +269,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Hold when the pacer speeds up.',
     gesture: 'hold-modulate',
-    par: 41700,
+    par: 41400,
     scoreRange: [25000, 53600], // 480 m at the 19 m/s top speed; DNF 44000 + 20 * 480
     parked: true,
   },

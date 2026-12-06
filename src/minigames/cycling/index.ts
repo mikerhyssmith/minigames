@@ -5,9 +5,10 @@
 import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
+import { demoState } from './demo';
 import {
   DURATION_MS, PAR_MS, PROGRESS_EVERY_MS, RACE_M, STEP_MS, applyOwnResult, catchUp, dnfScore, createState, parseProgress, parseResult, progressMessage, type CyclingEvent, type Progress, projectBell, projectOwnMs, poseCode, reachNow, resultMessage,
-  resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, tellAt, type CyclingState,
+  resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, tellAt, tellDir, stageRow, FLAG_PRESSED, type CyclingState,
 } from './logic';
 
 declare global {
@@ -33,6 +34,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const dropAt = new Map<string, number>();
       const lastD = new Map<string, number>(); // metres: where each rival was last seen
       const rivalProj = new Map<string, number>(); // each rival's own projection, from their 'p' message, in 100 ms
+      const pressedSeen = new Set<string>();       // rivals seen holding (a ghost's pose, or the flag in their 'p')
       let ownResult: number | null = null;     // from the replay after a reload
       let sent = false;
       let restore: Progress | null = null;     // this rider's own latest 'p' from the replay after a reload
@@ -55,7 +57,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         }
         if (m.from !== ctx.me.id) {
           const rp = parseProgress(m.data);
-          if (rp !== null) rivalProj.set(m.from, rp.proj);
+          if (rp !== null) {
+            rivalProj.set(m.from, rp.proj);
+            if ((rp.flags & FLAG_PRESSED) !== 0) pressedSeen.add(m.from);
+          }
         }
         const score = parseResult(m.data);
         if (score === null) return;
@@ -67,26 +72,24 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         }
       });
 
-      // The strip compares like with like: finish times, and for riders still on the road the finish time they are on
-      // for. Nobody whose distance is not known shows `--` and ranks last.
+      // The strip is the stage board's: the same rows from the same function (stageRow) and the same ties, so the phone's
+      // place is the stage's place. Finish times where there are results; for riders on the road the finish time they
+      // are on for (their own phone's projection); `--` for one who has not pressed or is far off the back.
       const rows = (): RivalRow[] => {
-        return ctx.players.map((player) => {
+        return ctx.players.map((player, order) => {
           const r = book.get(player.id);
-          let v: { score: number | null; text: string };
-          if (r) v = { score: r.score, text: r.text };
-          else if (player.id === ctx.me.id) {
-            if (s.score !== null) v = { score: s.score, text: resultText(s.score) };
-            else {
-              const ms = projectOwnMs(s);
-              v = ms === null ? { score: null, text: '' } : { score: Math.round(ms / 100) * 100, text: `PROJ ${(ms / 1000).toFixed(1)}` };
-            }
-          }
-          else {
-            const rp = rivalProj.get(player.id);
-            const ms = rp === undefined || rp <= 0 ? null : rp * 100;
-            v = ms === null ? { score: null, text: '' } : { score: Math.round(ms / 100) * 100, text: (ms / 1000).toFixed(1) };
-          }
-          return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: v.score, text: v.text };
+          const mine = player.id === ctx.me.id;
+          const own = mine && s.score === null ? projectOwnMs(s) : null;
+          const rp = rivalProj.get(player.id);
+          const d = mine ? s.pos : lastD.get(player.id) ?? 0;
+          const row = stageRow({
+            result: r ? { score: r.score, text: r.text } : mine && s.score !== null ? { score: s.score, text: resultText(s.score) } : undefined,
+            t: s.t, d, lastRaw: Math.round(d * 10),
+            proj: mine ? (own === null ? 0 : Math.round(own / 100)) : rp ?? 0,
+            pacer: s.pacer, pressed: mine ? s.everPressed : pressedSeen.has(player.id), order,
+          });
+          const text = mine && row.tentative ? `PROJ ${row.text}` : row.text;
+          return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: row.score, text, tentative: row.tentative };
         });
       };
 
@@ -98,6 +101,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const done = book.get(player.id);
           const g = poses.get(player.id);
           if (g) lastD.set(player.id, g.y / 10);
+          if (g && (g.s ?? 0) > 0) pressedSeen.add(player.id);
           const d = done ? RACE_M : g ? g.y / 10 : lastD.get(player.id) ?? 0;
           return { player, d, pose: g?.s ?? 0, finished: !!done, row: (i % 3) as 0 | 1 | 2, kind: 'marker' as const };
         });
@@ -121,6 +125,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         pacerSpeedAhead: (ms: number) => pacerSpeedAt(s.pacer, s.t + ms),
         reach: () => reachNow(s),
         tell: () => tellAt(s.pacer, s.t + 300),
+        tellNow: () => tellDir(s.pacer, s.t),
         bellMs: s.pacer.bellMs,
         PAR_MS,
       };
@@ -205,8 +210,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             const r = book.get(p.id);
             if (r && r.score < (s.score ?? 0)) won = false;
           }
+          // the countdown shows the demonstration: a rider in the green, a surge, a hold that keeps the green
+          const demo = f.phase === 'ready' ? demoState(f.readyMs) : null;
           drawPhone(c, {
-            s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(), hint, won,
+            s: demo ? demo.s : s, demoT: demo?.t, readyMs: f.readyMs, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(), hint, won,
             solo: rivalPlayers.length === 0,
             note: note && f.t < note.until ? note : null,
           });

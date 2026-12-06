@@ -8,7 +8,7 @@ import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow 
 import { PAL, drawCharacter, drawHead, circle, dither, rect, tag, teamRamp, text } from '../pixel';
 import {
   BELL_M, DURATION_MS, LIMIT_MS, LAP_M, RACE_M, buildPacer, parseProgress, gapText, stageRow, pacerPosAt, parseResult, pedalTime, poseName,
-  resultSpec, resultText,
+  resultSpec, resultText, FLAG_PRESSED,
 } from './logic';
 
 declare global {
@@ -68,6 +68,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const lastRaw = new Map<string, number>(); // the newest ghost distance heard, in decimetres
   const projOf = new Map<string, number>();  // each rider's own projection from their 'p' message, in 100 ms
   const movedAt = new Map<string, number>(); // the stream time that distance last changed
+  const pressed = new Set<string>();         // riders seen holding (a ghost's pose, or the flag in their 'p')
 
   ctx.onMessage((m) => {
     const d = m.data;
@@ -75,9 +76,11 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     if (d[0] === 'g' && typeof d[2] === 'number') {
       ghosts.push(m.from, m.at, d[1] as number, d[2], typeof d[3] === 'number' ? d[3] : undefined);
       if (lastRaw.get(m.from) !== d[2]) movedAt.set(m.from, m.at);
+      if (typeof d[3] === 'number' && d[3] > 0) pressed.add(m.from);
       lastRaw.set(m.from, d[2]);
     } else if (parseProgress(d) !== null) {
       projOf.set(m.from, parseProgress(d)!.proj); // what that rider's own phone projects: the stage shows the same number
+      if ((parseProgress(d)!.flags & FLAG_PRESSED) !== 0) pressed.add(m.from);
     } else if (parseResult(d) !== null) {
       book.push(m);
       dropAt.set(m.from, m.at + GHOST_DELAY_MS + 60);
@@ -104,7 +107,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const rows = (): RivalRow[] => {
     const t = ctx.now();
     return riders(t).map((r) => {
-      const row = stageRow({ result: book.get(r.id) ?? undefined, t, d: r.d, lastRaw: lastRaw.get(r.id), proj: projOf.get(r.id) ?? 0, idleMs: movedAt.has(r.id) ? t - movedAt.get(r.id)! : undefined, order: ctx.players.findIndex((p) => p.id === r.id) });
+      const row = stageRow({ result: book.get(r.id) ?? undefined, t, d: r.d, lastRaw: lastRaw.get(r.id), proj: projOf.get(r.id) ?? 0, pacer, pressed: pressed.has(r.id), idleMs: movedAt.has(r.id) ? t - movedAt.get(r.id)! : undefined, order: ctx.players.findIndex((p) => p.id === r.id) });
       return { id: r.id, name: r.player.name, colour: r.player.colour, character: r.player.character, score: row.score, text: row.text, tentative: row.tentative };
     });
   };

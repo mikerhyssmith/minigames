@@ -1,4 +1,5 @@
 // cycling: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
+// (Fix 6: its 'p' carries the pressed flag, 8, so the stage shows a time for it before the bell.)
 // A bot rides a race of 480 m: two laps behind the pacer, the bell, then a sprint to the line at its planned time.
 // It says where it is while it rides (['g', 0, decimetres, pose code], volatile) and, at the line or at time-up,
 // the result the phones fold into their board (['f', ms], the same message src/minigames/cycling/logic.ts builds).
@@ -58,7 +59,7 @@ export function sender({ plan: p, seed }) {
       // every 2 s the same 'p' message a phone sends, with the bot's planned finish as its projection (0 if it will not finish)
       if (Math.floor(elapsed / 2000) !== lastP) {
         lastP = Math.floor(elapsed / 2000);
-        say(['p', Math.round(elapsed), Math.round(dist(elapsed) * 10), 120, 80, elapsed < bell ? 0 : 2, dnf ? 0 : Math.round(p.score / 100)]);
+        say(['p', Math.round(elapsed), Math.round(dist(elapsed) * 10), 120, 80, (elapsed < bell ? 0 : 2) | 8, dnf ? 0 : Math.round(p.score / 100)]);
       }
     },
     finish(say) {
