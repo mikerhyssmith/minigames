@@ -938,6 +938,70 @@ describe('wiring', () => {
   });
 });
 
+// ---------------------------------------------------------------- honest projections and the words
+describe('PROJ and the board are honest', () => {
+  it('a finish the clock will not allow is not projected: `--`, never a guess at a DNF', () => {
+    expect(projectMs(30000, 300)).toBe(41250); // 180 m at 16 m/s is 11.25 s: allowed...
+    expect(projectMs(30000, 100)).toBeNull(); // ...but from 100 m at 30 s it cannot finish in the round
+    expect(projectMs(20000, 240)).toBe(35000);
+    const src = readFileSync('src/minigames/cycling/index.ts', 'utf8') + readFileSync('src/minigames/cycling/draw.ts', 'utf8') + readFileSync('src/minigames/cycling/stage.ts', 'utf8');
+    expect(src).not.toMatch(/DNF\?/);
+  });
+
+  it('this rider\'s own projection in act two uses the legs there are (the reach model) and the time limit', () => {
+    const s = createState(4);
+    Object.assign(s, { actTwo: true, t: 30000, step: 1800, pos: 330, speed: 12, stamina: 100 });
+    const full = projectOwnMs(s)!;
+    expect(full).toBeGreaterThan(30000);
+    expect(full).toBeLessThan(DURATION_MS);
+    s.stamina = 5;
+    s.legs = false;
+    const low = projectOwnMs(s);
+    expect(low === null || low > full).toBe(true);
+    // 150 m to go at 8 m/s on empty legs with 10 s left: not projected
+    Object.assign(s, { t: 34000, step: 2040, pos: 330, speed: 8, stamina: 0, legs: true });
+    expect(projectOwnMs(s)).toBeNull();
+    // before the bell it is the same projection as everyone's
+    const a1 = createState(4);
+    Object.assign(a1, { t: 10000, step: 600, pos: 100 });
+    expect(projectOwnMs(a1)).toBe(projectMs(10000, 100));
+  });
+
+  it('on the stage a rider who has not moved for 3 s has no projected time; one who is moving does', () => {
+    const base = { result: undefined, t: 20000, d: 200, lastRaw: 2000, order: 0 };
+    expect(stageRow({ ...base, idleMs: STILL_MS - 1 }).score).not.toBeNull();
+    expect(stageRow({ ...base, idleMs: STILL_MS }).score).toBeNull();
+    expect(stageRow({ ...base, idleMs: STILL_MS }).text).toBe('');
+    expect(STILL_MS).toBe(3000);
+  });
+
+  it('the pacer\'s tell has a direction: PACER SPEEDS UP before a surge, PACER EASES before an ease, and the HUD never says SURGE', () => {
+    const p = buildPacer(3);
+    const up = p.surges.find((x) => x.delta > 0)!;
+    const down = p.surges.find((x) => x.delta < 0)!;
+    expect(tellDir(p, up.at - 300)).toBe(1);
+    expect(tellDir(p, down.at - 300)).not.toBe(0);
+    if (!p.surges.some((x) => x.delta > 0 && Math.abs(x.at - down.at) < 1000)) expect(tellDir(p, down.at - 300)).toBe(-1);
+    const src = readFileSync('src/minigames/cycling/draw.ts', 'utf8');
+    expect(src).toContain('PACER SPEEDS UP');
+    expect(src).toContain('PACER EASES');
+    expect(src).not.toMatch(/SURGE!|!SURGE/);
+  });
+
+  it('the words: one green (the zone), GO and WAIT on the flag, SPRINT ON GO, the two lessons one line at a time, BEAT PAR off the rival row', () => {
+    const src = readFileSync('src/minigames/cycling/draw.ts', 'utf8');
+    expect(src).toContain("'WAIT'");
+    expect(src).toContain("'GO'");
+    expect(src).toContain('SPRINT ON GO');
+    expect(src).toContain("'GO!'");
+    expect(src).toContain('LET GO IN THE GREEN');
+    expect(src).toContain('TOUCH THE BIKE: LOSE LEGS');
+    expect(src).not.toMatch(/GREEN: GO|SPRINT ON GREEN|FLAG GREEN/);
+    expect(src).toMatch(/PAR_TAG_Y = 59/);
+    expect(src).not.toMatch(/ROW_FEET\[parRow\] - 2[48]/);
+  });
+});
+
 // ---------------------------------------------------------------- a reload keeps the ride
 describe('a reload keeps the ride', () => {
   // ride a policy to `until`, collecting the rider's own 'p' messages the way index.ts sends them (every 2 s)

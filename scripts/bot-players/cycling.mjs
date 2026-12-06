@@ -7,7 +7,7 @@
 const RACE_M = 480;
 const BELL_M = 320;
 const DURATION_MS = 44000;
-const LIMIT_MS = 43000; // the race clock stops here (logic.ts LIMIT_MS): a rider short of the line sends the did-not-finish score then
+const LIMIT_MS = 44000; // the race clock stops with the round (logic.ts LIMIT_MS): a rider short of the line sends the did-not-finish score then
 const BELL_MS = 26400;
 
 // A small seeded generator so the plan and the sender agree without sharing state.
