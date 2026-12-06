@@ -513,10 +513,11 @@ fix 3, 50 m before, which held at most about four tries in 40 s and left
 newcomer, weak and good at 2 or 3). A
 tackle ends the phase: you are driven back 4 m (never past the attack's
 start), the ball is recycled there and a new defensive line (seeded by
-attack and phase) sets up 360 u in front of you; you run again after 1.2 s.
+attack and phase) sets up 250 u in front of you (fix 3; 360 before), at least
+60 u from a touchline (fix 4); you run again after 1.2 s.
 Without the drive-back, a player who never touches the screen gains about
 185 u a phase, about two tries in 40 s, which is par. Crossing the line scores a try (`TRY!`, 1.5 s of
-celebration) and a new attack starts 50 m out. Running into touch is the same
+celebration) and a new attack starts 40 m out. Running into touch is the same
 as a tackle (`TOUCH`), warned by `TOUCHLINE!` within 30 u. Attack 1 has two slow defenders; each new attack adds
 one, up to six, and adds faster and better-angled defenders. `LAST 10
 SECONDS` at 30 s.
@@ -526,8 +527,11 @@ turn-rate limit of 200 degrees a second, and chases the runner's position
 0.3 s ahead. That turn limit is the whole skill: a sidestep made late, when
 the defender has committed, beats him; one made early lets him adjust.
 Tackle when a defender's centre is within 22 u of the runner's. A defender
-commits 170 u out (fix 3; 130 gave about 330 ms, too little for a 250 ms
-reaction): he crouches into `tackleLunge`, his chevron turns red, a red lane
+commits when he would reach the runner within 0.5 s at their closing speed
+(fix 4; 170 u in fix 3 still gave an angled defender only 300 to 350 ms, and
+130 u before that about 330 ms head-on): every angle gets about 450 ms, at
+most two commits start in any 0.3 s, and chasing defenders keep 36 u apart.
+On commit he crouches into `tackleLunge`, his chevron turns red, a red lane
 shows where he dives, and his turn rate drops to 120 degrees a second, so a
 late step away from the lane beats him. The words teach that: the countdown
 cycles `RED LINE: HE DIVES THERE` and `STEP AWAY, INTO THE GAP` over a moving
@@ -573,7 +577,10 @@ names above. Grass in two flat bands of stripes. The stage is side view
 (`carryRun`, `tryDive`, `fall`, `cheer`, `idle`).
 
 **Starting numbers.** 40 s, attack length 1200 u (fix 3), run 190 u/s, sidestep cap
-280 u/s, tackle radius 22 u, recycle 1.2 s, try pause 1.5 s, par 2 tries.
+450 u/s, tackle radius 22 u, recycle 1.2 s, try pause 1.5 s, par the weak
+median. The drag target is clamped 12 u inside each touchline (fix 4), so an
+overshot drag can no longer carry you into touch (the critic went out three
+times that way); the touchline still walls off the pitch.
 
 ### 3.4 Penalty Save (`football`)
 
