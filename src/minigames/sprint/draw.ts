@@ -205,7 +205,7 @@ const BAR_X = 6;
 const BAR_W = 118;
 const ZONE_X = 96;              // the beat, in bar px
 const PX_PER_MS = 0.25;          // the marker's speed: ±60 ms is a 30 px zone
-const PAD_X = 160;               // the tap pad: both footprints and, in the demonstration, the hand's target
+const PAD_X = 168;               // the tap pad: both footprints and, in the demonstration, the hand's target
 const PAD_Y = 296;
 
 function drawFoot(c: C, x: number, y: number, lit: boolean, left: boolean): void {
