@@ -116,6 +116,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     world: STAGE_WORLD,
     direction: resultSpec.direction,
     tieWithin: 50,
+    minNameChars: 4, // a gap keeps its decimals (+4.35) before a name gets its sixth letter
     rows,
     status,
     banner: () => {

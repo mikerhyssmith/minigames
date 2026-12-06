@@ -459,8 +459,10 @@ function drawHud(c: C, v: PhoneView): void {
   text(c, 'SLALOM', 4, 2, { colour: PAL.mist });
   const shown = s.crossed ? s.finishedAt : v.t;
   const clock = fmt(v.phase === 'ready' ? 0 : s.finished ? (s.crossed ? s.score! - s.missed * MISS_MS : s.finishedAt) : shown);
-  text(c, clock, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
-  text(c, 'TIME', 176 - textWidth(clock) - 4, 2, { align: 'right', colour: PAL.mist });
+  if (v.phase !== 'ready') { // not in the countdown: the big digit sits over it
+    text(c, clock, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
+    text(c, 'TIME', 176 - textWidth(clock) - 4, 2, { align: 'right', colour: PAL.mist });
+  }
   drawStrip(c, 4, 10, v.rows, v.me.id, 172, v.parText);
   const gate = `GATE ${Math.min(GATES, s.next + (s.next < GATES ? 1 : 0))}/${GATES}`;
   text(c, gate, 4, 23, { colour: PAL.white });
