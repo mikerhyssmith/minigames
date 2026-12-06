@@ -192,7 +192,7 @@ function drawDerny(c: C, s: CyclingState, t: number, me: number, clock: number):
     }
     const up = tellDir(s.pacer, t) > 0;
     const word = up ? 'PACER SPEEDS UP' : 'PACER EASES';
-    tag(c, clamp(x + 16 - Math.round(textWidth(word) / 2), 1, PX_W - textWidth(word) - 5), y - 26, word, up ? PAL.orange : PAL.teal);
+    tag(c, clamp(hub + 2, 1, PX_W - textWidth(word) - 5), y - 26, word, up ? PAL.orange : PAL.teal);
   }
 }
 

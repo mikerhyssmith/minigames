@@ -20,7 +20,8 @@ export const WHISTLE_MS = 0;
 export const END_MS = DURATION_MS - WHISTLE_MS;
 export const STEP_MS = 1000 / 60;
 export const M = 30;                    // units in a metre
-export const ATTACK_LEN = 1500;         // 50 m
+export const ATTACK_LEN = 1200;         // 40 m
+export const ATTACK_M = ATTACK_LEN / 30; // metres a try is worth
 export const FIELD_L = 20;              // the touchlines
 export const FIELD_R = 340;
 export const START_X = 180;
@@ -60,7 +61,8 @@ export const SCORE_MAX = 50300;         // meta.scoreRange[1]
 // other line is seeded.
 export const FIRST_LINE_AHEAD = 660;     // attack 1's first line sets up this far ahead (brief: 600; 600 gave contact at 2.9 s)
 export const FIRST_SPEED = 150;          // its one defender stands until he commits, then runs at this
-export const COMMIT_DIST = 130;          // a defender commits when he is this far from the runner (about 0.35 s of closing)
+export const COMMIT_DIST = 170;          // a defender commits when he is this far from the runner (about 0.43 s of closing)
+export const LANE_LEN = 60;              // the red lane a committed defender shows: this long, along his heading
 export const COMMIT_TURN = (120 * Math.PI) / 180; // rad/s once committed
 export const AVG_S = 0.5;                // before he commits a defender aims at where the runner has been on average this long
 export const MIN_GAP = 140;              // ... but no nearer to him than this (a tackle's recycle gives him the time to see it)
@@ -231,7 +233,7 @@ export function spawnLine(s: RugbyState): void {
 // ---------------------------------------------------------------- scoring
 // Net ground in whole metres: 50 per try plus how far up the current attack he is (drive-backs count against it).
 export const groundU = (s: RugbyState): number => (s.mode === 'try' ? 0 : s.y);
-export const metresOf = (s: RugbyState): number => s.tries * 50 + Math.max(0, Math.floor(groundU(s) / M));
+export const metresOf = (s: RugbyState): number => s.tries * ATTACK_M + Math.max(0, Math.floor(groundU(s) / M));
 export const scoreOf = (s: RugbyState): number => s.tries * 10000 + metresOf(s);
 export const dLineOf = (s: RugbyState): number => (s.mode === 'try' ? 0 : Math.max(0, Math.round(ATTACK_LEN - s.y)));
 // The ground made altogether, in units: a whole attack for every try and then how far up the one in hand. Rivals are
@@ -241,7 +243,7 @@ export const scoreFrom = (tries: number, metres: number): number => tries * 1000
 // The score of someone `dLine` units from the line in an attack, with `tries` so far (a rival's live score). A runner
 // at 0 is in the pause after a try: that attack is counted in `tries` already.
 export const liveScore = (tries: number, dLine: number): number =>
-  scoreFrom(tries, tries * 50 + (dLine <= 0 ? 0 : Math.max(0, Math.min(50, Math.floor((ATTACK_LEN - dLine) / M)))));
+  scoreFrom(tries, tries * ATTACK_M + (dLine <= 0 ? 0 : Math.max(0, Math.min(ATTACK_M, Math.floor((ATTACK_LEN - dLine) / M)))));
 export const triesWord = (n: number): string => (n === 1 ? 'try' : 'tries');
 // The stage board's short text (the name gets the room): tries and metres, `3T 192m`.
 export const shortText = (score: number): string => `${Math.floor(score / 10000)}T ${score % 10000}m`;
