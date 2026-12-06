@@ -67,6 +67,8 @@ export const COMMIT_TURN = (120 * Math.PI) / 180; // rad/s once committed
 export const AVG_S = 0.5;                // before he commits a defender aims at where the runner has been on average this long
 export const MIN_GAP = 140;              // ... but no nearer to him than this (a tackle's recycle gives him the time to see it)
 export const LAST_LINE_MIN = 300;        // once he has passed a line, a new one forms only if the try line is this far off
+export const BODY_W = 28;                // defenders in a line keep this far apart side by side (no blobs)
+export const SIDE_PAD = 16;              // a defender stays wholly inside the touchlines: his centre is this far in
 export const TRY_CLEAR = 90;             // a new line never sets up within this of the try line
 
 // ---------------------------------------------------------------- poses
@@ -201,6 +203,8 @@ export interface RugbyState {
   tackles: number;
   touches: number;
   lastEventAt: number;
+  redHintDue: number;       // 0 until the first tackle; 1 when the one-off `STEP AWAY FROM THE RED` is due; 2 once it has shown
+  redHintAt: number;        // game time the one-off line began
 }
 
 export function createState(seed: number): RugbyState {
@@ -209,7 +213,7 @@ export function createState(seed: number): RugbyState {
     x: START_X, y: 0, vx: 0, vxs: 0, vxl: 0, tx: START_X, xs: [START_X], attack: 1, line: 1, tries: 0,
     defenders: [], gone: [], nextId: 1, tackler: null, tackleSide: 1, tackleY: 0, backU: 0, phaseStartY: 0,
     draggedThisPhase: false, everDragged: false, lastDragAt: 0, hint: true, labels: [], moreAt: null,
-    attacks: [{ attack: 1, startedAt: 0, triedAt: null }], tackles: 0, touches: 0, lastEventAt: -1e9,
+    attacks: [{ attack: 1, startedAt: 0, triedAt: null }], tackles: 0, touches: 0, lastEventAt: -1e9, redHintDue: 0, redHintAt: -1e9,
   };
   spawnLine(s);
   return s;
@@ -225,7 +229,7 @@ export function spawnLine(s: RugbyState): void {
   s.defenders = lineSpecs(s.seed, s.attack, s.line).map((sp) => {
     const y = Math.min(ATTACK_LEN, base + sp.dy);
     const a = sp.fixed ? 0 : Math.atan2(s.x - sp.x, y - s.y);
-    return { id: s.nextId++, x: sp.x, y, a, speed: sp.speed, fixed: sp.fixed, committed: false, commitAt: null, passed: false, born: s.t, lungeAt: null };
+    return { id: s.nextId++, x: Math.max(FIELD_L + SIDE_PAD, Math.min(FIELD_R - SIDE_PAD, sp.x)), y, a, speed: sp.speed, fixed: sp.fixed, committed: false, commitAt: null, passed: false, born: s.t, lungeAt: null };
   });
   s.phaseStartY = s.y;
 }
@@ -328,6 +332,24 @@ export function stepDefender(d: Defender, q: Quarry, dt: number, chase: boolean)
   }
   d.x += Math.sin(d.a) * d.speed * dt;
   d.y -= Math.cos(d.a) * d.speed * dt;
+  d.x = Math.max(FIELD_L + SIDE_PAD, Math.min(FIELD_R - SIDE_PAD, d.x));
+}
+
+// Defenders that are close side by side are pushed apart to a body width, so a clump never draws as one blob.
+export function separate(defs: Defender[]): void {
+  for (let i = 0; i < defs.length; i++) {
+    for (let j = i + 1; j < defs.length; j++) {
+      const a = defs[i]!;
+      const b = defs[j]!;
+      if (a.passed || b.passed || Math.abs(a.y - b.y) > 24) continue;
+      const gap = Math.abs(a.x - b.x);
+      if (gap >= BODY_W) continue;
+      const push = (BODY_W - gap) / 2;
+      const dir = a.x <= b.x ? -1 : 1;
+      a.x = Math.max(FIELD_L + SIDE_PAD, Math.min(FIELD_R - SIDE_PAD, a.x + dir * push));
+      b.x = Math.max(FIELD_L + SIDE_PAD, Math.min(FIELD_R - SIDE_PAD, b.x - dir * push));
+    }
+  }
 }
 
 function beginRecycle(s: RugbyState, touch: boolean): void {
@@ -347,8 +369,10 @@ function beginRecycle(s: RugbyState, touch: boolean): void {
   s.modeAt = s.t;
   s.hint = s.hint || !s.draggedThisPhase;
   const backM = Math.round(back / M);
-  const ground = `${gained >= 0 ? '+' : ''}${gained} m${backM > 0 ? `, BACK ${backM} m` : ''}`;
-  say(s, touch ? 'TOUCH' : 'TACKLED', touch ? `OUT WIDE, ${backM > 0 ? `BACK ${backM} m` : 'AT THE START'}` : ground, 'bad', TACKLE_LABEL_MS);
+  // the counter drops by the drive-back: that net change is what the banner says
+  const net = backM > 0 ? `-${backM} m` : 'AT THE START';
+  say(s, touch ? 'TOUCH' : 'TACKLED', net, 'bad', TACKLE_LABEL_MS);
+  s.redHintDue = s.redHintDue === 0 ? 1 : s.redHintDue;
   s.gone = s.gone.filter((d) => d.y > s.y - 400);
   // The next line forms now, standing, and starts to run when he does.
   s.line += 1;
@@ -388,6 +412,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
       s.modeAt = s.t;
       s.runFrom = s.t;
       s.tackler = null;
+      if (s.redHintDue === 1) { s.redHintDue = 2; s.redHintAt = s.t; }
       events.push({ kind: 'line' });
     }
     return events;
@@ -434,6 +459,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
   if (s.xs.length > Math.round(AVG_S * 1000 / STEP_MS)) s.xs.shift();
   const q: Quarry = { x: s.x, y: s.y, vxl: s.vxl, avgX: s.xs.reduce((a, b) => a + b, 0) / s.xs.length, t: s.t };
   for (const d of s.defenders) stepDefender(d, q, dt, !d.passed);
+  separate(s.defenders);
 
   // try first: the ball is over the line
   if (s.y >= ATTACK_LEN) {
@@ -589,6 +615,7 @@ export function restoreFromResult(s: RugbyState, r: ParsedResult, nowMs: number)
   s.resumeAt = nowMs;
   s.backU = 0;
   s.everDragged = true; // he has played already
+  s.redHintDue = 2;
   s.hint = false;
   s.gone = [];
   s.tackler = null;
