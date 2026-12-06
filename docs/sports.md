@@ -856,9 +856,10 @@ until a full sprint on your stamina covers the line or 110 m remain,
 whichever comes first, then yellow with `GO` (`SPRINT ON GO`, then `GO!`).
 The flag is never green: green means only the zone (fix 3). A rider who
 reaches the pull-off with a full bar and eases sees `GO` within about 3 s. `PROJ` before the bell projects
-from your own stamina trend (no refill while you are out of the zone), so a
-rider burning legs sees it climb; it is never below the fastest possible
-(fix 4). The header says `BELL LAP`
+from your own stamina trend over the last 3 s (in or out of the zone), and its
+last lap eases when the legs are gone, so a rider burning legs sees it climb;
+it is never below the fastest possible (fix 5). The stage shows each phone's
+own projection (a field of `'p'`), with `minNameChars: 5` so tenths show. The header says `BELL LAP`
 only on each rider's own last lap. Finish line, then your time.
 
 **Numbers.** Track lap 160 m; race 3 laps (480 m). Speeds in m/s: pacer 9
