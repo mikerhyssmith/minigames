@@ -543,7 +543,12 @@ ahead) and he dives along it without re-aiming, so a step out of it beats
 him; a fan of defenders within 100 u commits together, all lanes at once;
 after every restart and at each attack's start no defender commits for
 0.6 s, the first line sets up at least 1 s away, and shown lanes are cleared
-at a restart, so the 400 ms counts only while the runner is free to move.
+at a restart, so the 400 ms counts only while the runner is free to move. Fix 11: the line
+keeps coming during the grace (only commits wait); running into a defender
+who has not committed is a tackle (he was in plain sight); a committed
+defender tackles anything inside a band of half-width `LANE_HALF` around his
+locked lane, drawn at that width, so a misread still costs while a 250 ms
+step straight out always clears it.
 On commit he crouches into `tackleLunge`, his chevron turns red, a red lane
 shows where he dives, and his turn rate drops to 120 degrees a second, so a
 late step away from the lane beats him. The words teach that: the countdown
