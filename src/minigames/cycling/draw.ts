@@ -367,9 +367,15 @@ export function statusA(v: PhoneView): { text: string; colour: string } {
     const ok = s.score !== null && s.score <= DURATION_MS;
     return { text: ok ? 'FINISHED' : 'TIME UP', colour: ok ? PAL.good : PAL.bad };
   }
+  if (s.blown) return { text: 'BLOWN UP: ROLL HOME', colour: PAL.bad };
   if (s.legs && s.holding) return { text: 'LEGS GONE: EASE OFF', colour: PAL.bad };
   // From the pull-off the one instruction is the flag's: WAIT FOR GO until it turns, GO! after (fix 6, item 4)
-  if (s.actTwo) return reachNow(s).go ? { text: 'GO!', colour: PAL.yellow } : { text: 'WAIT FOR GO', colour: PAL.bad };
+  if (s.actTwo) {
+    if (reachNow(s).go) return { text: 'GO!', colour: PAL.yellow };
+    // holding early with the legs running down: told before they run dry (12.5 a second), over the red flag
+    if (s.holding && s.stamina < 30) return { text: 'LEGS LOW: EASE OFF', colour: PAL.bad };
+    return { text: 'WAIT FOR GO', colour: PAL.bad };
+  }
   // Act one (fix 8): one instruction, by what the pacer is doing and what you are doing
   const surge = surgeIn(s.pacer, s.t);
   if (s.holding && easeIn(s.pacer, s.t)) return { text: 'TOO CLOSE: LET GO', colour: PAL.orange };
@@ -438,6 +444,7 @@ const PAD_Y = 227;
 export function padWords(s: CyclingState): { head: string; sub: string } {
   const held = s.holding;
   if (s.actTwo) {
+    if (s.blown) return { head: 'BLOWN UP', sub: '' };
     const go = reachNow(s).go;
     return { head: go ? (held ? 'SPRINTING!' : 'GO!') : 'WAIT', sub: '' };
   }
