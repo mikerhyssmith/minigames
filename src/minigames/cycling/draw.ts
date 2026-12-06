@@ -305,10 +305,8 @@ function drawMe(c: C, v: PhoneView, me: number): void {
     anim = 'bikeArmsUp';
     t = Math.max(0, v.t - s.finishedAt) + v.overMs;
   }
-  // wheels touching: a stepped wobble
-  const wob = 0;
   shadow(c, x, GY + 1, 26);
-  drawCharacter(c, x + wob, GY, { character: v.me.character as never, colour: v.me.colour, anim, t, view: 'side' });
+  drawCharacter(c, x, GY, { character: v.me.character as never, colour: v.me.colour, anim, t, view: 'side' });
 }
 
 // The last lap looks harder (P3): a red band under the stands, the boards in warning colours, and speed streaks
