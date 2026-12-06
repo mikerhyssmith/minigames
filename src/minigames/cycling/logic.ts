@@ -30,13 +30,14 @@ export const DRAG = 0.145;         // 1/s: easing off slows you by DRAG * v, alw
 export const DRAG_DRAFT = 0.112;   // ...and by this in the zone behind the pacer: the slipstream
 export const ZONE_NEAR = 0.5;      // the slipstream zone: front wheel this far to this far behind the pacer's back wheel
 export const ZONE_FAR = 5;          // fix 3: 2.5 m before; chasers overran the short zone into the wheel
+export const TOW_ACCEL = 3;           // fix 6: m/s^2 the tow lifts an easing rider in the zone up to the towed speed
 export const ZONE_SETTLE = 2.5;    // m/s^2: easing in the zone slows you towards the pacer's speed (on top of drag), and stops there
 export const WARN_GAP = 5;         // CLOSING FAST: under this gap...
 export const WARN_LEAD_S = 1.6;    // ...or this many seconds from the wheel at the closing speed
 export const WARN_CLOSING = 1.5;   // ...and closing faster than this (m/s) while holding
 export const FREE_TOUCH_COST = 10; // the first touch of the race: this much stamina, no wobble
 export const FREE_CONTACT_MS = 600; // after it the wheels may stay in contact this long before a second touch counts
-export const ACT2_FLOOR = 10;      // easing in act two slows you towards this, never to a standstill
+export const ACT2_FLOOR = 11;      // easing in act two slows you towards this, never to a standstill (fix 6: was 10)
 export const GO_AT_M = 110;        // the bell flag turns at this distance to go at the latest
 export const TOUCH_GAP = 0.3;      // closer than this the wheels touch
 export const TOUCH_MS = 1200;      // no power for this long after touching
@@ -44,12 +45,12 @@ export const TOUCH_LOSS = 3;       // m/s lost
 export const GRACE_MS = 2000;      // nothing costs anything in the first two seconds (T3)
 export const START_GAP = 3;        // the rider starts this far behind the pacer
 export const STAMINA_MAX = 100;
-export const GAIN_DRAFT = 8;       // stamina per second in the zone
-export const GAIN_EASE = 2;        // out of the zone and easing off (and in the sprint)
-export const DRAIN_OUT = 17;       // holding out of the zone
+export const GAIN_DRAFT = 5;       // stamina per second in the zone
+export const GAIN_EASE = 4;        // out of the zone and easing off (and in the sprint): fix 6, a dropped rider refills (was 2)
+export const DRAIN_OUT = 35;       // holding out of the zone
 export const DRAIN_SPRINT = 12.5;   // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
-export const TIRED_V = 8;          // ...and a rider on empty bleeds speed down to this (fix 3: every bell lap finishes)
+export const TIRED_V = 10;         // ...and a rider on empty bleeds speed down to this (fix 6: was 8)
 export const FADE = 25;            // m/s^2 of that bleeding
 export const PRESS_COST = 2;      // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
 export const TOUCH_COST = 20;      // stamina lost when wheels touch
@@ -77,6 +78,7 @@ const PACER_STEPS = Math.ceil(LIMIT_MS / STEP_MS) + 120;
 export interface Pacer {
   speed: number[];     // m/s after i steps
   pos: number[];       // back wheel, m, after i steps
+  tow: number[];       // m/s the zone tows an easing rider at after i steps: the pacer's speed less its surges (fix 6)
   surges: Array<{ at: number; delta: number }>; // ms since go
   bellMs: number;      // the first moment the pacer's back wheel is at BELL_M
 }
@@ -103,6 +105,7 @@ export function buildPacer(seed: number): Pacer {
     surges.push({ at, delta });
   }
   const speed = [PACER_V0];
+  const tow = [PACER_V0];
   const pos = [START_GAP];
   let v = PACER_V0;
   let p = START_GAP;
@@ -128,10 +131,11 @@ export function buildPacer(seed: number): Pacer {
     v += Math.max(-PACER_EASE * DT, Math.min(PACER_ACCEL * DT, dv));
     p += v * DT;
     speed.push(v);
+    tow.push(Math.min(v, base));
     pos.push(p);
     if (bellMs < 0 && p >= BELL_M) bellMs = t;
   }
-  const out: Pacer = { speed, pos, surges: applied, bellMs };
+  const out: Pacer = { speed, tow, pos, surges: applied, bellMs };
   cache.set(seed, out);
   return out;
 }
@@ -139,6 +143,7 @@ export function buildPacer(seed: number): Pacer {
 const idx = (pacer: Pacer, ms: number): number => Math.max(0, Math.min(pacer.pos.length - 1, Math.round(ms / STEP_MS)));
 export const pacerPosAt = (pacer: Pacer, ms: number): number => pacer.pos[idx(pacer, ms)]!;
 export const pacerSpeedAt = (pacer: Pacer, ms: number): number => pacer.speed[idx(pacer, ms)]!;
+export const towSpeedAt = (pacer: Pacer, ms: number): number => pacer.tow[idx(pacer, ms)]!;
 
 // The next surge's tell is showing (the puff and the !): from TELL_MS before a surge until TELL_HOLD_MS after it begins.
 export function tellAt(pacer: Pacer, ms: number): boolean {
@@ -217,6 +222,7 @@ export interface Mode {
   act2: boolean;
   pacerPos: number;
   pacerSpeed: number;
+  towSpeed?: number; // the speed an easing rider in the zone is towed at (default: the pacer's)
   grace: boolean;
 }
 export interface RideResult {
@@ -249,11 +255,16 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
     const floor = m.act2 && c.speed <= ACT2_FLOOR; // easing in act two coasts on at 10 m/s, no slower
     a = p * ACCEL * Math.max(0, 1 - c.speed / V_MAX) - (floor ? 0 : (inZone ? DRAG_DRAFT : DRAG) * c.speed);
   }
-  const settling = inZone && !m.act2 && !(want && c.legs) && c.speed > m.pacerSpeed && p < 1;
+  // the tow (fix 6): an easing rider in the zone is carried at the pacer's speed less its surges, so the green keeps
+  // you through the steady rise and only a surge moves you
+  const tow = m.towSpeed ?? m.pacerSpeed;
+  const towing = inZone && !m.act2 && !(want && c.legs) && p < 1;
+  const settling = towing && c.speed > tow;
   if (settling) a -= ZONE_SETTLE * (1 - p);
+  else if (towing && c.speed < tow) a += TOW_ACCEL * (1 - p);
   const was = c.speed;
   c.speed = Math.max(0, Math.min(V_CLAMP, c.speed + a * DT));
-  if (settling && c.speed < m.pacerSpeed) c.speed = m.pacerSpeed; // you settle behind the bike, not below it
+  if (towing && ((settling && c.speed < tow) || (!settling && was < tow && c.speed > tow))) c.speed = tow; // you settle behind the bike, not below it
   if (m.act2 && !(want && c.legs) && was > ACT2_FLOOR && c.speed < ACT2_FLOOR) c.speed = ACT2_FLOOR;
   c.pos += c.speed * DT;
 
@@ -330,7 +341,7 @@ export function step(s: CyclingState): CyclingEvent[] {
     say(s, 'PACER OFF', 'warn');
     events.push({ kind: 'bell' });
   }
-  const r = ride(s, s.holding, { act2: s.actTwo, pacerPos, pacerSpeed, grace: s.t <= GRACE_MS });
+  const r = ride(s, s.holding, { act2: s.actTwo, pacerPos, pacerSpeed, towSpeed: s.pacer.tow[Math.min(s.step, s.pacer.tow.length - 1)]!, grace: s.t <= GRACE_MS });
   if (r.touched) {
     if (r.free) say(s, 'TOUCHED: 1 FREE', 'warn');
     else say(s, 'TOUCHED WHEELS', 'bad');

@@ -28,7 +28,7 @@ export const START_X = 180;
 export const RUN_SPEED = 190;
 export const RUN_UP_MS = 400;           // he sets off from standing (the mark, or getting up) and reaches full speed in this long
 export const DRAG_CAP = 450;            // u/s: how fast the runner moves to where the thumb has taken the target
-export const LINE_GAP = 250;            // a new line sets up this far in front of the runner
+export const LINE_GAP = 310;            // a new line sets up this far in front of the runner
 export const TACKLE_R = 22;
 export const DRIVE_BACK = 4 * M;        // 120 u
 export const RECYCLE_MS = 1200;
@@ -61,13 +61,17 @@ export const SCORE_MAX = 50300;         // meta.scoreRange[1]
 // other line is seeded.
 export const FIRST_LINE_AHEAD = 660;     // attack 1's first line sets up this far ahead (brief: 600; 600 gave contact at 2.9 s)
 export const FIRST_SPEED = 150;          // its one defender stands until he commits, then runs at this
-export const COMMIT_DIST = 170;          // a defender commits when he is this far from the runner (about 0.43 s of closing)
+export const COMMIT_TTC = 0.48;           // a defender commits when, at the closing speed, he would reach the runner within this many seconds (fix 4; was 170 u)
+export const COMMIT_BURST_MS = 300;      // at most COMMIT_BURST commits start in any window this long
+export const COMMIT_BURST = 2;
 export const LANE_LEN = 60;              // the red lane a committed defender shows: this long, along his heading
 export const COMMIT_TURN = (120 * Math.PI) / 180; // rad/s once committed
 export const AVG_S = 0.5;                // before he commits a defender aims at where the runner has been on average this long
 export const MIN_GAP = 140;              // ... but no nearer to him than this (a tackle's recycle gives him the time to see it)
 export const LAST_LINE_MIN = 300;        // once he has passed a line, a new one forms only if the try line is this far off
-export const BODY_W = 28;                // defenders in a line keep this far apart side by side (no blobs)
+export const BODY_W = 36;                // defenders in a line keep this far apart side by side (no blobs)
+export const TARGET_PAD = 12;            // the drag target stays this far inside each touchline
+export const TACKLE_RESTART = 60;        // after a tackle the restart is at least this far from a touchline
 export const SIDE_PAD = 16;              // a defender stays wholly inside the touchlines: his centre is this far in
 export const TRY_CLEAR = 90;             // a new line never sets up within this of the try line
 
@@ -83,19 +87,19 @@ export const defendersIn = (attack: number): number => Math.min(MAX_DEFENDERS, a
 
 // Defender speed range by attack (u/s): slow in attack 1, nearer the top of 150 to 210 from attack 3.
 export function speedRange(attack: number): [number, number] {
-  if (attack <= 1) return [176, 184];
-  if (attack === 2) return [172, 184];
-  if (attack === 3) return [210, 220];
-  return [224, 234];
+  if (attack <= 1) return [184, 192];
+  if (attack === 2) return [192, 204];
+  if (attack === 3) return [190, 200];
+  return [204, 214];
 }
 
 // Half the width of the line, about the middle of the pitch: the line closes in each attack, so the gaps are small
 // and a sidestep has to be bigger to get round it (the line's angles tighten).
-export const halfWidthOf = (attack: number): number => [100, 104, 96, 80, 72, 66][Math.min(5, Math.max(0, attack - 1))]!;
+export const halfWidthOf = (attack: number): number => [100, 104, 112, 96, 88, 80][Math.min(5, Math.max(0, attack - 1))]!;
 
 // How far the line is staggered in depth (half the range, u): later lines come at him in waves, so a second defender
 // arrives soon after the first.
-export const depthOf = (attack: number): number => [24, 30, 110, 120, 130, 130][Math.min(5, Math.max(0, attack - 1))]!;
+export const depthOf = (attack: number): number => [24, 30, 80, 90, 100, 100][Math.min(5, Math.max(0, attack - 1))]!;
 
 // How loosely the line is spread: a fraction of the slot width. Tighter (more even, smaller gaps) each attack.
 export function spreadOf(attack: number): number {
@@ -109,7 +113,7 @@ export interface Defender {
   a: number;          // heading in radians: 0 is straight down the pitch at the runner, positive towards +x
   speed: number;      // u/s
   fixed: boolean;     // stands still until he commits (the first line)
-  committed: boolean; // within COMMIT_DIST of the runner: crouching, red chevron, slow turn
+  committed: boolean; // it would reach the runner within COMMIT_TTC: crouching, red chevron, slow turn
   commitAt: number | null;
   passed: boolean;    // the runner is past: it runs on off the bottom and stops mattering
   born: number;       // game time the line formed
@@ -204,6 +208,7 @@ export interface RugbyState {
   touches: number;
   lastEventAt: number;
   redHintDue: number;       // 0 until the first tackle; 1 when the one-off `STEP AWAY FROM THE RED` is due; 2 once it has shown
+  commitTimes: number[];    // when recent commits began (at most COMMIT_BURST in COMMIT_BURST_MS)
   lastTenSaid: boolean;     // LAST 10 SECONDS has been said
   redHintAt: number;        // game time the one-off line began
 }
@@ -214,7 +219,7 @@ export function createState(seed: number): RugbyState {
     x: START_X, y: 0, vx: 0, vxs: 0, vxl: 0, tx: START_X, xs: [START_X], attack: 1, line: 1, tries: 0,
     defenders: [], gone: [], nextId: 1, tackler: null, tackleSide: 1, tackleY: 0, backU: 0, phaseStartY: 0,
     draggedThisPhase: false, everDragged: false, lastDragAt: 0, hint: true, labels: [], moreAt: null,
-    attacks: [{ attack: 1, startedAt: 0, triedAt: null }], tackles: 0, touches: 0, lastEventAt: -1e9, redHintDue: 0, redHintAt: -1e9, lastTenSaid: false,
+    attacks: [{ attack: 1, startedAt: 0, triedAt: null }], tackles: 0, touches: 0, lastEventAt: -1e9, redHintDue: 0, redHintAt: -1e9, lastTenSaid: false, commitTimes: [],
   };
   spawnLine(s);
   return s;
@@ -283,7 +288,7 @@ export const runSpeed = (s: RugbyState): number => RUN_SPEED * Math.max(0, Math.
 // a touchline is lost). The runner goes to the target at up to DRAG_CAP u/s with no easing: a quick swipe is a whole
 // sidestep that lands a moment later, however many steps a slow frame runs, so nothing is dropped.
 export function addDrag(s: RugbyState, dx: number): void {
-  if (s.mode === 'run') s.tx = Math.max(FIELD_L, Math.min(FIELD_R, s.tx + dx));
+  if (s.mode === 'run') s.tx = Math.max(FIELD_L + TARGET_PAD, Math.min(FIELD_R - TARGET_PAD, s.tx + dx));
 }
 
 // ---------------------------------------------------------------- labels
@@ -319,17 +324,36 @@ const wrap = (a: number): number => {
 };
 
 // What a defender knows of the runner.
-export interface Quarry { x: number; y: number; vxl: number; avgX: number; t: number }
+export interface Quarry { x: number; y: number; vxl: number; vy: number; avgX: number; t: number }
 
 // One defender's step. Before he commits he aims at where the runner has been on average over the last 0.5 s (so weaving
-// gains nothing) and turns at up to TURN_RATE. Within COMMIT_DIST of the runner he commits: he crouches, and from then on
+// gains nothing) and turns at up to TURN_RATE. When he would reach the runner within COMMIT_TTC he commits: he crouches, and from then on
 // aims 0.3 s ahead of the runner but turns at only COMMIT_TURN, so a step made then beats him. A defender with the runner
 // behind him keeps his heading. A standing defender (`fixed`) waits until he commits, then runs at his speed.
-export function stepDefender(d: Defender, q: Quarry, dt: number, chase: boolean): void {
-  if (chase && !d.committed && d.y > q.y && Math.hypot(d.x - q.x, d.y - q.y) <= COMMIT_DIST) {
-    d.committed = true;
-    d.commitAt = q.t;
-    d.fixed = false;
+// Seconds until a defender would reach the runner, were he to run straight at him at his speed (the runner closing from the
+// front at his own pace): infinite when he cannot close.
+export function timeToContact(d: Defender, q: Quarry): number {
+  const rx = d.x - q.x;
+  const ry = d.y - q.y;
+  const dist = Math.hypot(rx, ry);
+  if (ry <= 0) return Infinity;
+  const closing = d.speed + (ry / Math.max(1e-6, dist)) * q.vy;
+  return closing > 1 ? Math.max(0, dist - TACKLE_R) / closing : Infinity;
+}
+
+// A gate on commits: the times recent commits began.
+export interface CommitGate { times: number[] }
+
+export function stepDefender(d: Defender, q: Quarry, dt: number, chase: boolean, gate?: CommitGate): void {
+  let hold = false;
+  if (chase && !d.committed && d.y > q.y && timeToContact(d, q) <= COMMIT_TTC) {
+    const recent = gate ? gate.times.filter((tm) => q.t - tm < COMMIT_BURST_MS).length : 0;
+    if (recent < COMMIT_BURST) {
+      d.committed = true;
+      d.commitAt = q.t;
+      d.fixed = false;
+      gate?.times.push(q.t);
+    } else hold = true; // a third commit waits his turn, holding back so he does not arrive first
   }
   if (d.fixed) return;
   if (chase) {
@@ -343,8 +367,9 @@ export function stepDefender(d: Defender, q: Quarry, dt: number, chase: boolean)
       d.a += Math.max(-lim, Math.min(lim, diff));
     }
   }
-  d.x += Math.sin(d.a) * d.speed * dt;
-  d.y -= Math.cos(d.a) * d.speed * dt;
+  const sp = hold ? d.speed * 0.5 : d.speed;
+  d.x += Math.sin(d.a) * sp * dt;
+  d.y -= Math.cos(d.a) * sp * dt;
   d.x = Math.max(FIELD_L + SIDE_PAD, Math.min(FIELD_R - SIDE_PAD, d.x));
 }
 
@@ -372,7 +397,8 @@ function beginRecycle(s: RugbyState, touch: boolean): void {
   s.backU = back;
   s.y = yBefore - back;
   const gained = Math.round((yBefore - s.phaseStartY) / M);
-  if (touch) s.x = Math.max(FIELD_L + TOUCH_RESTART, Math.min(FIELD_R - TOUCH_RESTART, s.x));
+  const pad = touch ? TOUCH_RESTART : TACKLE_RESTART; // away from the line he was tackled on, so he does not meet it again
+  s.x = Math.max(FIELD_L + pad, Math.min(FIELD_R - pad, s.x));
   s.vx = 0;
   s.vxs = 0;
   s.vxl = 0;
@@ -420,7 +446,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
   }
 
   // old lines run on, off the bottom
-  for (const d of s.gone) stepDefender(d, { x: 0, y: 0, vxl: 0, avgX: 0, t: s.t }, dt, false);
+  for (const d of s.gone) stepDefender(d, { x: 0, y: 0, vxl: 0, vy: 0, avgX: 0, t: s.t }, dt, false);
   s.gone = s.gone.filter((d) => d.y > s.y - 400 && d.x > -60 && d.x < 420);
 
   if (s.mode === 'recycle') {
@@ -474,8 +500,11 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
 
   s.xs.push(s.x);
   if (s.xs.length > Math.round(AVG_S * 1000 / STEP_MS)) s.xs.shift();
-  const q: Quarry = { x: s.x, y: s.y, vxl: s.vxl, avgX: s.xs.reduce((a, b) => a + b, 0) / s.xs.length, t: s.t };
-  for (const d of s.defenders) stepDefender(d, q, dt, !d.passed);
+  const q: Quarry = { x: s.x, y: s.y, vxl: s.vxl, avgX: s.xs.reduce((a, b) => a + b, 0) / s.xs.length, vy: runSpeed(s), t: s.t };
+  const gate: CommitGate = { times: s.commitTimes };
+  // those who are nearest to contact first, so a burst's two commits go to the two who are closest
+  for (const d of [...s.defenders].sort((p, r) => timeToContact(p, q) - timeToContact(r, q))) stepDefender(d, q, dt, !d.passed, gate);
+  s.commitTimes = s.commitTimes.filter((tm) => s.t - tm < COMMIT_BURST_MS);
   separate(s.defenders);
 
   // try first: the ball is over the line
