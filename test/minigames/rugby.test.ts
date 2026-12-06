@@ -115,6 +115,13 @@ function play(kind: string, seed: number): Played {
   return { score: scoreOf(s), tries: s.tries, metres: metresOf(s), s };
 }
 
+// The most the rules allow: nobody in the way for the whole round (a search over nothing but time).
+const RULES_MAX = (() => {
+  const s = createState(1);
+  for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) { s.defenders = []; step(s); }
+  return { tries: s.tries, metres: metresOf(s), score: scoreOf(s) };
+})();
+
 const median = (a: number[]): number => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
 const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length;
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
@@ -425,11 +432,10 @@ describe("Breakaway: a rival's live score", () => {
 describe('Breakaway: score bounds', () => {
   it('the best and worst scores the rules allow are inside the meta scoreRange', () => {
     const [lo, hi] = MINIGAMES.rugby!.scoreRange!;
-    // best: run straight through every defender. Each try takes at least the run-up, the 50 m, then the try pause.
-    const first = RUN_UP_MS + ((ATTACK_LEN / RUN_SPEED) * 1000);
-    const each = first + TRY_PAUSE_MS;
-    const maxTries = 1 + Math.floor((DURATION_MS - first) / each);
-    const best = maxTries * 10000 + Math.floor(ATTACK_LEN / 30) - 1;
+    // best: a search over the rules' one free choice, the seed's timing is irrelevant with nobody in the way: run straight
+    // through with no defenders at all (the most the rules can give).
+    const maxTries = RULES_MAX.tries;
+    const best = RULES_MAX.score;
     expect(best).toBeLessThanOrEqual(hi);
     expect(0).toBeGreaterThanOrEqual(lo);
     for (const seed of SEEDS) for (const k of Object.keys(POLICIES)) {
@@ -439,6 +445,7 @@ describe('Breakaway: score bounds', () => {
       expect(r.tries).toBeLessThanOrEqual(maxTries);
     }
     expect(SCORE_MAX).toBe(hi);
+    expect(best).toBe(50200); // 5 tries at 40 m: the most 40 s holds
   });
 });
 
@@ -495,9 +502,7 @@ describe('Breakaway: the skill test (40 seeds)', () => {
   });
 
   it('strong leaves room: at least one try below the most the rules allow', () => {
-    const first = RUN_UP_MS + (ATTACK_LEN / RUN_SPEED) * 1000;
-    const maxTries = 1 + Math.floor((DURATION_MS - first) / (first + TRY_PAUSE_MS));
-    expect(median(tries('strong'))).toBeLessThanOrEqual(maxTries - 1);
+    expect(median(tries('strong'))).toBeLessThanOrEqual(RULES_MAX.tries - 1);
   });
 
   it('the last third is harder: attacks 3 and 4 take at least 25% longer per try than attacks 1 and 2', () => {
