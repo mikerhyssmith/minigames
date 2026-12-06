@@ -317,12 +317,12 @@ function drawMeter(c: C, v: PhoneView): void {
   let word: string | null = null;
   let col: string = PAL.yellow;
   if (v.phase === 'playing') {
-    if (r.mode === 'run') word = 'TAP ON THE BEAT';
+    if (r.mode === 'run') word = offBeat ? null : 'TAP ON THE BEAT'; // the red OFF THE BEAT line says what to do instead
     else if (r.mode === 'wait' && r.falseStart) { word = 'FALSE START: WAIT'; col = PAL.bad; }
     else if (r.mode === 'wait' && t < s.sched[s.k]!.gun) { word = t < s.sched[s.k]!.set ? 'GET READY' : 'WAIT FOR THE GUN'; col = PAL.white; }
     else if (r.mode === 'wait') word = 'TAP NOW!';
   }
-  if (v.hint && !ready && !(v.phase === 'playing' && r.mode === 'wait' && !r.falseStart && t < s.sched[s.k]!.gun)) { word = 'TAP ON THE BEAT'; col = PAL.yellow; }
+  if (v.hint && !ready && !offBeat && !(v.phase === 'playing' && r.mode === 'wait' && !r.falseStart && t < s.sched[s.k]!.gun)) { word = 'TAP ON THE BEAT'; col = PAL.yellow; }
   if (word) text(c, word, BAR_X, METER_TOP + 62, { align: 'left', colour: col, shadow: true });
 }
 
@@ -453,7 +453,11 @@ export function drawPhone(c: C, v: PhoneView): void {
     } else if (r.mode === 'run') {
       // a note about the stride, said once where it happens: FLYING, the gear changes
       if (r.flyEvent && s.t - r.flyAt < 1500 && s.t >= r.flyAt) sub = r.flyEvent === 'on' ? 'FLYING! KEEP IT PERFECT' : 'FLYING LOST';
-      else if (s.t - r.shiftAt < 1200 && s.t >= r.shiftAt) sub = r.shiftDir > 0 ? `SHIFT UP: GEAR ${r.gear + 1}` : 'DOWN A GEAR';
+      else if (s.t - r.shiftAt < 1200 && s.t >= r.shiftAt) {
+        // one banner at a time: a newer MISSED or STUMBLE replaces the shift note at once
+        const fl = s.flash;
+        sub = fl && fl.tone === 'bad' && fl.at > r.shiftAt && s.t - fl.at < 1200 && s.t >= fl.at ? fl.text : r.shiftDir > 0 ? `SHIFT UP: GEAR ${r.gear + 1}` : 'DOWN A GEAR';
+      }
     } else if (r.mode === 'done') {
       if (nextStart !== null) main = `RACE ${s.k + 2} IN ${Math.max(1, Math.ceil((nextStart - s.t) / 1000))}`;
       else main = 'FINAL RESULT';
@@ -465,7 +469,7 @@ export function drawPhone(c: C, v: PhoneView): void {
     for (const lb of s.labels) drawLabel(c, lb, s, s.t);
   } else {
     if (main) callout(c, 90, ROW_A, main, main === 'GO!' ? PAL.good : mainCol);
-    if (sub) prompt(c, 90, ROW_B, sub, sub.startsWith('FLYING!') ? PAL.yellow : sub === 'FLYING LOST' || sub === 'DOWN A GEAR' ? PAL.bad : PAL.white);
+    if (sub) prompt(c, 90, ROW_B, sub, sub.startsWith('FLYING!') ? PAL.yellow : sub === 'FLYING LOST' || sub === 'DOWN A GEAR' || sub === 'MISSED' || sub === 'STUMBLE' ? PAL.bad : PAL.white);
   }
 
   // ---- the HUD and the rival strip (over everything, last)

@@ -252,6 +252,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     world: STAGE_WORLD,
     direction: resultSpec.direction,
     rows,
+    tieWithin: 50, // two race times that read the same to a tenth share a place
     status,
     banner: () => {
       const since = ctx.now() - sched[RACES - 1]!.start;
