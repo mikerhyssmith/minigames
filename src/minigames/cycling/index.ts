@@ -32,6 +32,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
       const dropAt = new Map<string, number>();
       const lastD = new Map<string, number>(); // metres: where each rival was last seen
+      const rivalProj = new Map<string, number>(); // each rival's own projection, from their 'p' message, in 100 ms
       let ownResult: number | null = null;     // from the replay after a reload
       let sent = false;
       let restore: Progress | null = null;     // this rider's own latest 'p' from the replay after a reload
@@ -52,6 +53,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           // A live echo of a message just sent is behind it and must not wind the ride back.
           if (p !== null && (updates === 0 || p.t > s.t + 500) && (restore === null || p.t > restore.t)) restore = p;
         }
+        if (m.from !== ctx.me.id) {
+          const rp = parseProgress(m.data);
+          if (rp !== null) rivalProj.set(m.from, rp.proj);
+        }
         const score = parseResult(m.data);
         if (score === null) return;
         book.push(m);
@@ -65,13 +70,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       // The strip compares like with like: finish times, and for riders still on the road the finish time they are on
       // for. Nobody whose distance is not known shows `--` and ranks last.
       const rows = (): RivalRow[] => {
-        const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
-        const now = kit.phase === 'playing' ? kit.t : 0;
-        const proj = (d: number | undefined): { score: number | null; text: string } => {
-          const ms = d === undefined ? null : projectBell(s.pacer, now, d);
-          // to a tenth of a second: riders on the same pace tie instead of swapping places every frame
-          return ms === null ? { score: null, text: '' } : { score: Math.round(ms / 100) * 100, text: (ms / 1000).toFixed(1) };
-        };
         return ctx.players.map((player) => {
           const r = book.get(player.id);
           let v: { score: number | null; text: string };
@@ -84,8 +82,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             }
           }
           else {
-            const g = poses.get(player.id);
-            v = proj(g ? g.y / 10 : lastD.get(player.id));
+            const rp = rivalProj.get(player.id);
+            const ms = rp === undefined || rp <= 0 ? null : rp * 100;
+            v = ms === null ? { score: null, text: '' } : { score: Math.round(ms / 100) * 100, text: (ms / 1000).toFixed(1) };
           }
           return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: v.score, text: v.text };
         });

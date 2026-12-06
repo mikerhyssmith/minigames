@@ -50,10 +50,16 @@ export function sender({ plan: p, seed }) {
   };
   const pose = (t) => (t < bell ? 0 : dnf && t > bell + 6500 ? 3 : 1);
   let sentResult = false;
+  let lastP = -1;
   return {
     tick(elapsed, say) {
       if (sentResult || elapsed < 0) return;
       say(['g', 0, Math.round(dist(elapsed) * 10), pose(elapsed)], true);
+      // every 2 s the same 'p' message a phone sends, with the bot's planned finish as its projection (0 if it will not finish)
+      if (Math.floor(elapsed / 2000) !== lastP) {
+        lastP = Math.floor(elapsed / 2000);
+        say(['p', Math.round(elapsed), Math.round(dist(elapsed) * 10), 120, 80, elapsed < bell ? 0 : 2, dnf ? 0 : Math.round(p.score / 100)]);
+      }
     },
     finish(say) {
       if (sentResult) return;

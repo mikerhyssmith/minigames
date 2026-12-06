@@ -188,13 +188,14 @@ export interface CyclingState extends Core {
   labels: Label[];
   bellAt: number | null;
   lapSaid: boolean;        // this rider's own `BELL LAP` banner has been shown
+  trail: [number, number][]; // [game ms, stamina] every 100 ms for the last 3 s: the trend the projection reads
 }
 
 export function createState(seed: number): CyclingState {
   return {
     seed, pacer: buildPacer(seed), step: 0, t: 0, holding: false, actTwo: false, zone: false,
     pos: 0, speed: PACER_V0, stamina: STAMINA_MAX, touchedMs: 0, legs: false, power: 0, touches: 0, contactMs: 0,
-    finished: false, score: null, finishedAt: 0, everPressed: false, inputAt: 0, legsAt: -1e9, labels: [], bellAt: null, lapSaid: false,
+    finished: false, score: null, finishedAt: 0, everPressed: false, inputAt: 0, legsAt: -1e9, labels: [], bellAt: null, lapSaid: false, trail: [],
   };
 }
 
@@ -346,6 +347,10 @@ export function step(s: CyclingState): CyclingEvent[] {
   }
   s.zone = !s.actTwo && pacerPos - s.pos >= ZONE_NEAR && pacerPos - s.pos <= ZONE_FAR;
   s.labels = s.labels.filter((l) => s.t - l.at <= LABEL_KEEP_MS);
+  if (s.step % 6 === 0) {
+    s.trail.push([s.t, s.stamina]);
+    while (s.trail.length > 31) s.trail.shift();
+  }
 
   if (s.pos >= RACE_M) {
     const f = (RACE_M - before) / Math.max(1e-9, s.pos - before);
@@ -445,16 +450,19 @@ export interface Progress {
   speed: number;    // dm/s
   stamina: number;
   flags: number;
+  proj: number;     // the sender's projected finish in 100 ms, 0 for none
 }
 export function progressMessage(s: CyclingState): unknown[] {
   const flags = (s.legs ? FLAG_LEGS : 0) | (s.actTwo ? FLAG_ACT_TWO : 0) | (s.touchedMs > 0 ? FLAG_TOUCHED : 0);
-  return [PROGRESS_TAG, Math.round(s.t), Math.round(s.pos * 10), Math.round(s.speed * 10), Math.round(s.stamina), flags];
+  // the last field is this rider's own projection in 100 ms (0: none), so the stage shows what the phone shows
+  const proj = projectOwnMs(s);
+  return [PROGRESS_TAG, Math.round(s.t), Math.round(s.pos * 10), Math.round(s.speed * 10), Math.round(s.stamina), flags, proj === null ? 0 : Math.round(proj / 100)];
 }
 export function parseProgress(data: unknown): Progress | null {
-  if (!Array.isArray(data) || data[0] !== PROGRESS_TAG || data.length !== 6) return null;
-  const [, t, pos, speed, stamina, flags] = data as unknown[];
-  for (const v of [t, pos, speed, stamina, flags]) if (typeof v !== 'number' || !Number.isFinite(v)) return null;
-  return { t: t as number, pos: pos as number, speed: speed as number, stamina: stamina as number, flags: flags as number };
+  if (!Array.isArray(data) || data[0] !== PROGRESS_TAG || data.length !== 7) return null;
+  const [, t, pos, speed, stamina, flags, proj] = data as unknown[];
+  for (const v of [t, pos, speed, stamina, flags, proj]) if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  return { t: t as number, pos: pos as number, speed: speed as number, stamina: stamina as number, flags: flags as number, proj: proj as number };
 }
 // Rebuilds the rider as the message left it, then rides on with no input until the game clock is `toMs`. Returns the
 // events of the steps it took (a finish or the time limit may be among them: the caller sends the result).
@@ -526,7 +534,7 @@ function lastLapTrack(stamina: number, speed: number): number[] {
   let i = 0;
   while (track.length <= LAP_M && i < 3000) {
     if (!go && (sim.pos + reachDistance(sim) >= RACE_M || RACE_M - sim.pos <= GO_AT_M)) go = true;
-    ride(sim, go, m);
+    ride(sim, go && !sim.legs, m); // an empty rider eases (10 m/s) rather than crawl on at 8
     i++;
     while (track.length <= LAP_M && sim.pos >= BELL_M + track.length) track.push(i * STEP_MS);
   }
@@ -539,7 +547,7 @@ export const lastLapMs = (stamina: number, speed: number): number => lastLapTrac
 // the gap to it covered at its speed, plus the last lap by the reach model on the stamina the rider would have at the
 // bell if they drafted from now (stamina + GAIN_DRAFT x the time left, capped at 100; the stage, which cannot see
 // stamina, assumes a full bar). Null when that is past the end of the round.
-export function projectBell(pacer: Pacer, nowMs: number, metres: number, stamina = STAMINA_MAX): number | null {
+export function projectBell(pacer: Pacer, nowMs: number, metres: number, stamina = STAMINA_MAX, rate = GAIN_DRAFT): number | null {
   if (!(nowMs > 0) || !(metres > 0)) return null;
   const v = pacerSpeedAt(pacer, pacer.bellMs);
   if (nowMs >= pacer.bellMs) {
@@ -551,9 +559,20 @@ export function projectBell(pacer: Pacer, nowMs: number, metres: number, stamina
     return Math.round(ms) > LIMIT_MS ? null : Math.round(ms);
   }
   const gap = Math.max(0, pacerPosAt(pacer, nowMs) - metres);
-  const atBell = Math.min(STAMINA_MAX, stamina + (GAIN_DRAFT * (pacer.bellMs - nowMs)) / 1000);
+  const atBell = Math.max(0, Math.min(STAMINA_MAX, stamina + (rate * (pacer.bellMs - nowMs)) / 1000));
   const ms = Math.round(pacer.bellMs + (gap / v) * 1000 + lastLapMs(atBell, v));
   return ms > LIMIT_MS ? null : ms;
+}
+
+// Stamina per second to project with before the bell: the rider's own net rate over the last 3 s, and never a refill
+// while out of the zone. (The brief said to assume GAIN_DRAFT while easing in the zone; a rider who goes in and out of the
+// zone read 37 or 43 by the moment, and the 3 s trend already holds the refill they really get.)
+export function stamRate(s: CyclingState): number {
+  const gap = gapNow(s);
+  const inZone = gap >= ZONE_NEAR && gap <= ZONE_FAR;
+  const a = s.trail[0];
+  const trend = a && s.t > a[0] ? ((s.stamina - a[1]) / (s.t - a[0])) * 1000 : 0;
+  return inZone ? trend : Math.min(0, trend);
 }
 
 // This rider's own projection, from what they have: before the bell as the others are projected; in act two the finish
@@ -561,7 +580,7 @@ export function projectBell(pacer: Pacer, nowMs: number, metres: number, stamina
 // TIRED_V), or null when that does not reach the line before the round ends.
 export function projectOwnMs(s: CyclingState): number | null {
   if (s.finished || !(s.t > 0) || !(s.pos > 0)) return null;
-  if (!s.actTwo) return projectBell(s.pacer, s.t, s.pos, s.stamina);
+  if (!s.actTwo) return projectBell(s.pacer, s.t, s.pos, s.stamina, stamRate(s));
   const sim: Core = { pos: s.pos, speed: s.speed, stamina: s.stamina, touchedMs: 0, legs: s.legs, power: s.power, touches: 1 };
   const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
   const n = Math.ceil((LIMIT_MS - s.t) / STEP_MS);
@@ -582,6 +601,7 @@ export interface StageRowInput {
   d: number;            // metres, from the ghosts (smoothed)
   lastRaw: number | undefined; // newest ghost distance heard, decimetres
   order: number;        // join order: breaks ties between equal projections
+  proj?: number;        // the rider's own projection from their 'p' message, in 100 ms (0 none); undefined: none heard
   pacer?: Pacer;        // the seeded pacer: before the pull-off a rider is projected from it (projectBell)
   idleMs?: number;      // how long the ghost distance has not moved (a rider who stopped has no projection)
 }
@@ -591,8 +611,8 @@ export function stageRow(i: StageRowInput): StageRow {
   const none: StageRow = { score: null, text: '', tentative: false }; // `--`, ranked last
   if (i.t >= LIMIT_MS && i.lastRaw !== undefined) return { score: dnfScore(i.lastRaw / 10), text: 'DNF', tentative: true };
   if ((i.idleMs ?? 0) >= STILL_MS) return none;
-  const ms = i.pacer ? projectBell(i.pacer, i.t, i.d) : projectMs(i.t, i.d);
-  if (ms === null) return none;
+  const ms = i.proj !== undefined ? (i.proj > 0 ? i.proj * 100 : null) : i.pacer ? projectBell(i.pacer, i.t, i.d) : projectMs(i.t, i.d);
+  if (ms === null || ms > LIMIT_MS) return none;
   // a tenth of a second, and the order of joining breaks a tie: equal paces do not swap every frame
   return { score: Math.round(ms / 100) * 100 + Math.max(0, i.order), text: (ms / 1000).toFixed(1), tentative: true };
 }
