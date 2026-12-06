@@ -452,7 +452,9 @@ function drawLabel(c: C, l: Label, now: number): void {
   if (age < 0 || age > 1600) return;
   if (age > 1300 && Math.floor(age / 100) % 2 === 0) return;
   const rise = Math.min(4, Math.floor(age / 100));
-  callout(c, FRONT_X, LABEL_TOP - rise + 2, l.text, TONE[l.tone]);
+  // a long word (TOUCHED: 1 FREE) drops to 1x rather than run off the phone
+  const scale = textWidth(l.text, 2) + 8 > PX_W - 2 ? 1 : 2;
+  callout(c, FRONT_X, LABEL_TOP - rise + (scale === 2 ? 2 : 6), l.text, TONE[l.tone], scale);
 }
 
 function drawEndCard(c: C, v: PhoneView): void {

@@ -218,7 +218,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               if (netsAt < 0) netsAt = t;
             } else if (e.kind === 'finish' || e.kind === 'timeup') {
               kit.progress(Math.min(1, s.d / FINISH_D));
-              kit.finish(e.score); // the kit hands the result in through handIn below, with nothing held back
+              if (!sent) {
+                sent = true; // the final goes out at the line, before the kit's own hand-in (which then sends nothing more)
+                kit.send(resultMessage(e.score));
+              }
+              kit.finish(e.score);
               return;
             }
           }
@@ -259,7 +263,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             tuckNote: playing && tuckAt >= 0 && f.t - tuckAt < NOTE_MS,
             netNote: playing && netsAt >= 0 && f.t - netsAt < NOTE_MS,
             finalGates: finalAt >= 0 && f.t - finalAt < FINAL_MS,
-            par: true, parText: (PAR_MS / 1000).toFixed(1),
+            par: true, parGhost: ctx.players.length <= 1, readyMs: f.readyMs, parText: (PAR_MS / 1000).toFixed(1),
           });
         },
 

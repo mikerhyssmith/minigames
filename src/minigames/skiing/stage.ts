@@ -8,7 +8,7 @@ import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow 
 import { PAL, drawCharacter, line, nameTag, panel, rect, shadow, teamRamp, text, textWidth } from '../pixel';
 import { SKIER_Y, drawGate, drawNets, drawSnow } from './draw';
 import {
-  DNF_BASE, boardText, FINAL_GATE, FINISH_D, GATES, MISS_MS, buildCourse, parseMiss, parseResult, poseView, projectMs, resultSpec,
+  DNF_BASE, boardText, FINAL_GATE, FINISH_D, GATES, MISS_MS, buildCourse, snapTies, parseMiss, parseResult, poseView, projectMs, resultSpec,
 } from './logic';
 
 declare global {
@@ -85,8 +85,15 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       const ms = projectMs(Math.max(0, t), k.d, k.missed);
       return { k, score: ms, text: '', done: false };
     });
-    const texts = boardText(scores.map((x) => ({ score: x.score, done: x.done })));
-    return scores.map((x, i) => ({
+    // Skiers within 50 ms of each other are tied: the one that holds the time (the lowest score) is listed first, so the
+    // board reads `1 Ben 29.67` then `=1 Dev +0.00`, never the gap above the time.
+    const snapped = snapTies(scores.map((x) => ({ score: x.score })), 50).map((x) => x.score);
+    const order = scores
+      .map((x, i) => ({ x, i, key: snapped[i] ?? Infinity }))
+      .sort((p, q) => p.key - q.key || (p.x.score ?? Infinity) - (q.x.score ?? Infinity) || p.i - q.i)
+      .map((p) => p.x);
+    const texts = boardText(order.map((x) => ({ score: x.score, done: x.done })));
+    return order.map((x, i) => ({
       id: x.k.id, name: x.k.player.name, colour: x.k.player.colour, character: x.k.player.character, score: x.score, text: texts[i]!,
       ...(x.done ? {} : { tentative: true }),
     }));

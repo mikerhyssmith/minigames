@@ -13,7 +13,7 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook } from '../../src/minigames/kit/sports';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import type { RivalRow } from '../../src/minigames/kit/sports';
-import { HEAD_TOP, NOTE_Y, TOP, SKIER_Y, labelBoxes, skierBox, stripPartsFor, xPx, yPx } from '../../src/minigames/skiing/draw';
+import { DEMO_MS, HEAD_TOP, NOTE_Y, driftDemo, TOP, SKIER_Y, labelBoxes, skierBox, stripPartsFor, xPx, yPx } from '../../src/minigames/skiing/draw';
 import {
   CARVE_DECEL, DNF_BASE, DURATION_MS, FINISH_D, FIRST_GATE_D, FIXED_GATES, GAP, GATES, GATE_SPACING, LAT_ACCEL, LAT_BRAKE, LAT_V, MISS_MS,
   NET_CUT, NET_FALL_MS, NET_L, NET_R, OFFSET_MAX, OFFSET_MIN, PAR_MS, PUSH_MS, SCORE_MAX, SCORE_MIN, START_X, STEP_MS, STRONG, TUCK_ACCEL,
@@ -50,7 +50,7 @@ describe('the course', () => {
     expect(g[GATES - 1]!.d).toBeLessThan(FINISH_D);
   });
 
-  it('has the same wide gates 1 to 4 on every seed (T3), gates 5 to 8 wide and offset 65 to 75 (the teaching turns), then 120 u gaps that alternate sides', () => {
+  it('has the same wide gates 1 to 4 on every seed (T3), gates 5 to 8 wide and offset 85 to 89 (the teaching turns), then 120 u gaps that alternate sides', () => {
     const base = buildCourse(1);
     for (let seed = 1; seed <= 60; seed++) {
       const g = buildCourse(seed);
@@ -63,8 +63,8 @@ describe('the course', () => {
         expect(g[i]!.gap).toBe(i < WIDE_GATES ? WIDE_GAP : GAP); // gates 1 to 8: 140 u
         const off = g[i]!.cx - START_X;
         if (i < WIDE_GATES) {
-          expect(Math.abs(off)).toBeGreaterThanOrEqual(65); // skiing straight misses them
-          expect(Math.abs(off)).toBeLessThanOrEqual(75);
+          expect(Math.abs(off)).toBeGreaterThanOrEqual(85); // skiing straight misses them (70 u half-gap + 4 u tolerance)
+          expect(Math.abs(off)).toBeLessThanOrEqual(89); // 90 would put the gate's edge on the nets
         } else {
           expect(Math.abs(off)).toBeGreaterThanOrEqual(OFFSET_MIN);
           expect(Math.abs(off)).toBeLessThanOrEqual(OFFSET_MAX);
@@ -267,7 +267,7 @@ describe('the skier model', () => {
 
   it('scores a finisher above every non-finisher', () => {
     expect(DURATION_MS + GATES * MISS_MS).toBeLessThan(DNF_BASE);
-    expect(resultText(31420)).toBe('31.4');
+    expect(resultText(31420)).toBe('31.42');
     expect(resultText(DNF_BASE + 5000)).toBe('DNF');
   });
 
@@ -377,7 +377,7 @@ describe('results on the channel', () => {
     book.push(msg('b', ['f', DNF_BASE + 3000]));
     book.push(msg('c', ['f', 29990]));
     book.push(msg('c', ['x', 3]));
-    expect(book.get('a')).toMatchObject({ score: 31420, text: '31.4' });
+    expect(book.get('a')).toMatchObject({ score: 31420, text: '31.42' });
     expect(book.get('b')).toMatchObject({ text: 'DNF' });
     expect(book.standings().map((r) => r.player.id)).toEqual(['c', 'a', 'b']);
     const empty = new ResultBook(players, resultSpec);
@@ -399,6 +399,66 @@ describe('results on the channel', () => {
     expect(b - a).toBe(2 * MISS_MS);
     expect(projectMs(10000, 5000, 0)!).toBeLessThan(a);
     expect(gapText(840)).toBe('0.84s');
+  });
+});
+
+describe('polish 3', () => {
+  it('needs a steer on gates 5 to 8: an idle skier misses each of them on all 40 seeds', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const sk = createState(seed);
+      for (let i = 0; i < 60 * 30 && sk.next < 9; i++) step(sk);
+      for (const n of [5, 6, 7, 8]) expect(sk.missedGates, `seed ${seed} gate ${n}`).toContain(n);
+    }
+  });
+
+  it('shows TURN from the previous gate to 50 u before the next, never while a finger is down, on the side of the gate', () => {
+    const gates = buildCourse(9);
+    const g = gates[4]!; // gate 5: offset 85 or more
+    const sk = createState(9);
+    let first = -1;
+    let last = -1;
+    for (let i = 0; i < 60 * 12; i++) {
+      step(sk);
+      const p = turnPrompt(sk, sk.gates, 0);
+      if (sk.next === 4 && p !== 0) {
+        if (first < 0) first = sk.d;
+        last = sk.d;
+        expect(p).toBe(g.cx > START_X ? 1 : -1);
+        expect(turnPrompt(sk, sk.gates, 1)).toBe(0); // a finger is down: silent, whichever way
+        expect(turnPrompt(sk, sk.gates, -1)).toBe(0);
+      }
+    }
+    expect(first).toBeGreaterThanOrEqual(gates[3]!.d - 20);
+    expect(first).toBeLessThan(gates[3]!.d + 60); // as the skier crosses the previous gate: 300 u, about 550 ms, ahead of the next
+    expect(g.d - last).toBeGreaterThanOrEqual(50);
+  });
+
+  it('loops a 1 s drift demo: carve 0.3 s, let go, drift on past the release mark, alternating sides', () => {
+    expect(DEMO_MS).toBe(1000);
+    const a = driftDemo(100);
+    expect(a.hold).toBe(true);
+    expect(a.release).toBeNull();
+    const b = driftDemo(310);
+    expect(b.hold).toBe(false);
+    expect(Math.abs(b.release!)).toBeGreaterThan(0);
+    const c = driftDemo(900);
+    expect(Math.abs(c.dx)).toBeGreaterThan(Math.abs(b.release!) + 20); // it drifted on
+    expect(driftDemo(1100).side).toBe(-1);
+    expect(driftDemo(2100).side).toBe(1);
+    expect(driftDemo(0).dx).toBe(0);
+  });
+
+  it('keeps MISSED +2s clear of a rival ghost and a gap under FINAL GATES', () => {
+    const s = createState(3);
+    s.labels = [{ text: 'MISSED +2s', tone: 'bad', at: 1000 }];
+    const plain = labelBoxes(s, 1100)[0]!;
+    const ghost = { x: plain.x + 4, y: plain.y + 2, w: 28, h: 33 };
+    const moved = labelBoxes(s, 1100, undefined, [ghost])[0]!;
+    expect(moved.x + moved.w <= ghost.x || moved.x >= ghost.x + ghost.w).toBe(true);
+    const under = labelBoxes(s, 1100, undefined, [], true)[0]!;
+    expect(under.y).toBeGreaterThan(plain.y);
+    expect(under.y + under.h).toBeLessThan(HEAD_TOP);
+    expect(plain.y).toBeGreaterThanOrEqual(TOP + 3 + 21); // FINAL GATES is TOP + 3 high 21: the label starts under it
   });
 });
 

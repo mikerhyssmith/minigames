@@ -24,8 +24,8 @@ export const GAP = 120;            // every later gate
 export const FIXED_GATES = 4;
 export const WIDE_GATES = 8;       // gates 1 to 8 have the wide gap
 export const TEACH_GATES = 8;      // gates 5 to 8 are the teaching turns: wide, but offset TEACH_MIN to TEACH_MAX, so straight misses
-export const TEACH_MIN = 65;
-export const TEACH_MAX = 75;
+export const TEACH_MIN = 85;       // polish 3: at 65 to 75 u an idle skier (x 180, half-gap 70 + 4 u tolerance) still passed them
+export const TEACH_MAX = 89;       // not 95: a 140 u gap at 180 + 90 u would reach the nets (340): every gate stays clear of them
 export const EASY_OFFSET = 50;       // from gate 9 the offsets grow from here to OFFSET_MAX
 export const SMOOTH_FROM = 26;     // from this gate the offset changes by at most SMOOTH_STEP u a gate (no jump into the last eight)
 export const SMOOTH_STEP = 10;
@@ -36,7 +36,7 @@ export const OFFSET_MAX = 84;
 const FIXED_CENTRES = [210, 140, 225, 125]; // gates 1 to 4 (offsets 30, 40, 45, 55: they alternate)
 
 export const DURATION_MS = 45000;  // meta.durationMs (test/minigames/skiing.test.ts checks)
-export const PAR_MS = 43000;       // meta.par: the weak person's median (the test checks they agree)
+export const PAR_MS = 44000;       // meta.par: the weak person's median (the test checks they agree)
 export const STEP_MS = 1000 / 60;  // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 
@@ -370,16 +370,20 @@ export function turnNow(s: Core, gates: Gate[], hold: Hold): Hold {
   return 0;
 }
 
-// The turn prompt comes TURN_LEAD_MS before the last moment a turn would still make the gate: it fires when turnNow says so
-// now, or would say so after the skier has carried on as it is for that long.
-export const TURN_LEAD_MS = 300;
+// The turn prompt: from the moment the skier crosses the previous gate (gate 1: from 450 u before it) until 50 u before the
+// next one, while it is not touching the screen and carrying on as it is would miss that gate (with a little room): the side
+// the gate is on. It never speaks while a finger is down (so it cannot point away from the turn you are making).
+export const TURN_FIRST_U = 450;
+export const TURN_LAST_U = 50;
 export function turnPrompt(s: Core, gates: Gate[], hold: Hold): Hold {
-  const now = turnNow(s, gates, hold);
-  if (now !== 0) return now;
-  const future = copyCore(s);
-  for (let i = 0; i < Math.round(TURN_LEAD_MS / STEP_MS); i++) advance(future, hold, gates);
-  if (future.next !== s.next) return 0; // the gate will be crossed by then
-  return turnNow(future, gates, hold);
+  const g = gates[s.next];
+  if (!g || hold !== 0 || s.step * STEP_MS < 1500) return 0;
+  const from = s.next === 0 ? g.d - TURN_FIRST_U : gates[s.next - 1]!.d - 20;
+  if (s.d < from || g.d - s.d < TURN_LAST_U) return 0;
+  const keep = xAtGate(s, 0, gates, s.next);
+  if (keep === null) return 0;
+  if (Math.abs(keep - g.cx) <= g.gap / 2 - WARN_MARGIN) return 0;
+  return keep < g.cx ? 1 : -1;
 }
 
 // NETS AHEAD: within NET_WARN_U of a net and heading for it (carving towards it, or already drifting that way); the side of
@@ -490,7 +494,7 @@ export function parseMiss(data: unknown): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= GATES ? v : null;
 }
 
-export const resultText = (score: number): string => (score >= DNF_BASE ? 'DNF' : (score / 1000).toFixed(1));
+export const resultText = (score: number): string => (score >= DNF_BASE ? 'DNF' : (score / 1000).toFixed(2));
 
 export const resultSpec: ResultSpec = {
   direction: 'lower-wins',
