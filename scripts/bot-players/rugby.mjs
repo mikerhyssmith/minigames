@@ -1,11 +1,12 @@
 // rugby: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
-// A bot runs attacks of 50 m: it says where it is (['g', x, metres-to-the-line in units, pose code], volatile), says a
+// A bot runs attacks of 40 m: it says where it is (['g', x, metres-to-the-line in units, pose code], volatile), says a
 // result when it scores a try (['r', tries, metres, total, attack, line, y, x, final?], the message src/minigames/rugby/logic.ts
 // builds) and a final result at time-up. Self-contained: the few constants mirror logic.ts (ATTACK_LEN, metres are
-// 50 per try plus the ground made in the attack in hand, 30 u to the metre, pose codes carryRun = 1, sidestepLeft = 2,
+// 40 per try plus the ground made in the attack in hand, 30 u to the metre, pose codes carryRun = 1, sidestepLeft = 2,
 // sidestepRight = 3, tackled = 4, tryDive = 6, cheer = 7).
 
-const ATTACK_LEN = 1500;
+const ATTACK_LEN = 1200;
+const TRY_M = 40; // metres a try is worth (ATTACK_LEN / 30)
 const M = 30;
 
 // A small seeded generator so the plan and the sender agree without sharing state.
@@ -18,9 +19,9 @@ function lcg(seed) {
 
 export function plan(durationMs, { rand, randInt }) {
   const r = rand();
-  const tries = r < 0.1 ? 0 : r < 0.35 ? 1 : r < 0.7 ? 2 : r < 0.95 ? 3 : 4;
-  const extra = randInt(0, 44); // net metres into the attack in hand
-  const score = tries * 10000 + tries * 50 + extra;
+  const tries = r < 0.08 ? 0 : r < 0.25 ? 1 : r < 0.55 ? 2 : r < 0.85 ? 3 : r < 0.97 ? 4 : 5;
+  const extra = randInt(0, 34); // net metres into the attack in hand
+  const score = tries * 10000 + tries * TRY_M + extra;
   return { at: durationMs + randInt(0, 80), score, progress: 1, tries, extra };
 }
 
@@ -30,10 +31,10 @@ export function sender({ plan: p, seed, durationMs, me }) {
   rand(); rand();
   const total = durationMs ?? 40000;
   const tries = p.tries ?? Math.floor(p.score / 10000);
-  const extra = p.extra ?? Math.max(0, (p.score % 10000) - tries * 50);
+  const extra = p.extra ?? Math.max(0, (p.score % 10000) - tries * TRY_M);
   const lag = 1500 + rand() * 1500; // the first set-off
   // each attack takes about the same time, with a share of tackles on the way (the runner steps back now and then)
-  const period = tries > 0 ? (total - 3000 - lag) / (tries + extra / 50) : total;
+  const period = tries > 0 ? (total - 3000 - lag) / (tries + extra / TRY_M) : total;
   const phase = rand() * 6;
   // each bot's try times come from its own generator, spread over the round (min 6 s apart), so twelve bots do not bunch
   const triesAt = [];
@@ -48,7 +49,7 @@ export function sender({ plan: p, seed, durationMs, me }) {
     let k = 0;
     while (k < tries && t >= triesAt[k]) k++;
     const start = k === 0 ? lag : triesAt[k - 1] + 1500;
-    const end = k < tries ? triesAt[k] : start + period * (extra / 50);
+    const end = k < tries ? triesAt[k] : start + period * (extra / TRY_M);
     const u = t < start ? 0 : Math.min(1, (t - start) / Math.max(1, end - start));
     const y = k < tries ? u * ATTACK_LEN : u * extra * M;
     const saw = Math.sin(t / 700 + phase) > 0.97 ? 1 : 0;
@@ -64,7 +65,7 @@ export function sender({ plan: p, seed, durationMs, me }) {
       for (let k = 0; k < tries; k++) {
         if (elapsed >= triesAt[k] && !sent.has(k)) {
           sent.add(k);
-          const metres = (k + 1) * 50;
+          const metres = (k + 1) * TRY_M;
           say(['r', k + 1, metres, (k + 1) * 10000 + metres, k + 2, 1, 0, 180]);
         }
       }
@@ -75,7 +76,7 @@ export function sender({ plan: p, seed, durationMs, me }) {
     finish(say) {
       if (ended) return;
       ended = true;
-      const metres = tries * 50 + extra;
+      const metres = tries * TRY_M + extra;
       say(['r', tries, metres, tries * 10000 + metres, tries + 1, 1, extra * M, 180, 1]);
     },
     result() {
