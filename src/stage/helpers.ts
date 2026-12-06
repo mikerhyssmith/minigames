@@ -38,13 +38,20 @@ export function qrPath(text: string): { size: number; path: string } {
   return { size: n + quiet * 2, path };
 }
 
-// Countdown is 4 s long: "Ready?", 3, 2, 1, then GO at goAt.
+// Countdown is 4 s long: "Ready?", 3, 2, 1, then GO at goAt. 'GO!' here names the moment; the screens
+// show the game's own word in its place when it has one (meta.goWord).
 export function countdownLabel(msUntilGo: number): string {
   if (msUntilGo > 3000) return 'Ready?';
   if (msUntilGo > 2000) return '3';
   if (msUntilGo > 1000) return '2';
   if (msUntilGo > 0) return '1';
   return 'GO!';
+}
+
+// The size of the word that ends the countdown: `base` for the three characters of GO!, less for a
+// longer word so it takes the same width.
+export function goScale(base: number, goWord: string): number {
+  return Math.max(4, Math.round((base * 3) / Math.max(3, Array.from(goWord).length)));
 }
 
 export const GO_FLASH_MS = 900;

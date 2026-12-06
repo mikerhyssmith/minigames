@@ -5,7 +5,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { GameChannel } from '../client/gamechannel';
-import { MINIGAMES, formatScore } from '../minigames/meta';
+import { GO_WORD, MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
 import { GESTURE_CAPTIONS, PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
 import type { StageViewInstance } from '../minigames/types';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
@@ -14,7 +14,7 @@ import { CharacterSprite } from '../ui/character';
 import { GestureHint } from '../ui/gesture';
 import { PixelText } from '../ui/pixel-text';
 import {
-  AWARDS_AT, AWARD_GAP_MS, COUNT_AT, COUNT_MS, FINALE_AWARDS_AT, GO_FLASH_MS, MOVE_AT, MOVE_MS, awardsShown, clamp01,
+  AWARDS_AT, AWARD_GAP_MS, COUNT_AT, COUNT_MS, FINALE_AWARDS_AT, GO_FLASH_MS, MOVE_AT, MOVE_MS, awardsShown, clamp01, goScale,
   countdownLabel, easeOutCubic, isOut, joinNames, nameMap, noteSubmissions, podiumGroups, podiumLayout, podiumTimes, qrPath, revealTimes,
   sortResults, sortStandings, timerFraction, winnerResults,
   joinUrl,
@@ -241,14 +241,17 @@ export function Countdown({ state, beat }: { state: RoomState; beat: BeatOf<'cou
   // Each number lands big and settles in two steps; the step comes from the clock.
   const since = label === 'Ready?' ? 999 : label === 'GO!' ? now - beat.goAt : 1000 - (((msLeft % 1000) + 1000) % 1000);
   const kick = since < 60 ? 2 : since < 120 ? 1 : 0;
-  const scale = (label === 'Ready?' ? 6 : label === 'GO!' ? 11 : 10) + kick;
-  const colour = label === 'GO!' ? PAL.good : label === 'Ready?' ? PAL.white : PAL.yellow;
+  // The countdown ends on GO!, or on the game's own word (meta.goWord): white, since it is not a go.
+  const goWord = goWordOf(beat.game);
+  const shown = label === 'GO!' ? goWord : label;
+  const scale = (label === 'Ready?' ? 6 : label === 'GO!' ? goScale(11, goWord) : 10) + kick;
+  const colour = label === 'GO!' ? (goWord === GO_WORD ? PAL.good : PAL.white) : label === 'Ready?' ? PAL.white : PAL.yellow;
   const roster = state.roundPlayers.flatMap((id) => state.players.filter((p) => p.id === id));
   return (
     <div class="screen centered countdown">
       <div class="pill"><PixelText text={meta?.title ?? beat.game} colour={PAL.yellow} /></div>
       <div class={label === 'GO!' ? 'giant go' : label === 'Ready?' ? 'giant ready' : 'giant'} key={label}>
-        <PixelText text={label} scale={scale} colour={colour} shadow />
+        {shown !== '' && <PixelText text={shown} scale={scale} colour={colour} shadow />}
       </div>
       <div class="heads">{roster.map((p) => <Head key={p.id} p={p} />)}</div>
     </div>
@@ -340,9 +343,14 @@ export function Live({ state, beat, progress, channel }: { state: RoomState; bea
           </div>
         )}
       </div>
-      {now - beat.goAt < GO_FLASH_MS && now >= beat.goAt - 100 && (
+      {now - beat.goAt < GO_FLASH_MS && now >= beat.goAt - 100 && goWordOf(beat.game) !== '' && (
         <div class="go-flash">
-          <PixelText text="GO!" scale={now - beat.goAt < 120 ? 20 : now - beat.goAt < 240 ? 16 : 14} colour={PAL.good} shadow />
+          <PixelText
+            text={goWordOf(beat.game)}
+            scale={goScale(now - beat.goAt < 120 ? 20 : now - beat.goAt < 240 ? 16 : 14, goWordOf(beat.game))}
+            colour={goWordOf(beat.game) === GO_WORD ? PAL.good : PAL.white}
+            shadow
+          />
         </div>
       )}
     </div>

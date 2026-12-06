@@ -37,6 +37,7 @@ describe('the eight sports games', () => {
       expect(m.howTo!.length, id).toBeLessThanOrEqual(30);
       expect(GESTURES).toContain(m.gesture);
       expect(m.par).toBeGreaterThan(0);
+      if (m.goWord) expect(m.goWord, id).toMatch(/^[A-Z!?]{3,6}$/);
     }
     expect(new Set(SPORTS.map((id) => MINIGAMES[id]!.gesture)).size).toBe(8);
   });

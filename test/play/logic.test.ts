@@ -51,6 +51,11 @@ describe('clock helpers', () => {
     expect(countdownLabel(10_000, 10_000)).toBe('GO!');
     expect(countdownLabel(10_000, 10_500)).toBe('GO!');
     expect(countdownLabel(10_000, 10_800)).toBeNull();
+    // a game's own word in place of GO! (meta.goWord), or none at all
+    expect(countdownLabel(10_000, 9_999, 'MARKS')).toBe('1');
+    expect(countdownLabel(10_000, 10_000, 'MARKS')).toBe('MARKS');
+    expect(countdownLabel(10_000, 10_800, 'MARKS')).toBeNull();
+    expect(countdownLabel(10_000, 10_000, '')).toBeNull();
   });
   it('puts the countdown above the picture when there is a strip there, else in its top right corner', () => {
     // 390 x 840 box at 2x: the 180 x 320 picture is 360 x 640 CSS px, 100 CSS px (50 art px) free above it.

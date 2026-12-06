@@ -61,8 +61,9 @@ export function installTouch() {
     down: (id, x, y) => fire('pointerdown', id, x, y),
     move: (id, x, y) => fire('pointermove', id, x, y),
     up: (id, x, y) => fire('pointerup', id, x, y),
-    // "GO!" shows for a moment after go; before it the label is Get ready / 3 / 2 / 1.
-    started: () => !countdown() || countdown().textContent === 'GO!',
+    // "GO!" (or the game's own word, meta.goWord) shows for a moment after go; before it the label
+    // is Get ready / 3 / 2 / 1.
+    started: () => !countdown() || !/^(\d|get ready)$/i.test(countdown().textContent.trim()),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     gone: () => !canvas(), // the game left the screen
   };

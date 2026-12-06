@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  championSpeech, countdownLabel, introSpeech, isOut, joinNames, joinUrl, knockoutSpeech, lastStandingSpeech, leadSpeech, leaderChange, noteSubmissions, podiumGroups, podiumLayout, qrPath, revealTimes,
+  championSpeech, countdownLabel, goScale, introSpeech, isOut, joinNames, joinUrl, knockoutSpeech, lastStandingSpeech, leadSpeech, leaderChange, noteSubmissions, podiumGroups, podiumLayout, qrPath, revealTimes,
   rowSize, sortResults, sortStandings, timerFraction, winnerResults, winsSpeech,
 } from '../../src/stage/helpers';
 import type { RoundResult, Standing } from '../../src/shared/protocol';
@@ -11,6 +11,15 @@ const rr = (playerId: string, place: number, score: number | null = 1): RoundRes
 describe('stage helpers', () => {
   it('maps time to go onto countdown labels', () => {
     expect([3999, 2999, 1999, 999, 0, -100].map(countdownLabel)).toEqual(['Ready?', '3', '2', '1', 'GO!', 'GO!']);
+  });
+
+  it('sizes a longer word than GO! to take the same width', () => {
+    expect(goScale(11, 'GO!')).toBe(11);
+    expect(goScale(20, 'GO!')).toBe(20);
+    expect(goScale(11, 'MARKS')).toBe(7);
+    expect(goScale(14, 'STEADY')).toBe(7);
+    expect(goScale(11, '')).toBe(11);
+    expect(goScale(4, 'STEADY')).toBe(4);
   });
 
   it('drains the timer to the end of the game', () => {

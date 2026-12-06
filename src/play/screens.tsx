@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { CHARACTERS, isCharacterId, type CharacterId } from '../shared/characters';
 import { MAX_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH } from '../shared/constants';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
-import { MINIGAMES, formatScore } from '../minigames/meta';
+import { MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
 import { GESTURE_CAPTIONS, PAL, animLength, drawHead, inkOn, teamRamp, textWidth } from '../minigames/pixel';
 import { CharacterSprite } from '../ui/character';
 import { GestureHint } from '../ui/gesture';
@@ -382,20 +382,20 @@ function TimeBar({ beat, serverNow }: { beat: { goAt: number; durationMs: number
   );
 }
 
-function CountdownOverlay({ goAt, serverNow }: { goAt: number; serverNow: () => number }) {
-  const [label, setLabel] = useState<string | null>(() => countdownLabel(goAt, serverNow()));
+function CountdownOverlay({ goAt, serverNow, goWord }: { goAt: number; serverNow: () => number; goWord: string }) {
+  const [label, setLabel] = useState<string | null>(() => countdownLabel(goAt, serverNow(), goWord));
   const { px } = usePx();
   const box = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<CountdownSpot>({ place: 'above', top: 0, right: 0 });
   useEffect(() => {
     let raf = 0;
     const frame = (): void => {
-      setLabel(countdownLabel(goAt, serverNow()));
+      setLabel(countdownLabel(goAt, serverNow(), goWord));
       raf = requestAnimationFrame(frame);
     };
     frame();
     return () => cancelAnimationFrame(raf);
-  }, [goAt]);
+  }, [goAt, goWord]);
   // The overlay covers the game's box exactly, so the game's picture sits in it as it does in its own canvas.
   useLayoutEffect(() => {
     const el = box.current;
@@ -477,7 +477,7 @@ function Round({ beat, ctx }: { beat: Extract<Beat, { kind: 'countdown' | 'live'
     <div class="round">
       <TimeBar beat={beat} serverNow={ctx.serverNow} />
       {view.mode === 'game' && <GameBox key={`${beat.round}:${beat.goAt}`} round={ctx.round} />}
-      {view.mode === 'game' && view.phase !== 'done' && <CountdownOverlay goAt={beat.goAt} serverNow={ctx.serverNow} />}
+      {view.mode === 'game' && view.phase !== 'done' && <CountdownOverlay goAt={beat.goAt} serverNow={ctx.serverNow} goWord={goWordOf(beat.game)} />}
       {view.mode === 'game' && view.phase === 'loading' && !view.failed && <div class="overlay"><Lines text="Loading..." /></div>}
       {view.mode === 'game' && view.failed && <div class="overlay"><Lines text="Having trouble loading the game..." avail={140} /></div>}
       {view.phase === 'done' && view.mode !== 'none' && (

@@ -23,6 +23,10 @@ export interface MinigameMeta {
   gesture?: Gesture;   // the gesture the intro card and the ready state demonstrate
   par?: number;        // the solo target, in score units
   parked?: boolean;    // never picked at random; an explicit playlist may name it
+  // The word the countdown ends on, on the phones and the stage, in place of GO!: for a game whose
+  // play opens with a wait, where GO! would be a lie (100 Metres: 'MARKS', three seconds before the
+  // gun). Three to six characters, or '' for no word at all.
+  goWord?: string;
   // Optional: the lowest and highest score an honest phone can report. The server clamps results into
   // it, so a modified phone cannot claim an impossible score (docs/netcode.md, "Security").
   scoreRange?: readonly [number, number];
@@ -349,4 +353,10 @@ export function formatScore(gameId: string, score: number): string {
     default:
       return String(score);
   }
+}
+
+// The word a game's countdown ends on (meta.goWord, GO! by default).
+export const GO_WORD = 'GO!';
+export function goWordOf(game: string): string {
+  return MINIGAMES[game]?.goWord ?? GO_WORD;
 }

@@ -2,7 +2,7 @@
 // remembers what it already fired so each cue plays once, and skips cues that
 // are already stale (e.g. after a page refresh in the middle of a beat).
 import type { Audio } from './audio';
-import { MINIGAMES } from '../minigames/meta';
+import { MINIGAMES, goWordOf } from '../minigames/meta';
 import type { RoomState } from '../shared/protocol';
 import {
   AWARDS_AT, AWARD_GAP_MS, FINALE_AWARDS_AT, MOVE_AT, MOVE_MS, championSpeech, countdownLabel, introSpeech, isOut,
@@ -62,7 +62,8 @@ export function createCues(audio: Audio) {
           if (label !== lastCountdown) {
             lastCountdown = label;
             if (label === 'Ready?') audio.sfx('ready');
-            else if (label === 'GO!') audio.sfx('go');
+            // A game with its own word in place of GO! (meta.goWord) has not started yet: a beep, not the go sound.
+            else if (label === 'GO!') audio.sfx(goWordOf(beat.game) === 'GO!' ? 'go' : 'beep');
             else audio.sfx('beep');
           }
           break;

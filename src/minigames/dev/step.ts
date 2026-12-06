@@ -73,9 +73,9 @@ export class VirtualClock {
 }
 
 // What the phone's big countdown says at `now` (src/play/logic.ts, countdownLabel).
-export function stepCountdownLabel(goAt: number, now: number): string | null {
+export function stepCountdownLabel(goAt: number, now: number, goWord = 'GO!'): string | null {
   const remaining = goAt - now;
-  if (remaining <= 0) return remaining > -700 ? 'GO!' : null;
+  if (remaining <= 0) return remaining > -700 && goWord !== '' ? goWord : null;
   if (remaining > 3000) return 'Get ready';
   return String(Math.ceil(remaining / 1000));
 }
@@ -234,7 +234,7 @@ export function startStep(o: StepOptions): StepHandle {
       }
     }
     drawIntro();
-    const label = phase === 'countdown' || (phase === 'playing' && clock.t < goAt + 700) ? stepCountdownLabel(goAt, clock.t) : null;
+    const label = phase === 'countdown' || (phase === 'playing' && clock.t < goAt + 700) ? stepCountdownLabel(goAt, clock.t, meta.goWord) : null;
     overlay.hidden = label === null;
     if (label !== null) {
       overlay.textContent = label;

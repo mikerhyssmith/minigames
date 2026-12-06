@@ -37,11 +37,12 @@ export function makeToken(random: () => number = Math.random, bytes = 16): strin
 }
 
 // What the big overlay shows before GO: null = nothing, 'Get ready' while more
-// than three seconds remain, then 3, 2, 1, and 'GO!' for a moment after goAt.
+// than three seconds remain, then 3, 2, 1, and 'GO!' for a moment after goAt. A game
+// may put its own word in place of GO! (meta.goWord), or '' for none.
 export const GO_SHOWN_MS = 700;
-export function countdownLabel(goAt: number, now: number): string | null {
+export function countdownLabel(goAt: number, now: number, goWord = 'GO!'): string | null {
   const remaining = goAt - now;
-  if (remaining <= 0) return remaining > -GO_SHOWN_MS ? 'GO!' : null;
+  if (remaining <= 0) return remaining > -GO_SHOWN_MS && goWord !== '' ? goWord : null;
   if (remaining > 3000) return 'Get ready';
   return String(Math.ceil(remaining / 1000));
 }
