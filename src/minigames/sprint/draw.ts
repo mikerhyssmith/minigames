@@ -12,7 +12,7 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  CUTOFF_MS, FINAL_BANNER_MS, FORGIVE_STRIDES, FLY_SPEED, GEAR_SPEED, PAR_RACE_MS, POSE, POSE_ANIM, RACES, TOP_GEAR, TRACK_M, WINDOW_PERFECT, beatWindow, gapText,
+  CUTOFF_MS, FINAL_BANNER_MS, FORGIVE_STRIDES, FLY_SPEED, GEAR_SPEED, PAR_RACE_MS, POSE, POSE_ANIM, RACES, TOP_GEAR, TRACK_M, WINDOW_PERFECT, beatWindow, cutoffWarning, gapText,
   type Label, type PoseCode, type RunnerView, type SprintState,
 } from './logic';
 

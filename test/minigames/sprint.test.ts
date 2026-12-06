@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
-import { ResultBook } from '../../src/minigames/kit/sports';
+import { ResultBook, rankRows, type RivalRow } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage } from '../../src/minigames/types';
 import {
   CUTOFF_MS, FALSE_START_MS, FLY_PERFECTS, FLY_PERIOD, FLY_SPEED, GEAR_PERIOD, GEAR_SPEED, MISS_DECAY, PAR_RACE_MS, PAR_TOTAL_MS, RACES,
   RaceBook, SHIFT_HITS, STEP_MS, STUMBLE_FACTOR, TOP_GEAR, WINDOW_MS, buildSchedule, beatWindow, createState, dnfTime, finishMessage,
-  PaceTracker, parDistance, parseFinish, periodOf, press, projectRace, raceAt, restore, resultSpec, runnerView, score, step, windowStart, POSE, START_SPEED,
+  PaceTracker, boardEntry, cutoffWarning, liveScore, parDistance, parseFinish, periodOf, press, projectRace, raceAt, restore, resultSpec, runnerView, score, step, windowStart, POSE, START_SPEED,
   type SprintEvent, type SprintState,
 } from '../../src/minigames/sprint/logic';
 
@@ -991,5 +991,69 @@ describe('projections and labels', () => {
     expect(s.strideCount).toBe(0);
     for (let i = 0; i < 3; i++) press(s, s.race.due!);
     expect(s.strideCount).toBe(3);
+  });
+});
+
+// ---------------------------------------------------------------- the board, the places, the clock
+describe('one quantity per board row', () => {
+  // twelve runners at different paces and different totals before this race, at every frame of a race
+  const runners = Array.from({ length: 12 }, (_, i) => ({ before: (k: number) => k * (9800 + i * 130), pace: 8.4 + (i % 5) * 0.45, delay: 200 + i * 40, end: 10000 + i * 190 }));
+  const rowsAt = (k: number, t: number): RivalRow[] =>
+    runners.map((r, i) => {
+      const sinceGun = t;
+      const d = Math.min(100, Math.max(0, (sinceGun - r.delay) / 1000) * r.pace);
+      const done = d >= 100 ? r.end : null;
+      const e = boardEntry(r.before(k), done, sinceGun, d);
+      return { id: `p${i}`, name: `P${i}`, colour: '#fff', score: e.score, text: e.text, ...(e.tentative ? { tentative: true } : {}) };
+    });
+
+  it('in every frame of every race the rows are in the order of their text, running rows tentative', () => {
+    for (let k = 0; k < RACES; k++) {
+      for (let t = 0; t <= 12000; t += 16) {
+        const ranked = rankRows(rowsAt(k, t), 'lower-wins', 'text');
+        const nums = ranked.map((r) => Number(r.text));
+        for (let i = 1; i < nums.length; i++) expect(nums[i]).toBeGreaterThanOrEqual(nums[i - 1]!);
+        // a tentative row shares a place only with an exactly equal score (everyone on the blocks at the gun), never by text
+        ranked.forEach((r, i) => {
+          if (r.tentative && r.tied) expect(ranked.some((o, j) => j !== i && o.score === r.score)).toBe(true);
+        });
+      }
+    }
+  });
+
+  it('a running row is a projected total (tentative), a finished one the result total, race 1 the race time', () => {
+    expect(boardEntry(18000, null, 3000, 25)).toMatchObject({ tentative: true, text: (liveScore(18000, 3000, 25) / 1000).toFixed(1) });
+    expect(boardEntry(18000, 10213, 11000, 100)).toEqual({ score: 28213, text: '28.2', tentative: false });
+    expect(boardEntry(0, null, 4000, 40).text).toBe((liveScore(0, 4000, 40) / 1000).toFixed(1));
+    expect(boardEntry(null, null, 4000, 40).score).toBeNull();
+  });
+
+  it('race 3 at 3.55 s: no two phones claim a place the TV does not share, and the phone and the TV rank alike', () => {
+    // Ava, Ben, Cleo, Dev: close totals, different distances
+    const rows = (t: number): RivalRow[] => [
+      ['Ava', 19800, 31], ['Ben', 20100, 28], ['Cleo', 20100, 27], ['Dev', 20400, 14],
+    ].map(([n, before, d]) => {
+      const e = boardEntry(before as number, null, t, d as number);
+      return { id: n as string, name: n as string, colour: '#fff', score: e.score, text: e.text, ...(e.tentative ? { tentative: true } : {}) };
+    });
+    const stage = rankRows(rows(3550), 'lower-wins', 'text');
+    const places = stage.map((r) => r.place);
+    expect(new Set(places).size).toBe(places.length); // tentative rows never share a place
+    for (const me of ['Ava', 'Ben', 'Cleo', 'Dev']) {
+      // each phone ranks the same rows the same way
+      expect(rankRows(rows(3550), 'lower-wins', 'text').find((r) => r.id === me)!.place).toBe(stage.find((r) => r.id === me)!.place);
+    }
+    expect(stage.map((r) => r.id)).toEqual(stage.slice().sort((a, b) => a.score! - b.score!).map((r) => r.id));
+  });
+});
+
+describe('CUT-OFF IN', () => {
+  it('is said only when the projected race time is over the cut-off minus a second', () => {
+    expect(cutoffWarning(2500, 10700)).toBe(false); // on course for 10.7 s: no warning
+    expect(cutoffWarning(2500, 11000)).toBe(false);
+    expect(cutoffWarning(2500, 11100)).toBe(true);
+    expect(cutoffWarning(2500, null)).toBe(true);   // nothing to project from this late: say it
+    expect(cutoffWarning(3500, 12500)).toBe(false); // not yet the last 3 s
+    expect(cutoffWarning(0, 12500)).toBe(false);
   });
 });
