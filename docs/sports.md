@@ -534,7 +534,8 @@ sideways, wherever the runner is heading (fix 5; fix 4 committed on the
 runner's current line, so a step sideways into a fresh defender was tackled
 as little as 33 ms after his lane showed). A defender whose lane has shown
 for less than 400 ms cannot tackle: contact then is a bump (`BUMPED`, the
-runner's forward speed halved for 0.4 s), so stepping into a fresh defender
+runner's forward speed halved for 0.4 s, 0.8 s from attack 3 so the last
+third still costs a good player time: fix 8), so stepping into a fresh defender
 still costs, but never without warning. No defender commits in the last
 0.5 s of the round. At most two commits start in any 0.3 s, and chasing
 defenders keep 36 u apart.
