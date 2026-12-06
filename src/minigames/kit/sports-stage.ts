@@ -1,8 +1,8 @@
 // The sports stage view: the game's world on the left, a live leaderboard on the
 // right, all in pixels on the 320 x 180 stage grid (docs/art.md). Everything is a
 // function of ctx.now() and the rows the game gives, so a reloaded stage draws the
-// same picture. A row that changes place is drawn in its new slot at once and wears a mark for
-// a moment (green on the way up, red on the way down): rows never cross or cover each other.
+// same picture. A row is drawn in its slot at once, never between two, so rows do not cross or
+// cover each other; a row whose place changes wears a mark for a moment (green up, red down).
 
 import type { StageContext, StageViewInstance } from '../types';
 import { PAL, createPixelCanvas, rect, panel, text, textWidth, CELL_W, teamRamp } from '../pixel';
@@ -202,9 +202,10 @@ export function mountSportsStage(
   const boardY = MARGIN;
   const boardH = STAGE_H - 2 * MARGIN;
 
-  // Where each row is drawn, for the mark it wears after a change: id -> its slot, how many slots it
-  // rose by (negative: fell) and when.
-  const moves = new Map<string, { slot: number; rise: number; since: number }>();
+  // The place each row shows, for the mark it wears after a change: id -> its place, how many places
+  // it rose by (negative: fell) and when. A row that only changes slot among rows sharing its place
+  // has not moved up or down, and wears nothing.
+  const moves = new Map<string, { place: number | null; rise: number; since: number }>();
 
   const ranked = (): RankedRow[] => rankRows(opts.rows(), opts.direction, opts.tieWithin ?? 0);
 
@@ -245,11 +246,12 @@ export function mountSportsStage(
     const fitOf = new Map(shown.map((r, i) => [r.id, fitted[i]!]));
     for (let i = 0; i < shown.length; i++) {
       const r = shown[i]!;
+      const place = r.score !== null ? r.place : null;
       const m = moves.get(r.id);
-      if (!m) moves.set(r.id, { slot: i, rise: 0, since: now - MARK_MS });
-      else if (m.slot !== i) {
-        m.rise = m.slot - i;
-        m.slot = i;
+      if (!m) moves.set(r.id, { place, rise: 0, since: now - MARK_MS });
+      else if (m.place !== place) {
+        m.rise = m.place !== null && place !== null ? m.place - place : 0;
+        m.place = place;
         m.since = now;
       }
     }
@@ -260,7 +262,7 @@ export function mountSportsStage(
       const lead = has && r.place === 1;
       rect(c, innerX, y, innerW, rowH, lead ? PAL.indigo : PAL.navy);
       const dim = !has;
-      // The mark of a row that has just changed place. now < since: the clock went back (a new round).
+      // The mark of a row whose place has just changed. now < since: the clock went back (a new round).
       const m = moves.get(r.id)!;
       const mark = m.rise !== 0 && now >= m.since && now - m.since < MARK_MS ? (m.rise > 0 ? PAL.good : PAL.bad) : null;
       if (mark) rect(c, innerX, y, 1, rowH, mark);

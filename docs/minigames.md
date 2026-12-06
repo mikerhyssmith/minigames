@@ -489,11 +489,11 @@ dropped before names are cut below three characters.
 t), rows(), direction, status?(), banner?() })` draws the 320 x 180 stage grid:
 your world at the left (clipped, origin at its top-left, `t = ctx.now()`), a live
 leaderboard on the right (up to twelve rows: place, head, name, score text; the
-leader on `indigo`; no result dimmed; a row that changes place is drawn in its
-new slot at once, with a 1 px edge and its place number in `good` on the way up
-or `bad` on the way down for 400 ms: rows never cross or cover each other; rows
-that share a place keep the order the board already shows, so a pack on one
-projection does not shuffle). `status()` is passed through to the stage header; `banner()`
+leader on `indigo`; no result dimmed; a row is drawn in its slot at once, never
+between two, so rows do not cross or cover each other; a row whose place changes
+has a 1 px edge and its place number in `good` on the way up or `bad` on the way
+down for 400 ms; rows that share a place keep the order the board already shows,
+so a pack on one projection does not shuffle). `status()` is passed through to the stage header; `banner()`
 draws `FINAL STONE` and the like at 2x over the world. While mounted,
 `window.__sportsStage = { rows(), status() }`. The returned instance also has
 `rows()`. Rows with the same score share a place, written `=1`. When the score
