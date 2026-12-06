@@ -88,14 +88,14 @@ export const poseCodeOf = (name: PoseName): number => POSES.indexOf(name);
 export const poseName = (code: number): PoseName => POSES[Math.max(0, Math.min(POSES.length - 1, Math.round(code)))]!;
 
 // ---------------------------------------------------------------- the line
-export const defendersIn = (attack: number): number => Math.min(MAX_DEFENDERS, attack + (attack >= 3 ? 2 : 1));
+export const defendersIn = (attack: number): number => Math.min(MAX_DEFENDERS, attack + 1);
 
 // Defender speed range by attack (u/s): slow in attack 1, nearer the top of 150 to 210 from attack 3.
 export function speedRange(attack: number): [number, number] {
   if (attack <= 1) return [176, 184];
-  if (attack === 2) return [182, 192];
-  if (attack === 3) return [240, 250];
-  return [246, 256];
+  if (attack === 2) return [190, 200];
+  if (attack === 3) return [236, 246];
+  return [244, 254];
 }
 
 // Half the width of the line, about the middle of the pitch: the line closes in each attack, so the gaps are small
@@ -104,7 +104,7 @@ export const halfWidthOf = (attack: number): number => [100, 104, 84, 70, 64, 60
 
 // How far the line is staggered in depth (half the range, u): later lines come at him in waves, so a second defender
 // arrives soon after the first.
-export const depthOf = (attack: number): number => [24, 30, 100, 120, 140, 140][Math.min(5, Math.max(0, attack - 1))]!;
+export const depthOf = (attack: number): number => [24, 30, 80, 90, 100, 100][Math.min(5, Math.max(0, attack - 1))]!;
 
 // How loosely the line is spread: a fraction of the slot width. Tighter (more even, smaller gaps) each attack.
 export function spreadOf(attack: number): number {
@@ -118,7 +118,6 @@ export interface Defender {
   a: number;          // heading in radians: 0 is straight down the pitch at the runner, positive towards +x
   speed: number;      // u/s
   fixed: boolean;     // stands still until he commits (the first line)
-  turn?: number;     // committed turn rate (degrees a second); later attacks turn faster
   bumped?: boolean;  // he has bumped the runner already (once each)
   committed: boolean; // it would reach the runner within COMMIT_TTC: crouching, red chevron, slow turn
   commitAt: number | null;
@@ -233,21 +232,17 @@ export function createState(seed: number): RugbyState {
   return s;
 }
 
-// Later attacks set their lines up nearer, so the runner has less time between them.
-export const commitTurnOf = (attack: number): number => (attack <= 2 ? COMMIT_TURN : ((attack === 3 ? 85 : 100) * Math.PI) / 180);
-export const lineGapOf = (attack: number): number => (attack <= 2 ? LINE_GAP : attack === 3 ? 160 : 140);
-
 // A new line of defenders LINE_GAP ahead of the runner, standing set at the moment it forms.
 export function spawnLine(s: RugbyState): void {
   const dist = ATTACK_LEN - s.y;
   // 360 u ahead, but not past the line: nearer the line than that a line sets up TRY_CLEAR short of it, and never closer to
   // him than MIN_GAP, so a runner next to the line has them stand on it
-  const gap = s.attack === 1 && s.line === 1 ? FIRST_LINE_AHEAD : Math.min(lineGapOf(s.attack), Math.max(dist - TRY_CLEAR, MIN_GAP));
+  const gap = s.attack === 1 && s.line === 1 ? FIRST_LINE_AHEAD : Math.min(LINE_GAP, Math.max(dist - TRY_CLEAR, MIN_GAP));
   const base = s.y + gap;
   s.defenders = lineSpecs(s.seed, s.attack, s.line).map((sp) => {
     const y = Math.min(ATTACK_LEN, base + sp.dy);
     const a = sp.fixed ? 0 : Math.atan2(s.x - sp.x, y - s.y);
-    return { id: s.nextId++, x: Math.max(FIELD_L + SIDE_PAD, Math.min(FIELD_R - SIDE_PAD, sp.x)), y, a, speed: sp.speed, fixed: sp.fixed, committed: false, commitAt: null, passed: false, born: s.t, lungeAt: null, turn: commitTurnOf(s.attack) };
+    return { id: s.nextId++, x: Math.max(FIELD_L + SIDE_PAD, Math.min(FIELD_R - SIDE_PAD, sp.x)), y, a, speed: sp.speed, fixed: sp.fixed, committed: false, commitAt: null, passed: false, born: s.t, lungeAt: null };
   });
   s.phaseStartY = s.y;
 }
@@ -402,7 +397,7 @@ export function stepDefender(d: Defender, q: Quarry, dt: number, chase: boolean,
     if (dy > 4) {
       const want = Math.atan2(tx - d.x, dy);
       const diff = wrap(want - d.a);
-      const lim = (d.committed ? (d.turn ?? COMMIT_TURN) : TURN_RATE) * dt;
+      const lim = (d.committed ? COMMIT_TURN : TURN_RATE) * dt;
       d.a += Math.max(-lim, Math.min(lim, diff));
     }
   }
