@@ -527,10 +527,15 @@ turn-rate limit of 200 degrees a second, and chases the runner's position
 0.3 s ahead. That turn limit is the whole skill: a sidestep made late, when
 the defender has committed, beats him; one made early lets him adjust.
 Tackle when a defender's centre is within 22 u of the runner's. A defender
-commits when he would reach the runner within 0.5 s at their closing speed
-(fix 4; 170 u in fix 3 still gave an angled defender only 300 to 350 ms, and
-130 u before that about 330 ms head-on): every angle gets about 450 ms, at
-most two commits start in any 0.3 s, and chasing defenders keep 36 u apart.
+commits when he is 0.45 s from the runner's row and within 160 u of him
+sideways, wherever the runner is heading (fix 5; fix 4 committed on the
+runner's current line, so a step sideways into a fresh defender was tackled
+as little as 33 ms after his lane showed). A defender whose lane has shown
+for less than 400 ms cannot tackle: contact then is a bump (`BUMPED`, the
+runner's forward speed halved for 0.4 s), so stepping into a fresh defender
+still costs, but never without warning. No defender commits in the last
+0.5 s of the round. At most two commits start in any 0.3 s, and chasing
+defenders keep 36 u apart.
 On commit he crouches into `tackleLunge`, his chevron turns red, a red lane
 shows where he dives, and his turn rate drops to 120 degrees a second, so a
 late step away from the lane beats him. The words teach that: the countdown
