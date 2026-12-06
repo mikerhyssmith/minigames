@@ -1400,11 +1400,16 @@ describe('the blow-up (fix 10): legs that run dry under a hold, and a rider who 
     expect(leads.red.length + leads.green.length).toBeGreaterThan(0);
   }, 120000);
 
-  it('every no-legs rider (never pressing, hold-all, hold until LEGS GONE then ease) and every early launcher finishes inside 44 s on all 40 seeds', () => {
+  it('every rider with the phone in hand finishes inside 44 s on 40 of 40 seeds: strong, weak, idle, hold-all, every metronome, spam at 5, 8 and 12 a second, hold / ease / hold again, and launches 2, 3 and 5 s early', () => {
     const kinds: [string, (seed: number) => CyclingState][] = [
+      ['strong', (seed) => run(seed, strongPolicy(seed))],
+      ['weak', (seed) => run(seed, weakPolicy(seed))],
       ['never pressing', (seed) => run(seed, idlePolicy)],
       ['hold-all', (seed) => run(seed, holdAllPolicy)],
+      ...[200, 300, 400, 500].map((on): [string, (seed: number) => CyclingState] => [`metronome ${on}/1000`, (seed) => run(seed, metroPolicy(on))]),
+      ...[5, 8, 12].map((hz): [string, (seed: number) => CyclingState] => [`spam ${hz}/s`, (seed) => run(seed, spamPolicy(hz))]),
       ['hold until LEGS GONE, then ease for good', (seed) => { let gone = false; return run(seed, (s) => { if (s.legs && s.actTwo) gone = true; return !gone; }); }],
+      ['hold / ease at LEGS GONE / hold again', (seed) => run(seed, (s) => !s.legs)],
       ['launch 2 s early', (seed) => early(seed, -2000)],
       ['launch 3 s early', (seed) => early(seed, -3000)],
       ['launch 5 s early', (seed) => early(seed, -5000)],
@@ -1416,5 +1421,16 @@ describe('the blow-up (fix 10): legs that run dry under a hold, and a rider who 
       log(`keirin: ${name}: median ${median(t)}, slowest ${Math.max(...t)} (seed ${slow}), finishes ${done}/40`);
       expect(done, name).toBe(40);
     }
+  }, 240000);
+
+  it('launching 2 s before GO costs at least 500 ms against launching on GO, on at least 34 of 40 seeds', () => {
+    const d: number[] = [];
+    for (const seed of SEEDS) {
+      const base = early(seed, 0).score!; // launch on the frame GO is first shown
+      d.push(early(seed, -2000).score! - base);
+    }
+    const n = SEEDS.filter((_, i) => d[i]! >= 500).length;
+    log(`keirin: launching 2 s early costs ${median(d)} ms (median), at least 500 ms on ${n}/40 seeds, least ${Math.min(...d)} ms`);
+    expect(n).toBeGreaterThanOrEqual(34);
   }, 120000);
 });
