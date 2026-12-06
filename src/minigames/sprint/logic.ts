@@ -102,8 +102,8 @@ export const dnfTime = (dist: number): number => Math.round(CUTOFF_MS + 150 * Ma
 
 // The par runner (S5): the opponent character in the lane behind yours, 10.0 s a race, from the gun. A smooth
 // start: d = V (t - T0 (1 - e^(-t/T0))), with V chosen so that it is exactly 100 m at PAR_RACE_MS.
-export const PAR_RACE_MS = 10000;
-export const PAR_TOTAL_MS = 30000;
+export const PAR_TOTAL_MS = 31000;                // the weak player's median total (a newcomer who lands three beats in four), rounded to 0.1 s
+export const PAR_RACE_MS = PAR_TOTAL_MS / RACES;  // a third, about 10.3 s
 const PAR_T0 = 1.6;
 const PAR_V = TRACK_M / (PAR_RACE_MS / 1000 - PAR_T0 * (1 - Math.exp(-PAR_RACE_MS / 1000 / PAR_T0)));
 export function parDistance(msSinceGun: number): number {

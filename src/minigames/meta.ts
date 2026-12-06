@@ -282,7 +282,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'On the beat, not faster.',
     gesture: 'tap-rhythm',
-    par: 30000,
+    par: 31000,
     scoreRange: [21000, 83000], // three races of at least 7 s; at most 12000 + 150 * 100 (+500) each
     parked: true,
   },

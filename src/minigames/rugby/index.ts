@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  ATTACK_LEN, DURATION_MS, HINT_RETURN_MS, STEP_MS, addDrag, createState, dLineOf, liveScore, metresOf, parseProgress, parseResult, poseCodeOf, progressMessage, restoreTarget, PROGRESS_EVERY_MS,
+  ATTACK_LEN, DURATION_MS, HINT_RETURN_MS, STEP_MS, addDrag, createState, dLineOf, liveScore, metresOf, parseProgress, parseResult, rivalRise, rivalSpot, poseCodeOf, progressMessage, restoreTarget, PROGRESS_EVERY_MS,
   poseOf, resultMessage, shortText, totalGround, resultSpec, restoreFromResult, runSpeed, scoreOf, step, type ParsedResult,
 } from './logic';
 
@@ -122,11 +122,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const code = g?.s ?? k.code;
           const tries = k.r?.tries ?? 0;
           const total = totalGround(tries, dLine);
-          const ahead = total - myTotal;
-          const gap = ahead <= 0 ? '' : ahead >= ATTACK_LEN ? `+${Math.floor(ahead / ATTACK_LEN)} TRY` : `+${Math.max(1, Math.round(ahead / 30))} m`;
+          const { gap } = rivalSpot(s.tries, myTotal, tries, total);
           return { player, x, dLine, tries, total, gap, code, poseT: Math.max(0, now - k.codeAt), kind: 'marker' as const, near: 99 };
         });
-        const feet = (v: RivalView): number => 235 - (myTotal - v.total) / 2;
+        const feet = (v: RivalView): number => 235 - rivalRise(v.total - myTotal);
         const onScreen = views.filter((v) => feet(v) >= TOP_PX + 30 && feet(v) <= BOTTOM_PX);
         onScreen.sort((a, b) => Math.abs(feet(a) - 235) - Math.abs(feet(b) - 235));
         onScreen.forEach((v, i) => {
@@ -185,11 +184,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
         draw(c, f) {
           const clock = ctx.now() + 10000; // runs in the countdown too
-          const idle = f.phase === 'playing' && s.mode === 'run' && f.t - Math.max(s.lastDragAt, s.modeAt) > HINT_RETURN_MS;
-          const hint = f.phase === 'ready' || (f.phase === 'playing' && s.mode === 'run' && (s.hint || idle));
+          const hint = f.phase === 'ready' || (f.phase === 'playing' && s.mode === 'run' && !s.everDragged);
           drawPhone(c, {
             s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(f.phase === 'over' ? f.t + f.overMs : f.t),
-            hint, solo: rivalPlayers.length === 0,
+            hint, solo: rivalPlayers.length === 0, readyMs: f.readyMs,
           });
         },
 

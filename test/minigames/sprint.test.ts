@@ -80,6 +80,12 @@ const steady = (late: number): Policy => (s) => {
   if (r.mode === 'wait') return s.sched[s.k]!.gun + 180;
   return r.due !== null ? r.due + late : null;
 };
+// A press just after every window closes: the late tap, every beat. It must not gain anything.
+const afterWindow = (extra: number): Policy => (s) => {
+  const r = s.race;
+  if (r.mode === 'wait') return s.sched[s.k]!.gun + 180;
+  return r.due !== null ? r.due + beatWindow(r.k) + extra : null;
+};
 const strong = runner(180, 35);
 
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
@@ -90,7 +96,7 @@ describe('100 metres and the rest of the build', () => {
     expect(STEP_MS).toBeCloseTo(KIT_STEP_MS, 9);
     const m = MINIGAMES['sprint']!;
     expect(PAR_TOTAL_MS).toBe(m.par);
-    expect(PAR_TOTAL_MS).toBe(RACES * PAR_RACE_MS);
+    expect(PAR_TOTAL_MS).toBeCloseTo(RACES * PAR_RACE_MS, 6);
     expect(windowStart(RACES - 1) + WINDOW_MS).toBeLessThanOrEqual(m.durationMs);
     expect(formatScore('sprint', 29840)).toBe('29.84s');
     expect(m.scoring).toBe('lower-wins');
@@ -644,6 +650,13 @@ describe('late taps and every way to lose a gear or speed', () => {
     const l = s.labels.find((x) => x.lines[0] === 'NO FINISH');
     expect(l).toBeDefined();
     expect(l!.lines[1]).toMatch(/M SHORT/);
+  });
+
+  it('a masher who always has a press just after each window does not gain: every race is over 12 s', () => {
+    for (const extra of [1, 10, 40, 120]) {
+      const runs = [1, 2, 3, 4, 5].map((sd) => play(sd, afterWindow(extra), sd).s);
+      for (const st of runs) for (let k = 0; k < RACES; k++) expect(st.dnfs[k] || st.times[k]! > 12000 - 1).toBe(true);
+    }
   });
 
   it('a player 40 ms late on average does not lose more than one 40 ms early', () => {

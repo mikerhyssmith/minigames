@@ -204,6 +204,7 @@ export interface RugbyState {
   touches: number;
   lastEventAt: number;
   redHintDue: number;       // 0 until the first tackle; 1 when the one-off `STEP AWAY FROM THE RED` is due; 2 once it has shown
+  lastTenSaid: boolean;     // LAST 10 SECONDS has been said
   redHintAt: number;        // game time the one-off line began
 }
 
@@ -213,7 +214,7 @@ export function createState(seed: number): RugbyState {
     x: START_X, y: 0, vx: 0, vxs: 0, vxl: 0, tx: START_X, xs: [START_X], attack: 1, line: 1, tries: 0,
     defenders: [], gone: [], nextId: 1, tackler: null, tackleSide: 1, tackleY: 0, backU: 0, phaseStartY: 0,
     draggedThisPhase: false, everDragged: false, lastDragAt: 0, hint: true, labels: [], moreAt: null,
-    attacks: [{ attack: 1, startedAt: 0, triedAt: null }], tackles: 0, touches: 0, lastEventAt: -1e9, redHintDue: 0, redHintAt: -1e9,
+    attacks: [{ attack: 1, startedAt: 0, triedAt: null }], tackles: 0, touches: 0, lastEventAt: -1e9, redHintDue: 0, redHintAt: -1e9, lastTenSaid: false,
   };
   spawnLine(s);
   return s;
@@ -243,6 +244,18 @@ export const dLineOf = (s: RugbyState): number => (s.mode === 'try' ? 0 : Math.m
 // The ground made altogether, in units: a whole attack for every try and then how far up the one in hand. Rivals are
 // placed by this, so someone with more tries is never drawn behind you. A runner at 0 is in the pause after a try (counted).
 export const totalGround = (tries: number, dLine: number): number => tries * ATTACK_LEN + (dLine <= 0 ? 0 : ATTACK_LEN - dLine);
+// Where a rival stands against you: how much ground ahead (negative: behind) and the words for it. Both runners are
+// placed by total ground (tries x attack + the ground in the attack in hand); a rival with more tries than you is `+N TRY`
+// however far into his attack he is, and one less than a try ahead is `+N m`.
+export function rivalSpot(myTries: number, myTotal: number, rivalTries: number, rivalTotal: number): { ahead: number; gap: string } {
+  const ahead = rivalTotal - myTotal;
+  const n = rivalTries - myTries;
+  const gap = n >= 1 ? `+${n} TRY` : ahead > 0 ? `+${Math.max(1, Math.round(ahead / M))} m` : '';
+  return { ahead, gap };
+}
+// How far above (positive) your runner's feet a rival's feet are drawn, in screen px: 2 u to the px. Someone who is
+// ahead is always above you, never below.
+export const rivalRise = (ahead: number): number => ahead / 2;
 export const scoreFrom = (tries: number, metres: number): number => tries * 10000 + metres;
 // The score of someone `dLine` units from the line in an attack, with `tries` so far (a rival's live score). A runner
 // at 0 is in the pause after a try: that attack is counted in `tries` already.
@@ -400,7 +413,11 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
     return events;
   }
   // ---- last ten seconds
-  if (s.t >= LAST_TEN_MS && s.t - dtMs < LAST_TEN_MS) say(s, 'LAST 10 SECONDS', '', 'warn', LAST_TEN_LABEL_MS);
+  // LAST 10 SECONDS waits for a free slot: it never replaces, or is replaced by, a banner showing at the time
+  if (s.t >= LAST_TEN_MS && !s.lastTenSaid && s.mode === 'run' && bannerAt(s, s.t) === null) {
+    s.lastTenSaid = true;
+    say(s, 'LAST 10 SECONDS', '', 'warn', LAST_TEN_LABEL_MS);
+  }
 
   // old lines run on, off the bottom
   for (const d of s.gone) stepDefender(d, { x: 0, y: 0, vxl: 0, avgX: 0, t: s.t }, dt, false);
@@ -616,6 +633,7 @@ export function restoreFromResult(s: RugbyState, r: ParsedResult, nowMs: number)
   s.backU = 0;
   s.everDragged = true; // he has played already
   s.redHintDue = 2;
+  s.lastTenSaid = nowMs >= LAST_TEN_MS + LAST_TEN_LABEL_MS;
   s.hint = false;
   s.gone = [];
   s.tackler = null;

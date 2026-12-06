@@ -11,7 +11,7 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, HINT_RETURN_MS, M, MORE_NOTE_MS, PAR_SCORE, PAR_TRIES, START_X, DURATION_MS,
+  ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, LANE_LEN, M, MORE_NOTE_MS, rivalRise, PAR_SCORE, PAR_TRIES, START_X, DURATION_MS,
   bannerAt, nearTouch, totalGround, pickedOut, poseName, triesWord, viewBack, metresOf,
   GETUP_AT_MS, DIVE_MS, type Defender, type Label, type PoseName, type RugbyState,
 } from './logic';
@@ -27,6 +27,7 @@ export const PITCH_TOP = 24;
 const PX_L = FIELD_L / 2;        // the touchlines
 const PX_R = FIELD_R / 2;
 const BAND = 150;                // a stripe is 5 m
+const DEMO_MS = 2000;            // the countdown demo's loop
 const FOE = PAL.charcoal;        // the generic opponent's kit
 
 const wx = (u: number): number => Math.round(u / 2);
@@ -96,8 +97,9 @@ export interface PhoneView {
   me: MinigamePlayer;
   rows: RivalRow[];
   rivals: RivalView[];
-  hint: boolean;
+  hint: boolean;           // the hand and DRAG ACROSS (until the first sidestep)
   solo: boolean;
+  readyMs: number;         // wall ms since the countdown began (0 from go): the demo loops and the two lines take turns
 }
 
 interface Item {
@@ -127,6 +129,26 @@ function chevron(c: C, x: number, y: number, red: boolean): void {
   rect(c, x - 2, y + 1, 5, 1, fill);
   rect(c, x - 1, y + 2, 3, 1, fill);
   rect(c, x, y + 3, 1, 1, fill);
+}
+
+// The lane a committed defender shows: a red strip on the grass, LANE_LEN long, along the heading he has committed to
+// (from his feet towards where the runner was going). Drawn under every figure.
+function drawLane(c: C, d: Defender, cam: number): void {
+  const x0 = wx(d.x);
+  const y0 = wy(d.y, cam);
+  const len = LANE_LEN / 2;
+  const sx = Math.sin(d.a);
+  const sy = Math.cos(d.a); // screen down is towards the runner
+  for (let k = 0; k <= len; k++) {
+    const px = Math.round(x0 + sx * k);
+    const py = Math.round(y0 + sy * k);
+    rect(c, px - 4, py - 1, 9, 3, PAL.ink);
+  }
+  for (let k = 0; k <= len; k++) {
+    const px = Math.round(x0 + sx * k);
+    const py = Math.round(y0 + sy * k);
+    rect(c, px - 3, py, 7, 1, PAL.bad);
+  }
 }
 
 function drawDefender(c: C, d: Defender, cam: number, v: PhoneView, running: boolean): void {
@@ -214,6 +236,9 @@ export function drawPhone(c: C, v: PhoneView): void {
   const warn = playing && nearTouch(s) ? (s.x - FIELD_L < FIELD_R - s.x ? -1 : 1) : 0;
   drawPitch(c, cam, warn, now);
 
+  // ---- the red lanes of the defenders who have committed, on the grass under everyone
+  if (v.phase !== 'ready') for (const dd of s.defenders) if (dd.committed && !dd.passed) drawLane(c, dd, cam);
+
   // ---- every figure, far to near; the runner is drawn last, over everyone
   const items: Item[] = [];
   const picked = playing && s.mode === 'run' ? pickedOut(s) : null;
@@ -227,7 +252,8 @@ export function drawPhone(c: C, v: PhoneView): void {
   for (const d of s.gone) items.push({ y: wy(d.y, cam), draw: () => drawDefender(c, d, cam, v, true) });
 
   const myTotal = s.tries * ATTACK_LEN + (s.mode === 'try' ? 0 : cam);
-  const rel = (total: number): number => RUNNER_FEET - (myTotal - total) / 2;
+  // rivals ahead of you stand above you, behind you below: one rule for figures, markers and edges
+  const rel = (total: number): number => RUNNER_FEET - rivalRise(total - myTotal);
   // name tags: nearest rival first, and none that would sit on another tag or under the words
   const tags: Array<{ near: number; cx: number; top: number; w: number; draw: () => void }> = [];
   const edges: Array<{ x: number; top: boolean; who: MinigamePlayer | null; label: string; colour: string }> = [];
@@ -264,15 +290,21 @@ export function drawPhone(c: C, v: PhoneView): void {
       } });
     } else parEdge = { top: feet <= PITCH_TOP + 36 };
   }
-  // the countdown's demonstration: a defender walks in, his arrow turns red, and the hand swipes then
+  // the countdown's demonstration, looping every 2 s: the defender stands set, then crouches and his lane goes red, and the
+  // runner steps away from it (the hand swipes then)
+  const demoP = v.readyMs % DEMO_MS;
+  const demoStep = v.phase === 'ready' ? clamp((demoP - 700) / 300, 0, 1) : 0;
   if (v.phase === 'ready') {
-    const p = v.clock % 1800;
-    const red = p >= 320;
-    const dy = RUNNER_FEET - 74 + Math.min(p, 320) / 16;
+    const red = demoP >= 500;
+    const dy = RUNNER_FEET - 76;
+    const dx = wx(START_X) - 6;
     items.push({ y: dy, draw: () => {
-      const dx = wx(START_X);
-      if (red) figure(c, dx, dy, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: Math.min(100, p - 320), view: 'front' });
-      else figure(c, dx, dy, { character: 'npc', colour: FOE, anim: 'defendSet', t: v.clock, view: 'front' });
+      if (red) {
+        // the lane, straight at where he was going
+        for (let k = 0; k <= 30; k++) rect(c, dx - 4, dy + k - 1, 9, 3, PAL.ink);
+        for (let k = 0; k <= 30; k++) rect(c, dx - 3, dy + k, 7, 1, PAL.bad);
+        figure(c, dx, dy, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: Math.min(100, demoP - 500), view: 'front' });
+      } else figure(c, dx, dy, { character: 'npc', colour: FOE, anim: 'defendSet', t: v.clock, view: 'front' });
       chevron(c, dx, dy - 37, red);
     } });
   }
@@ -281,7 +313,7 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // ---- the runner, then the tackler lunging over him
   const { anim, t: at } = runnerAnim(s, now, v.phase);
-  const rx = wx(s.x);
+  const rx = wx(v.phase === 'ready' ? START_X + 44 * demoStep : s.x);
   // a tackle: the tackler lunges in from his side, 6 px off the runner, and the runner falls away from him; the picture
   // holds for the first 0.4 s of the recycle (the drive-back steps start then)
   const hit = s.mode === 'recycle' && s.tackler !== null;
@@ -339,10 +371,12 @@ export function drawPhone(c: C, v: PhoneView): void {
     gapText: (d) => (d >= 10000 ? `${Math.floor(d / 10000)} ${triesWord(Math.floor(d / 10000))}` : `${Math.round(d)}m`),
   });
 
-  // ---- teaching and words, below the runner
+  // ---- teaching and words, below the runner: one banner slot, and one 1x line under it
   const cx = clamp(rx, 46, 134);
-  if (v.hint && (v.phase === 'ready' || (playing && s.mode === 'run'))) {
-    drawGestureHint(c, 'drag', cx, RUNNER_FEET - 21, v.clock, 'DRAG ACROSS');
+  if (v.hint && (v.phase === 'ready' || (playing && s.mode === 'run' && !s.everDragged))) {
+    // in the countdown the hand's swipe lands on the runner's step (about 0.7 s into the 2 s loop)
+    const ht = v.phase === 'ready' ? ((demoP + 1655) % DEMO_MS) * 0.9 : v.clock;
+    drawGestureHint(c, 'drag', cx, RUNNER_FEET - 21, ht, 'DRAG ACROSS');
   }
   let y = LABEL_TOP;
   const banner = v.phase === 'ready' ? null : bannerAt(s, now);
@@ -360,19 +394,25 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (playing || v.phase === 'ready') {
     // one 1x line at a time: the warning first, then what comes next, then the lesson
     const lines: Array<[string, string]> = [];
-    if (warn !== 0) lines.push(['TOUCHLINE!', PAL.bad]);
-    if (s.mode === 'recycle') lines.push(['RUN IN 1', PAL.white]);
-    if (s.mode === 'try') lines.push(['NEW ATTACK, 50 m', PAL.white]);
-    if (s.moreAt !== null && s.mode === 'run' && now - s.moreAt < MORE_NOTE_MS) lines.push(['MORE TACKLERS EACH TRY', PAL.yellow]);
-    if (v.hint && s.mode === 'run') lines.push(['STEP ON THE RED ARROW', PAL.yellow]);
     if (v.phase === 'ready') {
-      if (lines.length === 0) lines.push(['STEP ON THE RED ARROW', PAL.yellow]);
+      lines.push([Math.floor(v.readyMs / DEMO_MS) % 2 === 0 ? COUNTDOWN_A : COUNTDOWN_B, PAL.yellow]);
+    } else {
+      if (warn !== 0) lines.push(['TOUCHLINE!', PAL.bad]);
+      if (s.mode === 'recycle') lines.push(['RUN IN 1', PAL.white]);
+      if (s.mode === 'try') lines.push([`NEW ATTACK, ${ATTACK_LEN / M} m`, PAL.white]);
+      if (s.moreAt !== null && s.mode === 'run' && now - s.moreAt < MORE_NOTE_MS) lines.push(['MORE TACKLERS EACH TRY', PAL.yellow]);
+      if (s.mode === 'run' && s.redHintDue === 2 && now - s.redHintAt < RED_HINT_MS) lines.push([RED_HINT, PAL.yellow]);
     }
-    const top = v.hint && s.mode === 'run' ? RUNNER_FEET + 44 : y;
     const first = lines[0];
-    if (first) note(c, 90, Math.min(top, 306), first[0], first[1]);
+    // under the banner when there is one; the countdown's line sits under the demo
+    if (first && !(banner && y > 296)) note(c, 90, v.phase === 'ready' ? RUNNER_FEET + 44 : Math.min(y, 306), first[0], first[1]);
   }
 }
+
+export const COUNTDOWN_A = 'RED LINE: HE DIVES THERE';
+export const COUNTDOWN_B = 'STEP AWAY, INTO THE GAP';
+export const RED_HINT = 'STEP AWAY FROM THE RED';
+const RED_HINT_MS = 3000;
 
 // How much ground the par runner has made: a steady pace that makes PAR_TRIES tries in the round.
 export const parTotal = (now: number): number => Math.min(PAR_TRIES * ATTACK_LEN, (Math.max(0, now) / DURATION_MS) * PAR_TRIES * ATTACK_LEN);
