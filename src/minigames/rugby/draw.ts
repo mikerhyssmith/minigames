@@ -302,22 +302,30 @@ export function drawPhone(c: C, v: PhoneView): void {
     t.draw();
   }
   // edge markers: someone off the top or the bottom of the picture
-  const placed: number[] = [];
+  const rowEnd = { top: [2, 2, 2], bottom: [2, 2, 2] };
   const edgeList = [...edges];
   if (parEdge) edgeList.push({ x: wx(START_X), top: parEdge.top, who: null, label: 'PAR', colour: PAL.mist });
   for (const e of edgeList.sort((a, b) => a.x - b.x)) {
-    let x = e.x;
-    for (const p of placed) if (Math.abs(p - x) < 12 && e.top) x = p + 12;
-    if (e.top) placed.push(x);
-    const y = e.top ? PITCH_TOP + 2 : 308;
-    const w = textWidth(e.label) + 4;
-    const left = clamp(x - Math.floor(w / 2), 2, PX_W - w - 2);
+    // markers sit side by side and, when the row is full, stack in a second and third row: none covers another
+    const ends = e.top ? rowEnd.top : rowEnd.bottom;
+    let label = e.label;
+    let w = textWidth(label) + 4;
+    let row = ends.findIndex((end) => Math.max(end + 1, clamp(e.x - Math.floor(w / 2), 2, PX_W - w - 2)) + w <= PX_W - 2);
+    if (row < 0) {
+      label = label.slice(0, 1); // no room anywhere: the initial alone
+      w = textWidth(label) + 4;
+      row = ends.findIndex((end) => end + 1 + w <= PX_W - 2);
+      if (row < 0) continue;
+    }
+    const left = Math.max(ends[row]! + 1, clamp(e.x - Math.floor(w / 2), 2, PX_W - w - 2));
+    ends[row] = left + w;
+    const y = e.top ? PITCH_TOP + 2 + row * 10 : 308 - row * 10;
     const fill = e.who ? teamRamp(e.colour).mid : PAL.slate;
     rect(c, left, y, w, 9, PAL.ink);
     rect(c, left + 1, y + 1, w - 2, 7, fill);
-    text(c, e.label, left + 2, y + 1, { colour: PAL.white });
+    text(c, label, left + 2, y + 1, { colour: PAL.white });
     // an arrow showing which way they are
-    rect(c, left + Math.floor(w / 2), e.top ? y - 1 : y + 9, 1, 1, PAL.white);
+    if (row === 0) rect(c, left + Math.floor(w / 2), e.top ? y - 1 : y + 9, 1, 1, PAL.white);
   }
 
   // ---- the HUD and the rival strip
