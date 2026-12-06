@@ -768,7 +768,7 @@ pitch appear on the map in their colours. HR counter and pitch pips (12).
 starting 0.8 s after go: windup 1.1 s, flight, result. Pitches 1 and 2 are fixed, slower pitches down the
 middle at 600 ms (so a blind fixed-delay tapper tuned to them misses the
 fastballs). Then seeded types: fastball (500 ms falling to 420 ms by
-the end), changeup (same windup, 780 ms), curveball (620 ms, drops 30 u).
+the end), changeup (same windup, 780 ms), curveball (620 ms, drops 30 u sideways to its path; its drawn speed towards the plate is steady, so it never looks like a changeup early: polish 5).
 More changeups and curves late. `LAST PITCH` on 12.
 
 **Against a metronome (fixes 1 and 2).** Pitches 2 to 12 have a seeded windup of
