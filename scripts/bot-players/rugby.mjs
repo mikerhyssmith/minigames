@@ -1,6 +1,6 @@
 // rugby: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
 // A bot runs attacks of 50 m: it says where it is (['g', x, metres-to-the-line in units, pose code], volatile), says a
-// result when it scores a try (['r', tries, metres, total, attack, line, y], the message src/minigames/rugby/logic.ts
+// result when it scores a try (['r', tries, metres, total, attack, line, y, x, final?], the message src/minigames/rugby/logic.ts
 // builds) and a final result at time-up. Self-contained: the few constants mirror logic.ts (ATTACK_LEN, metres are
 // 50 per try plus the ground made in the attack in hand, 30 u to the metre, pose codes carryRun = 1, sidestepLeft = 2,
 // sidestepRight = 3, tackled = 4, tryDive = 6, cheer = 7).
@@ -31,7 +31,13 @@ export function sender({ plan: p, seed, durationMs }) {
   // each attack takes about the same time, with a share of tackles on the way (the runner steps back now and then)
   const period = tries > 0 ? (total - 3000 - lag) / (tries + extra / 50) : total;
   const phase = rand() * 6;
-  const triesAt = Array.from({ length: tries }, (_, k) => lag + (k + 1) * period * (0.92 + 0.08 * rand()));
+  // each bot's try times come from its own generator, spread over the round (min 6 s apart), so twelve bots do not bunch
+  const triesAt = [];
+  for (let k = 0; k < tries; k++) {
+    const lo = Math.max(lag + 5000, (triesAt[k - 1] ?? 0) + 6000);
+    const hi = total - 2500 - (tries - 1 - k) * 6000;
+    triesAt.push(lo + rand() * Math.max(0, hi - lo) * (k === tries - 1 ? 0.6 : 0.5));
+  }
   const sent = new Set();
   const whereAt = (t) => {
     // attack number and progress through it
@@ -55,7 +61,7 @@ export function sender({ plan: p, seed, durationMs }) {
         if (elapsed >= triesAt[k] && !sent.has(k)) {
           sent.add(k);
           const metres = (k + 1) * 50;
-          say(['r', k + 1, metres, (k + 1) * 10000 + metres, k + 2, 1, 0]);
+          say(['r', k + 1, metres, (k + 1) * 10000 + metres, k + 2, 1, 0, 180]);
         }
       }
       const x = Math.round(180 + 120 * Math.sin(elapsed / 1100 + phase));
@@ -66,7 +72,7 @@ export function sender({ plan: p, seed, durationMs }) {
       if (ended) return;
       ended = true;
       const metres = tries * 50 + extra;
-      say(['r', tries, metres, tries * 10000 + metres, tries + 1, 1, extra * M, 1]);
+      say(['r', tries, metres, tries * 10000 + metres, tries + 1, 1, extra * M, 180, 1]);
     },
     result() {
       return { score: p.score, progress: 1 };

@@ -26,7 +26,6 @@ export async function play({ role }) {
   const T = window.__e2eTouch;
   const dbg = () => window.__rugby;
   const deadline = Date.now() + 70000;
-  const CAP_STEP = 280 / 60; // the most one game step takes from a drag; a slow frame runs several steps and shares the drag
 
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
