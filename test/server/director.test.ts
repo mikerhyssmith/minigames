@@ -550,7 +550,7 @@ describe('choosing the playlist', () => {
 
   it('never picks a parked game at random, but plays one named in a playlist', () => {
     const parked = GAME_IDS.filter((id) => MINIGAMES[id]!.parked);
-    expect(parked).toEqual(expect.arrayContaining(['rugby', 'baseball']));
+    expect(parked).toEqual(expect.arrayContaining(['rugby', 'cycling', 'sprint']));
     for (let r = 0; r < 1; r += 0.01) {
       freshRoom(3, r);
       h.send('p0', { type: 'start' });
