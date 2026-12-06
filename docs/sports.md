@@ -498,13 +498,18 @@ runner runs forward on his own at 190 u/s.
 **What the player sees.** The pitch from above and behind; your runner at y
 470 carrying the ball, running up the screen; distance-to-line markings
 every 10 m; the try line and posts ahead. Defenders in charcoal coming
-towards you; a defender who has picked you out shows a small chevron.
+towards you; a defender who has picked you out shows a small chevron, and
+once he commits his lunge lane is a red strip on the grass (fix 3: a
+chevron alone has no direction, and `STEP ON THE RED ARROW` sent players
+onto it).
 Touchlines at both sides. Rivals: ghost runners at their distance to the try
 line (everyone runs towards the same line, whichever attack they are on), so
 you see someone break past you or get stopped beside you. The rival strip:
 tries and metres.
 
-**How a round unfolds.** An attack starts 50 m out (1500 u, 1 m = 30 u). A
+**How a round unfolds.** An attack starts 40 m out (1200 u, 1 m = 30 u;
+fix 3, 50 m before, which held at most about four tries in 40 s and left
+newcomer, weak and good at 2 or 3). A
 tackle ends the phase: you are driven back 4 m (never past the attack's
 start), the ball is recycled there and a new defensive line (seeded by
 attack and phase) sets up 360 u in front of you; you run again after 1.2 s.
@@ -520,17 +525,20 @@ turn-rate limit of 200 degrees a second, and chases the runner's position
 0.3 s ahead. That turn limit is the whole skill: a sidestep made late, when
 the defender has committed, beats him; one made early lets him adjust.
 Tackle when a defender's centre is within 22 u of the runner's. A defender
-commits 130 u out: he crouches into `tackleLunge`, his chevron turns red, and
-his turn rate drops to 120 degrees a second, so a step on the red arrow beats
-him (fix 1). Attack 1's first line sets up 660 u ahead with one slow
+commits 170 u out (fix 3; 130 gave about 330 ms, too little for a 250 ms
+reaction): he crouches into `tackleLunge`, his chevron turns red, a red lane
+shows where he dives, and his turn rate drops to 120 degrees a second, so a
+late step away from the lane beats him. The words teach that: the countdown
+cycles `RED LINE: HE DIVES THERE` and `STEP AWAY, INTO THE GAP` over a moving
+demo, and the first tackle adds `STEP AWAY FROM THE RED` once. Attack 1's first line sets up 660 u ahead with one slow
 defender (no contact in the first 3 s); a new line never sets up within 90 u
 of the try line, so there is no free try; once fewer than 300 u remain no
 new line is set, so the last stretch after the last line is a breakaway.
 
-**Scoring.** Higher wins: `tries * 10000 + metres` (net ground made: 50 per
+**Scoring.** Higher wins: `tries * 10000 + metres` (net ground made: 40 per
 try plus how far up the current attack you are, drive-backs counted, in
 whole metres, under 300 in practice; `scoreRange` [0, 50300]). Shown as
-`3 tries, 212 m`. Ties: metres. Nobody is unfinished.
+`3 tries, 212 m`; on the stage board `3  192m` under `TRIES  M`. Ties: metres. Nobody is unfinished.
 
 **Skill.** Waiting for the defender to commit before stepping; using the
 width; choosing the gap between two defenders rather than running at one.
@@ -545,7 +553,9 @@ and metres; header `Mum leads, 3 tries`.
 units) with pose code. Normal `['r', tries, metres]` on every try and tackle.
 
 **One player and twelve.** Solo: a par ghost that scores on a steady line
-(par 2 tries). Twelve: see Art below.
+(par: the weak median). With real rivals no par ghost, PAR is a marker at
+the edge. Rivals are placed by total ground and a rival tries ahead is
+never drawn behind you (`+1 TRY`). Twelve: see Art below.
 
 **Art.** A fixed orthographic camera: every figure is `normal` size
 wherever it is; "from a little above" comes only from the ground, shadows and
@@ -561,7 +571,7 @@ nearest three (section 2). Ghost pose codes (R3) index this game's table of the 
 names above. Grass in two flat bands of stripes. The stage is side view
 (`carryRun`, `tryDive`, `fall`, `cheer`, `idle`).
 
-**Starting numbers.** 40 s, attack length 1500 u, run 190 u/s, sidestep cap
+**Starting numbers.** 40 s, attack length 1200 u (fix 3), run 190 u/s, sidestep cap
 280 u/s, tackle radius 22 u, recycle 1.2 s, try pause 1.5 s, par 2 tries.
 
 ### 3.4 Penalty Save (`football`)

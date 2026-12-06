@@ -391,31 +391,32 @@ function drawRail(c: C, v: PhoneView): void {
 }
 
 // ---------------------------------------------------------------- the words
-export interface LabelBox { label: Label; x: number; y: number; w: number; h: number }
+export interface LabelBox { label: Label; x: number; y: number; w: number; h: number; small?: boolean }
 export const LAST_LABEL_MS = 1000;
 
 // Where the words for what just happened stand: in the empty snow above the skier's head, centred on the skier,
-// the newest lowest. Never over the skier, the gates ahead or the next gate (they are all below the skier's head).
+// the newest lowest. Never over the skier, the gates ahead or the next gate (they are all below the skier's head). A rival
+// ghost in the way moves the label along the row to a clear spot, or shrinks it to a 1x note, rather than cover it.
 export function labelBoxes(s: SkiState, now: number, skierX = xPx(s.x), avoid: Array<{ x: number; y: number; w: number; h: number }> = [], finalUp = false): LabelBox[] {
   const live = s.labels.filter((l) => now - l.at >= 0 && now - l.at < (l.text === 'FINISHED' ? 99999 : LABEL_KEEP_MS));
   const out: LabelBox[] = [];
   live.forEach((l, i) => {
-    const w = textWidth(l.text, 2) + 8;
     const row = live.length - 1 - i;
     const y = HEAD_TOP - 4 - LABEL_H - row * (LABEL_H + 2) + (finalUp ? 3 : 0); // FINAL GATES above: a gap under it
-    const hit = (x0: number): boolean => avoid.some((o) => x0 < o.x + o.w && x0 + w > o.x && y < o.y + o.h && y + LABEL_H > o.y);
-    let x = clamp(Math.round(skierX - w / 2), 1, PX_W - w - 1);
-    // beside a rival ghost rather than over it: slide along the row to the nearest clear spot
-    if (hit(x)) {
-      for (let k = 1; k <= 12; k++) {
-        const cand = [x - 8 * k, x + 8 * k].find((x0) => x0 >= 1 && x0 + w <= PX_W - 1 && !hit(x0));
-        if (cand !== undefined) {
-          x = cand;
-          break;
-        }
+    for (const small of [false, true]) {
+      const w = small ? textWidth(l.text) + 6 : textWidth(l.text, 2) + 8;
+      const h = small ? 11 : LABEL_H;
+      const yy = small ? y + LABEL_H - h : y;
+      const hit = (x0: number): boolean => avoid.some((o) => x0 < o.x + o.w && x0 + w > o.x && yy < o.y + o.h && yy + h > o.y);
+      const x = clamp(Math.round(skierX - w / 2), 1, PX_W - w - 1);
+      const found = [x, ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].flatMap((k) => [x - 8 * k, x + 8 * k]), 1, PX_W - w - 1]
+        .map((x0) => clamp(x0, 1, PX_W - w - 1))
+        .find((x0) => !hit(x0));
+      if (found !== undefined || small) {
+        out.push({ label: l, x: found ?? x, y: yy, w, h, ...(small ? { small: true } : {}) });
+        break;
       }
     }
-    out.push({ label: l, x, y, w, h: LABEL_H });
   });
   return out;
 }
@@ -424,7 +425,8 @@ function drawLabels(c: C, s: SkiState, now: number, rivals: RivalView[], finalUp
   const ghosts = rivals.filter((r) => r.kind === 'figure').map((r) => ({ x: xPx(r.x) - 14, y: yPx(r.d, s.d) - 31, w: 28, h: 33 }));
   const boxes = labelBoxes(s, now, xPx(s.x), ghosts, finalUp);
   for (const b of boxes) {
-    callout(c, b.x + b.w / 2, b.y, b.label.text, TONE[b.label.tone]);
+    if (b.small) note(c, b.x + b.w / 2, b.y, b.label.text, TONE[b.label.tone]);
+    else callout(c, b.x + b.w / 2, b.y, b.label.text, TONE[b.label.tone]);
   }
   return boxes;
 }
