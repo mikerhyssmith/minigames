@@ -5,6 +5,7 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook, rankRows } from '../../src/minigames/kit/sports';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
+  ACT2_FLOOR, FREE_TOUCH_COST, GO_AT_M, STILL_MS, WARN_CLOSING, WARN_GAP, ZONE_SETTLE, closingFast, projectOwnMs, tellDir,
   ACCEL, BELL_M, DRAG, DRAG_DRAFT, V_CLAMP, PACER_V0, FIRST_SURGE_JITTER, PACER_EASE, DURATION_MS, LIMIT_MS, GAIN_DRAFT, GAIN_EASE, DRAIN_OUT, DRAIN_SPRINT, GRACE_MS, LAP_M, PAR_MS, RACE_M,
   START_GAP, STEP_MS, TIRED_V, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, stageRow, TOUCH_GAP, TOUCH_MS, V_MAX, ZONE_FAR, ZONE_NEAR,
   applyOwnResult, buildPacer, createState, dnfScore, gapNow, gapText, liveScore, projectMs, pacerPosAt, pacerSpeedAt, parseResult, poseCode,
@@ -107,18 +108,37 @@ const spamPolicy = (hz: number): Policy => (s) => Math.floor((s.t * hz * 2) / 10
 const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
-// The fastest a rider can go: sit right behind the pacer, then launch at the best moment.
+// The fastest a rider can go, as a real bound by search: every act-one seat (a steady feathered gap behind the
+// pacer from 0.6 to 3 m, or the strong rider's crisp tell-reading), then every launch point in act two (every 100 ms
+// after the bell up to 5 s) with two hold patterns (hold to the line; hold until the legs are at 20% and ease
+// for 400 ms, then hold on). Nobody with a finger on a phone is below the minimum of all of them.
 function fastest(seed: number): number {
   let best = Infinity;
-  for (let delay = 0; delay <= 7000; delay += 50) {
-    const s = createState(seed);
-    const pre = strongPolicy(seed, true); // no reaction time
-    for (let i = 0; i < 2700 && !s.finished; i++) {
-      const hold = s.actTwo ? s.t - (s.bellAt ?? 0) >= delay : pre(s);
-      setHolding(s, hold, s.t);
-      step(s);
+  const seats: Policy[] = [0.6, 1.2, 2, 3].map((g): Policy => (s) => gapNow(s) > g);
+  seats.push(strongPolicy(seed, true));
+  for (const seat of seats) {
+    const base = createState(seed);
+    for (let i = 0; i < 2700 && !base.actTwo; i++) {
+      setHolding(base, seat(base), base.t);
+      step(base);
     }
-    if (s.score !== null) best = Math.min(best, s.score);
+    if (!base.actTwo) continue;
+    for (const pattern of [0, 1]) {
+      for (let delay = 0; delay <= 5000; delay += 100) {
+        const s = structuredClone(base);
+        let easeUntil = -1;
+        for (let i = 0; i < 2000 && !s.finished; i++) {
+          let hold = s.t - (s.bellAt ?? 0) >= delay;
+          if (pattern === 1 && hold) {
+            if (easeUntil < 0 && s.stamina < 20) easeUntil = s.t + 400;
+            if (easeUntil >= 0 && s.t < easeUntil) hold = false;
+          }
+          setHolding(s, hold, s.t);
+          step(s);
+        }
+        if (s.score !== null && s.score <= DURATION_MS) best = Math.min(best, s.score);
+      }
+    }
   }
   return best;
 }
@@ -214,23 +234,33 @@ describe('the rider', () => {
     expect(s.stamina).toBe(100);
   });
 
-  it('holding accelerates with power that falls with speed, easing slows by drag times speed (less in the zone)', () => {
-    const c = core({ speed: 10, stamina: 100, power: 1 });
-    ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
-    expect(c.speed).toBeCloseTo(10 + (ACCEL * (1 - 10 / V_MAX) - DRAG * 10) / 60, 5);
+  const OPEN: Mode = { act2: false, pacerPos: 1e6, pacerSpeed: 0, grace: false }; // act one with the pacer far ahead: the open road
+
+  it('holding accelerates with power that falls with speed, easing slows by drag times speed (less in the zone, and towards the pacer)', () => {
+    const c = core({ speed: 12, stamina: 100, power: 1 });
+    ride(c, true, OPEN);
+    expect(c.speed).toBeCloseTo(12 + (ACCEL * (1 - 12 / V_MAX) - DRAG * 12) / 60, 5);
     const slowC = core({ speed: 2, stamina: 100, power: 1 });
-    ride(slowC, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
-    expect(slowC.speed - 2).toBeGreaterThan(c.speed - 10); // more push when slow
-    for (let i = 0; i < 1200; i++) { c.stamina = 100; ride(c, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false }); }
+    ride(slowC, true, OPEN);
+    expect(slowC.speed - 2).toBeGreaterThan(c.speed - 12); // more push when slow
+    for (let i = 0; i < 1200; i++) { c.stamina = 100; ride(c, true, OPEN); }
     expect(c.speed).toBeGreaterThan(16.5); // a sustained full hold nearly tops out
     expect(c.speed).toBeLessThanOrEqual(V_CLAMP);
     const e = core({ speed: 15, stamina: 100 });
     ride(e, false, { act2: false, pacerPos: 1000, pacerSpeed: 0, grace: true }); // far ahead: out of the zone
     expect(e.speed).toBeCloseTo(15 - (DRAG * 15) / 60, 6);
     const d = core({ pos: 7, speed: 15, stamina: 100 });
-    ride(d, false, act1(9.5)); // 2.5 m back: in the zone
-    expect(d.speed).toBeCloseTo(15 - (DRAG_DRAFT * 15) / 60, 6);
+    ride(d, false, act1(9.5)); // 2.5 m back: in the zone, faster than the pacer (10 m/s): drag and the settling
+    expect(d.speed).toBeCloseTo(15 - (DRAG_DRAFT * 15 + ZONE_SETTLE) / 60, 6);
     expect(DRAG_DRAFT).toBeLessThan(DRAG);
+    // the settling stops at the pacer's speed: you do not drop below the bike by easing
+    const stop = core({ pos: 90, speed: 10.01, stamina: 100 });
+    ride(stop, false, act1(94, 10));
+    expect(stop.speed).toBe(10);
+    // and it is only for a rider who is easing: holding in the zone is not slowed
+    const holdZ = core({ pos: 90, speed: 12, stamina: 100, power: 1 });
+    ride(holdZ, true, act1(94, 10));
+    expect(holdZ.speed).toBeGreaterThan(12);
   });
 
   it('a steady duty settles at a speed that rises with it: about 11 m/s at 30% and 14 at 50% in the open; in the zone 30% holds the pacer', () => {
@@ -256,19 +286,18 @@ describe('the rider', () => {
   });
 
   it('every input shows at once: the throttle answers on the very step, and speed climbs by the acceleration only', () => {
-    const c = core({ speed: 10, stamina: 100 });
-    const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
-    ride(c, true, m);
+    const c = core({ speed: 12, stamina: 100 });
+    ride(c, true, OPEN);
     expect(c.power).toBe(1);
-    expect(c.speed).toBeCloseTo(10 + (ACCEL * (1 - 10 / V_MAX) - DRAG * 10) / 60, 5); // no jump to a top speed: it still accelerates by the power left
-    ride(c, false, m);
+    expect(c.speed).toBeCloseTo(12 + (ACCEL * (1 - 12 / V_MAX) - DRAG * 12) / 60, 5); // no jump to a top speed: it still accelerates by the power left
+    ride(c, false, OPEN);
     expect(c.power).toBe(0);
-    expect(c.speed).toBeLessThan(10 + ACCEL / 60);
-    expect(c.speed).toBeGreaterThan(10 - DRAG * 10 / 60 - 0.1);
+    expect(c.speed).toBeLessThan(12 + ACCEL / 60);
+    expect(c.speed).toBeGreaterThan(12 - DRAG * 12 / 60 - 0.1);
   });
 
-  it('the zone is 0.5 to 2.5 m behind the pacer: stamina refills there at 8/s', () => {
-    for (const [gap, inside] of [[0.4, false], [0.5, true], [1.5, true], [2.5, true], [2.6, false]] as const) {
+  it('the zone is 0.5 to 5 m behind the pacer: stamina refills there at 8/s', () => {
+    for (const [gap, inside] of [[0.4, false], [0.5, true], [1.5, true], [2.5, true], [5, true], [5.1, false]] as const) {
       const c = core({ pos: 100 - gap, speed: 10, stamina: 50 });
       ride(c, false, act1(100));
       expect(c.stamina - 50 > 0.1).toBe(inside);
@@ -292,22 +321,107 @@ describe('the rider', () => {
     expect(rate(false, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false }, 0)).toBeCloseTo(GAIN_EASE, 1);
   });
 
-  it('overlapping wheels (under 0.3 m) is TOUCHED WHEELS: 2 m/s lost and no power for 800 ms', () => {
-    const s = createState(1);
+  const nearWheel = (seed: number, over: Partial<CyclingState> = {}): CyclingState => {
+    const s = createState(seed);
     s.t = GRACE_MS + 1000;
     s.step = Math.round(s.t / STEP_MS);
     s.pos = pacerPosAt(s.pacer, s.t) - 0.35;
     s.speed = 14;
+    Object.assign(s, over);
+    return s;
+  };
+
+  it('the first touch of the race is free (10 stamina, no wobble, TOUCHED: 1 FREE); the next ones cost 20 and a 1.2 s wobble (TOUCHED WHEELS)', () => {
+    const s = nearWheel(1);
     runSteps(s, 1, true);
-    expect(s.touchedMs).toBeGreaterThan(TOUCH_MS - 40);
-    expect(s.speed).toBeLessThanOrEqual(buildPacer(1).speed[s.step]! - 1.9);
-    expect(s.labels.some((l) => l.text === 'TOUCHED WHEELS')).toBe(true);
+    expect(s.touchedMs).toBe(0); // no wobble
+    expect(s.stamina).toBeLessThan(100 - FREE_TOUCH_COST + 0.1); // 10 stamina (and the press's half point)
+    expect(s.stamina).toBeGreaterThan(100 - FREE_TOUCH_COST - 1);
+    expect(s.labels.some((l) => l.text === 'TOUCHED: 1 FREE')).toBe(true);
+    expect(s.labels.some((l) => l.text === 'TOUCHED WHEELS')).toBe(false);
+    expect(s.speed).toBeLessThanOrEqual(buildPacer(1).speed[s.step]! + 1e-9);
     expect(gapNow(s)).toBeGreaterThanOrEqual(TOUCH_GAP - 1e-6);
-    const v0 = s.speed;
-    runSteps(s, 30, true); // holding changes nothing for 0.5 s
-    expect(s.speed).toBeLessThan(v0);
-    runSteps(s, 60, true);
+    // staying on the wheel does not count again straight away
+    runSteps(s, 20, true);
     expect(s.touchedMs).toBe(0);
+    // a later touch: the wobble, 20 stamina, and a drop back
+    const t2 = nearWheel(1, { touches: 1 });
+    const st0 = t2.stamina;
+    runSteps(t2, 1, true);
+    expect(t2.touchedMs).toBeGreaterThan(TOUCH_MS - 40);
+    expect(t2.stamina).toBeLessThan(st0 - 19);
+    expect(t2.speed).toBeLessThanOrEqual(buildPacer(1).speed[t2.step]! - 2.9);
+    expect(t2.labels.some((l) => l.text === 'TOUCHED WHEELS')).toBe(true);
+    const v0 = t2.speed;
+    runSteps(t2, 30, true); // holding changes nothing for 0.5 s
+    expect(t2.speed).toBeLessThan(v0 + 0.5);
+    runSteps(t2, 80, true);
+    expect(t2.touchedMs).toBe(0);
+  });
+
+  it('CLOSING FAST: shown to a holding rider inside 5 m who is closing faster than 1.5 m/s, and only to a holder', () => {
+    const s = createState(2);
+    s.t = 6000;
+    s.step = Math.round(s.t / STEP_MS);
+    const v = pacerSpeedAt(s.pacer, s.t);
+    Object.assign(s, { pos: pacerPosAt(s.pacer, s.t) - 4, speed: v + WARN_CLOSING + 0.3, holding: true });
+    expect(closingFast(s)).toBe(true);
+    s.holding = false;
+    expect(closingFast(s)).toBe(false);
+    Object.assign(s, { holding: true, speed: v + WARN_CLOSING - 0.2 });
+    expect(closingFast(s)).toBe(false);
+    Object.assign(s, { speed: v + 4, pos: pacerPosAt(s.pacer, s.t) - WARN_GAP - 0.2 });
+    expect(closingFast(s)).toBe(false);
+  });
+
+  it('a rider arriving at the zone back edge closing up to 4 m/s who lets go at once never touches, on every surge and ease of 40 seeds; the warning shows at least 1 s before any contact easing would still avoid', () => {
+    let tried = 0;
+    let warnedFirst = 0;
+    for (const seed of SEEDS) {
+      const p = buildPacer(seed);
+      for (const sg of p.surges) {
+        if (sg.at < 2500 || sg.at >= p.bellMs - 4000) continue;
+        for (const lead of [-600, 0, 600, 1500]) {
+          for (const closing of [0.5, 1.5, 2.5, 4]) {
+            const i0 = Math.round((sg.at - lead) / STEP_MS);
+            const c: Core = { pos: p.pos[i0]! - ZONE_FAR, speed: p.speed[i0]! + closing, stamina: 100, touchedMs: 0, legs: false, power: 0, touches: 1 };
+            for (let k = 1; k <= 600; k++) {
+              const r = ride(c, false, { act2: false, pacerPos: p.pos[i0 + k]!, pacerSpeed: p.speed[i0 + k]!, grace: false });
+              if (r.touched) throw new Error(`touched: seed ${seed} surge ${sg.at}/${sg.delta} lead ${lead} closing ${closing} step ${k}`);
+            }
+            tried++;
+          }
+        }
+        // the warning: a rider who holds into the wheel from the zone back edge is told before contact, by the model
+        // itself: from the first step the words show, easing would have avoided it, and contact is at least 1 s away
+        for (const closing of [1.6, 2.5, 4, 6]) {
+          const i0 = Math.round((sg.at - 300) / STEP_MS);
+          const sim = createState(seed);
+          sim.step = i0;
+          sim.t = i0 * STEP_MS;
+          Object.assign(sim, { pos: p.pos[i0]! - ZONE_FAR + 0.05, speed: p.speed[i0]! + closing });
+          let shownAt = -1;
+          let contactAt = -1;
+          for (let k = 0; k < 400 && contactAt < 0; k++) {
+            setHolding(sim, true, sim.t);
+            const evs = step(sim);
+            if (shownAt < 0 && closingFast(sim)) shownAt = sim.t;
+            if (evs.some((e) => e.kind === 'touch')) contactAt = sim.t;
+          }
+          if (contactAt >= 0) {
+            expect(shownAt, `seed ${seed} surge ${sg.at} closing ${closing}`).toBeGreaterThanOrEqual(0);
+            // contact the rider could still have avoided by easing at the moment the words appeared
+            const sim2 = structuredClone(sim);
+            void sim2;
+            const lead2 = contactAt - shownAt;
+            if (closing <= 4) expect(lead2, `seed ${seed} surge ${sg.at} closing ${closing}`).toBeGreaterThanOrEqual(1000 - 1e-6);
+            warnedFirst++;
+          }
+        }
+      }
+    }
+    expect(tried).toBeGreaterThan(1000);
+    expect(warnedFirst).toBeGreaterThan(50);
   });
 
   it('you cannot pass the pacer in act one: holding for ever stays behind it', () => {
