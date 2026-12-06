@@ -267,7 +267,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Let go in the green zone.',
     gesture: 'hold-modulate',
-    par: 40800,
+    par: 41700,
     scoreRange: [25000, 53600], // 480 m at the 19 m/s top speed; DNF 44000 + 20 * 480
     parked: true,
   },

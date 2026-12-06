@@ -18,20 +18,21 @@ export const RACE_M = LAP_M * LAPS;      // 480: the finish line, for the front 
 export const BELL_M = LAP_M * (LAPS - 1); // the bell rings when the pacer's back wheel completes this
 export const DURATION_MS = 44000;         // meta.durationMs (test/minigames/cycling.test.ts checks)
 export const LIMIT_MS = DURATION_MS;       // the race clock stops with the round: a rider short of the line gets the did-not-finish score, handed in by the kit
-export const PAR_MS = 40800;              // meta.par: the solo yardstick (the test checks they agree)
+export const PAR_MS = 41700;              // meta.par: the solo yardstick (the test checks they agree)
 export const STEP_MS = 1000 / 60;         // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 
 // ---------------------------------------------------------------- the rider
-export const ACCEL = 7.0;          // holding, m/s^2 at a standstill: the power falls with speed, ACCEL * (1 - v / V_MAX)
+export const ACCEL = 10;          // holding, m/s^2 at a standstill: the power falls with speed, ACCEL * (1 - v / V_MAX)
 export const V_MAX = 25;           // m/s the power curve runs out at (a full hold settles near 17, the clamp is V_CLAMP)
 export const V_CLAMP = 19;
-export const DRAG = 0.1085;         // 1/s: easing off slows you by DRAG * v, always
-export const DRAG_DRAFT = 0.084;   // ...and by this in the zone behind the pacer: the slipstream
+export const DRAG = 0.145;         // 1/s: easing off slows you by DRAG * v, always
+export const DRAG_DRAFT = 0.112;   // ...and by this in the zone behind the pacer: the slipstream
 export const ZONE_NEAR = 0.5;      // the slipstream zone: front wheel this far to this far behind the pacer's back wheel
 export const ZONE_FAR = 5;          // fix 3: 2.5 m before; chasers overran the short zone into the wheel
 export const ZONE_SETTLE = 2.5;    // m/s^2: easing in the zone slows you towards the pacer's speed (on top of drag), and stops there
 export const WARN_GAP = 5;         // CLOSING FAST: under this gap...
+export const WARN_LEAD_S = 1.6;    // ...or this many seconds from the wheel at the closing speed
 export const WARN_CLOSING = 1.5;   // ...and closing faster than this (m/s) while holding
 export const FREE_TOUCH_COST = 10; // the first touch of the race: this much stamina, no wobble
 export const FREE_CONTACT_MS = 600; // after it the wheels may stay in contact this long before a second touch counts
@@ -45,12 +46,12 @@ export const START_GAP = 3;        // the rider starts this far behind the pacer
 export const STAMINA_MAX = 100;
 export const GAIN_DRAFT = 8;       // stamina per second in the zone
 export const GAIN_EASE = 2;        // out of the zone and easing off (and in the sprint)
-export const DRAIN_OUT = 14;       // holding out of the zone
-export const DRAIN_SPRINT = 11.5;   // holding in act two
+export const DRAIN_OUT = 17;       // holding out of the zone
+export const DRAIN_SPRINT = 12.5;   // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
 export const TIRED_V = 8;          // ...and a rider on empty bleeds speed down to this (fix 3: every bell lap finishes)
 export const FADE = 25;            // m/s^2 of that bleeding
-export const PRESS_COST = 0.5;      // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
+export const PRESS_COST = 2;      // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
 export const TOUCH_COST = 20;      // stamina lost when wheels touch
 export const LEGS_BACK = 10;       // the legs are back when the bar is above this
 export const POWER_UP = 1000;         // the throttle answers the same step (no easing); speed itself still has inertia
@@ -382,7 +383,11 @@ export function applyOwnResult(s: CyclingState, score: number): void {
 export function closingFast(s: CyclingState): boolean {
   if (s.actTwo || s.finished || !s.holding || s.touchedMs > 0) return false;
   const gap = gapNow(s);
-  return gap < WARN_GAP && s.speed - pacerSpeedAt(s.pacer, s.t) > WARN_CLOSING;
+  const closing = s.speed - pacerSpeedAt(s.pacer, s.t);
+  if (closing <= WARN_CLOSING) return false;
+  // inside 5 m, or earlier when the wheel is under WARN_LEAD_S of riding away at this closing speed (so the words come
+  // at least a second before any contact easing would still avoid)
+  return gap < WARN_GAP || gap - TOUCH_GAP < closing * WARN_LEAD_S;
 }
 
 // The distance to show for the reach marker's flag and whether it reaches the line.
