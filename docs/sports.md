@@ -855,7 +855,10 @@ From the pull-off the reach marker is a flag on the track, red with `WAIT`
 until a full sprint on your stamina covers the line or 110 m remain,
 whichever comes first, then yellow with `GO` (`SPRINT ON GO`, then `GO!`).
 The flag is never green: green means only the zone (fix 3). A rider who
-reaches the pull-off with a full bar and eases sees `GO` within about 3 s. The header says `BELL LAP`
+reaches the pull-off with a full bar and eases sees `GO` within about 3 s. `PROJ` before the bell projects
+from your own stamina trend (no refill while you are out of the zone), so a
+rider burning legs sees it climb; it is never below the fastest possible
+(fix 4). The header says `BELL LAP`
 only on each rider's own last lap. Finish line, then your time.
 
 **Numbers.** Track lap 160 m; race 3 laps (480 m). Speeds in m/s: pacer 9
@@ -974,8 +977,8 @@ perfect 24.2 s; a strong player (±35 ms) 26.4 s; all good 26.9 s; a 90%
 player 28.4 s; a weak one (presses three beats in four, ±60 ms, a false
 start one race in three) 31.1 s, finishing all three races on 36 seeds of
 40; a newcomer pressing 60% of beats 34.9 s; mashing at any rate from 5
-to 17 taps a second slower than 12 s. Par stays 10 s a race (30 000), a
-target a decent newcomer reaches once the rhythm clicks. Cut-off 12 s
+to 17 taps a second slower than 12 s. Par is the weak median, 31 000
+(fix 6; 30 000 before the late tap counted once). Cut-off 12 s
 after the gun. The first stride after an up-shift and the first two after a down-shift are
 free (a slip on them costs nothing; `NEW BEAT`, `SLOWER BEAT`). A slip is a
 beat with no tap or a tap off the beat, counted by two pips beside the gear
@@ -1017,7 +1020,8 @@ six). Lanes flat track tone with white lane lines 1 px only where they are
 not judged.
 
 **Starting numbers.** 43 s, three 14 s windows, beat window +-60 ms (+-80
-in race 1), par 30 000 ms.
+in race 1), par 31 000 ms. The stage board passes `minNameChars: 5`
+so running rows keep their tenths: in a sprint the tenths are the race.
 
 ---
 
