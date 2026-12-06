@@ -259,13 +259,13 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   cycling: {
     id: 'cycling',
     title: 'Keirin',
-    instruction: 'Hold to pedal, let go to ease off. Fastest to the line wins!',
+    instruction: 'Hold to pedal, let go in the green. At the bell, sprint on GO!',
     icon: '🚴',
     durationMs: 44000,
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Bell lap: sprint on green.',
+    howTo: 'Let go in the green zone.',
     gesture: 'hold-modulate',
     par: 40800,
     scoreRange: [25000, 53600], // 480 m at the 19 m/s top speed; DNF 44000 + 20 * 480

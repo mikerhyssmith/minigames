@@ -799,8 +799,8 @@ the weak median (a newcomer who reads the pitch type 60% of the time, +-50 ms).
 pacer pulls off, and it becomes a flat-out sprint where the one who goes too
 early fades. Two acts: patience, then a finish that turns.
 
-**Intro card.** Title `Keirin`. Instruction: `Hold to pedal, let go to ease
-off. Fastest to the line wins!` How: `Bell lap: sprint on green.` Gesture
+**Intro card.** Title `Keirin`. Instruction: `Hold to pedal, let go in the
+green. At the bell, sprint on GO!` How: `Let go in the green zone.` Gesture
 icon: hold-modulate (caption `HOLD AND LET GO`).
 
 **Control.** Press and hold anywhere to pedal hard; let go to ease off. That
@@ -816,17 +816,23 @@ markers when not). Rival strip.
 
 **How a round unfolds.** Act one (two laps, about 25 s): follow the pacer.
 Easing in the zone you draft: stamina refills (holding in the zone gains
-nothing). Too far back you lose time and stamina refills slowly; too close
-(overlapping wheels) you wobble for 1.2 s, lose 20 stamina and drop back
-(`TOUCHED WHEELS`). The pacer surges and eases on a seeded
+nothing), and you settle behind the bike at the pacer's speed (fix 3).
+`CLOSING FAST: EASE NOW` warns a rider who is holding and closing on the
+zone at more than 1.5 m/s, at least 1 s before contact. Too far back you lose
+time and stamina refills slowly; too close (overlapping wheels) costs: the
+first touch of the race 10 stamina and no wobble (`TOUCHED: 1 FREE`), every
+later one a 1.2 s wobble, 20 stamina and a drop back (`TOUCHED WHEELS`). The pacer surges and eases on a seeded
 pattern; a puff of exhaust and `!` over the derny 0.6 s before a surge are
 the tell. Act two (from the bell, when the pacer completes its second lap,
 `BELL LAP`): the pacer pulls off and the last lap is yours;
 holding drains stamina, and at zero your power drops to 40% (`LEGS GONE`).
-From the pull-off the reach marker is a flag on the track, red while a full
-sprint on your stamina would fall short of the line and green once it covers
-it (`SPRINT ON GREEN`, then `GO!`); a rider who reaches the pull-off with a
-full bar and eases sees green within about 3 s. The header says `BELL LAP`
+In act two easing slows you towards 10 m/s, never to a standstill, and with
+`LEGS GONE` you still roll at 8 m/s, so every bell lap finishes.
+From the pull-off the reach marker is a flag on the track, red with `WAIT`
+until a full sprint on your stamina covers the line or 110 m remain,
+whichever comes first, then yellow with `GO` (`SPRINT ON GO`, then `GO!`).
+The flag is never green: green means only the zone (fix 3). A rider who
+reaches the pull-off with a full bar and eases sees `GO` within about 3 s. The header says `BELL LAP`
 only on each rider's own last lap. Finish line, then your time.
 
 **Numbers.** Track lap 160 m; race 3 laps (480 m). Speeds in m/s: pacer 9
@@ -838,7 +844,10 @@ slipstream), so a steady share of holding settles at a speed that rises with
 it: about 11 m/s at 30% in the open, 19 only at a sustained full hold (fix 2;
 with a flat 3.0 m/s^2 up and 0.8 down, a blind 30% duty climbed to top speed
 and beat the careful riders).
-Slipstream zone: 0.5 to 2.5 m behind the pacer's wheel; overlap below 0.3 m.
+Slipstream zone: 0.5 to 5 m behind the pacer's wheel (fix 3; 2.5 m before,
+and riders chasing back after a surge overran it into the wheel); easing in
+it slows you towards the pacer's speed at 2.5 m/s^2 on top of drag, stopping
+at the pacer's speed; overlap below 0.3 m.
 Stamina 0 to 100: +8/s easing in the zone, 0 holding in it, +2/s out of it
 and easing, -10/s holding
 out of the zone, -14/s holding in the sprint; a full bar is about 7 s of
