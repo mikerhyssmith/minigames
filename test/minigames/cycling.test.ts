@@ -620,7 +620,8 @@ describe('skill: 40 seeds', () => {
     const wins = SEEDS.filter((_, i) => strong[i]! < weak[i]!).length;
     expect(wins / SEEDS.length).toBeGreaterThanOrEqual(0.9);
     SEEDS.forEach((_, i) => expect(weak[i]!).toBeLessThan(idle[i]!));
-    expect(median(idle)).toBeGreaterThanOrEqual(median(weak) + 3000); // fix 6: never pressing finishes some seeds now (it coasts at 11 m/s), but it is 3 s behind the weak rider
+    expect(Math.min(...idle)).toBeGreaterThan(DURATION_MS);
+    expect(median(idle)).toBeGreaterThanOrEqual(median(weak) + 3000);
     expect(Math.max(...strong)).toBeLessThan(DURATION_MS);
   });
 
@@ -656,6 +657,7 @@ describe('skill: 40 seeds', () => {
     expect(legsGone.filter(Boolean).length / SEEDS.length).toBeGreaterThanOrEqual(0.9);
     expect(median(holdAll)).toBeGreaterThan(weakMed + 3000);
     // (round 2 also asked hold-all to be 5 s behind par; fix round 3 item 5 sets the rule at 3 s behind the weak rider, whose median is the par)
+    expect(Math.min(...idle)).toBeGreaterThan(DURATION_MS);
     expect(median(idle)).toBeGreaterThanOrEqual(weakMed + 3000);
     for (const hz of [5, 8, 12]) {
       const sp = SEEDS.map((seed) => run(seed, spamPolicy(hz)).score!);
