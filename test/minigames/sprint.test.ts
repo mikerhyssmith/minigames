@@ -67,12 +67,20 @@ const newcomer = (p: number): Policy => (s, rng) => {
 const weak = newcomer(0.75); // three beats in four
 const newcomer60 = newcomer(0.6);
 const player90 = newcomer(0.9);
-// A masher: taps from the gun at a steady `rate` taps a second, whatever the beat.
-const mash = (rate: number): Policy => (s) => {
+// A masher: taps from the gun at `rate` taps a second, whatever the beat. A hand is never exactly periodic.
+const MASH_JITTER_MS = 15; // a hand is never exactly periodic: +-15 ms per press, from the seed
+const mash = (rate: number): Policy => (s, rng) => {
   const r = s.race;
   const sc = s.sched[s.k]!;
   if (r.mode === 'wait') return r.falseStart ? null : sc.gun + 0.001;
-  return Math.max(s.clock, s.t) + 1000 / rate + 0.37; // a hand is never exactly periodic: not on the window-end millisecond every third press
+  return Math.max(s.clock, s.t) + 1000 / rate + (rng.next() * 2 - 1) * MASH_JITTER_MS;
+};
+// The clockwork masher: exactly periodic, no jitter at all.
+const clockworkMash = (rate: number): Policy => (s) => {
+  const r = s.race;
+  const sc = s.sched[s.k]!;
+  if (r.mode === 'wait') return r.falseStart ? null : sc.gun + 0.001;
+  return Math.max(s.clock, s.t) + 1000 / rate;
 };
 const MASH_RATES = [5, 8, 10, 12.5, 16.7];
 // Every press on the beat, `late` ms after it.
@@ -798,6 +806,7 @@ describe('skill', () => {
     const n60 = totals(newcomer60);
     const p90 = totals(player90);
     const mashes = MASH_RATES.map((rate) => ({ rate, all: totals(mash(rate)), first: [1, 2, 3].map((sd) => play(sd, mash(rate), sd).s.total) }));
+    const clockwork = totals(clockworkMash(5));
     let strongBeatsWeak = 0;
     SEEDS.forEach((_, i) => {
       if (strongs[i]! < weaks[i]!) strongBeatsWeak++;
@@ -805,8 +814,13 @@ describe('skill', () => {
     // eslint-disable-next-line no-console
     console.log(
       `all perfect ${allPerfect}, all good ${good}, strong median ${median(strongs)}, rhythm tapper median ${median(rhythm)}, weak (3 beats in 4) median ${median(weaks)}, newcomer at 60% ${median(n60)}, player at 90% ${median(p90)}, idle ${idle};` +
-      ` mash medians ${mashes.map((m) => `${m.rate}/s ${median(m.all)}`).join(', ')}; strong beats weak ${strongBeatsWeak}/40`,
+      ` mash medians ${mashes.map((m) => `${m.rate}/s ${median(m.all)}`).join(', ')}; clockwork 5/s ${median(clockwork)}; strong beats weak ${strongBeatsWeak}/40`,
     );
+    // An exactly periodic 5/s masher lands every third press on race 1's
+    // window-end millisecond, which is a hit. No human can do this; it is
+    // kept so the artefact is on record. It still loses by a wide margin.
+    expect(median(clockwork)).toBeGreaterThan(median(weaks) + 10000);
+    expect(median(clockwork)).toBeGreaterThan(median(rhythm) + 15000);
     // strong: 25.5 to 26.5 s, at least 1.5 s slower than all perfect (room at the top)
     expect(median(strongs)).toBeGreaterThanOrEqual(25500);
     expect(median(strongs)).toBeLessThanOrEqual(26500);
