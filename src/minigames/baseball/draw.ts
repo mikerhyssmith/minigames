@@ -386,7 +386,7 @@ function drawMap(c: C, v: PhoneView, k: number): void {
   // and the result beside it (HR, the feet, or K) from the moment their ball is decided until the next windup
   const cols = v.rivals.length > 8 ? 3 : 2;
   v.rivals.forEach((r, i) => {
-    const x = 6 + (i % cols) * 28;
+    const x = 6 + (i % cols) * 30;
     const y = 44 + Math.floor(i / cols) * 9;
     const ramp = teamRamp(r.player.colour);
     const lit = !!r.cur;
@@ -396,6 +396,8 @@ function drawMap(c: C, v: PhoneView, k: number): void {
     rect(c, x, y, 9, 8, fresh ? PAL.white : PAL.ink);
     rect(c, x + 1, y + 1, 7, 6, lit ? ramp.mid : ramp.dark);
     text(c, initial(r.player), x + 2, y + 1, { colour: lit ? inkOn(ramp.mid) : PAL.mist });
+    const word = res ? (isHr(res.feet) ? 'HR' : `${res.feet}`) : miss ? 'K' : '';
+    if (word) rect(c, x + 10, y, textWidth(word) + 2, 8, PAL.night); // a backing, so the result reads over the field
     if (res) text(c, isHr(res.feet) ? 'HR' : `${res.feet}`, x + 11, y + 1, { colour: isHr(res.feet) ? PAL.yellow : PAL.white, shadow: true });
     else if (miss) text(c, 'K', x + 11, y + 1, { colour: PAL.bad, shadow: true });
   });
