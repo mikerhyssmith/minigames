@@ -375,7 +375,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   text(c, trs, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
   text(c, `${metresOf(s)} m`, 176 - textWidth(trs) - 6, 2, { align: 'right', colour: PAL.mist });
   drawRivalStrip(c, 4, 10, v.rows, v.me.id, {
-    direction: 'higher-wins', par: PAR_SCORE, parText: `${PAR_TRIES} tries`, w: 172,
+    direction: 'higher-wins', tieWithin: 'text', par: PAR_SCORE, parText: `${PAR_TRIES} tries`, w: 172,
     gapText: (d) => (d >= 10000 ? `${Math.floor(d / 10000)} ${triesWord(Math.floor(d / 10000))}` : `${Math.round(d)}m`),
   });
 

@@ -6,7 +6,7 @@ import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
   ATTACK_LEN, COMMIT_DIST, DRAG_CAP, FIRST_LINE_AHEAD, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
-  STEP_MS, TRY_PAUSE_MS, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
+  STEP_MS, TRY_PAUSE_MS, rivalSpot, rivalRise, totalGround, LAST_TEN_MS, bannerAt, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
 
@@ -565,5 +565,62 @@ describe('Breakaway: the state message and the board text', () => {
     // a state message sent earlier than the result does not win
     expect(restoreTarget({ r: { ...(r?.r ?? parseResult(['r', 1, 50, 10050, 2, 1, 0, 180])!) }, at: 9000 }, { p: { t: 0, x: 100, dLine: 900, attack: 1, line: 2 }, at: 8000 })!.x).toBe(r?.r.x ?? 180);
     expect(restoreTarget(null, null)).toBeNull();
+  });
+});
+
+describe('Breakaway: where rivals stand (the critic\'s case)', () => {
+  it('you 0T 37 m and a rival 1T 59 m: he is ahead of you, above your runner, and says +1 TRY', () => {
+    const mine = totalGround(0, ATTACK_LEN - 37 * 30);
+    const his = totalGround(1, ATTACK_LEN - (59 - 40) * 30); // 1 try = 40 m, then 19 m into his next attack
+    const spot = rivalSpot(0, mine, 1, his);
+    expect(his).toBeGreaterThan(mine);
+    expect(spot.ahead).toBeGreaterThan(0);
+    expect(spot.gap).toBe('+1 TRY');
+    // above (a smaller y) than the runner's feet, never below
+    expect(rivalRise(spot.ahead)).toBeGreaterThan(0);
+    // behind you: below, and no words
+    const back = rivalSpot(1, totalGround(1, 600), 0, totalGround(0, 300));
+    expect(back.ahead).toBeLessThan(0);
+    expect(rivalRise(back.ahead)).toBeLessThan(0);
+    expect(back.gap).toBe('');
+  });
+
+  it('a rival less than a try ahead in the same attack reads in metres, and two tries apart reads +2 TRY', () => {
+    expect(rivalSpot(1, totalGround(1, 900), 1, totalGround(1, 600)).gap).toBe('+10 m');
+    expect(rivalSpot(0, totalGround(0, 900), 2, totalGround(2, 1200)).gap).toBe('+2 TRY');
+    // someone a try ahead is ahead however far into the attack the other one is
+    expect(rivalSpot(0, totalGround(0, 10), 1, totalGround(1, ATTACK_LEN)).ahead).toBeGreaterThan(0);
+  });
+});
+
+describe('Breakaway: banners take turns', () => {
+  it('LAST 10 SECONDS is never said over a banner that is showing', () => {
+    for (const seed of SEEDS) {
+      const s = createState(seed);
+      const policy = POLICIES.weak!(() => 0.5);
+      for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
+        addDrag(s, policy(s));
+        step(s);
+        const live = s.labels.filter((l) => s.t >= l.at && s.t - l.at < l.life);
+        // at most one label is alive at the moment LAST 10 SECONDS starts showing
+        const last = live.find((l) => l.text === 'LAST 10 SECONDS');
+        if (last && s.t - last.at < STEP_MS * 1.5) expect(live.filter((l) => l !== last), `seed ${seed}`).toHaveLength(0);
+      }
+    }
+    expect(LAST_TEN_MS).toBe(30000);
+    expect(bannerAt(createState(1), 0)).toBeNull();
+  });
+
+  it('the tackle banner says the net metres lost, and the one-off red hint comes after the first tackle only', () => {
+    const s = createState(1);
+    for (let i = 0; i < 2400 && s.tackles === 0; i++) step(s);
+    expect(s.tackles).toBe(1);
+    const l = s.labels[s.labels.length - 1]!;
+    expect(l.text).toBe('TACKLED');
+    expect(l.sub).toMatch(/^-\d+ m$/);
+    expect(s.redHintDue).toBe(1);
+    for (let i = 0; i < 100; i++) step(s);
+    expect(s.redHintDue).toBe(2);
+    expect(s.redHintAt).toBeGreaterThan(0);
   });
 });
