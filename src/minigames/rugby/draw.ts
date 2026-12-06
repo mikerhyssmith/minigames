@@ -448,7 +448,7 @@ export const parTotal = (now: number): number => Math.min(PAR_TRIES * ATTACK_LEN
 export const STAGE_WORLD = { w: 196, h: 172 };
 const SW_L = 8;                  // nobody has moved yet, px
 const SW_R = 184;                // the leader, px
-const ROW_FEET = [88, 124, 160] as const;
+const ROW_FEET = [82, 116, 150] as const;
 const BAND_Y = 30;               // the TRY flashes live above the pitch
 export const STAGE_SCALE_MIN = 3 * ATTACK_LEN; // the pitch shows at least this much ground (3 tries) end to end
 
@@ -531,6 +531,7 @@ export function drawStageWorld(c: C, v: StageViewState): void {
     grp.forEach((r, idx) => spot.set(r, { x: x0 + dir * Math.floor(idx / 3) * 8 + dir * (idx % 3) * 2, row: idx % 3 }));
   }
   const order = v.runners.slice().sort((a, b) => Number(a.leader) - Number(b.leader) || ROW_FEET[spot.get(a)!.row]! - ROW_FEET[spot.get(b)!.row]! || a.total - b.total);
+  const labels: Array<() => void> = [];
   for (const r of order) {
     const x = Math.max(SW_L, spot.get(r)!.x);
     const feet = ROW_FEET[spot.get(r)!.row]!;
@@ -540,13 +541,16 @@ export function drawStageWorld(c: C, v: StageViewState): void {
       character: r.player.character as never, colour: r.player.colour, anim,
       t: anim === 'fall' || anim === 'cheer' ? r.poseT : v.t + r.row * 37, view: 'side', prop: 'rugbyBall', facing: 'right',
     });
-    const tgt = initial(r.player);
-    const ramp = teamRamp(r.player.colour);
-    rect(c, x - 3, feet + 3, 7, 9, ramp.dark);
-    rect(c, x - 3, feet + 11, 7, 1, ramp.mid);
-    text(c, tgt, x - 2, feet + 4, { colour: PAL.white });
+    // the label waits for every figure to be down: a row's labels sit where the next row's heads are
+    labels.push(() => {
+      const ramp = teamRamp(r.player.colour);
+      rect(c, x - 3, feet + 3, 7, 9, ramp.dark);
+      rect(c, x - 3, feet + 11, 7, 1, ramp.mid);
+      text(c, initial(r.player), x - 2, feet + 4, { colour: PAL.white });
+    });
     if (r.leader) circle(c, x, feet - 14, 18, PAL.yellow, false);
   }
+  for (const l of labels) l();
 
   // the tries: TRY and the name, 1.5 s each, at most three, in the band above the pitch
   v.flashes.slice(-3).forEach((f, i) => {
