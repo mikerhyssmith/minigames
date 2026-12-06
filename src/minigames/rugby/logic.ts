@@ -52,7 +52,7 @@ export const FORM_MS = 180;             // a new line is drawn dithered this lon
 export const HINT_RETURN_MS = 3000;     // the drag hint comes back after this long without a drag
 export const MORE_NOTE_MS = 3000;       // attack 2's `MORE TACKLERS EACH TRY`
 export const PAR_TRIES = 2;
-export const PAR_SCORE = 20089;         // meta.par (test/minigames/rugby.test.ts checks they agree)
+export const PAR_SCORE = 20092;         // meta.par (test/minigames/rugby.test.ts checks they agree)
 export const SIDESTEP_POSE = DRAG_CAP / 2;
 export const SCORE_MAX = 50300;         // meta.scoreRange[1]
 
@@ -92,10 +92,10 @@ export const defendersIn = (attack: number): number => Math.min(MAX_DEFENDERS, a
 
 // Defender speed range by attack (u/s): slow in attack 1, nearer the top of 150 to 210 from attack 3.
 export function speedRange(attack: number): [number, number] {
-  if (attack <= 1) return [170, 178];
-  if (attack === 2) return [178, 186];
-  if (attack === 3) return [230, 240];
-  return [244, 254];
+  if (attack <= 1) return [172, 180];
+  if (attack === 2) return [180, 188];
+  if (attack === 3) return [244, 254];
+  return [300, 310];
 }
 
 // Half the width of the line, about the middle of the pitch: the line closes in each attack, so the gaps are small
@@ -307,7 +307,7 @@ const LABEL_KEEP = 4;
 function say(s: RugbyState, text: string, sub: string, tone: Tone, life: number): void {
   // a LAST 10 SECONDS said in this very step gives way to the newcomer and waits for the next free slot
   if (text !== 'LAST 10 SECONDS') {
-    const k = s.labels.findIndex((x) => x.text === 'LAST 10 SECONDS' && x.at === s.t);
+    const k = s.labels.findIndex((x) => x.text === 'LAST 10 SECONDS' && s.t - x.at < STEP_MS * 1.5);
     if (k >= 0) { s.labels.splice(k, 1); s.lastTenSaid = false; }
   }
   s.labels.push({ text, sub, tone, at: s.t, life });
