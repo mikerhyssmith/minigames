@@ -212,7 +212,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Step late, into the gap.',
     gesture: 'drag',
-    par: 20095,
+    par: 20086,
     scoreRange: [0, 50300], // at most 5 tries * 10000 + net metres (40 a try, under 300)
     parked: true,
   },

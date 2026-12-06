@@ -100,6 +100,12 @@ const POLICIES: Record<string, (rand: () => number) => Policy> = {
   drift: () => () => (120 * STEP_MS) / 1000,
   // runs 40 u inside one touchline
   hugger: () => (s) => FIELD_L + 40 - s.tx,
+  // the bump exploit: runs at the nearest defender whose lane has not shown yet, on purpose (a bump cannot tackle him)
+  exploit: () => (s) => {
+    const fresh = s.defenders.filter((d) => !d.passed && !d.committed && d.y > s.y).sort((a, b) => a.y - b.y)[0];
+    const goal = fresh ? fresh.x : 180;
+    return Math.max(-DRAG_CAP * STEP_MS / 1000, Math.min(DRAG_CAP * STEP_MS / 1000, goal - s.tx));
+  },
 };
 
 interface Played { score: number; tries: number; metres: number; s: RugbyState }
@@ -596,6 +602,14 @@ describe('Breakaway: the skill test (40 seeds)', () => {
     const suggested = median(tries('weak')) * 10000 + median(metres('weak'));
     console.log(`\n${rows.join('\n')}\nsuggested par ${suggested} against the meta's ${PAR_SCORE}`);
     expect(suggested).toBeGreaterThan(0);
+  });
+
+  it('a runner who aims at fresh defenders on purpose never beats strong, and beats weak by less than strong does', () => {
+    const ex = SEEDS.map((seed) => play('exploit', seed));
+    const beats = SEEDS.filter((_, i) => ex[i]!.score > res.strong![i]!.score).length;
+    console.log(`exploit: mean ${mean(ex.map((r) => r.tries)).toFixed(2)} tries, median ${median(ex.map((r) => r.tries))}, ${mean(ex.map((r) => r.s.tackles)).toFixed(1)} tackles, beats strong on ${beats}/40; strong ${mean(tries('strong')).toFixed(2)}, weak ${mean(tries('weak')).toFixed(2)}`);
+    expect(beats).toBe(0);
+    expect(mean(ex.map((r) => r.score)) - mean(res.weak!.map((r) => r.score))).toBeLessThan(mean(res.strong!.map((r) => r.score)) - mean(res.weak!.map((r) => r.score)));
   });
 
   it('strong beats weak in at least 90% of seeds, and weak beats idle in all', () => {

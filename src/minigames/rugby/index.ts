@@ -174,6 +174,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               } catch {
                 // not supported
               }
+            } else if (e.kind === 'bump') {
+              try {
+                navigator.vibrate?.(12);
+              } catch {
+                // not supported
+              }
             } else if (e.kind === 'timeup') {
               ended = true;
               kit.progress(1); // the kit hands the score in next (handIn below)
