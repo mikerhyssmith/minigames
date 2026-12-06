@@ -52,6 +52,7 @@ function drawPitch(c: C, cam: number, warnSide: -1 | 0 | 1, now: number): void {
     const y = wy(wyU, cam);
     if (y < PITCH_TOP - 2 || y > 322) continue;
     const isTry = wyU >= ATTACK_LEN;
+    if (wyU > ATTACK_LEN) continue; // one try line, one TRY LINE label: nothing marked past it
     rect(c, PX_L, y - (isTry ? 1 : 0), PX_R - PX_L, isTry ? 2 : 1, PAL.white);
     if (!isTry) text(c, String(Math.round((ATTACK_LEN - wyU) / M)), PX_L + 3, y - 8, { colour: PAL.white, shadow: true });
     else text(c, 'TRY LINE', PX_L + 3, y - 8, { colour: PAL.white, shadow: true });
@@ -64,7 +65,7 @@ function drawPitch(c: C, cam: number, warnSide: -1 | 0 | 1, now: number): void {
   if (warnSide > 0) rect(c, PX_R + 1, PITCH_TOP, 1, 320 - PITCH_TOP, PAL.bad);
   // the posts stand on the try line
   const ty = wy(ATTACK_LEN, cam);
-  if (ty > PITCH_TOP - 2 && ty < 340) {
+  if (ty > PITCH_TOP - 2 && ty < 340 && cam <= ATTACK_LEN + 1) {
     for (const px of [START_X / 2 - 16, START_X / 2 + 16]) {
       rect(c, px - 1, ty - 22, 3, 22, PAL.ink);
       rect(c, px, ty - 21, 1, 21, PAL.white);
@@ -257,9 +258,13 @@ export function drawPhone(c: C, v: PhoneView): void {
   // name tags: nearest rival first, and none that would sit on another tag or under the words
   const tags: Array<{ near: number; cx: number; top: number; w: number; draw: () => void }> = [];
   const edges: Array<{ x: number; top: boolean; who: MinigamePlayer | null; label: string; colour: string }> = [];
+  let onPitch = false;
+  let edgeNear: { r: RivalView; top: boolean; gapU: number } | null = null;
   for (const r of v.phase === 'ready' ? [] : v.rivals) { // in the countdown everyone stands at the start: nothing is drawn over your runner
     const feet = Math.round(rel(r.total));
     const x = clamp(wx(r.x), PX_L + 1, PX_R - 1);
+    if (r.kind !== 'edge') onPitch = true;
+    else if (!edgeNear || Math.abs(r.total - myTotal) < edgeNear.gapU) edgeNear = { r, top: feet < PITCH_TOP + 10, gapU: Math.abs(r.total - myTotal) };
     if (r.kind === 'figure') {
       items.push({ y: feet, draw: () => {
         figure(c, x, feet, {
@@ -278,6 +283,16 @@ export function drawPhone(c: C, v: PhoneView): void {
     } else {
       edges.push({ x, top: feet < PITCH_TOP + 10, who: r.player, label: r.gap ? `${initial(r.player)} ${r.gap}` : initial(r.player), colour: r.player.colour });
     }
+  }
+  // nobody on the picture: the nearest rival shows as a half-visible ghost clamped at the top or bottom edge (the chips stay)
+  if (!onPitch && edgeNear) {
+    const en = edgeNear as { r: RivalView; top: boolean; gapU: number };
+    const ex = clamp(wx(en.r.x), PX_L + 14, PX_R - 14);
+    const ef = en.top ? PITCH_TOP + 12 : 322 + 12;
+    items.push({ y: ef, draw: () => figure(c, ex, ef, {
+      character: en.r.player.character as never, colour: en.r.player.colour, anim: poseName(en.r.code), t: v.clock,
+      view: 'back', ghost: true, prop: 'rugbyBall',
+    }) });
   }
   // PAR: the par runner is a dithered ghost only when you are alone in the round; with rivals it is a marker on the
   // pitch's left edge (PAR in the margin, a dashed line across), and an edge marker when it is off the picture. Its tag
@@ -381,7 +396,8 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // ---- teaching and words, below the runner: one banner slot, and one 1x line under it
   const cx = clamp(rx, 46, 134);
-  if (v.hint && (v.phase === 'ready' || (playing && s.mode === 'run' && !s.everDragged))) {
+  const dragHint = v.hint && (v.phase === 'ready' || (playing && s.mode === 'run' && !s.everDragged));
+  if (dragHint) {
     // in the countdown the hand's swipe lands on the runner's step (about 0.7 s into the 2 s loop)
     const ht = v.phase === 'ready' ? ((demoP + 1655) % DEMO_MS) * 0.9 : v.clock;
     drawGestureHint(c, 'drag', cx, RUNNER_FEET - 21, ht, 'DRAG ACROSS');
@@ -409,11 +425,12 @@ export function drawPhone(c: C, v: PhoneView): void {
       if (s.mode === 'recycle') lines.push(['RUN IN 1', PAL.white]);
       if (s.mode === 'try') lines.push([`NEW ATTACK, ${ATTACK_LEN / M} m`, PAL.white]);
       if (s.moreAt !== null && s.mode === 'run' && now - s.moreAt < MORE_NOTE_MS) lines.push(['MORE TACKLERS EACH TRY', PAL.yellow]);
-      if (s.mode === 'run' && s.redHintDue === 2 && now - s.redHintAt < RED_HINT_MS) lines.push([RED_HINT, PAL.yellow]);
+      if (s.mode === 'run' && s.redHintDue === 2 && now - s.redHintAt < RED_HINT_MS && !dragHint) lines.push([RED_HINT, PAL.yellow]);
     }
     const first = lines[0];
     // under the banner when there is one; the countdown's line sits under the demo
-    if (first && !(banner && y > 296)) note(c, 90, v.phase === 'ready' ? RUNNER_FEET + 44 : Math.min(y, 306), first[0], first[1]);
+    // one slot: a banner owns it (TOUCHLINE! never goes under LAST 10 SECONDS); the 1x line shows only when there is none
+    if (first && !banner) note(c, 90, v.phase === 'ready' ? RUNNER_FEET + 44 : Math.min(y, 306), first[0], first[1]);
   }
 }
 
@@ -498,11 +515,20 @@ export function drawStageWorld(c: C, v: StageViewState): void {
   // runners within 1 m of each other spread over the three rows and a few px apart in x, so a group shows every head
   const byTotal = v.runners.slice().sort((a, b) => b.total - a.total);
   const spot = new Map<StageRunner, { x: number; row: number }>();
+  const clusters: StageRunner[][] = [];
   let clusterTop = Infinity;
-  let idx = 0;
   for (const r of byTotal) {
-    if (clusterTop - r.total > 30) { clusterTop = r.total; idx = 0; } else idx++;
-    spot.set(r, { x: stageX(clusterTop, scale) - Math.floor(idx / 3) * 8 - (idx % 3) * 2, row: idx % 3 });
+    if (clusterTop - r.total > 30) { clusterTop = r.total; clusters.push([]); }
+    clusters[clusters.length - 1]!.push(r);
+  }
+  for (const grp of clusters) {
+    // a group spreads over the three rows and over x, 8 px a column (a label is 7 px wide), leftwards from the leader of
+    // the group; where that would run off the START line (the whole room stands there at the whistle) it spreads rightwards
+    const gx = stageX(grp[0]!.total, scale);
+    const cols = Math.ceil(grp.length / 3);
+    const dir = gx - (cols - 1) * 8 - 2 < SW_L + 2 ? 1 : -1;
+    const x0 = dir > 0 ? Math.max(gx, SW_L + 3) : gx;
+    grp.forEach((r, idx) => spot.set(r, { x: x0 + dir * Math.floor(idx / 3) * 8 + dir * (idx % 3) * 2, row: idx % 3 }));
   }
   const order = v.runners.slice().sort((a, b) => Number(a.leader) - Number(b.leader) || ROW_FEET[spot.get(a)!.row]! - ROW_FEET[spot.get(b)!.row]! || a.total - b.total);
   for (const r of order) {

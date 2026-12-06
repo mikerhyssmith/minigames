@@ -52,7 +52,7 @@ export const FORM_MS = 180;             // a new line is drawn dithered this lon
 export const HINT_RETURN_MS = 3000;     // the drag hint comes back after this long without a drag
 export const MORE_NOTE_MS = 3000;       // attack 2's `MORE TACKLERS EACH TRY`
 export const PAR_TRIES = 2;
-export const PAR_SCORE = 20115;         // meta.par (test/minigames/rugby.test.ts checks they agree)
+export const PAR_SCORE = 20095;         // meta.par (test/minigames/rugby.test.ts checks they agree)
 export const SIDESTEP_POSE = DRAG_CAP / 2;
 export const SCORE_MAX = 50300;         // meta.scoreRange[1]
 
