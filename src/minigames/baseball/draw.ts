@@ -607,7 +607,6 @@ export function drawStageWorld(c: C, v: StageView): void {
     text(c, str, 11, y + 2, { colour: PAL.yellow });
   });
   if (shown.length > 0) text(c, 'HOME RUNS', 4, 5, { colour: PAL.mist });
-  text(c, 'BOARD = HOME RUNS', w - 4, 5, { align: 'right', colour: PAL.mist });
   void line;
   void bar;
 }

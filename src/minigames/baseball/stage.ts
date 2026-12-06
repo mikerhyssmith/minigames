@@ -15,6 +15,8 @@ declare global {
 }
 
 const BANNER_MS = 2000;
+// The board reads home runs then feet (the tie-break), in fixed columns under the header: ' 6 2451' under 'HR   FT'.
+const boardText = (score: number): string => `${String(hrOf(score)).padStart(2)} ${String(score % 10000).padStart(4)}`;
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
   const round = buildRound(ctx.seed);
@@ -29,13 +31,15 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const rows = (): RivalRow[] =>
     book.standings().map((r) => ({
       id: r.player.id, name: r.player.name, colour: r.player.colour, character: r.player.character,
-      score: r.result?.score ?? null, text: r.result ? String(hrOf(r.result.score)) : '',
+      score: r.result?.score ?? null, text: r.result ? boardText(r.result.score) : '',
     }));
   const status = (): string => `Pitch ${Math.max(1, pitchAt(ctx.now()) + 1)} of ${PITCHES}`;
 
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
     direction: resultSpec.direction,
+    header: 'HR   FT',
+    tieWithin: 'text',
     rows,
     status,
     banner: () => {
