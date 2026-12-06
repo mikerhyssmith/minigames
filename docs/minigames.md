@@ -507,9 +507,10 @@ letters (`minNameChars`), a gap (text starting `+` or `-`) or a projection
 (`tentative`) drops decimals, rounded, until the name fits (`+10.56`, `+10.6`,
 `+11`), and every other gap or projection on the board then drops as many, so
 `35.6` never sits beside `36`. A result is never trimmed; its name is cut instead. Two names that would
-then read the same get the letters that tell them apart: more of the name if
-that fits, else the start, an apostrophe and the first letter that differs
-(`Gr'a`, `Gr'm`). So a game writes its score text at full precision and does
+then read the same get the start, an apostrophe and the first letter that
+differs (`Gr'a`, `Gr'm`); they do not take decimals to tell them apart, since
+one clash would cost every row its decimals. A game whose decimals carry the
+race passes a smaller `minNameChars` (Slalom 4, 100 Metres 5). So a game writes its score text at full precision and does
 not size its world for the board. `header` is one line of column titles over
 the score column, right-aligned like the scores (`TRIES  M` over `3  192m`), for
 a score text that would otherwise need its unit words; twelve rows still fit

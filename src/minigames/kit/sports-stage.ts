@@ -88,9 +88,10 @@ export interface BoardCell { name: string; text: string; trim: boolean }
 // What each board row writes in `room` px of name and score. A name comes before decimals: where a
 // name would get fewer than minNameChars letters, a row marked `trim` (a gap or a projection, never
 // a result) drops decimals from its score until the name fits, and then every such row on the board
-// drops as many: "35.6" never sits beside "36". Names that would then read the same get the letters
-// that tell them apart: more of the name if dropping decimals makes room, else the start, NAME_MARK
-// and the first letter that differs. Pure, so it is tested without a canvas.
+// drops as many: "35.6" never sits beside "36". Names that would then read the same get the start,
+// NAME_MARK and the first letter that differs ("Gr'd" beside "Gran"); they do not take decimals to
+// tell them apart, since one clash would cost every row on the board its decimals. Pure, so it is
+// tested without a canvas.
 export function fitBoard(cells: BoardCell[], room: number, minNameChars = MIN_NAME_CHARS): Array<{ name: string; score: string }> {
   const charsFor = (score: string): number => Math.max(0, Math.floor((room - textWidth(score) - 3 + 1) / CELL_W));
   const names = cells.map((c) => Array.from(c.name));
@@ -125,8 +126,6 @@ export function fitBoard(cells: BoardCell[], room: number, minNameChars = MIN_NA
     return out;
   };
   cells.forEach((_, i) => want(i, minNameChars));
-  level();
-  for (const g of clashes()) for (const i of g.rows) want(i, g.shared + 1);
   level();
   const out = cells.map((_, i) => ({ name: shown(i), score: scores[i]! }));
   for (const g of clashes()) {

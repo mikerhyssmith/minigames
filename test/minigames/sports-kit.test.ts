@@ -142,13 +142,20 @@ describe('fitBoard', () => {
   it('asks for no more letters than minNameChars', () => {
     expect(fitBoard([cell('Grandad', '+2.25', true)], ROOM, 4)).toEqual([{ name: 'Gran', score: '+2.25' }]);
   });
-  it('tells two names apart by dropping decimals for more letters', () => {
-    // six letters of each read "Grandm": the seventh letter needs the last decimal
-    expect(fitBoard([cell('Grandma', '+2.5', true), cell('Grandmo', '+3.5', true)], ROOM, 4)).toEqual([
-      { name: 'Grandma', score: '+3' }, { name: 'Grandmo', score: '+4' },
+  it('tells two names apart with a mark, not by taking decimals from the whole board', () => {
+    // five letters of each read "Grand"; a seventh would cost every gap its decimal
+    expect(fitBoard([cell('Grandma', '+2.5', true), cell('Grandmo', '+3.5', true), cell('Mum', '+4.5', true)], ROOM, 4)).toEqual([
+      { name: "Gra'a", score: '+2.5' }, { name: "Gra'o", score: '+3.5' }, { name: 'Mum', score: '+4.5' },
     ]);
   });
-  it('falls back to the start, a mark and the letter that differs', () => {
+  it('keeps one decimal on the Slalom board of twelve: Gran and Grandad are told apart by the mark', () => {
+    const SLALOM = 56; // minNameChars 4: "+10.42" leaves three letters, "+10.4" four
+    const rows = [cell('Pops', '38.90'), cell('Cousin', '+4.36', true), cell('Gran', '+9.02', true), cell('Bro', '+10.42', true), cell('Grandad', '+11.25', true)];
+    expect(fitBoard(rows, SLALOM, 4)).toEqual([
+      { name: 'Pops', score: '38.90' }, { name: 'Cousi', score: '+4.4' }, { name: 'Gran', score: '+9.0' }, { name: 'Bro', score: '+10.4' }, { name: "Gr'd", score: '+11.3' },
+    ]);
+  });
+  it('uses the start, a mark and the letter that differs for results too', () => {
     expect(fitBoard([cell('Grandad', '33.53'), cell('Grandma', '34.10'), cell('Mum', '35.00')], ROOM)).toEqual([
       { name: "Gr'a", score: '33.53' }, { name: "Gr'm", score: '34.10' }, { name: 'Mum', score: '35.00' },
     ]);
