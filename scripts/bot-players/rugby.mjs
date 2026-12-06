@@ -10,7 +10,9 @@ const M = 30;
 
 // A small seeded generator so the plan and the sender agree without sharing state.
 function lcg(seed) {
-  let a = (Number(String(seed).replace(/\D/g, '').slice(0, 9)) || 1) >>> 0;
+  let a = 2166136261;
+  for (const ch of String(seed)) a = Math.imul(a ^ ch.charCodeAt(0), 16777619) >>> 0; // a hash of the whole text
+  a = a || 1;
   return () => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296);
 }
 
@@ -22,8 +24,10 @@ export function plan(durationMs, { rand, randInt }) {
   return { at: durationMs + randInt(0, 80), score, progress: 1, tries, extra };
 }
 
-export function sender({ plan: p, seed, durationMs }) {
-  const rand = lcg(seed);
+export function sender({ plan: p, seed, durationMs, me }) {
+  // the game's seed is shared by every bot: each bot adds its own id and its plan's numbers so the timelines differ
+  const rand = lcg(`${seed}${me ?? ''}-${p.score}${Math.round(p.at)}`);
+  rand(); rand();
   const total = durationMs ?? 40000;
   const tries = p.tries ?? Math.floor(p.score / 10000);
   const extra = p.extra ?? Math.max(0, (p.score % 10000) - tries * 50);
