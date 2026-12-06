@@ -65,12 +65,14 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const dropAt = new Map<string, number>();
   const lastD = new Map<string, number>();
   const lastRaw = new Map<string, number>(); // the newest ghost distance heard, in decimetres
+  const movedAt = new Map<string, number>(); // the stream time that distance last changed
 
   ctx.onMessage((m) => {
     const d = m.data;
     if (!Array.isArray(d)) return;
     if (d[0] === 'g' && typeof d[2] === 'number') {
       ghosts.push(m.from, m.at, d[1] as number, d[2], typeof d[3] === 'number' ? d[3] : undefined);
+      if (lastRaw.get(m.from) !== d[2]) movedAt.set(m.from, m.at);
       lastRaw.set(m.from, d[2]);
     } else if (parseResult(d) !== null) {
       book.push(m);
@@ -98,7 +100,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const rows = (): RivalRow[] => {
     const t = ctx.now();
     return riders(t).map((r) => {
-      const row = stageRow({ result: book.get(r.id) ?? undefined, t, d: r.d, lastRaw: lastRaw.get(r.id), order: ctx.players.findIndex((p) => p.id === r.id) });
+      const row = stageRow({ result: book.get(r.id) ?? undefined, t, d: r.d, lastRaw: lastRaw.get(r.id), idleMs: movedAt.has(r.id) ? t - movedAt.get(r.id)! : undefined, order: ctx.players.findIndex((p) => p.id === r.id) });
       return { id: r.id, name: r.player.name, colour: r.player.colour, character: r.player.character, score: row.score, text: row.text, tentative: row.tentative };
     });
   };
@@ -116,6 +118,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     world: STAGE_WORLD,
     direction: resultSpec.direction,
     rows,
+    tieWithin: 50,
     status,
     banner: () => {
       const since = ctx.now() - pacer.bellMs;

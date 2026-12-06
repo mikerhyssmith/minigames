@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  DURATION_MS, PAR_MS, PROGRESS_EVERY_MS, RACE_M, STEP_MS, applyOwnResult, catchUp, dnfScore, createState, parseProgress, parseResult, progressMessage, type CyclingEvent, type Progress, projectMs, poseCode, reachNow, resultMessage,
+  DURATION_MS, PAR_MS, PROGRESS_EVERY_MS, RACE_M, STEP_MS, applyOwnResult, catchUp, dnfScore, createState, parseProgress, parseResult, progressMessage, type CyclingEvent, type Progress, projectMs, projectOwnMs, poseCode, reachNow, resultMessage,
   resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, tellAt, type CyclingState,
 } from './logic';
 
@@ -17,7 +17,6 @@ declare global {
 }
 
 const HINT_RETURN_MS = 3000; // the hint comes back after this long with no input in act one
-const LATE_FINISH_MS = 200;  // a did-not-finish is handed to the kit this long before the round ends
 const NEAR_M = 15;
 const FAR_M = 19;
 const FIGURES = 5;           // rival figures at once (and the par rider makes the art bible's six)
@@ -38,7 +37,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let restore: Progress | null = null;     // this rider's own latest 'p' from the replay after a reload
       let nextProgress = PROGRESS_EVERY_MS;
       let updates = 0;
-      let lateFinish: number | null = null;
       let restoredFrom: (Progress & { at: number; upd: number; pos2?: number }) | null = null;
       // A change in the order, said in words for 2 s: who passed whom.
       let note: { text: string; tone: 'good' | 'warn' | 'bad'; until: number } | null = null;
@@ -79,8 +77,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           let v: { score: number | null; text: string };
           if (r) v = { score: r.score, text: r.text };
           else if (player.id === ctx.me.id) {
-            v = s.score !== null ? { score: s.score, text: resultText(s.score) } : proj(s.pos);
-            if (s.score === null && v.score !== null) v.text = `PROJ ${v.text}`;
+            if (s.score !== null) v = { score: s.score, text: resultText(s.score) };
+            else {
+              const ms = projectOwnMs(s);
+              v = ms === null ? { score: null, text: '' } : { score: Math.round(ms / 100) * 100, text: `PROJ ${(ms / 1000).toFixed(1)}` };
+            }
           }
           else {
             const g = poses.get(player.id);
@@ -138,10 +139,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           }
           void dt;
           updates++;
-          if (lateFinish !== null && t >= DURATION_MS - LATE_FINISH_MS) {
-            kit.finish(lateFinish);
-            lateFinish = null;
-          }
           let events: CyclingEvent[];
           if (restore !== null && t >= restore.t - STEP_MS) {
             // A reload mid-race: when the catch-up reaches the last 'p' this rider sent, rebuild from it and ride on with
@@ -161,17 +158,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           }
           for (const e of events) {
             if (e.kind === 'finish' || e.kind === 'timeup') {
-              // the result goes out once, computed once here (a did-not-finish score too), and only then the kit finishes
+              // the kit hands the score in (handIn below), which sends the result; the phone only finishes
               const score = e.kind === 'finish' ? e.ms : e.score;
-              if (!sent) {
-                sent = true;
-                kit.send(resultMessage(score));
-              }
               kit.progress(Math.min(1, s.pos / RACE_M));
-              // A finish is handed to the kit at once. A did-not-finish waits until just before the round ends, so the
-              // stage has the result (sent above) on its board for the last stretch instead of the round closing on it.
-              if (e.kind === 'finish') kit.finish(score);
-              else lateFinish = score;
+              kit.finish(score);
             } else if (e.kind === 'touch') {
               try {
                 navigator.vibrate?.(30);
@@ -221,6 +211,14 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             solo: rivalPlayers.length === 0,
             note: note && f.t < note.until ? note : null,
           });
+        },
+
+        // The round's last message, from the kit once the score is handed in (a finish, or the round's end): the result,
+        // once, reliable. The stage has it before the reveal.
+        handIn(score) {
+          if (sent) return;
+          sent = true;
+          kit.send(resultMessage(score));
         },
 
         // At time-up (if the last step has not already said): the did-not-finish score.

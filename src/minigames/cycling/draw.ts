@@ -15,7 +15,7 @@ import {
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   BELL_M, DURATION_MS, LIMIT_MS, LAP_M, LAPS, PAR_MS, RACE_M, ZONE_FAR, ZONE_NEAR, gapNow, pacerPosAt, pedalTime, poseName,
-  reachNow, tellAt, gapText, type CyclingState, type Label,
+  reachNow, tellDir, closingFast, gapText, type CyclingState, type Label,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -29,6 +29,7 @@ const TRACK_BOT = 184;
 const WHEEL_R = 6;           // the rig's wheel, px (so a gap of g metres is 6 g px between the tyres)
 const ROW_FEET = [96, 114, 132] as const; // the three banking rows' feet (far, middle, near)
 const LABEL_TOP = 31;
+const PAR_TAG_Y = 59;          // the par rider's words sit on the wall, above every rival row
 const NEAR_M = 15;           // a rival this far behind or ...
 const FAR_M = 19;            // ... ahead is on the screen; beyond that an edge marker
 const FIGURES = 5;           // rival figures at once; with the par rider that is the six ghosts of the art bible
@@ -167,9 +168,9 @@ function drawZoneWord(c: C, s: CyclingState, t: number, me: number): void {
   const pos = pacerPosAt(s.pacer, t);
   const edge = dernyHub(pos, me) - WHEEL_R;
   const mid = edge - Math.round(((ZONE_FAR + ZONE_NEAR) / 2) * PX_PER_M);
-  const w = textWidth('GREEN ZONE') + 4;
+  const w = textWidth('THE GREEN') + 4;
   const x = clamp(Math.round(mid - w / 2), 1, PX_W - w - 1);
-  tag(c, x, GY + 7, 'GREEN ZONE', PAL.good);
+  tag(c, x, GY + 7, 'THE GREEN', PAL.good);
 }
 
 function drawDerny(c: C, s: CyclingState, t: number, me: number, clock: number): void {
@@ -183,13 +184,15 @@ function drawDerny(c: C, s: CyclingState, t: number, me: number, clock: number):
   shadow(c, x, y + 1, 26);
   drawProp(c, x, y, { kind: 'derny' });
   // the exhaust: a puff of three squares that step back and fade by value, before a surge
-  if (after < 0 && tellAt(s.pacer, t)) {
+  if (after < 0 && tellDir(s.pacer, t) !== 0) {
     const k = Math.floor(clock / 90) % 3;
     for (let i = 0; i < 3; i++) {
       const sz = 3 - Math.min(2, i);
       rect(c, hub - 11 - (i + k) * 3, y - 8 - ((i + k) % 2) * 2, sz, sz, i === 0 ? PAL.snow : i === 1 ? PAL.mist : PAL.lavender);
     }
-    tag(c, clamp(x + 16, 1, PX_W - 40), y - 26, Math.floor(clock / 250) % 2 === 0 ? 'SURGE!' : '!SURGE', PAL.orange);
+    const up = tellDir(s.pacer, t) > 0;
+    const word = up ? 'PACER SPEEDS UP' : 'PACER EASES';
+    tag(c, clamp(x + 16 - Math.round(textWidth(word) / 2), 1, PX_W - textWidth(word) - 5), y - 26, word, up ? PAL.orange : PAL.teal);
   }
 }
 
@@ -198,12 +201,12 @@ function drawDerny(c: C, s: CyclingState, t: number, me: number, clock: number):
 function drawReach(c: C, s: CyclingState, me: number): void {
   const r = reachNow(s);
   const x = xOf(r.at, me) + 3; // the front tyre's nose
-  const colour = r.green ? PAL.good : PAL.bad;
-  const label = r.green ? 'GREEN: GO!' : `REACH ${Math.round(r.at - s.pos)}m`;
+  const colour = r.go ? PAL.yellow : PAL.bad;
+  const label = r.go ? 'GO' : 'WAIT';
   const w = textWidth(label) + 4;
   const ty = GY + 9;
   if (x > PX_W - 12) {
-    tag(c, PX_W - w - 1, ty, label, r.green ? PAL.good : PAL.bad);
+    tag(c, PX_W - w - 1, ty, label, colour);
     rect(c, PX_W - 5, GY - 28, 4, 28, PAL.ink);
     rect(c, PX_W - 4, GY - 27, 2, 26, colour);
     return;
@@ -213,7 +216,7 @@ function drawReach(c: C, s: CyclingState, me: number): void {
   rect(c, x + 1, GY - 28, 12, 9, PAL.ink);
   rect(c, x + 2, GY - 27, 10, 7, colour);
   rect(c, x + 2, GY - 27, 10, 1, PAL.snow);
-  tag(c, clamp(x - Math.round(w / 2), 1, PX_W - w - 1), ty, label, r.green ? PAL.good : PAL.bad);
+  tag(c, clamp(x - Math.round(w / 2), 1, PX_W - w - 1), ty, label, colour);
 }
 
 // ---------------------------------------------------------------- the riders
@@ -227,14 +230,14 @@ function drawRivals(c: C, v: PhoneView, me: number): void {
   if (parX >= -8 && parX <= PX_W + 8) {
     drawCharacter(c, parX - 4, ROW_FEET[parRow], { character: 'npc', colour: PAL.mist, anim: v.phase === 'playing' ? 'pedal' : 'bikeIdle', t: pedalTime(par), view: 'side', size: 'far' });
     const w = textWidth(parLabel) + 4;
-    tag(c, clamp(parX - Math.round(w / 2), 1, PX_W - w - 1), ROW_FEET[parRow] - 24, parLabel, PAL.steel);
+    tag(c, clamp(parX - Math.round(w / 2), 1, PX_W - w - 1), PAR_TAG_Y, parLabel, PAL.steel);
   } else if (parX > PX_W) {
     const w = textWidth('PAR') + 10;
-    tag(c, PX_W - w - 1, ROW_FEET[parRow] - 28, 'PAR   ', PAL.steel);
-    triangle(c, PX_W - 9, ROW_FEET[parRow] - 26, 1, PAL.white);
+    tag(c, PX_W - w - 1, PAR_TAG_Y, 'PAR   ', PAL.steel);
+    triangle(c, PX_W - 9, PAR_TAG_Y + 2, 1, PAL.white);
   } else {
-    tag(c, 1, ROW_FEET[parRow] - 28, '   PAR', PAL.steel);
-    triangle(c, 3, ROW_FEET[parRow] - 26, -1, PAL.white);
+    tag(c, 1, PAR_TAG_Y, '   PAR', PAL.steel);
+    triangle(c, 3, PAR_TAG_Y + 2, -1, PAL.white);
   }
   // rivals, far rows first so the near row overlaps them
   const order = v.rivals.slice().sort((a, b) => b.row - a.row);
@@ -351,7 +354,7 @@ function drawHud(c: C, v: PhoneView, me: number): void {
 function statusA(v: PhoneView): { text: string; colour: string } {
   const { s } = v;
   const gap = gapNow(s);
-  if (v.phase === 'ready') return { text: 'STAY IN THE GREEN', colour: PAL.good };
+  if (v.phase === 'ready') return { text: 'GET READY', colour: PAL.good };
   if (s.finished) {
     const ok = s.score !== null && s.score <= DURATION_MS;
     return { text: ok ? 'FINISHED' : 'TIME UP', colour: ok ? PAL.good : PAL.bad };
@@ -360,18 +363,19 @@ function statusA(v: PhoneView): { text: string; colour: string } {
   if (s.legs && s.holding) return { text: 'LEGS GONE: EASE OFF', colour: PAL.bad };
   if (s.actTwo) {
     const r = reachNow(s);
-    if (r.green) return { text: 'GO!', colour: PAL.good };
+    if (r.go) return { text: 'GO!', colour: PAL.yellow };
     if (s.holding && s.stamina < 30) return { text: 'EASE OFF: LEGS LOW', colour: PAL.orange };
-    return { text: 'SPRINT ON GREEN', colour: PAL.yellow };
+    return { text: 'SPRINT ON GO', colour: PAL.yellow };
   }
   if (s.holding && s.stamina < 30) return { text: 'EASE OFF: LEGS LOW', colour: PAL.orange };
+  if (closingFast(s)) return { text: 'CLOSING FAST: EASE NOW', colour: PAL.orange };
   if (s.holding && gap < 0.9) return { text: 'EASE OFF: TOO CLOSE', colour: PAL.orange };
   if (s.zone) return s.holding ? { text: 'EASE IN GREEN: REFILL', colour: PAL.yellow } : { text: 'REFILLING IN THE GREEN', colour: PAL.good };
   if (gap > ZONE_FAR) return { text: `TOO FAR BACK ${gap.toFixed(1)}m: HOLD`, colour: PAL.yellow };
-  return { text: 'EASE OFF: TOO CLOSE', colour: PAL.orange };
+  return { text: s.holding ? 'EASE OFF: TOO CLOSE' : 'IN THE GREEN: EASE', colour: s.holding ? PAL.orange : PAL.good };
 }
 
-export const LESSONS = ['EASE IN GREEN: REFILL', 'LEGS EMPTY = SLOW', 'FLAG GREEN = SPRINT HOME', 'RACE STARTS AT GO'] as const;
+export const LESSONS = ['LET GO IN THE GREEN', 'TOUCH THE BIKE: LOSE LEGS'] as const;
 
 function drawPanels(c: C, v: PhoneView): void {
   const { s } = v;
@@ -431,7 +435,7 @@ function drawPad(c: C, v: PhoneView): void {
   panel(c, 4, PAD_Y, 172, v.hint ? 74 : 38, { raised: held });
   const head = held ? (s.actTwo ? 'SPRINTING!' : 'PEDALLING!') : 'HOLD TO PEDAL';
   text(c, head, 90, PAD_Y + 4, { align: 'center', scale: 2, colour: held ? PAL.yellow : PAL.white, shadow: true });
-  const sub = s.actTwo ? (held ? 'LEGS DRAIN: EASE TO SAVE' : 'HOLD TO SPRINT ON GREEN') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
+  const sub = s.actTwo ? (held ? 'LEGS DRAIN: EASE TO SAVE' : 'SPRINT ON GO') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
   text(c, sub, 90, PAD_Y + 22, { align: 'center', colour: PAL.mist });
 }
 

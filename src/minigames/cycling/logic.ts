@@ -377,6 +377,14 @@ export function applyOwnResult(s: CyclingState, score: number): void {
   s.pos = score > DURATION_MS ? Math.max(0, RACE_M - (score - DURATION_MS) / 20) : RACE_M;
 }
 
+// The rider holds, is inside WARN_GAP of the pacer's back wheel and is closing on it faster than WARN_CLOSING: the
+// phone says CLOSING FAST: EASE NOW. It never shows to a rider who is already easing.
+export function closingFast(s: CyclingState): boolean {
+  if (s.actTwo || s.finished || !s.holding || s.touchedMs > 0) return false;
+  const gap = gapNow(s);
+  return gap < WARN_GAP && s.speed - pacerSpeedAt(s.pacer, s.t) > WARN_CLOSING;
+}
+
 // The distance to show for the reach marker's flag and whether it reaches the line.
 export interface Reach {
   at: number;       // m: where a full hold from now would take the front wheel before the legs go
@@ -489,9 +497,28 @@ export const liveText = (metres: number): string => `${Math.max(0, Math.floor(me
 // for, projected from where they are (as if they rode the rest at 16 m/s), against finish times. Nobody who has not
 // started (or whose distance is not known) is projected: they show `--` and rank last.
 export const PROJECT_SPEED = 16;
+export const STILL_MS = 3000;     // a rider who has not moved for this long is not projected
 export function projectMs(nowMs: number, metres: number): number | null {
   if (!(nowMs > 0) || !(metres > 0)) return null;
-  return Math.round(nowMs + ((RACE_M - Math.min(RACE_M, metres)) / PROJECT_SPEED) * 1000);
+  const ms = Math.round(nowMs + ((RACE_M - Math.min(RACE_M, metres)) / PROJECT_SPEED) * 1000);
+  return ms > LIMIT_MS ? null : ms; // a finish the clock will not allow is not projected: `--`, never a guess at a DNF
+}
+
+// This rider's own projection, from what they have: before the bell as the others are projected; in act two the finish
+// time of a full hold from here on the legs there are (the reach model, run on past the legs going, where it holds at
+// TIRED_V), or null when that does not reach the line before the round ends.
+export function projectOwnMs(s: CyclingState): number | null {
+  if (s.finished || !(s.t > 0) || !(s.pos > 0)) return null;
+  if (!s.actTwo) return projectMs(s.t, s.pos);
+  const sim: Core = { pos: s.pos, speed: s.speed, stamina: s.stamina, touchedMs: 0, legs: s.legs, power: s.power, touches: 1 };
+  const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
+  const n = Math.ceil((LIMIT_MS - s.t) / STEP_MS);
+  for (let i = 1; i <= n; i++) {
+    const before = sim.pos;
+    ride(sim, true, m);
+    if (sim.pos >= RACE_M) return Math.round(s.t + (i - 1 + (RACE_M - before) / Math.max(1e-9, sim.pos - before)) * STEP_MS);
+  }
+  return null;
 }
 
 // The row the stage's board shows for one rider. A rider with a result shows that result's score and text and nothing
@@ -503,15 +530,16 @@ export interface StageRowInput {
   d: number;            // metres, from the ghosts (smoothed)
   lastRaw: number | undefined; // newest ghost distance heard, decimetres
   order: number;        // join order: breaks ties between equal projections
+  idleMs?: number;      // how long the ghost distance has not moved (a rider who stopped has no projection)
 }
 export interface StageRow { score: number | null; text: string; tentative: boolean }
 export function stageRow(i: StageRowInput): StageRow {
   if (i.result) return { score: i.result.score, text: i.result.text, tentative: false };
-  const dnf = (): StageRow => ({ score: dnfScore(i.lastRaw !== undefined ? i.lastRaw / 10 : i.d), text: 'DNF', tentative: true });
-  if (i.t >= LIMIT_MS && i.lastRaw !== undefined) return dnf();
+  const none: StageRow = { score: null, text: '', tentative: false }; // `--`, ranked last
+  if (i.t >= LIMIT_MS && i.lastRaw !== undefined) return { score: dnfScore(i.lastRaw / 10), text: 'DNF', tentative: true };
+  if ((i.idleMs ?? 0) >= STILL_MS) return none;
   const ms = projectMs(i.t, i.d);
-  if (ms === null) return { score: null, text: '', tentative: false };
-  if (ms > LIMIT_MS) return dnf();
+  if (ms === null) return none;
   // a tenth of a second, and the order of joining breaks a tie: equal paces do not swap every frame
   return { score: Math.round(ms / 100) * 100 + Math.max(0, i.order), text: (ms / 1000).toFixed(1), tentative: true };
 }

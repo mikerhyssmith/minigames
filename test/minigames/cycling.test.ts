@@ -48,8 +48,8 @@ function strongPolicy(seed = 0, crisp = false): Policy {
       // eases after the pull-off and launches on the green flag (or, if the bar can never reach the line, 60 m out)
       const r = reachNow(s);
       if (r.at > best) best = r.at;
-      if (r.green && greenSeen < 0 && !crisp) greenSeen = s.t + 150 + rnd() * 150; // sees the flag, then presses
-      return crisp ? r.green || RACE_M - s.pos < 60 : (greenSeen >= 0 && s.t >= greenSeen) || RACE_M - s.pos < 60;
+      if (r.go && greenSeen < 0 && !crisp) greenSeen = s.t + 150 + rnd() * 150; // sees the flag, then presses
+      return crisp ? r.go || RACE_M - s.pos < 60 : (greenSeen >= 0 && s.t >= greenSeen) || RACE_M - s.pos < 60;
     }
     const seen = tellAt(s.pacer, s.t + 300);
     const vp = seen ? pacerSpeedAt(s.pacer, s.t + 600) : pacerSpeedAt(s.pacer, s.t);
@@ -66,31 +66,35 @@ function strongPolicy(seed = 0, crisp = false): Policy {
     return held;
   };
 }
-// Weak: a person. Named constants (the brief of fix round 2): it reacts 350 +- 100 ms late to where it is relative
-// to the zone (it acts on the gap it saw that long ago), holds when behind the zone and eases when in it or ahead,
-// ignores the pacer's tell, and launches at the green flag + 600 +- 300 ms.
+// Weak: a person, riding as the round-2 critic did. Named constants: it reacts 350 +- 100 ms late to what it sees (the
+// gap, the flag, the words), ignores the pacer's tell, looks ahead not at all (when a surge leaves it behind it chases
+// back holding and lets go when it sees itself in the green, arriving with closing speed), at the bell waits for GO,
+// holds, and eases at LEGS LOW for a moment, then holds again.
 const WEAK_REACT_MS = 350;
 const WEAK_REACT_JITTER = 100;
-const WEAK_LOOKAHEAD_S = 0.5;
-const WEAK_LAUNCH_MS = 600;
-const WEAK_LAUNCH_JITTER = 300;
+const WEAK_LEGS_LOW = 30;      // LEGS LOW shows below this while holding
+const WEAK_EASE_MS = 900;      // how long it eases once the words said so
+const WEAK_EASE_JITTER = 300;
 function weakPolicy(seed = 0): Policy {
   let a = (seed * 2654435761 + 777) >>> 0;
   const rnd = (): number => ((a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296); // 0..1
   const sym = (): number => rnd() * 2 - 1; // -1..1
-  const seen: { t: number; gap: number }[] = [];
-  let launchAt = -1;
+  const seen: { t: number; gap: number; go: boolean; low: boolean }[] = [];
+  let easeUntil = -1;
+  let wasLow = false;
   return (s) => {
-    if (s.actTwo) {
-      if (launchAt < 0 && reachNow(s).green) launchAt = s.t + WEAK_LAUNCH_MS + sym() * WEAK_LAUNCH_JITTER;
-      return launchAt >= 0 && s.t >= launchAt;
-    }
-    seen.push({ t: s.t, gap: gapNow(s) });
     const delay = WEAK_REACT_MS + sym() * WEAK_REACT_JITTER;
+    seen.push({ t: s.t, gap: gapNow(s), go: s.actTwo && reachNow(s).go, low: s.holding && s.stamina < WEAK_LEGS_LOW });
     while (seen.length > 2 && seen[1]!.t <= s.t - delay) seen.shift();
+    const v = seen[0]!;
     if (s.legs) return false; // LEGS GONE: EASE OFF, it says
-    const closing = Math.max(0, s.speed - pacerSpeedAt(s.pacer, s.t)); // he feels how fast he is catching up
-    return seen[0]!.gap - WEAK_LOOKAHEAD_S * closing > ZONE_FAR; // behind the zone: hold; in it or ahead: ease
+    if (s.actTwo) {
+      if (!v.go) return false; // WAIT
+      if (v.low && !wasLow) easeUntil = s.t + WEAK_EASE_MS + sym() * WEAK_EASE_JITTER;
+      wasLow = v.low;
+      return s.t >= easeUntil;
+    }
+    return v.gap > ZONE_FAR; // behind the green: hold; in it or ahead: let go
   };
 }
 const idlePolicy: Policy = () => false;
@@ -378,9 +382,9 @@ describe('the reach marker', () => {
     const s = createState(1);
     Object.assign(s, { pos: 380, speed: 13, stamina: 100, actTwo: true });
     const r = reachNow(s);
-    expect(r.green).toBe(r.at >= RACE_M);
+    expect(r.go).toBe(r.at >= RACE_M);
     Object.assign(s, { pos: 330 });
-    expect(reachNow(s).green).toBe(false);
+    expect(reachNow(s).go).toBe(false);
   });
 });
 
@@ -561,7 +565,7 @@ describe('the bell-lap flag', () => {
     for (const seed of SEEDS) {
       const s = atBell(seed);
       let n = 0;
-      while (!reachNow(s).green && n < 900) {
+      while (!reachNow(s).go && n < 900) {
         setHolding(s, false, s.t);
         step(s);
         n++;
@@ -583,7 +587,7 @@ describe('the bell-lap flag', () => {
       if (!s.actTwo) h = pre(s);
       else if (offsetMs === null) {
         // eases from the pull-off, then holds from the frame the flag turns green
-        if (green < 0 && reachNow(s).green) green = s.t;
+        if (green < 0 && reachNow(s).go) green = s.t;
         h = green >= 0;
       } else h = s.t >= greenAt! + offsetMs;
       setHolding(s, h, s.t);
@@ -597,7 +601,7 @@ describe('the bell-lap flag', () => {
     const dLate: number[] = [];
     for (const seed of SEEDS) {
       const base = raceWith(seed, null, null);
-      expect(base.green).toBeGreaterThan(0);
+      expect(base.go).toBeGreaterThan(0);
       const early = raceWith(seed, -2000, base.green);
       const late = raceWith(seed, 2000, base.green);
       dEarly.push(early.score - base.score);
