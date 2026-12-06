@@ -257,7 +257,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   // name tags: nearest rival first, and none that would sit on another tag or under the words
   const tags: Array<{ near: number; cx: number; top: number; w: number; draw: () => void }> = [];
   const edges: Array<{ x: number; top: boolean; who: MinigamePlayer | null; label: string; colour: string }> = [];
-  for (const r of v.rivals) {
+  for (const r of v.phase === 'ready' ? [] : v.rivals) { // in the countdown everyone stands at the start: nothing is drawn over your runner
     const feet = Math.round(rel(r.total));
     const x = clamp(wx(r.x), PX_L + 1, PX_R - 1);
     if (r.kind === 'figure') {
