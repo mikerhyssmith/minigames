@@ -18,7 +18,7 @@ export const RACE_M = LAP_M * LAPS;      // 480: the finish line, for the front 
 export const BELL_M = LAP_M * (LAPS - 1); // the bell rings when the pacer's back wheel completes this
 export const DURATION_MS = 44000;         // meta.durationMs (test/minigames/cycling.test.ts checks)
 export const LIMIT_MS = DURATION_MS;       // the race clock stops with the round: a rider short of the line gets the did-not-finish score, handed in by the kit
-export const PAR_MS = 38500;              // meta.par: the solo yardstick (the test checks they agree)
+export const PAR_MS = 39300;              // meta.par: the solo yardstick (the test checks they agree)
 export const STEP_MS = 1000 / 60;         // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 

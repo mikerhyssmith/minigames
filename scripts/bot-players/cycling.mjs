@@ -1,6 +1,6 @@
 // cycling: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
 // (Fix 6: its 'p' carries the pressed flag, 8, so the stage shows a time for it before the bell.)
-// A bot rides a race of 480 m: two laps behind the pacer, the bell, then a sprint to the line at its planned time.
+// A bot rides a race of 480 m: two laps in the pacer's wake, the bell, then a sprint to the line at its planned time.
 // It says where it is while it rides (['g', 0, decimetres, pose code], volatile) and, at the line or at time-up,
 // the result the phones fold into their board (['f', ms], the same message src/minigames/cycling/logic.ts builds).
 // Self-contained: the few constants below mirror logic.ts (RACE_M, BELL_M, DURATION_MS, LIMIT_MS, the bell time of about 26.4 s).
@@ -18,14 +18,9 @@ function lcg(seed) {
 }
 
 export function plan(durationMs, { rand, randInt }) {
-  const r = rand();
-  if (r < 0.1) {
-    // went too early and faded: short of the line at time-up
-    const short = randInt(25, 140);
-    return { at: LIMIT_MS + randInt(0, 40), score: DURATION_MS + 20 * short, progress: 1 - short / RACE_M };
-  }
-  const strong = r < 0.55;
-  const score = strong ? randInt(35600, 38200) : randInt(38200, 43000);
+  // fix 8: everybody finishes (a rider in the pacer's wake cannot be dropped); a good ride is 35.6 to 37.8 s, a weaker one to 42 s
+  const strong = rand() < 0.55;
+  const score = strong ? randInt(35600, 37800) : randInt(37800, 42000);
   return { at: score, score, progress: 1 };
 }
 
@@ -41,7 +36,7 @@ export function sender({ plan: p, seed }) {
     if (t <= 0) return 0;
     if (t >= finishAt) return end;
     if (t < bell) {
-      // the bunch sits behind the pacer: its ramp from 9 to 12.5 m/s over 9 s, then a steady pace to the bell, each
+      // the bunch rides in the pacer's wake: its ramp from 9 to 12.5 m/s over 9 s, then a steady pace to the bell, each
       // bot a few metres back (0 to 10 m, closing up towards the bell)
       const ramp = t < 9000 ? 9 * (t / 1000) + (3.5 / 18) * (t / 1000) ** 2 : 97.4 + ((BELL_M - 97.4) * (t - 9000)) / (bell - 9000);
       return Math.max(0, ramp - lag * (1 - t / bell));

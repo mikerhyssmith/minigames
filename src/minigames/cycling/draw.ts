@@ -441,7 +441,7 @@ export function padWords(s: CyclingState): { head: string; sub: string } {
     const go = reachNow(s).go;
     return { head: go ? (held ? 'SPRINTING!' : 'GO!') : 'WAIT', sub: '' };
   }
-  return held ? { head: 'PEDALLING!', sub: 'LET GO TO EASE OFF' } : { head: 'HOLD TO PEDAL', sub: 'ANYWHERE ON THE SCREEN' };
+  return held ? { head: 'PEDALLING!', sub: '' } : { head: 'HOLD TO PEDAL', sub: 'ANYWHERE ON THE SCREEN' };
 }
 
 function drawPad(c: C, v: PhoneView): void {

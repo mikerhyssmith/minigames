@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { textWidth } from '../../src/minigames/pixel';
 import { dernyShown, padWords, statusA, LESSONS, LESSON_MS } from '../../src/minigames/cycling/draw';
-import { DEMO_MS, DEMO_SURGE_AT, demoGap, demoState } from '../../src/minigames/cycling/demo';
+import { DEMO_MS, DEMO_SURGE_AT, DEMO_EASE_AT, demoState } from '../../src/minigames/cycling/demo';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook, rankRows, rivalStripText, type RivalRow } from '../../src/minigames/kit/sports';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
@@ -324,7 +324,7 @@ describe('the rider', () => {
   it('a speed-up not answered costs SURGE_MISS legs in all (IN THE WIND), and a part answer costs in proportion', () => {
     const g = first(3);
     const none = createState(3);
-    hold(none, 0, g.at + SURGE_WINDOW_MS + 100);
+    hold(none, Infinity, g.at + SURGE_WINDOW_MS + 100);
     // the refill in act one is REFILL a second, so read it just after the surge has been settled
     const say = none.labels.find((l) => l.text.startsWith('IN THE WIND'));
     expect(say).toBeDefined();
@@ -401,14 +401,14 @@ describe('the reach marker', () => {
       expect(s.actTwo).toBe(true);
       const predicted = reachDistance(s);
       const sim = createState(seed);
-      Object.assign(sim, { ...s, pacer: s.pacer, labels: [], touchedMs: 0 });
+      Object.assign(sim, { ...s, pacer: s.pacer, labels: [] });
       const start = sim.pos;
       let n = 0;
       while (sim.stamina > 0 && n++ < 1500) {
         setHolding(sim, true, sim.t);
         sim.step++;
         sim.t = sim.step * STEP_MS;
-        ride(sim, true, { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false });
+        ride(sim, true);
       }
       expect(sim.pos - start).toBeCloseTo(predicted, 6);
       expect(predicted).toBeGreaterThan(80);
@@ -417,7 +417,7 @@ describe('the reach marker', () => {
   });
 
   it('is shorter the less stamina there is, and GO exactly when it reaches the line or 110 m remain', () => {
-    const base: Core = { pos: 340, speed: 13, stamina: 100, touchedMs: 0, legs: false, power: 0 };
+    const base: Core = { pos: 340, speed: 13, stamina: 100, legs: false, power: 0 };
     const half = reachDistance({ ...base, stamina: 50 });
     expect(half).toBeLessThan(reachDistance(base));
     const s = createState(1);
@@ -446,8 +446,11 @@ describe('the finish and did-not-finish', () => {
     expect(poseCode(s)).toBe(2);
   });
 
-  it('not finished at 44 s scores 44000 + 20 per metre left', () => {
-    const s = run(3, idlePolicy);
+  it('a rider still short of the line when the round ends scores 44000 + 20 per metre left (a phone that dropped out; everyone who keeps the phone in hand finishes in fix 8)', () => {
+    const s = createState(3);
+    Object.assign(s, { actTwo: true, bellAt: s.pacer.bellMs, step: Math.round(43900 / STEP_MS), pos: 400, speed: 11, lapSaid: true });
+    s.t = s.step * STEP_MS;
+    for (let i = 0; i < 20 && !s.finished; i++) { setHolding(s, false, s.t); step(s); }
     expect(s.finished).toBe(true);
     expect(s.t).toBeCloseTo(LIMIT_MS, 3);
     expect(s.score).toBe(dnfScore(s.pos));
@@ -473,29 +476,45 @@ describe('skill: 40 seeds', () => {
     expect(median(weak)).toBeGreaterThan(median(strong));
   });
 
-  it('strong is 35.5 to 37.5 s, weak 40.5 to 43.5 s and finishing on at least 38 of 40 seeds, and par is the weak median to the 100 ms', () => {
+  it('strong is 35.5 to 37.5 s, weak 40 to 43.5 s and finishing on at least 38 of 40 seeds, and par is the weak median to the 100 ms', () => {
     const fin = weak.filter((x) => x <= DURATION_MS).length;
     log(`keirin: strong ${median(strong)} weak ${median(weak)}, weak finishes ${fin}/40, strong ${strong.filter((x) => x <= DURATION_MS).length}/40`);
     expect(median(strong)).toBeGreaterThanOrEqual(35500);
     expect(median(strong)).toBeLessThanOrEqual(37500);
-    expect(median(weak)).toBeGreaterThanOrEqual(40500);
+    expect(median(weak)).toBeGreaterThanOrEqual(40000);
     expect(median(weak)).toBeLessThanOrEqual(43500);
     expect(fin).toBeGreaterThanOrEqual(38);
     expect(PAR_MS).toBe(Math.round(median(weak) / 100) * 100);
   });
 
-  it('strong beats weak in at least 90% of seeds, and weak beats idle in all', () => {
+  it('the legs at the bell: strong at least 85 (median), weak 30 to 60', () => {
+    const legsAtBell = (policy: (seed: number) => Policy): number[] => SEEDS.map((seed) => {
+      const s = createState(seed);
+      const pol = policy(seed);
+      while (!s.actTwo) { setHolding(s, pol(s), s.t); step(s); }
+      return s.stamina;
+    });
+    const sl = median(legsAtBell(strongPolicy));
+    const wl = median(legsAtBell(weakPolicy));
+    log(`keirin: legs at the bell: strong ${Math.round(sl)}, weak ${Math.round(wl)}`);
+    expect(sl).toBeGreaterThanOrEqual(85);
+    expect(wl).toBeGreaterThanOrEqual(30);
+    expect(wl).toBeLessThanOrEqual(60);
+  });
+
+  it('strong beats weak in at least 90% of seeds, weak beats idle in all, and idle finishes at least 4 s behind weak and behind every metronome', () => {
     const wins = SEEDS.filter((_, i) => strong[i]! < weak[i]!).length;
     expect(wins / SEEDS.length).toBeGreaterThanOrEqual(0.9);
     SEEDS.forEach((_, i) => expect(weak[i]!).toBeLessThan(idle[i]!));
-    expect(Math.min(...idle)).toBeGreaterThan(DURATION_MS);
-    expect(median(idle)).toBeGreaterThanOrEqual(median(weak) + 3000);
+    expect(Math.max(...idle)).toBeLessThanOrEqual(DURATION_MS); // fix 8: everybody finishes
+    expect(median(idle)).toBeGreaterThanOrEqual(median(weak) + 4000);
+    for (const on of METRO_ON) expect(median(idle)).toBeGreaterThanOrEqual(median(metros.get(on)!) + 4000);
     expect(Math.max(...strong)).toBeLessThan(DURATION_MS);
   });
 
-  it('fastest possible is a real bound: found by search over the seat, the launch point and the hold pattern, and the strong rider is slower than it on every seed', () => {
+  it('fastest possible is a real bound: found by search over the launch point and the hold pattern, and the strong rider is slower than it on every seed', () => {
     const margin = median(strong) - median(quickest);
-    log(`keirin: strong median ${median(strong)} is ${margin} ms above the fastest possible median ${median(quickest)} (search: 6 act-one seats x 51 launch points x 2 hold patterns)`);
+    log(`keirin: strong median ${median(strong)} is ${margin} ms above the fastest possible median ${median(quickest)} (search: 51 launch points x 2 hold patterns)`);
     SEEDS.forEach((seed, i) => expect(quickest[i]!, `seed ${seed}`).toBeLessThanOrEqual(strong[i]!));
     SEEDS.forEach((seed, i) => expect(quickest[i]!, `seed ${seed}`).toBeLessThanOrEqual(weak[i]!));
     expect(margin).toBeGreaterThan(100);
@@ -525,8 +544,7 @@ describe('skill: 40 seeds', () => {
     expect(legsGone.filter(Boolean).length / SEEDS.length).toBeGreaterThanOrEqual(0.9);
     expect(median(holdAll)).toBeGreaterThan(weakMed + 3000);
     // (round 2 also asked hold-all to be 5 s behind par; fix round 3 item 5 sets the rule at 3 s behind the weak rider, whose median is the par)
-    expect(Math.min(...idle)).toBeGreaterThan(DURATION_MS);
-    expect(median(idle)).toBeGreaterThanOrEqual(weakMed + 3000);
+    expect(median(idle)).toBeGreaterThanOrEqual(weakMed + 4000); // fix 8: idle finishes, last
     for (const hz of [5, 8, 12]) {
       const sp = SEEDS.map((seed) => run(seed, spamPolicy(hz)).score!);
       report.push(`spam ${hz}/s ${median(sp)} (best ${Math.min(...sp)})`);
@@ -580,7 +598,6 @@ describe('the bell-lap flag', () => {
     }
     s.stamina = 100;
     s.legs = false;
-    s.touchedMs = 0;
     s.speed = pacerSpeedAt(s.pacer, s.t);
     s.pos = pacerPosAt(s.pacer, s.t) - 1.5;
     return s;
@@ -682,36 +699,6 @@ describe('the bell-lap flag', () => {
     expect(t.speed).toBeLessThan(TIRED_V + 1);
     expect(TIRED_V).toBe(10); // fix 6: was 8
     expect(ACT2_FLOOR).toBe(11); // fix 6: was 10
-  });
-});
-
-// ---------------------------------------------------------------- the pacer never traps a rider who lets go
-describe('letting go at the zone leading edge', () => {
-  it('never touches, on every surge and ease of 40 seeds', () => {
-    let tried = 0;
-    for (const seed of SEEDS) {
-      const p = buildPacer(seed);
-      for (const sg of p.surges) {
-        if (sg.at < 2500 || sg.at >= p.bellMs - 4000) continue;
-        for (const lead of [0, 600, 1500]) {
-          const t0 = sg.at - lead;
-          const c: Core = { pos: pacerPosAt(p, t0) - ZONE_NEAR, speed: pacerSpeedAt(p, t0), stamina: 100, touchedMs: 0, legs: false, power: 0 };
-          const i0 = Math.round(t0 / STEP_MS);
-          c.pos = p.pos[i0]! - ZONE_NEAR;
-          c.speed = p.speed[i0]!;
-          for (let k = 1; k <= 300; k++) {
-            const r = ride(c, false, { act2: false, pacerPos: p.pos[i0 + k]!, pacerSpeed: p.speed[i0 + k]!, grace: false });
-            if (r.touched) throw new Error(`touched: seed ${seed} surge ${sg.at}/${sg.delta} lead ${lead} step ${k} gap ${(p.pos[i0 + k]! - c.pos).toFixed(3)}`);
-          }
-          tried++;
-        }
-      }
-    }
-    expect(tried).toBeGreaterThan(300);
-  });
-
-  it('the pacer eases no faster than a drafting rider slows', () => {
-    expect(PACER_EASE).toBeLessThanOrEqual(DRAG_DRAFT * PACER_V0);
   });
 });
 
@@ -854,7 +841,7 @@ describe('wiring', () => {
   });
 
   it('ZONE constants are the brief\'s', () => {
-    expect([ZONE_NEAR, ZONE_FAR, TOUCH_GAP]).toEqual([0.5, 5, 0.3]);
+    expect([ZONE_NEAR, ZONE_FAR]).toEqual([0.5, 5]); // (the touch gap went with the touches in fix 8)
   });
 });
 
@@ -981,23 +968,7 @@ describe('PROJ and the board are honest', () => {
     expect(statusA(view(own)).text).toBe('GO!'); // fix 6: was EASE OFF: LEGS LOW; after GO nothing else is asked
   });
 
-  it('off the back, with 20% legs or more the line says HOLD to chase; below that, or with no legs, it says LEGS LOW: EASE TO REFILL, never both', () => {
-    const view = (s: CyclingState) => ({ s, phase: 'playing' }) as unknown as Parameters<typeof statusA>[0];
-    const back = createState(1);
-    // 12 s in, lap 1, far behind the pacer, not pressing
-    Object.assign(back, { t: 12000, step: 720, pos: 20, speed: 7, stamina: 60, holding: false });
-    expect(statusA(view(back)).text).toMatch(/^TOO FAR BACK .*: HOLD$/);
-    Object.assign(back, { stamina: CHASE_LEGS + 1 });
-    expect(statusA(view(back)).text).toMatch(/^TOO FAR BACK .*: HOLD$/);
-    Object.assign(back, { stamina: CHASE_LEGS - 1, legs: false });
-    expect(statusA(view(back)).text).toBe('LEGS LOW: EASE TO REFILL'); // fix 6: was LEGS GONE: EASE TO REFILL, and only at 0%
-    Object.assign(back, { stamina: 0, legs: true });
-    expect(statusA(view(back)).text).toBe('LEGS LOW: EASE TO REFILL');
-    Object.assign(back, { stamina: CHASE_LEGS - 1, legs: false, holding: true });
-    expect(statusA(view(back)).text).toBe('LEGS LOW: EASE TO REFILL'); // holding below 20% off the back is still told to ease
-  });
-
-  it('the words: one green (the zone), GO and WAIT on the flag, WAIT FOR GO, the two lessons one line at a time, BEAT PAR off the rival row', () => {
+  it('the words: one green (the zone), GO and WAIT on the flag, WAIT FOR GO, the three lessons one line at a time, BEAT PAR off the rival row', () => {
     const src = readFileSync('src/minigames/cycling/draw.ts', 'utf8');
     expect(src).toContain("'WAIT'");
     expect(src).toContain("'GO'");
@@ -1005,8 +976,9 @@ describe('PROJ and the board are honest', () => {
     expect(src).not.toContain('SPRINT ON GO');
     expect(src).not.toContain('PACER IS OFF: PEDAL ON');
     expect(src).toContain("'GO!'");
-    expect(src).toContain('LET GO IN THE GREEN');
     expect(src).toContain('HOLD WHEN IT SPEEDS UP');
+    expect(src).toContain('LET GO WHEN IT EASES');
+    expect(src).toContain('SAVE YOUR LEGS FOR THE BELL');
     expect(src).not.toContain('TOUCH THE BIKE: LOSE LEGS');
     expect(src).not.toMatch(/GREEN: GO|SPRINT ON GREEN|FLAG GREEN/);
     expect(src).toMatch(/PAR_TAG_Y = 59/);
@@ -1062,7 +1034,8 @@ describe('a reload keeps the ride', () => {
         // and it is a real improvement on starting over with no input
         const cold = createState(seed);
         while (cold.t < orig.t) { setHolding(cold, false, cold.t); step(cold); }
-        expect(diff).toBeLessThan(Math.abs(cold.pos - orig.pos));
+        // (fix 8: in act one position follows the pacer, so a cold start is as exact as a rebuild there)
+        expect(diff).toBeLessThanOrEqual(Math.abs(cold.pos - orig.pos));
       }
     }
   });
@@ -1100,7 +1073,10 @@ describe('the stage row', () => {
   });
 
   it('the race clock stops with the round, and the phone sends its result once, from the kit\'s handIn (reliable, not volatile)', () => {
-    const s = run(3, idlePolicy);
+    const s = createState(3);
+    Object.assign(s, { actTwo: true, bellAt: s.pacer.bellMs, step: Math.round(43900 / STEP_MS), pos: 400, speed: 11, lapSaid: true }); // a rider still short of the line near the end (fix 8: an idle rider finishes)
+    s.t = s.step * STEP_MS;
+    for (let i = 0; i < 20 && !s.finished; i++) { setHolding(s, false, s.t); step(s); }
     expect(LIMIT_MS).toBe(DURATION_MS);
     expect(s.t).toBeCloseTo(LIMIT_MS, 3);
     expect(resultMessage(s.score!)).toEqual(['f', s.score]);
@@ -1113,106 +1089,6 @@ describe('the stage row', () => {
 });
 
 // ---------------------------------------------------------------- fix 6: the tow
-describe('the tow: an easing rider in the green is carried, and only a surge moves them', () => {
-  const idleRider = (seed: number, until: number): CyclingState => {
-    const s = createState(seed);
-    while (s.t < until && !s.finished) {
-      setHolding(s, false, s.t);
-      step(s);
-    }
-    return s;
-  };
-
-  it('through the pacer\'s steady rise, an easing rider keeps the gap it started with (before the first tell, on every seed)', () => {
-    for (const seed of SEEDS) {
-      const first = buildPacer(seed).surges[0]!.at;
-      const s = idleRider(seed, first - TELL_MS - 50);
-      expect(Math.abs(gapNow(s) - START_GAP), `seed ${seed}`).toBeLessThan(0.05);
-    }
-  });
-
-  it('a rider who never presses is out of the green within 3.2 s of the first surge, before the second, on every seed', () => {
-    for (const seed of SEEDS) {
-      const p = buildPacer(seed);
-      const s = createState(seed);
-      let out = -1;
-      while (s.t < p.surges[1]!.at && !s.finished) {
-        setHolding(s, false, s.t);
-        step(s);
-        if (out < 0 && gapNow(s) > ZONE_FAR) out = s.t;
-      }
-      expect(out, `seed ${seed}`).toBeGreaterThan(p.surges[0]!.at);
-      expect(out - p.surges[0]!.at, `seed ${seed}`).toBeLessThan(3200);
-    }
-  });
-
-  // every speed-up of 40 seeds, met by a rider in the green (3 m back, towed at the pacer's tow speed) at 1.5 s before it
-  const meet = (holdMs: number): { size: number; out: number | null; back: number }[] => {
-    const res: { size: number; out: number | null; back: number }[] = [];
-    for (const seed of SEEDS) {
-      const p = buildPacer(seed);
-      for (const sg of p.surges) {
-        if (sg.delta <= 0 || sg.at < 4500 || sg.at > p.bellMs - 5000) continue;
-        const i0 = Math.round((sg.at - 1500) / STEP_MS);
-        const c: Core = { pos: p.pos[i0]! - START_GAP, speed: p.tow[i0]!, stamina: 100, touchedMs: 0, legs: false, power: 0, touches: 1, contactMs: 0 };
-        let out: number | null = null;
-        let back = 0;
-        for (let k = 1; k <= 360; k++) {
-          const t = (i0 + k) * STEP_MS;
-          const hold = holdMs > 0 && t >= sg.at - TELL_MS + 250 && t < sg.at - TELL_MS + 250 + holdMs;
-          ride(c, hold, { act2: false, pacerPos: p.pos[i0 + k]!, pacerSpeed: p.speed[i0 + k]!, towSpeed: p.tow[i0 + k]!, grace: false });
-          if (out === null && p.pos[i0 + k]! - c.pos > ZONE_FAR) out = t - sg.at;
-          back = Math.max(back, p.pos[i0 + k]! - c.pos - START_GAP);
-        }
-        res.push({ size: sg.delta, out, back });
-      }
-    }
-    return res;
-  };
-
-  it('every speed-up sets an easing rider back at least 0.5 m, and out of the green within 5 s when it is 1 m/s or more; about 1 s of holding at the tell keeps the green through the next 4.5 s on most of them', () => {
-    const easing = meet(0);
-    const holding = meet(1000);
-    for (const r of easing) {
-      expect(r.back, `size ${r.size}`).toBeGreaterThanOrEqual(0.5);
-      if (r.size >= 1) {
-        expect(r.out, `size ${r.size}`).not.toBeNull();
-        expect(r.out!).toBeLessThan(5000);
-      }
-    }
-    const kept = holding.filter((r) => r.out === null || r.out > 4500).length;
-    log(`keirin: ${easing.length} speed-ups: an easing rider is set back ${median(easing.map((r) => r.back)).toFixed(1)} m (median) and out after ${median(easing.filter((r) => r.out !== null).map((r) => r.out!))} ms; with a 1 s hold at the tell the green is kept for 4.5 s on ${kept}/${holding.length}`);
-    expect(kept / holding.length).toBeGreaterThanOrEqual(0.85);
-  });
-
-  it('holding in the green still closes the gap, and off the back there is no tow: easing slows towards DROP_FLOOR and the gap grows', () => {
-    const p = buildPacer(3);
-    const i0 = Math.round(12000 / STEP_MS);
-    const c: Core = { pos: p.pos[i0]! - 4, speed: p.tow[i0]!, stamina: 100, touchedMs: 0, legs: false, power: 0, touches: 1, contactMs: 0 };
-    const g0 = p.pos[i0]! - c.pos;
-    for (let k = 1; k <= 60; k++) ride(c, true, { act2: false, pacerPos: p.pos[i0 + k]!, pacerSpeed: p.speed[i0 + k]!, towSpeed: p.tow[i0 + k]!, grace: false });
-    expect(p.pos[i0 + 60]! - c.pos).toBeLessThan(g0 - 1);
-    const d: Core = { pos: p.pos[i0]! - 9, speed: p.speed[i0]!, stamina: 100, touchedMs: 0, legs: false, power: 0, touches: 1, contactMs: 0 };
-    for (let k = 1; k <= 240; k++) ride(d, false, { act2: false, pacerPos: p.pos[i0 + k]!, pacerSpeed: p.speed[i0 + k]!, towSpeed: p.tow[i0 + k]!, grace: false });
-    expect(d.speed).toBeGreaterThanOrEqual(DROP_FLOOR - 1e-6);
-    expect(d.speed).toBeLessThan(DROP_FLOOR + 0.3);
-    expect(p.pos[i0 + 240]! - d.pos).toBeGreaterThan(12);
-    expect(TOW_RISE).toBeGreaterThan(0);
-  });
-
-  it('a rider dropped from 15 s on who misses every surge, chases at TOO FAR BACK while the legs are 20% or more, eases otherwise and follows the flag, finishes on at least 38 of 40 seeds', () => {
-    const dropped = (seed: number): Policy => {
-      const before = strongPolicy(seed);
-      const after = surgeRider(seed, { ...WEAK_SPEC, answer: 0, legsLowEase: false });
-      return (s) => (s.t < 15000 ? before(s) : after(s));
-    };
-    const scores = SEEDS.map((seed) => run(seed, dropped(seed)).score!);
-    const fin = scores.filter((x) => x <= DURATION_MS).length;
-    log(`keirin: dropped from 15 s, missing every surge: median ${median(scores)}, finishes ${fin}/40, slowest ${Math.max(...scores)}`);
-    expect(fin).toBeGreaterThanOrEqual(38);
-  });
-});
-
 describe('the first hold, the countdown and the board', () => {
   it('the first hold of the race says HOLDING USES LEGS, once', () => {
     const s = createState(5);
@@ -1227,39 +1103,45 @@ describe('the first hold, the countdown and the board', () => {
     expect(s.labels.filter((l) => l.text === 'HOLDING USES LEGS').length).toBe(1);
   });
 
-  it('the countdown teaches one line at a time every 2 s, and its demonstration keeps the rider in the green through the surge', () => {
+  it('the countdown teaches one line at a time every 2 s, and its demonstration shows a speed-up held through, an ease let go, and the legs', () => {
     expect(LESSON_MS).toBe(2000);
-    expect(LESSONS).toEqual(['LET GO IN THE GREEN', 'HOLD WHEN IT SPEEDS UP']);
+    expect(LESSONS).toEqual(['HOLD WHEN IT SPEEDS UP', 'LET GO WHEN IT EASES', 'SAVE YOUR LEGS FOR THE BELL']);
     let lowest = Infinity;
     let highest = 0;
     let held = 0;
     let puff = 0;
+    let sheltered = false;
+    let legs0 = 100;
+    let legs1 = 0;
     for (let ms = 0; ms < DEMO_MS; ms += 20) {
-      const g = demoGap(ms);
-      lowest = Math.min(lowest, g);
-      highest = Math.max(highest, g);
       const { s, t } = demoState(ms);
+      lowest = Math.min(lowest, gapNow(s));
+      highest = Math.max(highest, gapNow(s));
       if (s.holding) held++;
       if (tellDir(s.pacer, t) > 0) puff++;
+      if (s.labels.some((l) => l.text === 'SHELTERED')) sheltered = true;
+      legs0 = Math.min(legs0, s.stamina);
+      legs1 = ms >= DEMO_MS - 20 ? s.stamina : legs1;
     }
-    log(`keirin: the countdown demonstration keeps the gap between ${lowest.toFixed(2)} and ${highest.toFixed(2)} m, holds for ${held * 20} ms of ${DEMO_MS}`);
+    log(`keirin: the countdown demonstration keeps the gap between ${lowest.toFixed(2)} and ${highest.toFixed(2)} m, holds for ${held * 20} ms of ${DEMO_MS}, legs ${Math.round(legs0)} to ${Math.round(legs1)}`);
     expect(lowest).toBeGreaterThanOrEqual(ZONE_NEAR + 0.5);
-    expect(highest).toBeLessThanOrEqual(ZONE_FAR - 1);
+    expect(highest).toBeLessThanOrEqual(ZONE_FAR - 0.5);
     expect(held).toBeGreaterThan(30); // a hold of about a second is shown
     expect(puff).toBeGreaterThan(20); // and the puff before the surge
-    // the second line comes on as the surge's tell starts, so the words and the picture agree
-    expect(Math.floor((DEMO_SURGE_AT - TELL_MS) / LESSON_MS)).toBe(1);
+    expect(sheltered).toBe(true);    // the hold through it is SHELTERED
+    expect(legs1).toBeGreaterThan(legs0); // and the legs fill while the rider eases
+    // each line comes on with its picture: the speed-up's tell in the first, the ease in the second
+    expect(Math.floor((DEMO_SURGE_AT - TELL_MS) / LESSON_MS)).toBe(0);
+    expect(Math.floor(DEMO_EASE_AT / LESSON_MS)).toBe(1);
   });
 
-  it('before the bell a rider who has not pressed, or is more than 30 m behind the pacer, shows `--` on the board; after the bell, or once pressing, they show a time', () => {
+  it('before the bell a rider who has not pressed shows `--` on the board; after the bell, or once pressing, they show a time', () => {
     const pacer = buildPacer(4);
     const t = 12000;
     const at = pacerPosAt(pacer, t);
     const row = (over: Partial<Parameters<typeof stageRow>[0]>) => stageRow({ result: undefined, t, d: at - 3, lastRaw: Math.round((at - 3) * 10), proj: 400, pacer, order: 0, pressed: true, ...over });
     expect(row({}).score).not.toBeNull();
     expect(row({ pressed: false }).score).toBeNull();
-    expect(row({ d: at - FAR_BACK_M - 1 }).score).toBeNull();
-    expect(row({ d: at - FAR_BACK_M + 1 }).score).not.toBeNull();
     expect(row({ pressed: false, t: pacer.bellMs + 500, d: 330, lastRaw: 3300 }).score).not.toBeNull();
     expect(FLAG_PRESSED).toBe(8);
     const s = createState(4);
@@ -1324,7 +1206,7 @@ describe('one instruction at a time (the round-3 critic\'s three rides, replayed
           const where = `log ${li} seed ${seed} t ${Math.round(s.t)}: "${text}" / "${head}"`;
           frames++;
           seen.add(text);
-          if (s.touchedMs > 0 || (s.legs && s.holding)) continue; // the banner words (TOUCHED, LEGS GONE) are the whole message
+          if (s.legs && s.holding) continue; // the banner words (LEGS GONE) are the whole message
           if (s.actTwo) {
             const go = reachNow(s).go;
             expect(text, where).toBe(go ? 'GO!' : 'WAIT FOR GO');
@@ -1332,18 +1214,18 @@ describe('one instruction at a time (the round-3 critic\'s three rides, replayed
             expect(text, where).not.toMatch(/LEGS|PEDAL|HOLD/);
           } else {
             expect(['HOLD TO PEDAL', 'PEDALLING!'], where).toContain(head); // SPRINTING! never on lap 2
-            expect(text, where).not.toMatch(/GO|WAIT|SPRINT/);
-            expect(/HOLD/.test(text) && /EASE/.test(text), where).toBe(false);
-            if (s.legs || s.stamina < CHASE_LEGS) expect(text, where).not.toMatch(/HOLD/); // never asked to hold on empty legs
-            if (gapNow(s) > ZONE_FAR && !closingFast(s)) {
-              expect(text, where).toBe(s.legs || s.stamina < CHASE_LEGS ? 'LEGS LOW: EASE TO REFILL' : text);
-              if (s.stamina >= CHASE_LEGS) expect(text, where).toMatch(/TOO FAR BACK .*: HOLD/);
-            }
+            expect(text, where).not.toMatch(/GO!|WAIT|SPRINT|^GO/);
+            expect(/HOLD/.test(text) && /LET GO|EASE/.test(text), where).toBe(false); // one instruction
+            if (/TOO CLOSE/.test(text)) expect(s.holding && easeIn(s.pacer, s.t) !== undefined, where).toBe(true);
+            if (text === 'SHELTERED') expect(s.holding && surgeIn(s.pacer, s.t) !== undefined, where).toBe(true);
+            if (/^HOLD: /.test(text)) expect(!s.holding && surgeIn(s.pacer, s.t) !== undefined, where).toBe(true);
+            if (/WAKE/.test(text)) expect(s.holding, where).toBe(false);
+            if (s.holding && s.stamina < 30 && !surgeIn(s.pacer, s.t) && !easeIn(s.pacer, s.t)) expect(text, where).not.toMatch(/HOLD|WAKE/); // never praised or asked to hold on low legs
           }
         }
       }
     });
-    log(`keirin: ${frames} frames replayed, ${seen.size} different status lines: ${[...seen].filter((x) => !/TOO FAR BACK/.test(x)).join(' | ')}`);
+    log(`keirin: ${frames} frames replayed, ${seen.size} different status lines: ${[...seen].join(' | ')}`);
     expect(frames).toBeGreaterThan(60000);
   }, 120000);
 });
