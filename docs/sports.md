@@ -450,7 +450,7 @@ the pose code (R3): 0 tuck facing right, 1 tuck facing left, 2 carve facing
 right, 3 carve facing left, 4 push-off, 5 fallen, 6 finished (cheer). Normal
 `['x', gate]` on a missed gate and `['f', ms]` at the finish.
 
-**One player and twelve.** Solo: the par ghost (par 40 s, the weak median). Twelve: the six
+**One player and twelve.** Solo: the par ghost (par 43 s, the weak median). Twelve: the six
 nearest as dithered ghosts, name tags on the three nearest, markers for the
 rest.
 
@@ -461,9 +461,11 @@ opponent (`'npc'`) at `normal`, dithered, labelled `PAR` in `mist`. Snow is
 flat white with sparse dither; gates are the strongest contrast on screen
 (red and blue poles, the gap shaded).
 
-**Starting numbers.** 45 s, 36 gates, 2 s per miss, par 40 000 ms (fix 1:
-a newcomer reacting 300 ms late rides about 40.5 s with three misses; strong
-27.4 s, perfect 23 s). As built, the skier sits at 110 px of the
+**Starting numbers.** 45 s, 36 gates, 2 s per miss, par 43 000 ms (fix 2:
+a newcomer who starts each turn 300 ms after passing a gate rides about
+43.5 s with four misses; strong 27.6 s, perfect 23 s). The HOLD boxes go 2 s
+after go or when the next gate is 200 u away, so they never cover it; the
+pointing `TURN` prompt carries T4 from there. As built, the skier sits at 110 px of the
 320 px buffer, so about 1050 u of course shows ahead, and labels go above
 the skier, over course already skied.
 
