@@ -213,7 +213,7 @@ export function mountSportsStage(
   const c = px.c;
 
   let order: BoardOrder | null = null;
-  let heldPlaces = new Map<string, number | null>();
+  let heldRows = new Map<string, RankedRow>();
 
   function drawBoard(c: C, rows: RankedRow[], now: number): void {
     panel(c, boardX, boardY, boardW, boardH);
@@ -221,10 +221,11 @@ export function mountSportsStage(
     const want = holdTies(order ? order.ids : null, top12);
     order = settleOrder(order, want, now);
     const byId = new Map(top12.map((r) => [r.id, r]));
-    // While the board holds an older order, each row keeps the place it had in that order (its score
-    // text stays live), so the places always read 1, 2, 3 down the board.
-    if (order.ids.every((id, i) => id === want[i])) heldPlaces = new Map(top12.map((r) => [r.id, r.place]));
-    const shown = order.ids.map((id) => ({ ...byId.get(id)!, place: heldPlaces.get(id) ?? byId.get(id)!.place }));
+    // While the board holds an older order (RESORT_MS at most), each row keeps the place and the score
+    // text it had in that order: the places read 1, 2, 3 down the board and every place agrees with
+    // the text beside it. Live text under held places put "=9" on rows that read 166m and 165m.
+    if (order.ids.every((id, i) => id === want[i])) heldRows = byId;
+    const shown = order.ids.map((id) => heldRows.get(id) ?? byId.get(id)!);
     // A shared place reads "=1". Worked out from what is shown, so it is right while an order is held.
     const sharers = new Map<number, number>();
     for (const r of shown) if (r.score !== null && r.place !== null) sharers.set(r.place, (sharers.get(r.place) ?? 0) + 1);
