@@ -113,7 +113,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         const inRace = raceMode(t);
         // the totals are over the races whose results are in
         const upto = s.race.mode === 'done' ? k + 1 : k;
-        strip = inRace ? { title: 'PROJ RACE TIMES', par: PAR_RACE_MS } : { title: upto === 0 ? '100 METRES' : upto === RACES ? 'FINAL TOTALS' : 'TOTALS', par: Math.max(1, upto) * PAR_RACE_MS };
+        strip = inRace ? { title: 'PROJECTED', par: PAR_RACE_MS } : { title: upto === 0 ? '100 METRES' : upto === RACES ? 'FINAL TOTALS' : 'TOTALS', par: Math.max(1, upto) * PAR_RACE_MS };
         return ctx.players.map((p) => {
           const mine = p.id === ctx.me.id;
           let sc2: number | null = null;

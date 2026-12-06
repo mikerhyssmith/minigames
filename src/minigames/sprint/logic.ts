@@ -119,7 +119,9 @@ export interface RaceState {
   gear: number;             // 0..4
   streak: number;           // hits in a row towards the next shift up
   slipDue: number | null;   // the beat that a stumble was already counted for: when it then goes by unpressed, that is the same slip
-  newBeat: boolean;         // a gear change just happened: the next stride is free (a slip on it costs nothing and does not count)
+  freeLeft: number;         // free strides left after a gear change (1 after a shift up, 2 after a shift down): a slip on them costs nothing and does not count
+  freeDir: 1 | -1;          // which shift made them free (NEW BEAT after an up-shift, SLOWER BEAT after a down-shift)
+  slips: number;            // the slip pips: 1 after a forgiven slip (until FORGIVE_STRIDES strides have passed), 2 when a second slip came but a gear had just dropped
   downAt: number;           // `strides + stumbles` at the last down-shift (-Infinity: none): at most one down-shift in four strides
   failAt: number;           // `strides` when the last failure was forgiven (-Infinity: none): a second one within 4 strides costs a gear
   perfects: number;         // perfects in a row (six of them, in top gear, is FLYING)
@@ -189,7 +191,7 @@ export type SprintEvent =
 
 function freshRace(k: number): RaceState {
   return {
-    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, gear: 0, streak: 0, slipDue: null, newBeat: false, downAt: -Infinity, failAt: -Infinity, perfects: 0, flying: false,
+    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, gear: 0, streak: 0, slipDue: null, freeLeft: 0, freeDir: 1, slips: 0, downAt: -Infinity, failAt: -Infinity, perfects: 0, flying: false,
     flyAt: -Infinity, flyEvent: null, shiftAt: -Infinity, shiftDir: 1, dist: 0, due: null, lastBeat: null,
     strides: 0, hits: 0, perfectHits: 0, stumbles: 0, stumbleAt: -Infinity, finishAt: null, timeMs: null, dnf: false,
   };
@@ -243,6 +245,8 @@ function endFlying(r: RaceState, at: number, out: SprintEvent[]): void {
 // A miss or a stumble: FLYING is lost and the run of hits is gone. The gear drops only when this is the second failure
 // within FORGIVE_STRIDES strides: one slip is forgiven (a newcomer who slips now and then is not stuck in low gears).
 export const FORGIVE_STRIDES = 4;
+export const FREE_AFTER_UP = 1;    // strides a slip costs nothing on, after a shift up (NEW BEAT)
+export const FREE_AFTER_DOWN = 2;  // and after a shift down (SLOWER BEAT): the beat slows, so taps on the old rhythm land early
 // A free stride (the first after any shift) never counts. At most one down-shift in any four strides.
 function shiftDown(_s: SprintState, r: RaceState, at: number, out: SprintEvent[]): void {
   endFlying(r, at, out);
@@ -251,16 +255,23 @@ function shiftDown(_s: SprintState, r: RaceState, at: number, out: SprintEvent[]
   const pos = r.strides + r.stumbles; // strides resolved, stumbles included
   if (pos - r.failAt > FORGIVE_STRIDES) {
     r.failAt = pos; // the first failure: forgiven
+    r.slips = 1;
     return;
   }
   r.failAt = pos; // a second failure close behind: the gear drops, unless one dropped within the last four strides
-  if (pos - r.downAt <= FORGIVE_STRIDES) return;
+  if (pos - r.downAt <= FORGIVE_STRIDES) {
+    r.slips = 2;
+    return;
+  }
   r.downAt = pos;
+  r.slips = 0;
+  r.failAt = -Infinity; // the pips are clear again
   if (r.gear > 0) {
     r.gear--;
     r.shiftAt = at;
     r.shiftDir = -1;
-    r.newBeat = true;
+    r.freeLeft = FREE_AFTER_DOWN;
+    r.freeDir = -1;
     out.push({ kind: 'shift', race: r.k, at, gear: r.gear, dir: -1 });
   }
 }
@@ -330,8 +341,8 @@ function process(s: SprintState, e: Ev, out: SprintEvent[]): void {
       break;
     case 'miss': {
       // The beat has gone by with no press: speed decays, the next beat is a period after this one.
-      const free = r.newBeat || r.slipDue === r.due;
-      r.newBeat = false;
+      const free = r.freeLeft > 0 || r.slipDue === r.due;
+      if (r.freeLeft > 0) r.freeLeft--;
       if (!free) {
         r.v *= MISS_DECAY;
         shiftDown(s, r, e.at, out);
@@ -416,8 +427,7 @@ export function press(s: SprintState, at: number): SprintEvent[] {
   // running: judged against the beat that is due
   s.strideEver = true;
   s.strideCount++;
-  const free = r.newBeat;
-  r.newBeat = false;
+  const free = r.freeLeft > 0; // the free strides end when the stride does (a hit), not on a stumble: the beat stays due
   const err = when - r.due!;
   if (Math.abs(err) <= beatWindow(r.k)) {
     const perfect = Math.abs(err) <= WINDOW_PERFECT;
@@ -425,6 +435,7 @@ export function press(s: SprintState, at: number): SprintEvent[] {
     if (perfect) r.perfectHits++;
     // a hit: the streak grows and three in a row shift up. The run of perfects counts through the shifts, so a
     // runner who has been perfect all the way is FLYING the moment top gear is reached.
+    if (r.freeLeft > 0) r.freeLeft--;
     r.streak++;
     if (perfect) r.perfects++;
     else {
@@ -436,7 +447,8 @@ export function press(s: SprintState, at: number): SprintEvent[] {
       r.streak = 0;
       r.shiftAt = when;
       r.shiftDir = 1;
-      r.newBeat = true;
+      r.freeLeft = FREE_AFTER_UP;
+      r.freeDir = 1;
       out.push({ kind: 'shift', race: r.k, at: when, gear: r.gear, dir: 1 });
     }
     if (r.gear === TOP_GEAR && !r.flying && r.perfects >= FLY_PERFECTS) {

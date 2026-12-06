@@ -320,12 +320,12 @@ describe('strides: the gears', () => {
     const { s } = started();
     hits(s, SHIFT_HITS);
     expect(s.race.gear).toBe(1);
-    expect(s.race.newBeat).toBe(true);
+    expect(s.race.freeLeft).toBe(1);
     const v = s.race.v;
     const due = s.race.due!;
     while (s.t < due + beatWindow(1) + 40) step(s); // the beat of the new tempo goes by: free
     expect(s.race.v).toBe(v);
-    expect(s.race.newBeat).toBe(false);
+    expect(s.race.freeLeft).toBe(0);
     expect(s.race.gear).toBe(1);
     // the free stride was not a first failure: the next two failures still need two
     hits(s, 1);
@@ -357,6 +357,43 @@ describe('strides: the gears', () => {
     expect(s.race.gear).toBeGreaterThanOrEqual(TOP_GEAR - 1);
     for (let i = 0; i < 8; i++) press(s, s.race.due! - 150 - i); // even a long run of stumbles: one drop in four strides
     expect(s.race.gear).toBeGreaterThanOrEqual(TOP_GEAR - 3);
+  });
+
+  it('after a down-shift the next two strides are free (SLOWER BEAT); after an up-shift one (NEW BEAT)', () => {
+    const { s } = started();
+    hits(s, SHIFT_HITS + 1); // gear 1, the free stride used
+    press(s, s.race.due! - 200); // slip 1, forgiven
+    expect(s.race.slips).toBe(1);
+    hits(s, 1);
+    const ev = press(s, s.race.due! - 200); // slip 2: down a gear
+    expect(ev.some((e) => e.kind === 'shift' && e.dir === -1)).toBe(true);
+    expect(s.race.freeLeft).toBe(2);
+    expect(s.race.freeDir).toBe(-1);
+    expect(s.race.slips).toBe(0);
+    const v = s.race.v;
+    press(s, s.race.due! - 200); // a stumble on a free stride: no cost
+    expect(s.race.v).toBe(v);
+    hits(s, 1); // the stride ends: one free left
+    expect(s.race.freeLeft).toBe(1);
+    hits(s, 1);
+    expect(s.race.freeLeft).toBe(0);
+  });
+
+  it('from gear 5, one missed beat, then taps on the old rhythm for 2.5 s: at most one gear lost', () => {
+    const { s } = started(0);
+    hits(s, SHIFT_HITS * TOP_GEAR + 2);
+    expect(s.race.gear).toBe(TOP_GEAR);
+    // the beat goes by with no tap, then every tap comes on the old rhythm (a gear 5 period apart)
+    const due = s.race.due!;
+    while (s.t < due + beatWindow(0) + 40) step(s);
+    let next = s.race.due!;
+    const end = s.t + 2500;
+    while (s.t < end) {
+      while (s.t < next) step(s);
+      press(s, next);
+      next += GEAR_PERIOD[TOP_GEAR]!;
+    }
+    expect(s.race.gear).toBeGreaterThanOrEqual(TOP_GEAR - 1);
   });
 
   it('a second press in the same window is a stumble: only the first is judged', () => {

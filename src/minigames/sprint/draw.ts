@@ -12,7 +12,7 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  CUTOFF_MS, FINAL_BANNER_MS, FLY_SPEED, GEAR_SPEED, PAR_RACE_MS, POSE, POSE_ANIM, RACES, TOP_GEAR, TRACK_M, WINDOW_PERFECT, beatWindow, gapText,
+  CUTOFF_MS, FINAL_BANNER_MS, FORGIVE_STRIDES, FLY_SPEED, GEAR_SPEED, PAR_RACE_MS, POSE, POSE_ANIM, RACES, TOP_GEAR, TRACK_M, WINDOW_PERFECT, beatWindow, gapText,
   type Label, type PoseCode, type RunnerView, type SprintState,
 } from './logic';
 
@@ -197,7 +197,7 @@ function reasonOf(l: Label, s: SprintState): string {
   if (l.lines[0] === 'FALSE START') return 'YOU START 0.5s AFTER THE GUN';
   if (l.lines[0] === 'NO FINISH') return `${l.lines[1]}, COUNTS ${l.lines[2]}`;
   const upto = s.times.reduce<number>((n, v, k) => (k <= l.race && v !== null ? n + v : n), 0);
-  return `RACE ${l.race + 1} TIME   TOTAL ${secs(upto)}`;
+  return `R${l.race + 1} ${secs(s.times[l.race] ?? 0)}  TOTAL ${secs(upto)}`;
 }
 
 // ---------------------------------------------------------------- the stride meter
@@ -205,7 +205,7 @@ const BAR_X = 6;
 const BAR_W = 118;
 const ZONE_X = 96;              // the beat, in bar px
 const PX_PER_MS = 0.25;          // the marker's speed: ±60 ms is a 30 px zone
-const PAD_X = 150;               // the tap pad: both footprints and, in the demonstration, the hand's target
+const PAD_X = 160;               // the tap pad: both footprints and, in the demonstration, the hand's target
 const PAD_Y = 296;
 
 function drawFoot(c: C, x: number, y: number, lit: boolean, left: boolean): void {
@@ -232,6 +232,16 @@ function drawMeter(c: C, v: PhoneView): void {
   const shifted = running && t - r.shiftAt < 700 && t >= r.shiftAt;
   const gearCol = flying ? (Math.floor(t / 150) % 2 === 0 ? PAL.yellow : PAL.white) : shifted ? (r.shiftDir > 0 ? PAL.good : PAL.bad) : PAL.white;
   text(c, gearWord, 176, METER_TOP + 5, { align: 'right', colour: gearCol, shadow: flying });
+  // two slip pips beside the gear: a slip fills one red; the second slip drops the gear and clears them
+  if (!ready) {
+    const pos = r.strides + r.stumbles;
+    const filled = r.mode === 'run' && Number.isFinite(r.failAt) && pos - r.failAt <= FORGIVE_STRIDES ? r.slips : 0;
+    const px0 = 176 - textWidth(gearWord) - 4 - 13;
+    for (let i = 0; i < 2; i++) {
+      rect(c, px0 + i * 7, METER_TOP + 5, 5, 5, PAL.ink);
+      rect(c, px0 + i * 7 + 1, METER_TOP + 6, 3, 3, i < filled ? PAL.bad : PAL.slate);
+    }
+  }
   // flash words, once per beat
   const fl = s.flash;
   if (fl && t - fl.at < 600 && t >= fl.at) {
@@ -252,10 +262,13 @@ function drawMeter(c: C, v: PhoneView): void {
   rect(c, ZONE_X, by + 1, 1, bh - 2, PAL.white);
   // the window, in words that say what it asks (race 2 and 3 are tighter, and say so for the first seconds)
   const tighter = s.k > 0 && v.phase === 'playing' && t - s.sched[s.k]!.start < 7000;
-  const newBeat = running && r.newBeat;
+  const freeNow = running && r.freeLeft > 0;
+  const lastFlash = s.flash;
+  const offBeat = running && !!lastFlash && lastFlash.tone === 'bad' && t - lastFlash.at >= 0 && t - lastFlash.at < 1200;
   const smaller = s.k === RACES - 1 ? 'FINAL: SMALLER WINDOW' : 'SMALLER WINDOW';
-  const info = ready || !s.strideEver ? 'TAP WHEN THE MARK' : newBeat ? 'NEW BEAT' : tighter ? smaller : 'ON THE BEAT';
-  text(c, info, BAR_X, by + bh + 2, { align: 'left', colour: ready || !s.strideEver || newBeat ? PAL.yellow : tighter || s.k === RACES - 1 ? PAL.yellow : PAL.good });
+  const info = ready || !s.strideEver ? 'TAP WHEN THE MARK' : freeNow ? (r.freeDir < 0 ? 'SLOWER BEAT' : 'NEW BEAT') : offBeat ? 'OFF THE BEAT' : tighter ? smaller : 'ON THE BEAT';
+  const infoCol = ready || !s.strideEver || freeNow ? PAL.yellow : offBeat ? PAL.bad : tighter || s.k === RACES - 1 ? PAL.yellow : PAL.good;
+  text(c, info, BAR_X, by + bh + 2, { align: 'left', colour: infoCol });
   if (ready || !s.strideEver) text(c, 'HITS THE LINE', BAR_X, by + bh + 10, { align: 'left', colour: PAL.yellow });
   // the marker, and in the countdown a demonstration of it: the mark runs to the line and the feet light
   let beatLit = false;
@@ -290,7 +303,8 @@ function drawMeter(c: C, v: PhoneView): void {
   if (ready) {
     // the gear rule, in the countdown (the speed bar has nothing to show yet)
     text(c, '3 ON THE BEAT = FASTER', BAR_X, sy, { colour: PAL.good });
-    text(c, '2 SLIPS = SLOWER', BAR_X, sy + 8, { colour: PAL.bad });
+    text(c, 'NO TAP OR OFF BEAT = SLIP', BAR_X, sy + 8, { colour: PAL.white });
+    text(c, '2 SLIPS = SLOWER', BAR_X, sy + 16, { colour: PAL.bad });
   } else {
     text(c, 'SPEED', BAR_X, sy, { colour: PAL.mist });
     const frac = r.mode === 'run' ? r.v / FLY_SPEED : 0;
@@ -329,7 +343,7 @@ export interface PhoneView {
   mePose: RunnerView;
   hint: boolean;
   nLanes: number;
-  hudTitle: string;          // what the strip's numbers are: PROJ RACE TIMES, TOTALS, ...
+  hudTitle: string;          // what the strip's numbers are: PROJECTED, TOTALS, ...
   stripPar: number;          // the par the strip shows a solo player: one race's, or the races run so far
 }
 
@@ -339,6 +353,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const playing = v.phase === 'playing';
   const gt = v.phase === 'ready' ? v.now : v.t;
   const sched = s.sched[s.k]!;
+  const r0 = s.race;
 
   drawStands(c, l, v.myD, s.k === RACES - 1);
   drawWall(c, l, v.myD, s.k === RACES - 1);
@@ -397,6 +412,10 @@ export function drawPhone(c: C, v: PhoneView): void {
     tag(c, t.x, t.y, t.label, t.colour);
   }
 
+  // the reaction time of a good start, by the blocks, for a second
+  if (playing && r0.mode === 'run' && !r0.falseStart && r0.reaction !== null && r0.startAt !== null && s.t - r0.startAt >= 0 && s.t - r0.startAt < 1000) {
+    text(c, `REACTION ${(Math.max(0, r0.reaction) / 1000).toFixed(2)}`, ME_X + 16, FEET_Y - 22, { colour: PAL.white, shadow: true });
+  }
   // you, in front
   shadow(c, ME_X, FEET_Y + 1, 14);
   drawCharacter(c, ME_X, FEET_Y, {
@@ -439,7 +458,7 @@ export function drawPhone(c: C, v: PhoneView): void {
       if (nextStart !== null) main = `RACE ${s.k + 2} IN ${Math.max(1, Math.ceil((nextStart - s.t) / 1000))}`;
       else main = 'FINAL RESULT';
       const upto = s.times.reduce<number>((n, x, k) => (k <= s.k && x !== null ? n + x : n), 0);
-      sub = `RACE ${s.k + 1} TIME ${secs(r.timeMs ?? 0)}  TOTAL ${secs(upto)}`;
+      sub = `R${s.k + 1} ${secs(r.timeMs ?? 0)}  TOTAL ${secs(upto)}`;
     }
   }
   if (hasLabel) {
