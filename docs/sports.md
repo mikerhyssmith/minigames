@@ -861,9 +861,9 @@ only on each rider's own last lap. Finish line, then your time.
 rising to 12.5 with surges of +-1.5 every 3 to 5 s (the first at 5 s +- 1.5 s,
 all by seed), never easing faster than a drafting rider does, so letting go at
 the zone's leading edge never touches; holding gives power that falls
-with speed (`ACCEL * (1 - v / 19)`) and drag grows with speed (less in the
-slipstream), so a steady share of holding settles at a speed that rises with
-it: about 11 m/s at 30% in the open, 19 only at a sustained full hold (fix 2;
+with speed (`ACCEL * (1 - v / 25)`, ACCEL 10 m/s^2, fix 3) and drag grows
+with speed (0.145 v, 0.112 v in the slipstream), so a steady share of holding
+settles at a speed that rises with it, a full hold near 17 m/s (fix 2;
 with a flat 3.0 m/s^2 up and 0.8 down, a blind 30% duty climbed to top speed
 and beat the careful riders).
 Slipstream zone: 0.5 to 5 m behind the pacer's wheel (fix 3; 2.5 m before,
@@ -871,10 +871,12 @@ and riders chasing back after a surge overran it into the wheel); easing in
 it slows you towards the pacer's speed at 2.5 m/s^2 on top of drag, stopping
 at the pacer's speed; overlap below 0.3 m.
 Stamina 0 to 100: +8/s easing in the zone, 0 holding in it, +2/s out of it
-and easing, -10/s holding
-out of the zone, -14/s holding in the sprint; a full bar is about 7 s of
-sprint, the last lap about 9 to 10 s, so launching at the right point
-matters. A good race is about 35 s.
+and easing, -17/s holding out of the zone, -12.5/s holding in the sprint, and
+2 for each fresh press, so mashing drains the legs (fix 3); on empty a rider
+bleeds speed down to 8 m/s, never below. Launching at the right point
+matters: launching on `GO` beats launching 2 s early or late. Fix 3 measures:
+fastest possible 36.8 s, strong 37.3 s, weak 41.7 s (par), blind metronomes
+43.4 s and slower.
 
 **Scoring.** Lower wins: finish time in ms. Shown as `35.21s`. Did not
 finish: `44000 + 20 * metres left`. Ties: ms.
