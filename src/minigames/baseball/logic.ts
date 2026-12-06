@@ -320,6 +320,9 @@ export function teachPitches(round: Round): { changeup: number; curve: number } 
   return { changeup: round.pitches.findIndex((p) => p.type === 'changeup'), curve: round.pitches.findIndex((p) => p.type === 'curve') };
 }
 
+// The stage board's row text: home runs then feet (the tie-break) in fixed columns, ' 6 2451' under 'HR   FT'.
+export const boardText = (score: number): string => `${String(hrOf(score)).padStart(2)} ${String(feetOf(score)).padStart(4)}`;
+
 // ---------------------------------------------------------------- what everyone has hit (pictures only)
 export interface Hit {
   pitch: number;   // 1..12

@@ -370,7 +370,8 @@ function drawMap(c: C, v: PhoneView, k: number): void {
   rect(c, MAP_X + 2, MAP_Y + 2, MAP_W - 4, MAP_H - 5, PAL.night);
   drawFan(c, m, MAP_Y + 9, PAL.yellow);
   text(c, '400', spot(m, FENCE_FT, 45).x + 3, spot(m, FENCE_FT, 45).y - 3, { colour: PAL.yellow });
-  if (v.phase === 'ready' || k <= 1) text(c, 'OVER THE FENCE = HOME RUN', 90, MAP_Y + 3, { align: 'center', colour: PAL.mist });
+  if (v.phase === 'ready' || k <= 1) text(c, 'HIT IT OVER THE FENCE', MAP_X + MAP_W - 4, MAP_Y + 3, { align: 'right', colour: PAL.mist });
+  if (v.rivals.length > 0) text(c, 'RIVALS', 6, MAP_Y + 3, { colour: PAL.mist });
 
   // the rail of rivals: a chip each, lit when their ball is down on this pitch
   v.rivals.forEach((r, i) => {
@@ -378,7 +379,8 @@ function drawMap(c: C, v: PhoneView, k: number): void {
     const y = 44 + Math.floor(i / 3) * 9;
     const ramp = teamRamp(r.player.colour);
     const lit = !!r.cur;
-    rect(c, x, y, 9, 8, PAL.ink);
+    const fresh = !!r.cur && v.now - r.cur.at >= 0 && v.now - r.cur.at < 1200; // their ball has just landed
+    rect(c, x, y, 9, 8, fresh ? PAL.white : PAL.ink);
     rect(c, x + 1, y + 1, 7, 6, lit ? ramp.mid : ramp.dark);
     text(c, initial(r.player), x + 2, y + 1, { colour: lit ? inkOn(ramp.mid) : PAL.mist });
   });
@@ -470,9 +472,10 @@ function drawRivalArcs(c: C, v: PhoneView, k: number): void {
         const p = arcAt(h.feet, h.angle, Math.max(0, g - i * 0.05));
         if (i % 2 === 0) rect(c, p.x, p.y, 1, 1, ramp.light);
       }
+      // the ball itself: 2 x 2 px in their colour with a 1 px ink outline, so it can be found at a glance
       const b = arcAt(h.feet, h.angle, g);
-      const r2 = Math.floor(b.size / 2);
-      for (let dy = -r2; dy <= r2; dy++) for (let dx = -r2; dx <= r2; dx++) if ((dx + dy + 2 * r2) % 2 === 0) rect(c, b.x + dx, b.y + dy, 1, 1, ramp.mid);
+      rect(c, b.x - 1, b.y - 1, 4, 4, PAL.ink);
+      rect(c, b.x, b.y, 2, 2, ramp.light);
     }
     if (isHr(h.feet) && age >= 0 && age < TAG_MS && tags < 3) {
       const str = `${r.player.name.toUpperCase().slice(0, 5)} HR ${h.feet}`;
@@ -532,19 +535,17 @@ export interface StageView {
 function drawPlateRing(c: C, v: StageView, pitch: number): void {
   const m = STAGE_MAP;
   const n = v.players.length;
+  const R = 40; // beyond the infield dirt, so no chip sits on it
   v.players.forEach((p, i) => {
-    const inner = i < 6;
-    const count = inner ? Math.min(6, n) : n - 6;
-    const idx = inner ? i : i - 6;
-    const a = count <= 1 ? 0 : -75 + (150 * idx) / (count - 1);
-    const r = inner ? 17 : 31;
-    const x = Math.round(m.cx + Math.sin(deg(a)) * r) - 4;
-    const y = Math.round(m.cy - Math.cos(deg(a)) * r) - 6;
+    const a = n <= 1 ? 0 : -80 + (160 * i) / (n - 1);
+    const x = Math.round(m.cx + Math.sin(deg(a)) * R) - 4;
+    const y = Math.round(m.cy - Math.cos(deg(a)) * R) - 5;
     const res = v.results.find((h) => h.player.id === p.id && h.pitch === pitch);
     const ramp = teamRamp(p.colour);
-    rect(c, x, y, 8, 10, PAL.ink);
-    rect(c, x + 1, y + 1, 6, 8, res ? ramp.mid : ramp.dark);
-    text(c, res && res.feet <= 0 ? 'K' : initial(p), x + 1, y + 2, { colour: res ? inkOn(ramp.mid) : PAL.mist });
+    // light text on a dark shade of the player's colour (every colour reads); a night chip until the pitch is decided
+    rect(c, x, y, 8, 10, res ? ramp.light : ramp.dark);
+    rect(c, x + 1, y + 1, 6, 8, res ? ramp.dark : PAL.night);
+    text(c, res && res.feet <= 0 ? 'K' : initial(p), x + 1, y + 2, { colour: res ? PAL.white : PAL.mist });
   });
 }
 

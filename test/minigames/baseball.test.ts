@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
-import { ResultBook } from '../../src/minigames/kit/sports';
+import { ResultBook, rankRows } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  CATCH_MS, CURVE_FLIGHT, gradeOf, teachPitches, HR_WINDOW_LATE_MS, WINDUP_MAX_MS, WINDUP_MIN_MS, hrWindow, CHANGEUP_FLIGHT, FIRST_WINDUP_MS, HR_WINDOW_MS, HitBook, PAR_SCORE, PITCHES, PITCH_GAP_MS, PLAY_WINDOW_MS,
+  CATCH_MS, CURVE_FLIGHT, boardText, gradeOf, teachPitches, HR_WINDOW_LATE_MS, WINDUP_MAX_MS, WINDUP_MIN_MS, hrWindow, CHANGEUP_FLIGHT, FIRST_WINDUP_MS, HR_WINDOW_MS, HitBook, PAR_SCORE, PITCHES, PITCH_GAP_MS, PLAY_WINDOW_MS,
   STEP_MS, SWING_MS, WINDUP_MS, adoptOwn, allDecided, arrivalAt, buildRound, createState, fastballFlight, feetOf, finishAt, flightFraction, hrOf,
   judge, parseResult, pitchAt, pressDown, releaseAt, resultMessage, resultSpec, scoreOf, step, swingCloseAt, windupStart, wordsOf,
   type BaseballState,
@@ -270,6 +270,17 @@ describe('baseball teaching', () => {
         expect(r.pitches.slice(0, t.curve).some((p) => p.type === 'curve')).toBe(false);
       }
     }
+  });
+});
+
+describe('baseball the stage board', () => {
+  it('reads home runs and feet in fixed columns; rows tie only when both match', () => {
+    expect(boardText(62451)).toBe(' 6 2451');
+    expect(boardText(120900)).toBe('12  900');
+    const row = (id: string, score: number) => ({ id, name: id, colour: '#fff', character: 'bear', score, text: boardText(score) });
+    const ranked = rankRows([row('a', 62451), row('b', 62451), row('c', 62450), row('d', 50000)], 'higher-wins', 'text');
+    expect(ranked.map((r) => r.place)).toEqual([1, 1, 3, 4]);
+    expect(ranked.map((r) => !!r.tied)).toEqual([true, true, false, false]);
   });
 });
 

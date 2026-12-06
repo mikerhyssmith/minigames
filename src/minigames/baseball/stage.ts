@@ -6,7 +6,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld, type StageHit } from './draw';
-import { HitBook, PITCHES, hrOf, buildRound, pitchAt, resultSpec, windupStart } from './logic';
+import { HitBook, PITCHES, boardText, hrOf, buildRound, pitchAt, resultSpec, windupStart } from './logic';
 
 declare global {
   interface Window {
@@ -15,8 +15,6 @@ declare global {
 }
 
 const BANNER_MS = 2000;
-// The board reads home runs then feet (the tie-break), in fixed columns under the header: ' 6 2451' under 'HR   FT'.
-const boardText = (score: number): string => `${String(hrOf(score)).padStart(2)} ${String(score % 10000).padStart(4)}`;
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
   const round = buildRound(ctx.seed);
