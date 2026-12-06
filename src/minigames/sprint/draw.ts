@@ -52,6 +52,9 @@ export function lanesFor(rivals: number): Lanes {
 }
 
 export const laneFeet = (l: Lanes, lane: number): number => FEET_Y - lane * l.spacing;
+// Which edge chip a runner at screen x needs: -1 left, 1 right, 0 none. Within 2 m of the edge of the picture, or beyond it.
+export const EDGE_CHIP_PX = 6 + 2 * PX_PER_M;
+export const edgeChip = (x: number): -1 | 0 | 1 => (x < EDGE_CHIP_PX ? -1 : x > PX_W - EDGE_CHIP_PX ? 1 : 0);
 export const screenX = (d: number, myD: number): number => Math.round(ME_X + (d - myD) * PX_PER_M);
 
 // ---------------------------------------------------------------- the figures
@@ -400,7 +403,7 @@ export function drawPhone(c: C, v: PhoneView): void {
       continue;
     }
     // within 2 m of the edge (8 px) a runner is half out of the picture: an edge chip says who, whatever else is drawn
-    const nearEdge = x < 6 + 2 * PX_PER_M ? -1 : x > PX_W - 6 - 2 * PX_PER_M ? 1 : 0;
+    const nearEdge = edgeChip(x);
     if (nearEdge !== 0) tags.push({ x: nearEdge < 0 ? 0 : PX_W - textWidth(name) - 4, y: feet - 10, label: name, colour });
     if (!f.figure) {
       marker(c, x, feet - 4, f.player?.colour ?? PAL.mist);

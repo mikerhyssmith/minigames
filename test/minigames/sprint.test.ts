@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { edgeChip, screenX } from '../../src/minigames/sprint/draw';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook, rankRows, type RivalRow } from '../../src/minigames/kit/sports';
@@ -71,7 +72,7 @@ const mash = (rate: number): Policy => (s) => {
   const r = s.race;
   const sc = s.sched[s.k]!;
   if (r.mode === 'wait') return r.falseStart ? null : sc.gun + 0.001;
-  return Math.max(s.clock, s.t) + 1000 / rate;
+  return Math.max(s.clock, s.t) + 1000 / rate + 0.37; // a hand is never exactly periodic: not on the window-end millisecond every third press
 };
 const MASH_RATES = [5, 8, 10, 12.5, 16.7];
 // Every press on the beat, `late` ms after it.
@@ -1107,5 +1108,77 @@ describe('CUT-OFF IN', () => {
     expect(cutoffWarning(2500, null)).toBe(true);   // nothing to project from this late: say it
     expect(cutoffWarning(3500, 12500)).toBe(false); // not yet the last 3 s
     expect(cutoffWarning(0, 12500)).toBe(false);
+  });
+});
+
+describe('free strides forgive one press, and the window edge', () => {
+  const atRace = (k: number): SprintState => {
+    const s = atGun(3, k);
+    while (s.t < s.sched[k]!.gun) step(s);
+    press(s, s.sched[k]!.gun + 100);
+    return s;
+  };
+  it('one press on a free stride costs nothing; two give one stumble', () => {
+    const one = atRace(0); // race 1: the first two strides are free
+    expect(one.race.freeLeft).toBe(2);
+    const v = one.race.v;
+    const ev1 = press(one, one.race.due! - 250);
+    expect(ev1.map((e) => e.kind)).toEqual(['stumble']);
+    expect(one.race.slips).toBe(0);
+    expect(one.race.v).toBe(v);
+    expect(one.flash).toMatchObject({ text: 'FREE' });
+    const ev2 = press(one, one.race.due! - 200); // a second press in the same stride: judged as on any stride
+    expect(ev2.map((e) => e.kind)).toEqual(['stumble']);
+    expect(one.race.slips).toBe(1);
+    expect(one.race.v).toBeCloseTo(v * STUMBLE_FACTOR, 9);
+    expect(one.flash).toMatchObject({ text: 'STUMBLE', tone: 'bad' });
+  });
+  it('a shift stride is the same: one forgiven press', () => {
+    const s = atRace(1);
+    for (let i = 0; i < SHIFT_HITS; i++) press(s, s.race.due!);
+    expect(s.race.freeLeft).toBe(1);
+    press(s, s.race.due! - 200);
+    expect(s.race.slips).toBe(0);
+    press(s, s.race.due! - 150);
+    expect(s.race.slips).toBe(1);
+  });
+  it('race 2 at +70 (exactly the window end) is a hit, +75 is the missed beat\'s late tap', () => {
+    const a = atRace(1);
+    expect(press(a, a.race.due! + 70).at(-1)!.kind).toBe('hit');
+    const b = atRace(1);
+    expect(press(b, b.race.due! + 75).map((e) => e.kind)).toEqual(['miss', 'late']);
+  });
+  it('the critic\'s press, seed 2 in race 1: the edge is GOOD, one ms later is LATE with one pip, no gear drops', () => {
+    const W = beatWindow(0);
+    const mk = (): SprintState => {
+      const s = atGun(2, 0);
+      while (s.t < s.sched[0]!.gun) step(s);
+      press(s, s.sched[0]!.gun + 180);
+      for (let i = 0; i < SHIFT_HITS + 2; i++) press(s, s.race.due!);
+      return s;
+    };
+    for (const off of [W - 3, W - 1, W]) {
+      const s = mk();
+      const g = s.race.gear;
+      expect(press(s, s.race.due! + off).filter((e) => e.kind !== 'flying' && e.kind !== 'shift').map((e) => e.kind)).toEqual(['hit']);
+      expect(s.race.gear).toBeGreaterThanOrEqual(g);
+    }
+    const s = mk();
+    const g = s.race.gear;
+    expect(press(s, s.race.due! + W + 1).map((e) => e.kind)).toEqual(['miss', 'late']);
+    expect(s.race.slips).toBe(1);
+    expect(s.race.gear).toBe(g);
+    expect(s.flash?.text).toBe('LATE');
+  });
+  it('an edge chip: 1.9 m and 2.1 m beyond the edge of the picture get one, a rival on screen does not', () => {
+    const myD = 50;
+    const leftEdge = myD + (0 - 60) / 4; // the metre at screen x 0 (ME_X 60, 4 px a metre)
+    expect(edgeChip(screenX(leftEdge - 1.9, myD))).toBe(-1);
+    expect(edgeChip(screenX(leftEdge - 2.1, myD))).toBe(-1);
+    const rightEdge = myD + (180 - 60) / 4;
+    expect(edgeChip(screenX(rightEdge + 1.9, myD))).toBe(1);
+    expect(edgeChip(screenX(rightEdge + 2.1, myD))).toBe(1);
+    expect(edgeChip(screenX(myD, myD))).toBe(0);
+    expect(edgeChip(screenX(myD + 10, myD))).toBe(0);
   });
 });
