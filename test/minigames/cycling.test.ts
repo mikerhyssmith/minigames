@@ -1393,7 +1393,7 @@ describe('the first hold, the countdown and the board', () => {
     expect(row({ pressed: false, t: pacer.bellMs + 500, d: 330, lastRaw: 3300 }).score).not.toBeNull();
     expect(FLAG_PRESSED).toBe(8);
     const s = createState(4);
-    expect(progressMessage(s)[5]! as number & FLAG_PRESSED).toBe(0);
+    expect(((progressMessage(s)[5] as number) & FLAG_PRESSED) !== 0).toBe(false);
     setHolding(s, true, 0);
     expect(((progressMessage(s)[5] as number) & FLAG_PRESSED) !== 0).toBe(true);
   });
