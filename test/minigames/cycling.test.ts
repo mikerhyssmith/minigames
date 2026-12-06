@@ -7,7 +7,7 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook, rankRows } from '../../src/minigames/kit/sports';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  ACT2_FLOOR, FREE_TOUCH_COST, PRESS_COST, WARN_LEAD_S, GO_AT_M, STILL_MS, WARN_CLOSING, WARN_GAP, ZONE_SETTLE, closingFast, projectOwnMs, tellDir,
+  projectBell, ACT2_FLOOR, FREE_TOUCH_COST, PRESS_COST, WARN_LEAD_S, GO_AT_M, STILL_MS, WARN_CLOSING, WARN_GAP, ZONE_SETTLE, closingFast, projectOwnMs, tellDir,
   ACCEL, BELL_M, DRAG, DRAG_DRAFT, V_CLAMP, PACER_V0, FIRST_SURGE_JITTER, PACER_EASE, DURATION_MS, LIMIT_MS, GAIN_DRAFT, GAIN_EASE, DRAIN_OUT, DRAIN_SPRINT, GRACE_MS, LAP_M, PAR_MS, RACE_M,
   START_GAP, STEP_MS, TIRED_V, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, stageRow, TOUCH_GAP, TOUCH_MS, V_MAX, ZONE_FAR, ZONE_NEAR,
   applyOwnResult, buildPacer, createState, dnfScore, gapNow, gapText, liveScore, projectMs, pacerPosAt, pacerSpeedAt, parseResult, poseCode,
@@ -117,9 +117,10 @@ const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 // Nobody with a finger on a phone is below the minimum of all of them.
 function fastest(seed: number): number {
   let best = Infinity;
-  const seats: Policy[] = [0.6, 1.2, 2, 3].map((g): Policy => (s) => gapNow(s) > g);
+  const gaps = [0.5, 0.6, 1.2, 2, 3];
+  const seats: Policy[] = gaps.map((g): Policy => (s) => gapNow(s) > g);
   seats.push(strongPolicy(seed, true));
-  for (const seat of seats) {
+  for (const [k, seat] of seats.entries()) {
     const base = createState(seed);
     for (let i = 0; i < 2700 && !base.actTwo; i++) {
       base.stamina = 100; // an ideal rider feathers for free (presses cost nothing) and so reaches the bell with a full bar
@@ -128,6 +129,11 @@ function fastest(seed: number): number {
       step(base);
     }
     if (!base.actTwo) continue;
+    if (k < gaps.length) {
+      // the ideal feathered seat: level with the pacer's speed at the bell, exactly `gap` behind it
+      base.speed = pacerSpeedAt(base.pacer, base.t);
+      base.pos = pacerPosAt(base.pacer, base.t) - gaps[k]!;
+    }
     base.stamina = 100;
     base.touchedMs = 0;
     for (const pattern of [0, 1]) {
@@ -581,7 +587,7 @@ describe('skill: 40 seeds', () => {
 
   it('fastest possible is a real bound: found by search over the seat, the launch point and the hold pattern, and the strong rider is slower than it on every seed', () => {
     const margin = median(strong) - median(quickest);
-    log(`keirin: strong median ${median(strong)} is ${margin} ms above the fastest possible median ${median(quickest)} (search: 5 act-one seats x 51 launch points x 2 hold patterns)`);
+    log(`keirin: strong median ${median(strong)} is ${margin} ms above the fastest possible median ${median(quickest)} (search: 6 act-one seats x 51 launch points x 2 hold patterns)`);
     SEEDS.forEach((seed, i) => expect(quickest[i]!, `seed ${seed}`).toBeLessThanOrEqual(strong[i]!));
     SEEDS.forEach((seed, i) => expect(quickest[i]!, `seed ${seed}`).toBeLessThanOrEqual(weak[i]!));
     expect(margin).toBeGreaterThan(100);
@@ -965,7 +971,55 @@ describe('PROJ and the board are honest', () => {
     // before the bell it is the same projection as everyone's
     const a1 = createState(4);
     Object.assign(a1, { t: 10000, step: 600, pos: 100 });
-    expect(projectOwnMs(a1)).toBe(projectMs(10000, 100));
+    expect(projectOwnMs(a1)).toBe(projectBell(a1.pacer, 10000, 100, a1.stamina));
+  });
+
+  it('no projection is ever below the fastest possible, at any moment of any of 40 seeds, for the strong and the weak rider', () => {
+    let checked = 0;
+    for (const seed of SEEDS) {
+      const floor = fastest(seed) - 100; // the search's launch grid is 100 ms
+      for (const mk of [strongPolicy, weakPolicy]) {
+        const s = createState(seed);
+        const pol = mk(seed);
+        for (let i = 0; i < 2700 && !s.finished; i++) {
+          setHolding(s, pol(s), s.t);
+          step(s);
+          if (i % 6 !== 0 || s.finished) continue;
+          const ms = projectOwnMs(s);
+          if (ms !== null) expect(ms, `seed ${seed} t ${Math.round(s.t)}`).toBeGreaterThanOrEqual(floor);
+          const row = stageRow({ result: undefined, t: s.t, d: s.pos, lastRaw: Math.round(s.pos * 10), order: 0, pacer: s.pacer });
+          if (row.score !== null && row.text !== 'DNF') expect(row.score, `stage seed ${seed} t ${Math.round(s.t)}`).toBeGreaterThanOrEqual(floor);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(20000);
+  });
+
+  it('the projection at 10 s and at 20 s is within 2 s of the final time on 90% of seeds (strong and weak)', () => {
+    const results: { name: string; at: number; ok: number }[] = [];
+    for (const [name, mk] of [['strong', strongPolicy], ['weak', weakPolicy]] as const) {
+      for (const at of [10000, 20000]) {
+        let ok = 0;
+        const errs: number[] = [];
+        for (const seed of SEEDS) {
+          const s = createState(seed);
+          const pol = mk(seed);
+          let proj: number | null = null;
+          for (let i = 0; i < 2700 && !s.finished; i++) {
+            setHolding(s, pol(s), s.t);
+            step(s);
+            if (proj === null && s.t >= at) proj = projectOwnMs(s) ?? -1e9;
+          }
+          const err = proj! - s.score!;
+          errs.push(err);
+          if (Math.abs(err) <= 2000) ok++;
+        }
+        log(`keirin: ${name} projection at ${at / 1000} s is within 2 s of the final on ${ok}/40 seeds (median error ${median(errs)} ms)`);
+        results.push({ name, at, ok });
+      }
+    }
+    for (const r of results) expect(r.ok, `${r.name} at ${r.at}`).toBeGreaterThanOrEqual(36);
   });
 
   it('on the stage a rider who has not moved for 3 s has no projected time; one who is moving does', () => {

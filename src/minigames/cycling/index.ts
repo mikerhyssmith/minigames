@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  DURATION_MS, PAR_MS, PROGRESS_EVERY_MS, RACE_M, STEP_MS, applyOwnResult, catchUp, dnfScore, createState, parseProgress, parseResult, progressMessage, type CyclingEvent, type Progress, projectMs, projectOwnMs, poseCode, reachNow, resultMessage,
+  DURATION_MS, PAR_MS, PROGRESS_EVERY_MS, RACE_M, STEP_MS, applyOwnResult, catchUp, dnfScore, createState, parseProgress, parseResult, progressMessage, type CyclingEvent, type Progress, projectBell, projectOwnMs, poseCode, reachNow, resultMessage,
   resultSpec, resultText, setHolding, step, gapNow, pacerSpeedAt, tellAt, type CyclingState,
 } from './logic';
 
@@ -68,7 +68,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
         const now = kit.phase === 'playing' ? kit.t : 0;
         const proj = (d: number | undefined): { score: number | null; text: string } => {
-          const ms = d === undefined ? null : projectMs(now, d);
+          const ms = d === undefined ? null : projectBell(s.pacer, now, d);
           // to a tenth of a second: riders on the same pace tie instead of swapping places every frame
           return ms === null ? { score: null, text: '' } : { score: Math.round(ms / 100) * 100, text: (ms / 1000).toFixed(1) };
         };

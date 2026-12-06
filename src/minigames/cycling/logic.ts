@@ -509,12 +509,59 @@ export function projectMs(nowMs: number, metres: number): number | null {
   return ms > LIMIT_MS ? null : ms; // a finish the clock will not allow is not projected: `--`, never a guess at a DNF
 }
 
+// The last lap from the pull-off, ridden by the reach model: front wheel on the bell line at the pacer's speed with this
+// much stamina, easing until the flag says GO and then holding to the line. In ms; cached (a few hundred keys at most).
+const lastLapCache = new Map<string, number[]>();
+// ms from the bell line at each whole metre of the last lap (index 0..LAP_M); the last entry is the lap time.
+function lastLapTrack(stamina: number, speed: number): number[] {
+  const st = Math.max(0, Math.min(STAMINA_MAX, Math.round(stamina / 2) * 2));
+  const sp = Math.round(speed * 4) / 4;
+  const key = `${st}/${sp}`;
+  const hit = lastLapCache.get(key);
+  if (hit !== undefined) return hit;
+  const sim: Core = { pos: BELL_M, speed: sp, stamina: st, touchedMs: 0, legs: false, power: 0, touches: 1 };
+  const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
+  const track: number[] = [0];
+  let go = false;
+  let i = 0;
+  while (track.length <= LAP_M && i < 3000) {
+    if (!go && (sim.pos + reachDistance(sim) >= RACE_M || RACE_M - sim.pos <= GO_AT_M)) go = true;
+    ride(sim, go, m);
+    i++;
+    while (track.length <= LAP_M && sim.pos >= BELL_M + track.length) track.push(i * STEP_MS);
+  }
+  lastLapCache.set(key, track);
+  return track;
+}
+export const lastLapMs = (stamina: number, speed: number): number => lastLapTrack(stamina, speed).at(-1)!;
+
+// A rider still behind the pacer (before the pull-off), projected in three parts: the pacer's own pull-off time, plus
+// the gap to it covered at its speed, plus the last lap by the reach model on the stamina the rider would have at the
+// bell if they drafted from now (stamina + GAIN_DRAFT x the time left, capped at 100; the stage, which cannot see
+// stamina, assumes a full bar). Null when that is past the end of the round.
+export function projectBell(pacer: Pacer, nowMs: number, metres: number, stamina = STAMINA_MAX): number | null {
+  if (!(nowMs > 0) || !(metres > 0)) return null;
+  const v = pacerSpeedAt(pacer, pacer.bellMs);
+  if (nowMs >= pacer.bellMs) {
+    // after the pull-off: the ideal last lap from where the rider is (a rider behind the bell line first rides to it)
+    const track = lastLapTrack(stamina, v);
+    const ms = metres < BELL_M
+      ? nowMs + ((BELL_M - metres) / v) * 1000 + track.at(-1)!
+      : nowMs + track.at(-1)! - track[Math.min(LAP_M, Math.floor(metres - BELL_M))]!;
+    return Math.round(ms) > LIMIT_MS ? null : Math.round(ms);
+  }
+  const gap = Math.max(0, pacerPosAt(pacer, nowMs) - metres);
+  const atBell = Math.min(STAMINA_MAX, stamina + (GAIN_DRAFT * (pacer.bellMs - nowMs)) / 1000);
+  const ms = Math.round(pacer.bellMs + (gap / v) * 1000 + lastLapMs(atBell, v));
+  return ms > LIMIT_MS ? null : ms;
+}
+
 // This rider's own projection, from what they have: before the bell as the others are projected; in act two the finish
 // time of a full hold from here on the legs there are (the reach model, run on past the legs going, where it holds at
 // TIRED_V), or null when that does not reach the line before the round ends.
 export function projectOwnMs(s: CyclingState): number | null {
   if (s.finished || !(s.t > 0) || !(s.pos > 0)) return null;
-  if (!s.actTwo) return projectMs(s.t, s.pos);
+  if (!s.actTwo) return projectBell(s.pacer, s.t, s.pos, s.stamina);
   const sim: Core = { pos: s.pos, speed: s.speed, stamina: s.stamina, touchedMs: 0, legs: s.legs, power: s.power, touches: 1 };
   const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
   const n = Math.ceil((LIMIT_MS - s.t) / STEP_MS);
@@ -535,6 +582,7 @@ export interface StageRowInput {
   d: number;            // metres, from the ghosts (smoothed)
   lastRaw: number | undefined; // newest ghost distance heard, decimetres
   order: number;        // join order: breaks ties between equal projections
+  pacer?: Pacer;        // the seeded pacer: before the pull-off a rider is projected from it (projectBell)
   idleMs?: number;      // how long the ghost distance has not moved (a rider who stopped has no projection)
 }
 export interface StageRow { score: number | null; text: string; tentative: boolean }
@@ -543,7 +591,7 @@ export function stageRow(i: StageRowInput): StageRow {
   const none: StageRow = { score: null, text: '', tentative: false }; // `--`, ranked last
   if (i.t >= LIMIT_MS && i.lastRaw !== undefined) return { score: dnfScore(i.lastRaw / 10), text: 'DNF', tentative: true };
   if ((i.idleMs ?? 0) >= STILL_MS) return none;
-  const ms = projectMs(i.t, i.d);
+  const ms = i.pacer ? projectBell(i.pacer, i.t, i.d) : projectMs(i.t, i.d);
   if (ms === null) return none;
   // a tenth of a second, and the order of joining breaks a tie: equal paces do not swap every frame
   return { score: Math.round(ms / 100) * 100 + Math.max(0, i.order), text: (ms / 1000).toFixed(1), tentative: true };

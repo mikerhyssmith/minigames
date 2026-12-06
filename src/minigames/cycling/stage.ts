@@ -100,7 +100,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const rows = (): RivalRow[] => {
     const t = ctx.now();
     return riders(t).map((r) => {
-      const row = stageRow({ result: book.get(r.id) ?? undefined, t, d: r.d, lastRaw: lastRaw.get(r.id), idleMs: movedAt.has(r.id) ? t - movedAt.get(r.id)! : undefined, order: ctx.players.findIndex((p) => p.id === r.id) });
+      const row = stageRow({ result: book.get(r.id) ?? undefined, t, d: r.d, lastRaw: lastRaw.get(r.id), pacer, idleMs: movedAt.has(r.id) ? t - movedAt.get(r.id)! : undefined, order: ctx.players.findIndex((p) => p.id === r.id) });
       return { id: r.id, name: r.player.name, colour: r.player.colour, character: r.player.character, score: row.score, text: row.text, tentative: row.tentative };
     });
   };
