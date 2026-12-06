@@ -12,7 +12,7 @@ import {
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, HINT_RETURN_MS, M, MORE_NOTE_MS, PAR_SCORE, PAR_TRIES, START_X, DURATION_MS,
-  bannerAt, nearTouch, pickedOut, poseName, triesWord, viewBack, metresOf,
+  bannerAt, nearTouch, totalGround, pickedOut, poseName, triesWord, viewBack, metresOf,
   GETUP_AT_MS, DIVE_MS, type Defender, type Label, type PoseName, type RugbyState,
 } from './logic';
 
@@ -78,6 +78,9 @@ export interface RivalView {
   player: MinigamePlayer;
   x: number;          // lateral place, u
   dLine: number;      // distance to the line, u
+  tries: number;      // tries so far (placed by total ground)
+  total: number;      // ground made altogether, u
+  gap: string;        // for an edge marker: how far ahead (+1 TRY, +12 m) or ''
   code: number;       // pose code (ghost)
   poseT: number;      // ms since the pose changed
   kind: 'figure' | 'marker' | 'edge';
@@ -112,17 +115,18 @@ const marker = (c: C, x: number, y: number, colour: string): void => {
   rect(c, x - 1, y - 1, 3, 3, teamRamp(colour).mid);
 };
 
-// A small chevron over the head of the defender who has picked him out.
-function chevron(c: C, x: number, y: number): void {
+// A small chevron over the head of the defender who has picked him out: mist while he tracks, red once he has committed.
+function chevron(c: C, x: number, y: number, red: boolean): void {
+  const fill = red ? PAL.bad : PAL.mist;
   rect(c, x - 4, y - 1, 9, 2, PAL.ink);
   rect(c, x - 3, y + 1, 7, 1, PAL.ink);
   rect(c, x - 2, y + 2, 5, 1, PAL.ink);
   rect(c, x - 1, y + 3, 3, 1, PAL.ink);
   rect(c, x, y + 4, 1, 1, PAL.ink);
-  rect(c, x - 3, y, 7, 1, PAL.yellow);
-  rect(c, x - 2, y + 1, 5, 1, PAL.yellow);
-  rect(c, x - 1, y + 2, 3, 1, PAL.yellow);
-  rect(c, x, y + 3, 1, 1, PAL.yellow);
+  rect(c, x - 3, y, 7, 1, fill);
+  rect(c, x - 2, y + 1, 5, 1, fill);
+  rect(c, x - 1, y + 2, 3, 1, fill);
+  rect(c, x, y + 3, 1, 1, fill);
 }
 
 function drawDefender(c: C, d: Defender, cam: number, v: PhoneView, running: boolean): void {
@@ -130,6 +134,11 @@ function drawDefender(c: C, d: Defender, cam: number, v: PhoneView, running: boo
   const y = wy(d.y, cam);
   const forming = v.s.t - d.born < FORM_MS && v.phase !== 'ready';
   const go = running && !d.fixed && !d.passed;
+  // committed: he crouches into the start of his tackle (held until he arrives)
+  if (d.committed && !d.passed && v.phase !== 'ready') {
+    figure(c, x, y, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: Math.min(100, Math.max(0, v.s.t - (d.commitAt ?? v.s.t))), view: 'front' });
+    return;
+  }
   figure(c, x, y, {
     character: 'npc', colour: FOE, anim: go || d.passed ? 'run' : 'defendSet', t: v.clock + d.id * 53, view: 'front',
     ...(forming ? { ghost: true as const } : {}),
@@ -212,17 +221,18 @@ export function drawPhone(c: C, v: PhoneView): void {
   for (const d of s.defenders) {
     items.push({ y: wy(d.y, cam), draw: () => {
       drawDefender(c, d, cam, v, running);
-      if (d === picked) chevron(c, wx(d.x), wy(d.y, cam) - 37);
+      if (d === picked) chevron(c, wx(d.x), wy(d.y, cam) - 37, d.committed);
     } });
   }
   for (const d of s.gone) items.push({ y: wy(d.y, cam), draw: () => drawDefender(c, d, cam, v, true) });
 
-  const rel = (dLine: number): number => RUNNER_FEET - (myD - dLine) / 2;
+  const myTotal = s.tries * ATTACK_LEN + (s.mode === 'try' ? 0 : cam);
+  const rel = (total: number): number => RUNNER_FEET - (myTotal - total) / 2;
   // name tags: nearest rival first, and none that would sit on another tag or under the words
   const tags: Array<{ near: number; cx: number; top: number; w: number; draw: () => void }> = [];
   const edges: Array<{ x: number; top: boolean; who: MinigamePlayer | null; label: string; colour: string }> = [];
   for (const r of v.rivals) {
-    const feet = Math.round(rel(r.dLine));
+    const feet = Math.round(rel(r.total));
     const x = clamp(wx(r.x), PX_L + 1, PX_R - 1);
     if (r.kind === 'figure') {
       items.push({ y: feet, draw: () => {
@@ -238,14 +248,13 @@ export function drawPhone(c: C, v: PhoneView): void {
     } else if (r.kind === 'marker') {
       items.push({ y: feet, draw: () => marker(c, x, feet - 2, r.player.colour) });
     } else {
-      edges.push({ x, top: feet < PITCH_TOP + 10, who: r.player, label: initial(r.player), colour: r.player.colour });
+      edges.push({ x, top: feet < PITCH_TOP + 10, who: r.player, label: r.gap ? `${initial(r.player)} ${r.gap}` : initial(r.player), colour: r.player.colour });
     }
   }
   // the par runner, for a player on his own: steady pace, dithered, labelled PAR
   let parEdge: { top: boolean } | null = null;
   if (v.solo && v.phase !== 'ready') {
-    const pd = parDLine(now);
-    const feet = Math.round(rel(pd));
+    const feet = Math.round(rel(parTotal(now)));
     if (feet > PITCH_TOP + 36 && feet < 316) {
       items.push({ y: feet, draw: () => {
         figure(c, wx(START_X), feet, { character: 'npc', colour: PAL.mist, anim: 'run', t: v.clock, view: 'back', ghost: true });
@@ -253,18 +262,34 @@ export function drawPhone(c: C, v: PhoneView): void {
       } });
     } else parEdge = { top: feet <= PITCH_TOP + 36 };
   }
+  // the countdown's demonstration: a defender walks in, his arrow turns red, and the hand swipes then
+  if (v.phase === 'ready') {
+    const p = v.clock % 1800;
+    const red = p >= 320;
+    const dy = RUNNER_FEET - 74 + Math.min(p, 320) / 16;
+    items.push({ y: dy, draw: () => {
+      const dx = wx(START_X);
+      if (red) figure(c, dx, dy, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: Math.min(100, p - 320), view: 'front' });
+      else figure(c, dx, dy, { character: 'npc', colour: FOE, anim: 'defendSet', t: v.clock, view: 'front' });
+      chevron(c, dx, dy - 37, red);
+    } });
+  }
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.draw();
 
   // ---- the runner, then the tackler lunging over him
   const { anim, t: at } = runnerAnim(s, now, v.phase);
   const rx = wx(s.x);
-  figure(c, rx, RUNNER_FEET, {
+  // a tackle: the tackler lunges in from his side, 6 px off the runner, and the runner falls away from him; the picture
+  // holds for the first 0.4 s of the recycle (the drive-back steps start then)
+  const hit = s.mode === 'recycle' && s.tackler !== null;
+  const side = s.tackleSide;
+  figure(c, rx + (hit ? -3 * side : 0), RUNNER_FEET, {
     character: v.me.character as never, colour: v.me.colour, anim, t: at, view: 'back', prop: 'rugbyBall',
   });
   if (s.tackler && s.mode === 'recycle') {
     const lt = Math.max(0, now - (s.tackler.lungeAt ?? s.modeAt));
-    drawCharacter(c, rx + 4, RUNNER_FEET + 1, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: lt, view: 'front' });
+    drawCharacter(c, rx + 6 * side, RUNNER_FEET + 1, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: lt, view: 'front' });
   }
   const taken: Array<{ l: number; r: number; t: number; b: number }> = [];
   for (const t of tags.sort((a, b) => a.near - b.near)) {
@@ -307,7 +332,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   // ---- teaching and words, below the runner
   const cx = clamp(rx, 46, 134);
   if (v.hint && (v.phase === 'ready' || (playing && s.mode === 'run'))) {
-    drawGestureHint(c, 'drag', cx, RUNNER_FEET - 21, v.clock, 'DRAG TO SIDESTEP');
+    drawGestureHint(c, 'drag', cx, RUNNER_FEET - 21, v.clock, 'DRAG ACROSS');
   }
   let y = LABEL_TOP;
   const banner = v.phase === 'ready' ? null : bannerAt(s, now);
@@ -329,9 +354,9 @@ export function drawPhone(c: C, v: PhoneView): void {
     if (s.mode === 'recycle') lines.push(['RUN IN 1', PAL.white]);
     if (s.mode === 'try') lines.push(['NEW ATTACK, 50 m', PAL.white]);
     if (s.moreAt !== null && s.mode === 'run' && now - s.moreAt < MORE_NOTE_MS) lines.push(['MORE TACKLERS EACH TRY', PAL.yellow]);
-    if (v.hint && s.mode === 'run') lines.push(['STEP LATE, WHEN HE COMMITS', PAL.yellow]);
+    if (v.hint && s.mode === 'run') lines.push(['STEP WHEN HIS ARROW TURNS RED', PAL.yellow]);
     if (v.phase === 'ready') {
-      if (lines.length === 0) lines.push(['STEP LATE, WHEN HE COMMITS', PAL.yellow]);
+      if (lines.length === 0) lines.push(['STEP WHEN HIS ARROW TURNS RED', PAL.yellow]);
     }
     const top = v.hint && s.mode === 'run' ? RUNNER_FEET + 44 : y;
     const first = lines[0];
@@ -339,23 +364,22 @@ export function drawPhone(c: C, v: PhoneView): void {
   }
 }
 
-// Where the par runner is: a steady pace that makes PAR_TRIES tries in the round.
-export function parDLine(now: number): number {
-  const total = (Math.max(0, now) / DURATION_MS) * PAR_TRIES * ATTACK_LEN;
-  if (total >= PAR_TRIES * ATTACK_LEN) return 0;
-  return ATTACK_LEN - (total % ATTACK_LEN);
-}
+// How much ground the par runner has made: a steady pace that makes PAR_TRIES tries in the round.
+export const parTotal = (now: number): number => Math.min(PAR_TRIES * ATTACK_LEN, (Math.max(0, now) / DURATION_MS) * PAR_TRIES * ATTACK_LEN);
 
 // ---------------------------------------------------------------- the stage's world
-export const STAGE_WORLD = { w: 148, h: 172 };
-const SW_L = 6;                  // the attack's start, px
-const SW_R = 138;                // the try line, px
-const ROW_FEET = [124, 142, 160] as const;
+// The pitch takes about 60% of the stage's picture (the board is beside it): the tries are the markings, and runners stand
+// where their total ground puts them against the leader's, so the leader is furthest right.
+export const STAGE_WORLD = { w: 196, h: 172 };
+const SW_L = 8;                  // nobody has moved yet, px
+const SW_R = 184;                // the leader, px
+const ROW_FEET = [128, 145, 162] as const;
 const BAND_Y = 30;               // the TRY flashes live above the pitch
+export const STAGE_SCALE_MIN = 3 * ATTACK_LEN; // the pitch shows at least this much ground (3 tries) end to end
 
 export interface StageRunner {
   player: MinigamePlayer;
-  dLine: number;        // 1500 at the start of an attack, 0 at the line
+  total: number;        // ground made altogether, u
   code: number;
   poseT: number;
   leader: boolean;
@@ -375,43 +399,48 @@ export interface StageViewState {
   lastTen: boolean;
 }
 
-const stageX = (dLine: number): number => Math.round(SW_L + (1 - dLine / ATTACK_LEN) * (SW_R - SW_L));
+// How far along the pitch a total of ground is: the leader's total (or three tries, if he has made less) is the right edge.
+export const stageScale = (runners: StageRunner[]): number => Math.max(STAGE_SCALE_MIN, ...runners.map((r) => r.total));
+const stageX = (total: number, scale: number): number => Math.round(SW_L + (Math.min(total, scale) / scale) * (SW_R - SW_L));
 
 const SIDE_ANIM: Record<number, 'carryRun' | 'fall' | 'idle' | 'cheer'> = { 0: 'idle', 1: 'carryRun', 2: 'carryRun', 3: 'carryRun', 4: 'fall', 5: 'fall', 6: 'cheer', 7: 'cheer', 8: 'idle' };
 
 export function drawStageWorld(c: C, v: StageViewState): void {
   const w = STAGE_WORLD.w;
   const h = STAGE_WORLD.h;
+  const scale = stageScale(v.runners);
   rect(c, 0, 0, w, h, PAL.night);
-  // the pitch side-on: stripes every 5 m, the try line on the right, the in-goal beyond it
-  const top = 70;
-  for (let k = 0; k < 10; k++) {
-    const x0 = Math.round(SW_L + (k / 10) * (SW_R - SW_L));
-    const x1 = Math.round(SW_L + ((k + 1) / 10) * (SW_R - SW_L));
+  // the pitch side-on: stripes every 5 m of the attack; a white line and a number at every try's worth of ground
+  const top = 74;
+  for (let k = 0; k < 12; k++) {
+    const x0 = Math.round(SW_L + (k / 12) * (SW_R - SW_L));
+    const x1 = Math.round(SW_L + ((k + 1) / 12) * (SW_R - SW_L));
     rect(c, x0, top, x1 - x0, h - top, k % 2 === 0 ? PAL.grass : PAL.grassD);
   }
-  rect(c, SW_R, top, w - SW_R, h - top, PAL.grassD);
+  rect(c, SW_R + 4, top, w - SW_R - 4, h - top, PAL.grassD);
   rect(c, SW_L - 1, top, 1, h - top, PAL.white);
-  rect(c, SW_R, top - 2, 2, h - top + 2, PAL.white);
-  for (let m = 1; m <= 4; m++) {
-    const x = Math.round(SW_L + (m / 5) * (SW_R - SW_L));
+  text(c, 'START', SW_L + 1, h - 9, { colour: PAL.white, shadow: true });
+  for (let k = 1; k * ATTACK_LEN < scale; k++) {
+    const x = stageX(k * ATTACK_LEN, scale);
     rect(c, x, top, 1, h - top, PAL.white);
-    text(c, String(50 - m * 10), x - 5, h - 9, { colour: PAL.white, shadow: true });
+    text(c, `${k} TRY`, x - 8, h - 9, { colour: PAL.white, shadow: true });
   }
-  text(c, '50', SW_L + 2, h - 9, { colour: PAL.white, shadow: true });
-  // the posts at the line
-  for (const dy of [-14, 14]) {
-    rect(c, SW_R + 6 + dy / 2, top - 24, 2, 26, PAL.ink);
-    rect(c, SW_R + 6 + dy / 2, top - 24, 1, 26, PAL.white);
+  // the leader's end of the pitch, and the posts planted on the grass there
+  rect(c, SW_R + 4, top - 2, 2, h - top + 2, PAL.white);
+  const baseY = top + 34;
+  shadow(c, SW_R + 4, baseY + 1, 30);
+  for (const dx of [-6, 6]) {
+    rect(c, SW_R + 4 + dx - 1, baseY - 40, 3, 41, PAL.ink);
+    rect(c, SW_R + 4 + dx, baseY - 39, 1, 40, PAL.white);
   }
-  rect(c, SW_R + 6 - 7, top - 12, 16, 2, PAL.ink);
-  rect(c, SW_R + 6 - 7, top - 12, 16, 1, PAL.white);
+  rect(c, SW_R + 4 - 7, baseY - 26, 15, 3, PAL.ink);
+  rect(c, SW_R + 4 - 6, baseY - 25, 13, 1, PAL.white);
 
   // runners: three depth rows, near ones drawn later; near-equals spread a few px apart; the leader last, ringed
-  const order = v.runners.slice().sort((a, b) => Number(a.leader) - Number(b.leader) || ROW_FEET[a.row]! - ROW_FEET[b.row]! || b.dLine - a.dLine);
+  const order = v.runners.slice().sort((a, b) => Number(a.leader) - Number(b.leader) || ROW_FEET[a.row]! - ROW_FEET[b.row]! || a.total - b.total);
   const used: Array<{ x: number; row: number }> = [];
   for (const r of order) {
-    let x = stageX(r.dLine);
+    let x = stageX(r.total, scale);
     for (const u of used) if (u.row === r.row && Math.abs(u.x - x) < 8) x = u.x + 8;
     used.push({ x, row: r.row });
     const feet = ROW_FEET[r.row]!;

@@ -185,6 +185,7 @@ export interface RugbyState {
   gone: Defender[];         // lines he has passed, still running off the bottom
   nextId: number;
   tackler: Defender | null; // the defender who made the last tackle (drawn lunging over the runner)
+  tackleSide: number;       // -1 or 1: which side of the runner the tackler came from
   tackleY: number;          // where the last tackle happened (before the drive-back)
   backU: number;            // how far it drove him back
   phaseStartY: number;
@@ -204,7 +205,7 @@ export function createState(seed: number): RugbyState {
   const s: RugbyState = {
     seed, t: 0, steps: 0, mode: 'run', modeAt: 0, runFrom: 0, resumeAt: 0,
     x: START_X, y: 0, vx: 0, vxs: 0, vxl: 0, tx: START_X, xs: [START_X], attack: 1, line: 1, tries: 0,
-    defenders: [], gone: [], nextId: 1, tackler: null, tackleY: 0, backU: 0, phaseStartY: 0,
+    defenders: [], gone: [], nextId: 1, tackler: null, tackleSide: 1, tackleY: 0, backU: 0, phaseStartY: 0,
     draggedThisPhase: false, everDragged: false, lastDragAt: 0, hint: true, labels: [], moreAt: null,
     attacks: [{ attack: 1, startedAt: 0, triedAt: null }], tackles: 0, touches: 0, lastEventAt: -1e9,
   };
@@ -233,6 +234,9 @@ export const groundU = (s: RugbyState): number => (s.mode === 'try' ? 0 : s.y);
 export const metresOf = (s: RugbyState): number => s.tries * 50 + Math.max(0, Math.floor(groundU(s) / M));
 export const scoreOf = (s: RugbyState): number => s.tries * 10000 + metresOf(s);
 export const dLineOf = (s: RugbyState): number => (s.mode === 'try' ? 0 : Math.max(0, Math.round(ATTACK_LEN - s.y)));
+// The ground made altogether, in units: a whole attack for every try and then how far up the one in hand. Rivals are
+// placed by this, so someone with more tries is never drawn behind you. A runner at 0 is in the pause after a try (counted).
+export const totalGround = (tries: number, dLine: number): number => tries * ATTACK_LEN + (dLine <= 0 ? 0 : ATTACK_LEN - dLine);
 export const scoreFrom = (tries: number, metres: number): number => tries * 10000 + metres;
 // The score of someone `dLine` units from the line in an attack, with `tries` so far (a rival's live score). A runner
 // at 0 is in the pause after a try: that attack is counted in `tries` already.
@@ -448,6 +452,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
     if (Math.hypot(d.x - s.x, d.y - s.y) <= TACKLE_R) {
       d.lungeAt = s.t;
       s.tackler = d;
+      s.tackleSide = d.x >= s.x ? 1 : -1;
       s.tackles += 1;
       const yBefore = s.y;
       const gained = Math.round((yBefore - s.phaseStartY) / M);
@@ -487,12 +492,12 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
 // The runner is within TOUCH_WARN of a touchline (the words TOUCHLINE! show).
 export const nearTouch = (s: RugbyState): boolean => s.mode === 'run' && (s.x - FIELD_L < TOUCH_WARN || FIELD_R - s.x < TOUCH_WARN);
 
-// The defender who has picked him out: the nearest one still to come.
+// The defender who has picked him out: the nearest one still to come (his arrow is mist until he commits, then red).
 export function pickedOut(s: RugbyState): Defender | null {
   let best: Defender | null = null;
   let bd = Infinity;
   for (const d of s.defenders) {
-    if (d.passed || d.fixed || d.y < s.y) continue;
+    if (d.passed || d.y < s.y) continue;
     const dist = Math.hypot(d.x - s.x, d.y - s.y);
     if (dist < bd) {
       bd = dist;

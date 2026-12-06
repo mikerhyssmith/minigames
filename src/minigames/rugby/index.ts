@@ -7,7 +7,7 @@ import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
   ATTACK_LEN, DURATION_MS, HINT_RETURN_MS, STEP_MS, addDrag, createState, dLineOf, liveScore, metresOf, parseResult, poseCodeOf,
-  poseOf, resultMessage, resultSpec, restoreFromResult, runSpeed, scoreOf, scoreText, step, type ParsedResult,
+  poseOf, resultMessage, totalGround, resultSpec, restoreFromResult, runSpeed, scoreOf, scoreText, step, type ParsedResult,
 } from './logic';
 
 declare global {
@@ -97,16 +97,21 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       // the nearest three), the other on-screen runners as markers, the ones off the picture as edge markers.
       const rivalViews = (now: number): RivalView[] => {
         const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
-        const myD = dLineOf(s);
+        // everyone is placed by the ground made altogether, so someone with more tries is never drawn behind you
+        const myTotal = s.tries * ATTACK_LEN + (s.mode === 'try' ? 0 : s.y);
         const views: RivalView[] = rivalPlayers.map((player) => {
           const g = poses.get(player.id);
           const k = known.get(player.id)!;
           const x = g ? g.x : k.gX;
           const dLine = g ? g.y : k.gD;
           const code = g?.s ?? k.code;
-          return { player, x, dLine, code, poseT: Math.max(0, now - k.codeAt), kind: 'marker' as const, near: 99 };
+          const tries = k.r?.tries ?? 0;
+          const total = totalGround(tries, dLine);
+          const ahead = total - myTotal;
+          const gap = ahead <= 0 ? '' : ahead >= ATTACK_LEN ? `+${Math.floor(ahead / ATTACK_LEN)} TRY` : `+${Math.max(1, Math.round(ahead / 30))} m`;
+          return { player, x, dLine, tries, total, gap, code, poseT: Math.max(0, now - k.codeAt), kind: 'marker' as const, near: 99 };
         });
-        const feet = (v: RivalView): number => 235 - (myD - v.dLine) / 2;
+        const feet = (v: RivalView): number => 235 - (myTotal - v.total) / 2;
         const onScreen = views.filter((v) => feet(v) >= TOP_PX + 30 && feet(v) <= BOTTOM_PX);
         onScreen.sort((a, b) => Math.abs(feet(a) - 235) - Math.abs(feet(b) - 235));
         onScreen.forEach((v, i) => {
@@ -124,7 +129,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         // the current line and the runner, for scripted players (the e2e test, the skill test); the drawing never uses it
         defenders: () => ({
           runner: { x: s.x, y: s.y, dLine: dLineOf(s), speed: runSpeed(s), mode: s.mode },
-          list: s.defenders.map((d) => ({ id: d.id, x: d.x, y: d.y, a: d.a, speed: d.speed, fixed: d.fixed, passed: d.passed })),
+          list: s.defenders.map((d) => ({ id: d.id, x: d.x, y: d.y, a: d.a, speed: d.speed, fixed: d.fixed, passed: d.passed, committed: d.committed, commitAt: d.commitAt })),
         }),
         STEP_MS,
         DURATION_MS,

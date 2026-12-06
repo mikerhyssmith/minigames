@@ -6,7 +6,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld, type StageFlash, type StageRunner } from './draw';
-import { ATTACK_LEN, LAST_TEN_LABEL_MS, LAST_TEN_MS, liveScore, parseResult, resultSpec, scoreText, triesWord } from './logic';
+import { ATTACK_LEN, LAST_TEN_LABEL_MS, LAST_TEN_MS, liveScore, parseResult, resultSpec, scoreText, totalGround, triesWord } from './logic';
 
 declare global {
   interface Window {
@@ -96,7 +96,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
           dLine = g ? g.y : dLine;
         }
         return {
-          player, dLine, code, poseT: Math.max(0, t - k.codeAt), leader: !!lead && lead.id === player.id && sc !== null, row: i % 3,
+          player, total: totalGround(k.tries, dLine), code, poseT: Math.max(0, t - k.codeAt), leader: !!lead && lead.id === player.id && sc !== null, row: i % 3,
           tries: k.tries,
         };
       });

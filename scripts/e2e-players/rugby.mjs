@@ -1,9 +1,9 @@
 // rugby: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// Breakaway: a relative sideways drag. 'good' plays like the skill test's strong player: it watches the defender it will
-// meet, and when he is about 0.19 s from contact it steps to the widest gap (reacting 200 ms late, a step error of sd 10
-// u). 'poor' plays like the weak one: steps early (0.32 s out), towards the nearer side, reacting 350 ms late with a step
-// error of sd 25 u, and a second correction. 'idle' never touches the screen (the phone still sends its final result at
-// time-up). Timings come from the game clock (window.__rugby.t()), not from when a frame ran.
+// Breakaway: a relative sideways drag. 'good' plays like the skill test's strong player: it waits for a defender's arrow to
+// turn red (he has committed), reacts 200 +- 50 ms later and swipes to the nearest clear air round every defender (step
+// error sd 10 u). 'poor' plays like the weak one: reacts 250 +- 80 ms late and swipes to the near side of the defender
+// that committed, with a step error of sd 25 u. 'idle' never touches the screen (the phone still sends its final result at
+// time-up). Timings come from the game clock (the state's t), not from when a frame ran.
 
 export const game = {
   ms: 40000,
@@ -47,8 +47,8 @@ export async function play({ role }) {
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());
   };
   const P = role === 'good'
-    ? { trig: 0.19, trigSd: 0.05, reactMs: 200, reactSd: 50, stepSd: 10 }
-    : { trig: 0.32, trigSd: 0.1, reactMs: 350, reactSd: 100, stepSd: 25, again: 0.23, againSd: 0.07, clear: 100 };
+    ? { reactMs: 200, reactSd: 50, stepSd: 10, clear: 56 }
+    : { reactMs: 250, reactSd: 80, stepSd: 25, clear: 70 };
 
   // the finger: a relative drag, so only its movement counts; it goes back to the middle when it nears an edge
   let down = false;
@@ -72,9 +72,14 @@ export async function play({ role }) {
     T.move(1, fx, FY);
   };
 
-  const hist = []; // { t, list } snapshots of the defenders on the game clock
+  // where a defender will be when he reaches the runner's row, if he keeps his heading
+  const arrival = (r, q) => {
+    const tc = Math.max(0, (q.y - r.y) / Math.max(60, 190 + q.speed * Math.cos(q.a)));
+    return q.x + Math.sin(q.a) * q.speed * tc;
+  };
+
   const engaged = new Map();
-  let goalX = null; // where the current step is taking him
+  let rest = 0; // the swipe still to deliver, in two moves
   let lastSteps = -1;
   while (!T.gone() && Date.now() < deadline) {
     await T.sleep(4);
@@ -82,82 +87,56 @@ export async function play({ role }) {
     if (!d || !d.state) continue;
     const s = d.state;
     if (s.mode === 'over') break;
-    if (s.steps === lastSteps) continue; // one look, and one drag, per frame that ran steps
-    const ran = lastSteps < 0 ? 1 : Math.min(6, s.steps - lastSteps);
+    if (s.steps === lastSteps) continue; // one look per frame that ran steps
     lastSteps = s.steps;
-    const room = CAP_STEP * ran; // each step of the next frame takes up to the cap from what the finger moves
-    const info = d.defenders();
-    const t = s.t;
-    hist.push({ t, list: info.list.map((q) => ({ id: q.id, x: q.x, y: q.y, passed: q.passed })) });
-    while (hist.length > 60) hist.shift();
     if (s.mode !== 'run') {
-      goalX = null;
+      rest = 0;
       continue;
     }
+    const info = d.defenders();
     const r = info.runner;
-    if (goalX !== null) {
-      const rest = goalX - r.x;
-      if (Math.abs(rest) < 0.6) goalX = null;
-      else {
-        drag(Math.max(-room, Math.min(room, rest)));
-        continue;
-      }
-    }
-    let best = null;
-    let bd = 1e9;
-    for (const q of info.list) {
-      if (q.passed || q.y < r.y) continue;
-      const dist = Math.hypot(q.x - r.x, q.y - r.y);
-      if (dist < bd) {
-        bd = dist;
-        best = q;
-      }
-    }
-    if (!best) continue;
-    let e = engaged.get(best.id);
-    if (!e) {
-      e = { n: 0, trig: P.trig + gauss() * P.trigSd, react: Math.max(60, P.reactMs + gauss() * P.reactSd), done: false };
-      engaged.set(best.id, e);
-    }
-    const tte = Math.max(0, bd - 22) / Math.max(80, r.speed + best.speed);
-    if (e.done || tte > e.trig) continue;
-    if (best.fixed && Math.abs(best.x - r.x) > 34) {
-      e.done = true;
+    const t = s.t;
+    if (Math.abs(rest) > 0.01) {
+      const m = Math.abs(rest) < 1 ? rest : rest / 2;
+      rest -= m;
+      drag(m);
       continue;
     }
-    e.n++;
-    if (e.n >= (P.again ? 2 : 1)) e.done = true;
-    else e.trig = P.again + gauss() * P.againSd;
-    // what he saw `react` ms ago
-    let snap = hist[0];
-    for (const h of hist) if (h.t <= t - e.react) snap = h;
-    const live = snap.list.filter((q) => !q.passed);
-    const full = (id) => info.list.find((z) => z.id === id);
-    const where = (q) => {
-      const f = full(q.id);
-      if (!f) return q.x;
-      const closing = 190 + f.speed * Math.cos(f.a);
-      const tc = Math.max(0, (q.y - r.y) / Math.max(60, closing));
-      return q.x + Math.sin(f.a) * f.speed * tc;
-    };
-    let goal;
-    if (role === 'good') {
-      const walls = [20, ...live.map(where).sort((p, q) => p - q), 340];
-      let bg = null;
-      for (let i = 0; i + 1 < walls.length; i++) {
-        const w = walls[i + 1] - walls[i] - (i === 0 || i + 2 === walls.length ? 25 : 0);
-        if (!bg || w > bg.w) bg = { w, mid: (walls[i] + walls[i + 1]) / 2 };
-      }
-      goal = bg.mid;
-    } else {
-      const tgt = live.find((q) => q.id === best.id) ?? best;
-      const tx = where(tgt);
-      const side = r.x === tx ? (r.x < 180 ? -1 : 1) : Math.sign(r.x - tx);
-      goal = tx + side * P.clear;
+    for (const q of info.list) {
+      if (q.passed || !q.committed || engaged.has(q.id)) continue;
+      engaged.set(q.id, { at: q.commitAt + Math.max(60, P.reactMs + gauss() * P.reactSd), done: false });
     }
-    goal = Math.max(45, Math.min(315, goal));
-    goalX = Math.max(25, Math.min(335, goal + gauss() * P.stepSd));
-    drag(Math.max(-room, Math.min(room, goalX - r.x)));
+    for (const q of info.list) {
+      const e = engaged.get(q.id);
+      if (!e || e.done || q.passed || t < e.at) continue;
+      for (const z of info.list) {
+        const ze = engaged.get(z.id);
+        if (z.committed && ze && t >= ze.at - 60) ze.done = true; // one swipe answers the arrows that are red
+      }
+      e.done = true;
+      let goal;
+      if (role === 'good') {
+        const live = info.list.filter((z) => !z.passed).map((z) => arrival(r, z));
+        let pool = [];
+        for (const clear of [P.clear, 44, 36, 30]) {
+          const spots = live.flatMap((px) => [px - clear, px + clear]).filter((c) => c >= 45 && c <= 335);
+          pool = spots.filter((c) => live.every((px) => Math.abs(c - px) >= clear - 2));
+          if (pool.length > 0) break;
+        }
+        if (pool.length === 0) pool = [r.x];
+        goal = pool.reduce((best, c) => (Math.abs(c - r.x) < Math.abs(best - r.x) ? c : best));
+      } else {
+        const px = arrival(r, q);
+        const side = r.x === px ? (r.x < 180 ? -1 : 1) : Math.sign(r.x - px);
+        goal = px + side * P.clear;
+      }
+      goal = Math.max(45, Math.min(335, goal + gauss() * P.stepSd));
+      rest = goal - s.tx;
+      const m = Math.abs(rest) < 1 ? rest : rest / 2;
+      rest -= m;
+      drag(m);
+      break;
+    }
   }
   if (down) T.up(1, fx, FY);
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);
