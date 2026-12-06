@@ -263,7 +263,7 @@ export const liveScore = (tries: number, dLine: number): number =>
   scoreFrom(tries, tries * ATTACK_M + (dLine <= 0 ? 0 : Math.max(0, Math.min(ATTACK_M, Math.floor((ATTACK_LEN - dLine) / M)))));
 export const triesWord = (n: number): string => (n === 1 ? 'try' : 'tries');
 // The stage board's short text (the name gets the room): tries and metres, `3T 192m`.
-export const shortText = (score: number): string => `${Math.floor(score / 10000)}T ${score % 10000}m`;
+export const shortText = (score: number): string => `${Math.floor(score / 10000)}  ${score % 10000}m`;
 export const scoreText = (score: number): string => `${Math.floor(score / 10000)} ${triesWord(Math.floor(score / 10000))} ${score % 10000}m`;
 
 export function poseOf(s: RugbyState): PoseName {
@@ -608,7 +608,7 @@ export const resultSpec: ResultSpec = {
     const r = parseResult(m.data);
     if (!r) return undefined;
     if (prev?.done) return undefined; // the final result stands
-    return { score: r.total, text: `${r.tries}T ${r.metres}m`, attempts: r.attack, done: r.final };
+    return { score: r.total, text: `${r.tries}  ${r.metres}m`, attempts: r.attack, done: r.final };
   },
 };
 

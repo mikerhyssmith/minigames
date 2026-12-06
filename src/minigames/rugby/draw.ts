@@ -279,15 +279,18 @@ export function drawPhone(c: C, v: PhoneView): void {
       edges.push({ x, top: feet < PITCH_TOP + 10, who: r.player, label: r.gap ? `${initial(r.player)} ${r.gap}` : initial(r.player), colour: r.player.colour });
     }
   }
-  // the par runner, for a player on his own: steady pace, dithered, labelled PAR
+  // PAR: the par runner is a dithered ghost only when you are alone in the round; with rivals it is a marker on the
+  // pitch's left edge (PAR in the margin, a dashed line across), and an edge marker when it is off the picture. Its tag
+  // never sits on the field, so it cannot cover a defender.
   let parEdge: { top: boolean } | null = null;
-  if (v.solo && v.phase !== 'ready') {
+  let parLine: number | null = null;
+  if (v.phase !== 'ready') {
     const feet = Math.round(rel(parTotal(now)));
     if (feet > PITCH_TOP + 36 && feet < 316) {
-      items.push({ y: feet, draw: () => {
-        figure(c, wx(START_X), feet, { character: 'npc', colour: PAL.mist, anim: 'run', t: v.clock, view: 'back', ghost: true });
-        tags.push({ near: -1, cx: wx(START_X), top: feet - 41, w: 18, draw: () => tag(c, wx(START_X) - 9, feet - 41, 'PAR', PAL.navy) });
-      } });
+      if (v.solo) {
+        items.push({ y: feet, draw: () => figure(c, wx(START_X), feet, { character: 'npc', colour: PAL.mist, anim: 'run', t: v.clock, view: 'back', ghost: true }) });
+      }
+      parLine = feet;
     } else parEdge = { top: feet <= PITCH_TOP + 36 };
   }
   // the countdown's demonstration, looping every 2 s: the defender stands set, then crouches and his lane goes red, and the
@@ -310,6 +313,11 @@ export function drawPhone(c: C, v: PhoneView): void {
   }
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.draw();
+  if (parLine !== null) {
+    // the margin marker: P A R down the left margin and a dashed mist line across the pitch
+    for (let px = PX_L; px < PX_R; px += 6) rect(c, px, parLine, 3, 1, PAL.mist);
+    ['P', 'A', 'R'].forEach((ch, k) => text(c, ch, 3, parLine - 10 + k * 8, { colour: PAL.mist, shadow: true }));
+  }
 
   // ---- the runner, then the tackler lunging over him
   const { anim, t: at } = runnerAnim(s, now, v.phase);

@@ -79,6 +79,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
     direction: resultSpec.direction,
+    header: 'TRIES  M',
+    tieWithin: 'text',
     rows,
     status,
     drawWorld(c, t) {

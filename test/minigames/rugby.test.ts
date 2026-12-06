@@ -527,8 +527,8 @@ describe('Breakaway: the state message and the board text', () => {
     expect(p.dLine).toBe(dLineOf(s));
     expect(parseProgress(['p', 1, 2])).toBeNull();
     expect(parseProgress(['r', 1, 2, 3, 4, 5])).toBeNull();
-    expect(shortText(30192)).toBe('3T 192m');
-    expect(resultSpec.fold(undefined, { from: 'a', at: 1, data: ['r', 3, 192, 30192, 4, 1, 0, 180, 1] } as never)!.text).toBe('3T 192m');
+    expect(shortText(30192)).toBe('3  192m');
+    expect(resultSpec.fold(undefined, { from: 'a', at: 1, data: ['r', 3, 192, 30192, 4, 1, 0, 180, 1] } as never)!.text).toBe('3  192m');
   });
 
   it('a reload rebuilds from the newer of the last result and the last state message, and keeps x and the ground', () => {
