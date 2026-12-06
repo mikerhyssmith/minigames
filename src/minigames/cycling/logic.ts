@@ -17,7 +17,7 @@ export const LAPS = 3;
 export const RACE_M = LAP_M * LAPS;      // 480: the finish line, for the front wheel
 export const BELL_M = LAP_M * (LAPS - 1); // the bell rings when the pacer's back wheel completes this
 export const DURATION_MS = 44000;         // meta.durationMs (test/minigames/cycling.test.ts checks)
-export const LIMIT_MS = 43000;            // the race clock stops here: a rider short of the line gets the did-not-finish score, sent a second before the round ends
+export const LIMIT_MS = DURATION_MS;       // the race clock stops with the round: a rider short of the line gets the did-not-finish score, handed in by the kit
 export const PAR_MS = 40800;              // meta.par: the solo yardstick (the test checks they agree)
 export const STEP_MS = 1000 / 60;         // the kit's fixed step (the test checks)
 const DT = 1 / 60;
@@ -29,7 +29,14 @@ export const V_CLAMP = 19;
 export const DRAG = 0.1085;         // 1/s: easing off slows you by DRAG * v, always
 export const DRAG_DRAFT = 0.084;   // ...and by this in the zone behind the pacer: the slipstream
 export const ZONE_NEAR = 0.5;      // the slipstream zone: front wheel this far to this far behind the pacer's back wheel
-export const ZONE_FAR = 2.5;
+export const ZONE_FAR = 5;          // fix 3: 2.5 m before; chasers overran the short zone into the wheel
+export const ZONE_SETTLE = 2.5;    // m/s^2: easing in the zone slows you towards the pacer's speed (on top of drag), and stops there
+export const WARN_GAP = 5;         // CLOSING FAST: under this gap...
+export const WARN_CLOSING = 1.5;   // ...and closing faster than this (m/s) while holding
+export const FREE_TOUCH_COST = 10; // the first touch of the race: this much stamina, no wobble
+export const FREE_CONTACT_MS = 600; // after it the wheels may stay in contact this long before a second touch counts
+export const ACT2_FLOOR = 10;      // easing in act two slows you towards this, never to a standstill
+export const GO_AT_M = 110;        // the bell flag turns at this distance to go at the latest
 export const TOUCH_GAP = 0.3;      // closer than this the wheels touch
 export const TOUCH_MS = 1200;      // no power for this long after touching
 export const TOUCH_LOSS = 3;       // m/s lost
@@ -41,7 +48,7 @@ export const GAIN_EASE = 2;        // out of the zone and easing off (and in the
 export const DRAIN_OUT = 6;       // holding out of the zone
 export const DRAIN_SPRINT = 11.5;   // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
-export const TIRED_V = 2;          // ...and a rider on empty bleeds speed down to this
+export const TIRED_V = 8;          // ...and a rider on empty bleeds speed down to this (fix 3: every bell lap finishes)
 export const FADE = 25;            // m/s^2 of that bleeding
 export const PRESS_COST = 0.5;      // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
 export const TOUCH_COST = 20;      // stamina lost when wheels touch
@@ -134,10 +141,14 @@ export const pacerSpeedAt = (pacer: Pacer, ms: number): number => pacer.speed[id
 
 // The next surge's tell is showing (the puff and the !): from TELL_MS before a surge until TELL_HOLD_MS after it begins.
 export function tellAt(pacer: Pacer, ms: number): boolean {
+  return tellDir(pacer, ms) > 0;
+}
+// The tell in either direction: +1 the pacer is about to speed up, -1 it is about to ease, 0 nothing.
+export function tellDir(pacer: Pacer, ms: number): number {
   for (const s of pacer.surges) {
-    if (s.delta > 0 && ms >= s.at - TELL_MS && ms < s.at + TELL_HOLD_MS && ms < pacer.bellMs) return true;
+    if (ms >= s.at - TELL_MS && ms < s.at + TELL_HOLD_MS && ms < pacer.bellMs) return s.delta > 0 ? 1 : -1;
   }
-  return false;
+  return 0;
 }
 
 // ---------------------------------------------------------------- state
@@ -155,6 +166,8 @@ export interface Core {
   touchedMs: number; // no power while above 0
   legs: boolean;     // the legs are gone (latched until the bar is above LEGS_BACK)
   power: number;     // 0..1: how hard the legs are working now (builds with holding, drops with easing)
+  touches?: number;  // touches so far this race (the first is free)
+  contactMs?: number; // wheels may stay in contact after the free touch until this runs out
 }
 
 export interface CyclingState extends Core {
@@ -179,7 +192,7 @@ export interface CyclingState extends Core {
 export function createState(seed: number): CyclingState {
   return {
     seed, pacer: buildPacer(seed), step: 0, t: 0, holding: false, actTwo: false, zone: false,
-    pos: 0, speed: PACER_V0, stamina: STAMINA_MAX, touchedMs: 0, legs: false, power: 0,
+    pos: 0, speed: PACER_V0, stamina: STAMINA_MAX, touchedMs: 0, legs: false, power: 0, touches: 0, contactMs: 0,
     finished: false, score: null, finishedAt: 0, everPressed: false, inputAt: 0, legsAt: -1e9, labels: [], bellAt: null, lapSaid: false,
   };
 }
@@ -206,6 +219,7 @@ export interface Mode {
 }
 export interface RideResult {
   touched: boolean;
+  free?: boolean;    // that touch was the free one
   legsGone: boolean; // the legs went on this step
 }
 
@@ -213,6 +227,7 @@ export interface RideResult {
 export function ride(c: Core, holding: boolean, m: Mode): RideResult {
   const out: RideResult = { touched: false, legsGone: false };
   if (c.touchedMs > 0) c.touchedMs = Math.max(0, c.touchedMs - STEP_MS);
+  if ((c.contactMs ?? 0) > 0) c.contactMs = Math.max(0, c.contactMs! - STEP_MS);
   const gap0 = m.act2 ? Infinity : m.pacerPos - c.pos;
   const inZone = gap0 >= ZONE_NEAR && gap0 <= ZONE_FAR;
   const want = holding && c.touchedMs <= 0;
@@ -228,8 +243,16 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
   const p = c.power;
   let a: number;
   if (want && c.legs) a = c.speed > TIRED_V ? -FADE : ACCEL * LEGS_POWER;
-  else a = p * ACCEL * Math.max(0, 1 - c.speed / V_MAX) - (inZone ? DRAG_DRAFT : DRAG) * c.speed;
+  else {
+    const floor = m.act2 && c.speed <= ACT2_FLOOR; // easing in act two coasts on at 10 m/s, no slower
+    a = p * ACCEL * Math.max(0, 1 - c.speed / V_MAX) - (floor ? 0 : (inZone ? DRAG_DRAFT : DRAG) * c.speed);
+  }
+  const settling = inZone && !m.act2 && !(want && c.legs) && c.speed > m.pacerSpeed && p < 1;
+  if (settling) a -= ZONE_SETTLE * (1 - p);
+  const was = c.speed;
   c.speed = Math.max(0, Math.min(V_CLAMP, c.speed + a * DT));
+  if (settling && c.speed < m.pacerSpeed) c.speed = m.pacerSpeed; // you settle behind the bike, not below it
+  if (m.act2 && !(want && c.legs) && was > ACT2_FLOOR && c.speed < ACT2_FLOOR) c.speed = ACT2_FLOOR;
   c.pos += c.speed * DT;
 
   if (inZone && !m.act2) c.stamina += GAIN_DRAFT * (1 - p) * DT; // refills only while easing in the zone: holding there gains nothing
@@ -242,7 +265,17 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
     c.pos = m.pacerPos - TOUCH_GAP;
     if (m.grace) {
       c.speed = Math.min(c.speed, m.pacerSpeed);
+    } else if ((c.contactMs ?? 0) > 0) {
+      c.speed = Math.min(c.speed, m.pacerSpeed);
+    } else if ((c.touches ?? 0) === 0 && c.touchedMs <= 0) {
+      c.touches = 1; // the first touch of the race is free: a little stamina, no wobble
+      c.contactMs = FREE_CONTACT_MS;
+      c.stamina = Math.max(0, c.stamina - FREE_TOUCH_COST);
+      c.speed = Math.min(c.speed, m.pacerSpeed);
+      out.touched = true;
+      out.free = true;
     } else if (c.touchedMs <= 0) {
+      c.touches = (c.touches ?? 0) + 1;
       c.touchedMs = TOUCH_MS;
       c.stamina = Math.max(0, c.stamina - TOUCH_COST);
       c.speed = Math.max(0, Math.min(c.speed, m.pacerSpeed) - TOUCH_LOSS);
@@ -257,7 +290,7 @@ export function ride(c: Core, holding: boolean, m: Mode): RideResult {
 // How far a full-power hold from now would carry the rider before the legs go, on the stamina there is, by the
 // same model (the reach marker). Act two only: there is no pacer to read.
 export function reachDistance(c: Core): number {
-  const sim: Core = { pos: c.pos, speed: c.speed, stamina: c.stamina, touchedMs: 0, legs: c.legs, power: c.power };
+  const sim: Core = { pos: c.pos, speed: c.speed, stamina: c.stamina, touchedMs: 0, legs: c.legs, power: c.power, touches: 1 };
   const m: Mode = { act2: true, pacerPos: 0, pacerSpeed: 0, grace: false };
   for (let i = 0; i < 1200 && sim.pos < RACE_M + 100; i++) {
     if (sim.stamina <= 0 && i > 0) break;
@@ -297,7 +330,8 @@ export function step(s: CyclingState): CyclingEvent[] {
   }
   const r = ride(s, s.holding, { act2: s.actTwo, pacerPos, pacerSpeed, grace: s.t <= GRACE_MS });
   if (r.touched) {
-    say(s, 'TOUCHED WHEELS', 'bad');
+    if (r.free) say(s, 'TOUCHED: 1 FREE', 'warn');
+    else say(s, 'TOUCHED WHEELS', 'bad');
     events.push({ kind: 'touch' });
   }
   if (r.legsGone) {
@@ -346,11 +380,11 @@ export function applyOwnResult(s: CyclingState, score: number): void {
 // The distance to show for the reach marker's flag and whether it reaches the line.
 export interface Reach {
   at: number;       // m: where a full hold from now would take the front wheel before the legs go
-  green: boolean;   // at or past the line
+  go: boolean;      // the flag shows GO: a full sprint covers the line, or no more than GO_AT_M remain
 }
 export function reachNow(s: CyclingState): Reach {
   const at = s.pos + reachDistance(s);
-  return { at, green: at >= RACE_M };
+  return { at, go: at >= RACE_M || RACE_M - s.pos <= GO_AT_M };
 }
 
 // ---------------------------------------------------------------- pose codes on the wire
