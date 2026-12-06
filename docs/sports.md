@@ -537,8 +537,13 @@ for less than 400 ms cannot tackle: contact then is a bump (`BUMPED`, the
 runner's forward speed halved for 0.4 s, 1.2 s from attack 3 so the last
 third still costs a good player time: fix 8), so stepping into a fresh defender
 still costs, but never without warning. No defender commits in the last
-0.5 s of the round. At most two commits start in any 0.3 s, and chasing
-defenders keep 36 u apart.
+0.5 s of the round. Chasing defenders keep 36 u apart. Fix 10: the lane is
+locked at the commit (from him towards where the runner was heading 0.3 s
+ahead) and he dives along it without re-aiming, so a step out of it beats
+him; a fan of defenders within 100 u commits together, all lanes at once;
+after every restart and at each attack's start no defender commits for
+0.6 s, the first line sets up at least 1 s away, and shown lanes are cleared
+at a restart, so the 400 ms counts only while the runner is free to move.
 On commit he crouches into `tackleLunge`, his chevron turns red, a red lane
 shows where he dives, and his turn rate drops to 120 degrees a second, so a
 late step away from the lane beats him. The words teach that: the countdown
