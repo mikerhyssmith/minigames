@@ -5,7 +5,7 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  ATTACK_LEN, COMMIT_DIST, DRAG_CAP, FIRST_LINE_AHEAD, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
+  ATTACK_LEN, COMMIT_TTC, COMMIT_BURST, COMMIT_BURST_MS, BODY_W, TARGET_PAD, TACKLE_RESTART, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
   STEP_MS, TRY_PAUSE_MS, rivalSpot, rivalRise, totalGround, LAST_TEN_MS, bannerAt, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
@@ -233,31 +233,36 @@ describe('Breakaway: the rules', () => {
     }
   });
 
-  it('a defender commits 170 u out: a crouch, a slow turn, and he aims at where the runner has been, not 0.3 s ahead', () => {
+  // Fix 4 changed the rule: he commits when he would reach the runner within COMMIT_TTC at their closing speed (was: within
+  // 170 u). The old assertions `distance <= COMMIT_DIST + 8` and `COMMIT_DIST === 170` are replaced by the two below.
+  it('a defender commits when he would reach the runner within COMMIT_TTC: a crouch, a slow turn, and he aims at where the runner has been', () => {
     const s = createState(1);
     s.defenders = [];
     step(s);
     s.defenders = [{ id: 99, x: 180, y: s.y + 400, a: 0, speed: 180, fixed: false, committed: false, commitAt: null, passed: false, born: 0, lungeAt: null }];
     const d = s.defenders[0]!;
     let at = -1;
+    let ttc = Infinity;
     for (let i = 0; i < 200 && !d.committed; i++) {
+      ttc = timeToContact(d, { x: s.x, y: s.y, vxl: 0, vy: runSpeed(s), avgX: s.x, t: s.t });
       step(s);
       if (d.committed) at = i;
     }
     expect(d.committed).toBe(true);
-    expect(Math.hypot(d.x - s.x, d.y - s.y)).toBeLessThanOrEqual(COMMIT_DIST + 8);
+    expect(ttc).toBeLessThanOrEqual(COMMIT_TTC + 0.03); // the step before the commit was within a step of the rule
     expect(at).toBeGreaterThan(0);
     expect(d.commitAt).toBeGreaterThan(0);
-    expect(COMMIT_DIST).toBe(170);
+    expect(COMMIT_TTC).toBeGreaterThanOrEqual(0.4);
+    expect(COMMIT_TTC).toBeLessThanOrEqual(0.5);
   });
 
   // A lone defender 520 u ahead, running at `speed`, aimed at the runner in the middle; the runner swipes `size` u to the
   // side `ms` after the defender commits (negative: before), in one quick swipe (two steps). True if he gets past.
-  const loneDefender = (seed: number, speed: number, ms: number, size: number, dx0: number): boolean => {
+  const loneDefender = (seed: number, speed: number, ms: number, size: number, dx0: number, dy0 = 520): boolean => {
     const s = createState(seed);
     s.defenders = [];
     for (let i = 0; i < 40; i++) step(s);
-    s.defenders = [{ id: 99, x: s.x + dx0, y: s.y + 520, a: 0, speed, fixed: false, committed: false, commitAt: null, passed: false, born: 0, lungeAt: null }];
+    s.defenders = [{ id: 99, x: Math.min(324, Math.max(36, s.x + dx0)), y: s.y + dy0, a: 0, speed, fixed: false, committed: false, commitAt: null, passed: false, born: 0, lungeAt: null }];
     const d = s.defenders[0]!;
     d.a = Math.atan2(s.x - d.x, d.y - s.y);
     // find when he commits, with a dry run
@@ -315,6 +320,101 @@ describe('Breakaway: the rules', () => {
     }
     expect(away, 'got past stepping 100 u away').toBeGreaterThanOrEqual(36);
     expect(inLane, 'tackled stepping 20 u in the lane').toBeGreaterThanOrEqual(36);
+  });
+
+  it('a 250 ms step away beats a lone committed defender at every angle from head-on to 60 degrees', () => {
+    for (const deg of [0, 15, 30, 45, 60]) {
+      let ok = 0;
+      for (const seed of SEEDS) {
+        const speed = 150 + (seed % 4) * 20;
+        const r = (deg * Math.PI) / 180;
+        const side = seed % 2 === 0 ? 1 : -1;
+        // head-on is given a small offset so "away" has a side; the defender stands 240 u out at the angle
+        const dx0 = side * (deg === 0 ? 20 : 240 * Math.sin(r));
+        if (loneDefender(seed, speed, 250, -side * 100, dx0, 240 * Math.cos(r) + 40)) ok++;
+      }
+      expect(ok, `${deg} degrees`).toBeGreaterThanOrEqual(36);
+    }
+  });
+
+  it('commits give at least 400 ms to contact (or closest approach) in 99% of commits, over 40 seeds', () => {
+    let total = 0;
+    let short = 0;
+    for (const kind of ['idle', 'strong', 'weak']) {
+      for (const seed of SEEDS) {
+        const s = createState(seed);
+        const rng = createRng(seed * 77 + 5);
+        const policy = POLICIES[kind]!(() => rng.next());
+        // per defender: when he committed, and how his distance to the runner went
+        const track = new Map<number, { at: number; best: number; bestT: number; done: boolean }>();
+        for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
+          addDrag(s, policy(s));
+          const ev = step(s);
+          for (const d of [...s.defenders, ...s.gone]) {
+            if (!d.committed) continue;
+            let e = track.get(d.id);
+            if (!e) { e = { at: d.commitAt!, best: Infinity, bestT: 0, done: false }; track.set(d.id, e); }
+            if (e.done) continue;
+            const dist = Math.hypot(d.x - s.x, d.y - s.y);
+            if (dist < e.best) { e.best = dist; e.bestT = s.t; }
+            if (d.passed || s.t - e.at > 1500) e.done = true;
+          }
+          // a tackle or recycle ends every open commit at this instant
+          if (ev.some((x) => x.kind === 'tackle' || x.kind === 'try')) for (const e of track.values()) if (!e.done) { e.bestT = Math.min(e.bestT, s.t); e.done = true; }
+        }
+        for (const e of track.values()) { total++; if (e.bestT - e.at < 400) short++; }
+      }
+    }
+    console.log(`COMMIT-TIMES: ${short} of ${total} commits had under 400 ms to contact or closest approach`);
+    expect(short / total).toBeLessThanOrEqual(0.01);
+  });
+
+  it('at most COMMIT_BURST commits start in any COMMIT_BURST_MS, and chasing defenders keep BODY_W apart', () => {
+    let worst = 0;
+    let closest = Infinity;
+    for (const kind of ['idle', 'weak', 'strong']) {
+      for (const seed of SEEDS) {
+        const s = createState(seed);
+        const rng = createRng(seed * 77 + 5);
+        const policy = POLICIES[kind]!(() => rng.next());
+        const times: number[] = [];
+        const seen = new Set<number>();
+        for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
+          addDrag(s, policy(s));
+          step(s);
+          for (const d of s.defenders) if (d.committed && !seen.has(d.id)) { seen.add(d.id); times.push(d.commitAt!); }
+          const live = s.defenders.filter((d) => !d.passed && d.y > s.y);
+          for (let a = 0; a < live.length; a++) for (let b = a + 1; b < live.length; b++) {
+            if (Math.abs(live[a]!.y - live[b]!.y) <= 24) closest = Math.min(closest, Math.abs(live[a]!.x - live[b]!.x));
+          }
+        }
+        for (const tm of times) worst = Math.max(worst, times.filter((u) => u >= tm && u < tm + COMMIT_BURST_MS).length);
+      }
+    }
+    expect(worst).toBeLessThanOrEqual(COMMIT_BURST);
+    expect(closest).toBeGreaterThanOrEqual(BODY_W - 1.5);
+  });
+
+  it('an overshot drag stops 12 u inside the touchline, and a tackle restarts at least 60 u from it', () => {
+    const s = createState(1);
+    s.defenders = [];
+    for (let i = 0; i < 20; i++) step(s);
+    addDrag(s, -5000);
+    expect(s.tx).toBe(FIELD_L + TARGET_PAD);
+    for (let i = 0; i < 120; i++) step(s);
+    expect(s.x).toBeGreaterThanOrEqual(FIELD_L + TARGET_PAD - 0.01);
+    expect(s.touches).toBe(0);
+    addDrag(s, 9000);
+    expect(s.tx).toBe(FIELD_R - TARGET_PAD);
+    // a tackle near the right touchline: the restart is 60 u in
+    const w = createState(2);
+    w.x = w.tx = FIELD_R - 14;
+    w.xs = [w.x];
+    for (let i = 0; i < 60; i++) step(w);
+    w.defenders = [{ id: 50, x: w.x, y: w.y + 5, a: 0, speed: 100, fixed: false, committed: true, commitAt: 0, passed: false, born: 0, lungeAt: null }];
+    step(w);
+    expect(w.tackles).toBe(1);
+    expect(w.x).toBeLessThanOrEqual(FIELD_R - TACKLE_RESTART);
   });
 
   it('gives seeds 1, 2 and 3 different lines, and the same seed the same line', () => {
