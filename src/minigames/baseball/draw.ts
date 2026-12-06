@@ -514,8 +514,8 @@ function drawOwnArc(c: C, v: PhoneView, k: number): void {
 }
 
 // ---------------------------------------------------------------- the stage
-export const STAGE_WORLD = { w: 212, h: 166 };
-export const STAGE_MAP: MapXf = { cx: 106, cy: 160, xs: 0.27, ys: 0.26 };
+export const STAGE_WORLD = { w: 188, h: 166 };
+export const STAGE_MAP: MapXf = { cx: 94, cy: 160, xs: 0.245, ys: 0.26 };
 const STAGE_FLIGHT_MS = 900;
 
 export interface StageHit extends Hit {
