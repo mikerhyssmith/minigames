@@ -860,12 +860,17 @@ into the two groups. So in act one position no longer decides anything; legs
 do. You cannot lose the pacer: you ride in its wake for both laps. Each surge
 is a timed event: hold through `PACER SPEEDS UP` and you stay sheltered at no
 cost; hold late, short or not at all and you take the surge in the wind
-(`IN THE WIND`, legs lost in proportion to how much of it you missed).
+(`IN THE WIND`, legs lost in proportion to how much of it you missed; the
+first speed-up of the race is a free lesson, `IN THE WIND: 1 FREE`, and a
+full miss then costs from 25 legs rising to 45 by the bell: fix 9).
 Holding at any other time drains legs, holding through `PACER EASES` costs
 more (`TOO CLOSE`), and easing in the wake refills slowly. Everyone reaches
 the bell, with the legs they have saved, and the bell lap is unchanged: wait
 for `GO`, sprint, and the legs you carried decide how far the sprint lasts.
-Nobody fails to finish. Card: `Hold when the pacer speeds up. At the bell,
+In act two the floor is 10 m/s for every rider, holding or easing (fix 9:
+a rider holding with no legs must never be slower than one who coasts), so
+every rider with no legs, idle included, arrives together at the bottom and
+nobody fails to finish. Card: `Hold when the pacer speeds up. At the bell,
 sprint on GO!` / `Save your legs for the bell.`
 
 **How a round unfolds.** Act one (two laps, about 25 s): follow the pacer.
