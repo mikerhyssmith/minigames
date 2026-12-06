@@ -773,7 +773,10 @@ first few frames; adjusting as the fastball gets quicker.
 
 **Stage.** The stadium from above: every hit flies out as an arc in the
 batter's colour, with a `HOME RUN` callout and name for each; the leaderboard
-with HR counts; header `Pitch 9 of 12`.
+under the header `HR  FT`, rows `7 3203` (home runs, then total feet, the
+tie-break), equal text ties; header `Pitch 9 of 12`. The stage world is 188 px
+wide, not 212, so a row has room for a seven-letter name beside the score
+(round 3: at 212 every name was cut to three letters).
 
 **Channel.** Normal `['r', pitch, feet, angle, total]` (feet 0 for a
 strike; `total` lets a reloaded phone rebuild its pitches).
