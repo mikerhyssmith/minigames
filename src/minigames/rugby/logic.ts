@@ -64,6 +64,7 @@ export const FIRST_SPEED = 150;          // its one defender stands until he com
 export const COMMIT_TTC = 0.45;           // a defender commits when, at the closing speed, he would reach the runner within this many seconds (fix 4; was 170 u)
 export const COMMIT_ROW_REACH = 160;    // fix 5: he commits when within this far sideways of the runner (wherever he heads), and 0.45 s from his row
 export const COMMIT_WARN_MS = 400;      // a lane that has shown for less than this cannot tackle: contact is a bump
+export const BUMP_LATE_MS = 1000;        // from attack 3 on the bump lasts this long
 export const BUMP_MS = 400;             // a bump halves the runner's forward speed for this long
 export const BUMP_LABEL_MS = 900;
 export const NO_COMMIT_END_MS = 500;    // no commit in the last half second of the round          // he commits only when his line passes the runner within this (u)
@@ -571,7 +572,7 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
       if (!d.committed || s.t - (d.commitAt ?? -1e9) < COMMIT_WARN_MS - 1e-6) {
         if (!d.bumped) {
           d.bumped = true;
-          s.bumpUntil = s.t + BUMP_MS;
+          s.bumpUntil = s.t + (s.attack >= 3 ? BUMP_LATE_MS : BUMP_MS);
           s.lastEventAt = s.t;
           say(s, 'BUMPED', 'SLOWED', 'bad', BUMP_LABEL_MS);
           events.push({ kind: 'bump' });
