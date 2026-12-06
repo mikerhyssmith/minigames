@@ -38,7 +38,9 @@ const SUB_TOP = 246;
 const PIPS_TOP = 277;
 const CHIPS_TOP = 296;
 const GHOST_LINE = LINE_Y - 14;        // the rivals' keepers stand at the back of the net, behind yours
-export const GHOST_SLOTS = [76, 110, 144, 216, 250, 284]; // their x, in u: fixed, either side of your keeper
+// Rivals who have not dived wait as markers spread along the goal line, in join order; one who dives becomes a
+// ghost keeper from his marker's x.
+export const waitingX = (i: number, n: number): number => (n <= 1 ? 120 : Math.round(GOAL.l + 20 + (i * (GOAL.r - GOAL.l - 40)) / (n - 1)));
 export const DEMO_POINT = FIXED_SHOTS[0]!;                // the shadow's end in the countdown demonstration
 const TAKER_START_Y = 46;
 const TAKER_COLOUR = PAL.charcoal;
@@ -47,6 +49,8 @@ export const LABEL_MS = 1100;          // an outcome label stands this long
 const TAKER_GONE_MS = 450;             // the taker walks off this long after the ball has crossed
 const TAKER_BACK_MS = 600;             // and is back at the start of the next run-up this long before it
 const RIPPLE_MS = 420;
+export const WINDUP_FROM = 4;          // from shot 5 the taker's boot goes back 150 ms before contact
+export const WINDUP_MS = 150;
 
 export const SHADOW_TRAIL = 4;         // px between the dots behind the shadow
 
@@ -177,6 +181,7 @@ export function takerAt(plan: ShotPlan, k: number, now: number): TakerPlace | nu
   const K = kickAt(k);
   if (now < S - TAKER_BACK_MS && k > 0) return null; // shot 1: he stands on his mark from the countdown on
   if (now < S) return { x: start.x, y: start.y, anim: 'idle', t: now };
+  if (k >= WINDUP_FROM && now >= K - WINDUP_MS && now < K) return { x: SPOT_PX.x, y: SPOT_PX.y - 2, anim: 'kick', t: 0 }; // the wind-up: the boot back, held
   if (now < K) {
     const f = (now - S) / (K - S);
     return { x: Math.round(start.x + (SPOT_PX.x - start.x) * f), y: Math.round(start.y + (SPOT_PX.y - 2 - start.y) * f), anim: 'kickRunUp', t: now - S };
@@ -234,6 +239,8 @@ function drawFlight(c: C, plan: ShotPlan, f: number, tx: (p: Point) => Point, sp
     const end = tx({ x: plan.x, y: plan.y });
     const len = Math.max(1, Math.round(Math.hypot(end.x - fr.shadow.x, end.y - fr.shadow.y)));
     for (let i = 4; i < len - 2; i += 2) rect(c, Math.round(fr.shadow.x + ((end.x - fr.shadow.x) * i) / len), Math.round(fr.shadow.y + ((end.y - fr.shadow.y) * i) / len), 1, 1, PAL.mist);
+    rect(c, end.x - 3, end.y - 1, 7, 3, PAL.ink);
+    rect(c, end.x - 1, end.y - 3, 3, 7, PAL.ink);
     rect(c, end.x - 2, end.y, 5, 1, PAL.mist);
     rect(c, end.x, end.y - 2, 1, 5, PAL.mist);
   }
@@ -325,19 +332,30 @@ export function straightShot(plans: ShotPlan[]): number {
 export const isHighCentral = (p: Point): boolean => p.y < KEEPER.y - 20 && Math.hypot(p.x - KEEPER.x, p.y - KEEPER.y) <= 80;
 // The run-up rule as built: the taker's run from the left means the shot usually goes right (seven times in ten).
 export const runUpRule = (hint: -1 | 1): string => (hint > 0 ? 'FROM LEFT: USUALLY RIGHT' : 'FROM RIGHT: USUALLY LEFT');
+// The shot whose run-up carries the run-up rule: shot 3, or shot 4 when shot 3 is the stay-put shot (the rule would
+// contradict it).
+export const ruleShot = (plans: ShotPlan[]): number => (straightShot(plans) === 2 ? 3 : 2);
+// What the rest after shot k says: the stay-put rule, once, after shot 2 (never in the stay-put shot's own run-up).
+export const restLine = (k: number): string | null => (k === 1 ? STRAIGHT_NOTE : null);
+// The countdown's two lines, in turns of 1.2 s of its own time.
+export const COUNTDOWN_LINES = ['MOST SAVES WINS', "GO TO THE SHADOW'S END"] as const;
+export const countdownLine = (ms: number): string => COUNTDOWN_LINES[Math.floor(Math.max(0, ms) / 1200) % 2]!;
 export function teachLines(plans: ShotPlan[], results: Array<ShotResult | null>, k: number): string[] {
   const out: string[] = [];
   const prev = k > 0 ? results[k - 1] : null;
-  if (prev && prev.dived && prev.late) out.push('DIVE SOONER');
+  if (prev && prev.dived && prev.late) {
+    // the first TOO LATE says how to time the tap; later ones say sooner
+    const first = results.findIndex((r) => !!r && r.dived && r.late);
+    out.push(first === k - 1 ? 'TAP AS THE BOOT LANDS' : 'DIVE SOONER');
+  }
   // the first goal from a high central shot with no dive: said at the next run-up, once
   const j = results.findIndex((r, i) => i < k && !!r && !r.saved && !r.dived && isHighCentral(plans[i]!));
   if (j >= 0 && j === k - 1) out.push('HIGH? TAP ABOVE YOU');
-  if (k === straightShot(plans)) out.push(STRAIGHT_NOTE);
   if (k === FAST_AT) out.push('FAST NOW: READ THE RUN-UP');
   if (k === GUIDE_SHORT_AT) out.push('SHORTER GUIDE');
   if (k === GUIDE_GONE_AT) out.push('NO GUIDE NOW');
   if (k === BEND_FROM) out.push('SOME SHOTS BEND');
-  if (k < 4) out.push(k === 2 ? runUpRule(plans[k]!.hint) : "GO TO THE SHADOW'S END");
+  if (k < 4) out.push(k === ruleShot(plans) ? runUpRule(plans[k]!.hint) : "GO TO THE SHADOW'S END");
   return out.slice(0, 2);
 }
 
@@ -358,8 +376,8 @@ export function initialsFor(players: Array<{ id: string; name: string }>): Map<s
 export interface RivalView {
   player: MinigamePlayer;
   dive: BookDive | null;     // their dive in the shot being played, if they have dived
-  asFigure: boolean;         // one of the first six rivals: a dithered keeper at the back of the net
-  slot: number;              // which of the six slots (GHOST_SLOTS), -1 when drawn as a marker only
+  asFigure: boolean;         // one of the six most recent dives: a dithered keeper, from his marker's x
+  homeX: number;             // where his marker waits on the goal line (u)
   last: { saved: boolean; at: number; shot: number } | null; // their newest result
 }
 
@@ -373,6 +391,7 @@ export interface PhoneView {
   rows: RivalRow[];
   rivals: RivalView[];
   hint: boolean;
+  readyMs: number;           // wall ms since the countdown began (its own time, for its lines)
 }
 
 // The window a time falls in: the shot whose run-up has begun most recently (shot 0 before the first).
@@ -480,18 +499,17 @@ export function drawPhone(c: C, v: PhoneView): void {
   // Draw order: the net, the rivals' markers, the rivals' ghost keepers, your keeper, the taker, and last the
   // shadow and the ball, so nothing ever covers the thing that is judged.
   const X = crossAt(k);
-  const withDive = v.rivals.filter((r) => r.dive);
-  for (const r of withDive) {
-    if (r.asFigure && now < X) continue;
-    if (now < X + 1000) marker(c, px(clamp(r.dive!.x, GOAL.l, GOAL.r)), LINE_Y - 3, r.player.colour);
-  }
-  // the six ghosts stand in their slots from the countdown on and dive from them to their points
   for (const r of v.rivals) {
-    if (!r.asFigure) continue;
-    const home = { x: GHOST_SLOTS[r.slot]!, y: KEEPER.y - 28 };
-    const diving = r.dive && now < X && !demo;
+    const dv = r.dive && !demo ? r.dive : null;
+    if (!dv) marker(c, px(r.homeX), LINE_Y - 3, r.player.colour); // waiting
+    else if (!(r.asFigure && now < X) && now < X + 1000) marker(c, px(clamp(dv.x, GOAL.l, GOAL.r)), LINE_Y - 3, r.player.colour);
+  }
+  // a rival who dives becomes a ghost keeper from his marker, and dives to his point
+  for (const r of v.rivals) {
+    if (!r.asFigure || !r.dive || demo || now >= X) continue;
+    const home = { x: r.homeX, y: KEEPER.y - 28 };
     const look = keeperLook({
-      dive: diving ? r.dive : null, k, result: null, now: demo ? 0 : now, home, scale: 0.5, origin: { x: 0, y: 0 }, lineY: GHOST_LINE, view: 'back',
+      dive: r.dive, k, result: null, now, home, scale: 0.5, origin: { x: 0, y: 0 }, lineY: GHOST_LINE, view: 'back',
       character: r.player.character as CharacterId,
     });
     drawKeeper(c, look, r.player, { ghost: true, view: 'back', line: GHOST_LINE });
@@ -599,13 +617,13 @@ function drawLabelAndNotes(c: C, v: PhoneView, now: number, k: number, tNow: num
   if (demo) {
     // the countdown: the hand says where, these two say when and what to follow
     // one line at a time under the hand's words, in turns of 1.2 s
-    line1(c, NOTE_A, Math.floor(v.clock / 1200) % 2 === 0 ? 'MOST SAVES WINS' : "GO TO THE SHADOW'S END", PAL.yellow);
+    line1(c, NOTE_A, countdownLine(v.readyMs), PAL.yellow);
   } else if (playing) {
     const lines = teachLines(s.plans, s.results, k);
     if (lines.length && tNow >= runStart(k) && tNow < crossAt(k)) {
       const i = Math.min(lines.length - 1, Math.floor((tNow - runStart(k)) / 800));
       line1(c, NOTE_A, lines[i]!, PAL.yellow);
-    }
+    } else if (now >= crossAt(k) && restLine(k)) line1(c, NOTE_A, restLine(k)!, PAL.yellow);
     // the prompt
     const dived = !!s.dives[k];
     const rest = now >= crossAt(k) || now < runStart(0);

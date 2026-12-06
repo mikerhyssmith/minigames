@@ -6,7 +6,7 @@ import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
   keeperLook, labelFor, ballSize, flightFrame, takerAt, windowOf, gapText, missWord, teachLines, straightShot, initialsFor, takerStart,
-  DEMO_POINT, FAST_AT, STRAIGHT_NOTE, isHighCentral, runUpRule, GHOST_SLOTS, HARD_FROM, LABEL_TOP, LINE_Y, GTOP,
+  DEMO_POINT, FAST_AT, STRAIGHT_NOTE, isHighCentral, runUpRule, waitingX, ruleShot, restLine, countdownLine, WINDUP_FROM, WINDUP_MS, HARD_FROM, LABEL_TOP, LINE_Y, GTOP,
 } from '../../src/minigames/football/draw';
 import {
   BEND_FROM, BEND_START, BODY_REACH, FIXED_SHOTS, GLOVE_REACH, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, STRAIGHT_ZONE, SHOTS, ShootoutBook, ballAt, buildRound,
@@ -275,8 +275,8 @@ describe('what the words say', () => {
     const none: Array<null> = new Array(SHOTS).fill(null);
     expect(teachLines(plans, none, 0)).toEqual(["GO TO THE SHADOW'S END"]);
     expect(teachLines(plans, none, 1)).toEqual(["GO TO THE SHADOW'S END"]);
-    expect(teachLines(plans, none, 3)).toContain("GO TO THE SHADOW'S END");
-    expect(teachLines(plans, none, 2)).toContain(runUpRule(plans[2]!.hint));
+    for (const k of [0, 1, 2, 3]) if (k !== ruleShot(plans)) expect(teachLines(plans, none, k)).toContain("GO TO THE SHADOW'S END");
+    expect(teachLines(plans, none, ruleShot(plans))).toContain(runUpRule(plans[ruleShot(plans)]!.hint));
     expect(teachLines(plans, none, BEND_FROM)).toContain('SOME SHOTS BEND');
     expect(teachLines(plans, none, FAST_AT)).toContain('FAST NOW: READ THE RUN-UP');
     expect(teachLines(plans, none, FAST_AT)).not.toContain('FASTER NOW');
@@ -292,7 +292,9 @@ describe('what the words say', () => {
         expect(lines.length).toBeLessThanOrEqual(2);
         all.push(...lines);
       }
-      expect(all.filter((l) => l === STRAIGHT_NOTE).length).toBe(1);
+      expect(all.filter((l) => l === STRAIGHT_NOTE).length).toBe(0); // never in a run-up: the stay-put shot is not given away
+      expect(all.filter((l) => l === runUpRule(p[ruleShot(p)]!.hint)).length).toBe(1);
+      expect(ruleShot(p)).toBe(straight === 2 ? 3 : 2);
       expect(all.filter((l) => l === 'SOME SHOTS BEND').length).toBe(1);
       expect(all.filter((l) => l === 'FAST NOW: READ THE RUN-UP').length).toBe(1);
       expect(Math.hypot(p[straight]!.x - KEEPER.x, p[straight]!.y - KEEPER.y)).toBeLessThanOrEqual(BODY_REACH); // the note is true
@@ -303,8 +305,10 @@ describe('what the words say', () => {
     const plans = buildRound(3);
     const results = new Array(SHOTS).fill(null) as Array<ReturnType<typeof judge> | null>;
     results[4] = { saved: false, quality: 0, dived: true, early: false, late: true, at: 0 };
-    expect(teachLines(plans, results, 5)[0]).toBe('DIVE SOONER');
+    expect(teachLines(plans, results, 5)[0]).toBe('TAP AS THE BOOT LANDS'); // the first TOO LATE
     expect(teachLines(plans, results, 6)).not.toContain('DIVE SOONER');
+    results[6] = results[4];
+    expect(teachLines(plans, results, 7)[0]).toBe('DIVE SOONER'); // a later one
   });
 
   it('gives two letters where players share an initial', () => {
@@ -316,8 +320,13 @@ describe('what the words say', () => {
 
   it('the last third is orange, the ghosts stand either side of your keeper, the taker waits on his mark from the start', () => {
     expect(HARD_FROM).toBe(8);
-    expect(GHOST_SLOTS).toHaveLength(6);
-    for (const x of GHOST_SLOTS) expect(Math.abs(x - KEEPER.x)).toBeGreaterThanOrEqual(30);
+    for (const n of [1, 2, 5, 11]) {
+      const xs = Array.from({ length: n }, (_, i) => waitingX(i, n));
+      for (const x of xs) expect(x).toBeGreaterThanOrEqual(GOAL.l);
+      for (const x of xs) expect(x).toBeLessThanOrEqual(GOAL.r);
+      expect([...xs].sort((a, b) => a - b)).toEqual(xs); // by join order, left to right
+      expect(new Set(xs).size).toBe(n);
+    }
     // the demonstration's shadow ends well away from the keeper (the hand never covers him)
     expect(Math.hypot(DEMO_POINT.x - KEEPER.x, DEMO_POINT.y - KEEPER.y)).toBeGreaterThan(60);
     const p = buildRound(1)[0]!;
@@ -371,6 +380,55 @@ describe('the guide, the run-up rule and the stay-put shot', () => {
     expect(teachLines(plans, results, 7)).not.toContain('HIGH? TAP ABOVE YOU');
     results[5] = { saved: false, quality: 0, dived: true, early: false, late: false, at: 0 };
     expect(teachLines(plans, results, 6)).not.toContain('HIGH? TAP ABOVE YOU');
+  });
+});
+
+describe('polish', () => {
+  it('the countdown line changes every 1.2 s of its own time', () => {
+    expect(countdownLine(0)).toBe('MOST SAVES WINS');
+    expect(countdownLine(1100)).toBe('MOST SAVES WINS');
+    expect(countdownLine(1200)).toBe("GO TO THE SHADOW'S END");
+    expect(countdownLine(2399)).toBe("GO TO THE SHADOW'S END");
+    expect(countdownLine(2400)).toBe('MOST SAVES WINS');
+  });
+
+  it('the stay-put rule is said once, on shot 2\'s result', () => {
+    expect(restLine(1)).toBe(STRAIGHT_NOTE);
+    for (let k = 0; k < SHOTS; k++) if (k !== 1) expect(restLine(k)).toBeNull();
+  });
+
+  it('the run-up rule moves to shot 4 when shot 3 is the stay-put shot', () => {
+    let seen3 = false;
+    for (let seed = 1; seed <= 100; seed++) {
+      const p = buildRound(seed);
+      const none = new Array(SHOTS).fill(null) as Array<ReturnType<typeof judge> | null>;
+      if (straightShot(p) === 2) {
+        seen3 = true;
+        expect(teachLines(p, none, 2)).not.toContain(runUpRule(p[2]!.hint));
+        expect(teachLines(p, none, 3)).toContain(runUpRule(p[3]!.hint));
+      } else expect(teachLines(p, none, 2)).toContain(runUpRule(p[2]!.hint));
+    }
+    expect(seen3).toBe(true);
+  });
+
+  it('the first TOO LATE says TAP AS THE BOOT LANDS, later ones DIVE SOONER', () => {
+    const plans = buildRound(3);
+    const late = { saved: false, quality: 0, dived: true, early: false, late: true, at: 0 };
+    const results = new Array(SHOTS).fill(null) as Array<typeof late | null>;
+    results[4] = late;
+    expect(teachLines(plans, results, 5)[0]).toBe('TAP AS THE BOOT LANDS');
+    results[6] = late;
+    expect(teachLines(plans, results, 7)[0]).toBe('DIVE SOONER');
+  });
+
+  it('the taker winds up 150 ms before contact from shot 5, with the contact frame unchanged', () => {
+    const p = buildRound(1);
+    const K = kickAt(5);
+    expect(takerAt(p[5]!, 5, K - 100)!.anim).toBe('kick');
+    expect(takerAt(p[5]!, 5, K - WINDUP_MS - 20)!.anim).toBe('kickRunUp');
+    expect(takerAt(p[3]!, 3, kickAt(3) - 100)!.anim).toBe('kickRunUp');
+    expect(takerAt(p[5]!, 5, K + 50)).toMatchObject({ anim: 'kick', t: 50 });
+    expect(WINDUP_FROM).toBe(4);
   });
 });
 

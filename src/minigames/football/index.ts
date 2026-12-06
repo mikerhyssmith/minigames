@@ -3,8 +3,8 @@
 // nothing here reads them into the rules.
 
 import type { MinigameContext, MinigameInstance } from '../types';
-import { ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
-import { drawPhone, windowOf, type RivalView } from './draw';
+import { ResultBook, STEP_MS, mountGame, type Frame, type RivalRow } from '../kit';
+import { drawPhone, waitingX, windowOf, type RivalView } from './draw';
 import {
   SHOTS, ShootoutBook, crossAt, createState, diveMessage, kickAt, parseDive, parseResult, press, resultMessage, resultSpec,
   restoreDive, restoreResult, runStart, step,
@@ -20,11 +20,13 @@ const FIGURES_SHOWN = 6; // at most this many rival keepers drawn as dithered fi
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
+  let stopReady = (): void => {};
   const instance = mountGame(
     container,
     ctx,
     (kit) => {
       const s = createState(ctx.seed);
+      const mountedAt = performance.now();
       const book = new ResultBook(ctx.players, resultSpec);
       const shoot = new ShootoutBook();
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
@@ -63,18 +65,24 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           score: r.result?.score ?? null, text: r.result?.text ?? '',
         }));
 
-      // Every rival, always: the first six are ghost keepers in their slots, the rest markers when they dive.
-      const rivalViews = (now: number): RivalView[] =>
-        rivalPlayers.map((player, i) => {
-          const k = windowOf(now);
+      // Every rival, always: a marker waiting on the goal line (join order); the six most recent to dive become
+      // ghost keepers from their marker; the rest stay markers at their dive.
+      const rivalViews = (now: number): RivalView[] => {
+        const k = windowOf(now);
+        const dives = rivalPlayers.map((player) => {
           const d = shoot.dive(player.id, k);
+          return { player, dive: d && d.ms <= now + 50 ? d : null };
+        });
+        const recent = dives.filter((d) => d.dive).sort((a, b) => b.dive!.ms - a.dive!.ms).slice(0, FIGURES_SHOWN).map((d) => d.player.id);
+        return dives.map(({ player, dive }, i) => {
           const li = shoot.lastResult(player.id);
           const r = li >= 0 ? shoot.result(player.id, li) : undefined;
           return {
-            player, dive: d && d.ms <= now + 50 ? d : null, asFigure: i < FIGURES_SHOWN, slot: i < FIGURES_SHOWN ? i : -1,
+            player, dive, asFigure: recent.includes(player.id), homeX: waitingX(i, rivalPlayers.length),
             last: r ? { saved: r.saved, at: r.at, shot: r.shot } : null,
           };
         });
+      };
 
       // For scripted players (the e2e test, the skill test); the drawing never uses these.
       debug = {
@@ -85,7 +93,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const X = crossAt(windowOf(now));
           return rivalViews(now).map((r) => ({
             id: r.player.id,
-            kind: r.asFigure && !(r.dive && now >= X) ? ('ghost' as const) : r.dive ? ('marker' as const) : ('mark' as const),
+            kind: r.dive && r.asFigure && now < X ? ('ghost' as const) : r.dive ? ('marker' as const) : ('mark' as const),
           }));
         },
         // The current shot (the one whose ball has not yet crossed): its number, times and true crossing point.
@@ -103,6 +111,32 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       };
       window.__football = debug;
 
+      const paint = (c: CanvasRenderingContext2D, f: Frame): void => {
+        const clock = ctx.now() + 10000; // runs in the countdown too
+        const now = f.phase === 'over' ? f.t + f.overMs : f.t;
+        const k = windowOf(now);
+        const open = f.phase === 'playing' && now >= runStart(k) && now < crossAt(k) && !s.dives[k];
+        // The hand: in the countdown and through shot 2, and again after a shot with no dive, up to shot 4.
+        const hint = f.phase === 'ready' || (f.phase === 'playing' && open && (k < 2 || (k < 4 && !s.dives[k - 1])));
+        drawPhone(c, { s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(now), hint, readyMs: performance.now() - mountedAt });
+      };
+
+      // The kit paints the ready state once; the countdown is a demonstration, so keep it moving until go.
+      let readyRaf = 0;
+      const readyLoop = (): void => {
+        readyRaf = 0;
+        if (kit.phase !== 'ready') return;
+        const c = kit.arena.begin();
+        paint(c, { t: 0, phase: 'ready', overMs: 0 });
+        kit.arena.end();
+        readyRaf = requestAnimationFrame(readyLoop);
+      };
+      readyRaf = requestAnimationFrame(readyLoop);
+      stopReady = (): void => {
+        if (readyRaf) cancelAnimationFrame(readyRaf);
+        readyRaf = 0;
+      };
+
       return {
         update() {
           for (const e of step(s)) {
@@ -118,15 +152,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           }
         },
 
-        draw(c, f) {
-          const clock = ctx.now() + 10000; // runs in the countdown too
-          const now = f.phase === 'over' ? f.t + f.overMs : f.t;
-          const k = windowOf(now);
-          const open = f.phase === 'playing' && now >= runStart(k) && now < crossAt(k) && !s.dives[k];
-          // The hand: in the countdown and through shot 2, and again after a shot with no dive, up to shot 4.
-          const hint = f.phase === 'ready' || (f.phase === 'playing' && open && (k < 2 || (k < 4 && !s.dives[k - 1])));
-          drawPhone(c, { s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(now), hint });
-        },
+        draw: (c, f) => paint(c, f),
 
         // At time-up: what the shootout is worth now.
         score: () => s.total,
@@ -138,6 +164,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     ...instance,
     destroy() {
       if (debug && window.__football === debug) delete window.__football; // the next game's object stays
+      stopReady();
       instance.destroy();
     },
   };
