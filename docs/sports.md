@@ -980,7 +980,7 @@ start one race in three) 31.1 s, finishing all three races on 36 seeds of
 40; a newcomer pressing 60% of beats 34.9 s; mashing at any rate from 5
 to 17 taps a second slower than 12 s. Par is the weak median, 31 000
 (fix 6; 30 000 before the late tap counted once). Cut-off 12 s
-after the gun. The first stride after an up-shift and the first two after a down-shift are
+after the gun. The first two strides of race 1 (polish 7: a newcomer sees one sweep before being judged), the first stride after an up-shift and the first two after a down-shift are
 free (a slip on them costs nothing; `NEW BEAT`, `SLOWER BEAT`). A slip is a
 beat with no tap or a tap off the beat, counted by two pips beside the gear
 (fix 5), and at most one down-shift happens in any four strides, so
