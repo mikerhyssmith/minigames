@@ -31,7 +31,8 @@ const PERIM = 2 * STRAIGHT + 2 * Math.PI * R;
 const CAM_Y = 116;
 const CAM_FEET = 166;
 const CAM_PX_PER_M = 5; // gaps scaled up: a 0.2 s gap (about 3 m) is 15 px
-const CAM_ROW_FEET = [150, 158, 166] as const; // three depth rows, far to near
+const CAM_ROW_FEET = [150, 158, 166] as const;
+const CAM_SEP = 17;    // px: the least space between two riders on the finish cam // three depth rows, far to near
 
 // The point on the oval for a distance `s` px along the centre line from the finish line (bottom middle), going
 // anticlockwise on screen, pushed `off` px outwards.
@@ -211,7 +212,6 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     dither(c, 0, CAM_Y + 18, w, 4, PAL.indigo, PAL.wood);
     rect(c, 0, CAM_Y + 22, w, STAGE_WORLD.h - CAM_Y - 22, PAL.wood);
     rect(c, 0, CAM_FEET + 3, w, 1, PAL.woodD);
-    tag(c, 2, CAM_Y + 2, 'FINISH CAM: TOP SIX', PAL.navy);
     // the order: finishers by time, then the road by distance
     const order = rs.slice().sort((a, b) => {
       if (a.finished !== b.finished) return a.finished ? -1 : 1;
@@ -239,18 +239,30 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     // the leader is on the near row, the next on the middle one, then the far one, and round again; far rows first
     const rowOf = (i: number): number => 2 - (i % 3);
     placed.sort((a, b) => rowOf(a.i) - rowOf(b.i) || b.i - a.i);
+    // each rider is told apart: no two closer than CAM_SEP px along the line, in the order of the finish cam (the leader keeps
+    // their true place, the rest are pushed back only as far as they have to be)
+    const byOrder = placed.slice().sort((a, b) => a.i - b.i);
+    const xs = new Map<number, number>();
+    byOrder.forEach(({ i, d }, k) => {
+      const raw = Math.round(X0 + (d - camD) * CAM_PX_PER_M) - 9;
+      xs.set(i, k === 0 ? raw : Math.min(raw, xs.get(byOrder[k - 1]!.i)! - CAM_SEP));
+    });
     for (const { r, i, d } of placed) {
-      const x = Math.round(X0 + (d - camD) * CAM_PX_PER_M) - 9;
+      void d;
+      const x = xs.get(i)!;
       const y = CAM_ROW_FEET[rowOf(i)]!;
       if (x < -20 || x > w + 20) continue;
       drawCharacter(c, x, y, {
         character: r.player.character as never, colour: r.player.colour,
         anim: r.finished ? 'bikeArmsUp' : poseName(r.code), t: r.finished ? Math.max(0, t - (r.score ?? 0)) : pedalTime(d), view: 'side',
       });
+      // the initial sits inside the frame, left of the rear wheel and clear of the border
       const ramp = teamRamp(r.player.colour);
-      rect(c, x - 3, y + 4, 8, 7, ramp.dark);
-      text(c, (Array.from(r.player.name.trim())[0] ?? '?').toUpperCase(), x - 1, y + 5, { colour: PAL.white });
+      rect(c, x - 9, y - 9, 8, 8, ramp.dark);
+      text(c, (Array.from(r.player.name.trim())[0] ?? '?').toUpperCase(), x - 7, y - 8, { colour: PAL.white });
     }
+    // the caption last, so nothing covers it
+    tag(c, 2, CAM_Y + 2, 'FINISH CAM: TOP SIX', PAL.navy);
     void BELL_M;
     void resultText;
     void gapText;

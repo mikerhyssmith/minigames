@@ -423,7 +423,7 @@ function drawPanels(c: C, v: PhoneView): void {
     }
   } else {
     const since = s.t - (s.bellAt ?? 0);
-    b = since < 2200 ? (ownBellLap(s) ? 'PACER OFF: YOUR LAP' : 'PACER OFF: PEDAL ON') : `${Math.max(0, Math.round(RACE_M - s.pos))}m TO THE LINE`;
+    b = since < 2200 && ownBellLap(s) ? 'PACER OFF: YOUR LAP' : `${Math.max(0, Math.round(RACE_M - s.pos))}m TO THE LINE`;
     bc = since < 2200 ? PAL.yellow : PAL.mist;
   }
   if (b !== '') line1(c, 211, b, bc);
@@ -437,10 +437,17 @@ function drawPad(c: C, v: PhoneView): void {
   if (s.finished) return;
   const held = s.holding && s.touchedMs <= 0;
   panel(c, 4, PAD_Y, 172, v.hint ? 74 : 38, { raised: held });
-  const head = held ? (s.actTwo ? 'SPRINTING!' : 'PEDALLING!') : 'HOLD TO PEDAL';
-  text(c, head, 90, PAD_Y + 4, { align: 'center', scale: 2, colour: held ? PAL.yellow : PAL.white, shadow: true });
-  const sub = s.actTwo ? (!ownBellLap(s) ? 'PACER IS OFF' : held ? 'LEGS DRAIN: EASE TO SAVE' : 'SPRINT ON GO') : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
-  text(c, sub, 90, PAD_Y + 22, { align: 'center', colour: PAL.mist });
+  // On the bell lap the status line above carries the one instruction; this panel names the state in one word and says
+  // nothing under it (never HOLD TO PEDAL under GO!). With GO showing and the thumb up it says GO! itself.
+  const bell = ownBellLap(s);
+  const go = bell && reachNow(s).go;
+  const head = bell
+    ? held ? 'SPRINTING!' : go ? 'GO!' : 'WAIT'
+    : held ? (s.actTwo ? 'SPRINTING!' : 'PEDALLING!') : 'HOLD TO PEDAL';
+  const sub = bell ? '' : s.actTwo ? '' : held ? 'LET GO TO EASE OFF' : 'ANYWHERE ON THE SCREEN';
+  const yHead = sub === '' ? PAD_Y + 11 : PAD_Y + 4;
+  text(c, head, 90, yHead, { align: 'center', scale: 2, colour: held || go ? PAL.yellow : PAL.white, shadow: true });
+  if (sub !== '') text(c, sub, 90, PAD_Y + 22, { align: 'center', colour: PAL.mist });
 }
 
 // ---------------------------------------------------------------- labels and the end card
