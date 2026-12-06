@@ -50,6 +50,8 @@ export async function play({ role }) {
   };
 
   const seen = []; // [game ms, gap, go, low] as the rider saw it
+  let decidedAt = -1e9; // the good rider decides every 160 to 360 ms, like the skill test's strong rider (a press costs stamina)
+  let held = false;
   let easeUntil = -1;
   let wasLow = false;
   const sym = () => Math.random() * 2 - 1;
@@ -58,10 +60,13 @@ export async function play({ role }) {
     const s = d.state;
     if (role === 'good') {
       if (s.actTwo) return d.reach().go;
+      if (d.t() - decidedAt < 160 + 200 * Math.random()) return held;
+      decidedAt = d.t();
       // hold while the gap left after letting go (closing speed over the zone's settling) stays in the zone
       const vp = d.tell() ? d.pacerSpeedAhead(600) : d.pacerSpeed();
       const rel = s.speed - vp;
-      return rel <= 0 ? d.gap() - rel * 0.5 > 1.5 : d.gap() - (rel + 0.8) ** 2 / 1.1 > 1.0;
+      held = rel <= 0 ? d.gap() - rel * 0.5 > 1.5 : d.gap() - (rel + 0.8) ** 2 / 1.1 > 1.0;
+      return held;
     }
     // poor: the weak rider
     const t = d.t();
