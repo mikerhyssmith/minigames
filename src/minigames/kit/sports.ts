@@ -114,10 +114,25 @@ export interface RivalRow {
 // tied: the place is shared with another row (the stage board writes it "=1").
 export type RankedRow = RivalRow & { place: number | null; tied?: boolean };
 
+// How rows come to share a place: scores no further apart than a number (0: equal scores only), or
+// 'text': rows next to each other whose score text reads the same. 'text' is for a board that
+// shows results at less precision than the score holds: two rows never read the same and rank
+// apart, and never read differently and share a place.
+export type Tie = number | 'text';
+
 // The rows best first by `direction` with their places; no score last, in the given order.
-// tieWithin (score units, default 0): how close two scores are to share a place.
-export function rankRows(rows: RivalRow[], direction: Direction, tieWithin = 0): RankedRow[] {
-  return rank(rows, (r) => r.score, direction, tieWithin).map(({ item, place, tied }) => (tied ? { ...item, place, tied } : { ...item, place }));
+export function rankRows(rows: RivalRow[], direction: Direction, tie: Tie = 0): RankedRow[] {
+  const ranked = rank(rows, (r) => r.score, direction, tie === 'text' ? 0 : tie);
+  if (tie === 'text') {
+    for (let k = 1; k < ranked.length; k++) {
+      const a = ranked[k - 1]!;
+      const b = ranked[k]!;
+      if (b.place === null || a.place === null || b.item.text === '' || a.item.text !== b.item.text) continue;
+      b.place = a.place;
+      a.tied = b.tied = true;
+    }
+  }
+  return ranked.map(({ item, place, tied }) => (tied ? { ...item, place, tied } : { ...item, place }));
 }
 
 // 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st, 22nd ...
@@ -139,6 +154,7 @@ export interface RivalStripOpts {
   // How a gap between two scores (always positive) reads in "+12 ON DAD"; default: the rounded number.
   gapText?(diff: number): string;
   maxChars?: number;   // default 30 (the phone's width at 1x)
+  tieWithin?: Tie;     // as the stage board's, so the phone and the stage give the same places
 }
 
 export type StripPartKind = 'place' | 'name' | 'text' | 'dim';
@@ -162,7 +178,7 @@ const MIN_NAME = 3;
 
 function stripParts(rows: RivalRow[], meId: string, opts: RivalStripOpts, withAbove: boolean): StripPart[] | null {
   const max = opts.maxChars ?? 30;
-  const ranked = rankRows(rows, opts.direction);
+  const ranked = rankRows(rows, opts.direction, opts.tieWithin ?? 0);
   const meIdx = ranked.findIndex((r) => r.id === meId);
   const me = meIdx >= 0 ? ranked[meIdx]! : null;
   const gap = opts.gapText ?? ((d: number): string => String(Math.round(Math.abs(d))));

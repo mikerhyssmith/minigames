@@ -7,7 +7,7 @@ import type { StageContext, StageViewInstance } from '../types';
 import { PAL, createPixelCanvas, rect, panel, text, textWidth, CELL_W, teamRamp } from '../pixel';
 import { drawHead } from '../pixel/rig/render';
 import { isCharacterId } from '../../shared/characters';
-import { rankRows, type Direction, type RankedRow, type RivalRow } from './sports';
+import { rankRows, type Direction, type RankedRow, type RivalRow, type Tie } from './sports';
 
 export const STAGE_W = 320;
 export const STAGE_H = 180;
@@ -38,6 +38,9 @@ export function settleOrder(prev: BoardOrder | null, want: string[], now: number
 export function placeLabel(place: number, shared: boolean): string {
   return shared && place < 10 ? `=${place}` : String(place);
 }
+
+// The height the board's line of column titles takes (SportsStageOptions.header).
+export const HEADER_H = 9;
 
 // A name gets this many letters before a gap or a projection keeps its decimals.
 export const MIN_NAME_CHARS = 6;
@@ -102,11 +105,15 @@ export interface SportsStageOptions {
   drawWorld(c: CanvasRenderingContext2D, t: number): void; // t = ms since go (ctx.now()); draw in px
   rows(): RivalRow[];
   direction: Direction;
-  // Scores this close share a place, written "=1" on the board (default 0: equal scores only).
-  // Give the precision the score text shows: 50 for times in ms shown to a tenth.
-  tieWithin?: number;
+  // Scores this close share a place, written "=1" on the board (default 0: equal scores only), or
+  // 'text': rows that read the same share a place. Use 'text' when every row shows a result at
+  // less precision than the score (times to a tenth), a number when rows show gaps to the leader.
+  tieWithin?: Tie;
   // Letters a name gets before a gap or a projection keeps its decimals (default MIN_NAME_CHARS).
   minNameChars?: number;
+  // One line of column titles over the score column, right-aligned like the scores: "TRIES  M" over
+  // "3  192m". It lets a score text go without its unit words.
+  header?: string;
   status?(): string;
   banner?(): string | null;
 }
@@ -179,11 +186,13 @@ export function mountSportsStage(
     // A shared place reads "=1". Worked out from what is shown, so it is right while an order is held.
     const sharers = new Map<number, number>();
     for (const r of shown) if (r.score !== null && r.place !== null) sharers.set(r.place, (sharers.get(r.place) ?? 0) + 1);
-    const pitch = Math.min(16, Math.floor((boardH - 6) / Math.max(1, shown.length)));
+    const headH = opts.header ? HEADER_H : 0;
+    const pitch = Math.min(16, Math.floor((boardH - 6 - headH) / Math.max(1, shown.length)));
     const rowH = pitch - 1;
     const innerX = boardX + 2;
     const innerW = boardW - 4;
-    const top = boardY + 3;
+    const top = boardY + 3 + headH;
+    if (opts.header) text(c, opts.header, innerX + innerW - 2, boardY + 3, { colour: PAL.slate, align: 'right' });
     const placeW = 2 * CELL_W - 1;
     const textX = innerX + 2 + placeW + 4 + 12 + 2;
     // A score that may lose decimals to the name: a projection, or a gap ("+1.25"). Never a result.

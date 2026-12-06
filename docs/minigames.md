@@ -488,10 +488,12 @@ leader on `indigo`; no result dimmed; a row that changes place moves in three
 whole-px steps). `status()` is passed through to the stage header; `banner()`
 draws `FINAL STONE` and the like at 2x over the world. While mounted,
 `window.__sportsStage = { rows(), status() }`. The returned instance also has
-`rows()`. Rows with the same score share a place, written `=1`; pass
-`tieWithin` (score units) when the score text shows less than the score holds
-(50 for times in ms shown to a tenth), so two rows that read the same are not
-ranked apart. Beside a 212 px world a row has nine characters for its name and
+`rows()`. Rows with the same score share a place, written `=1`. When the score
+text shows less than the score holds, pass `tieWithin`: `'text'` where every row
+shows a result (times to a tenth), so rows that read the same share a place and
+rows that read differently never do; a number of score units where rows show
+gaps to the leader (50 for gaps in ms shown to a tenth). `drawRivalStrip` takes
+the same `tieWithin`, so the phone and the stage give the same places. Beside a 212 px world a row has nine characters for its name and
 score together, and the name comes first: where a name would get fewer than six
 letters (`minNameChars`), a gap (text starting `+` or `-`) or a projection
 (`tentative`) drops decimals, rounded, until the name fits (`+10.56`, `+10.6`,
@@ -499,7 +501,10 @@ letters (`minNameChars`), a gap (text starting `+` or `-`) or a projection
 then read the same get the letters that tell them apart: more of the name if
 that fits, else the start, an apostrophe and the first letter that differs
 (`Gr'a`, `Gr'm`). So a game writes its score text at full precision and does
-not size its world for the board. When the view is taken down (the reveal), the board's last rows are
+not size its world for the board. `header` is one line of column titles over
+the score column, right-aligned like the scores (`TRIES  M` over `3  192m`), for
+a score text that would otherwise need its unit words; twelve rows still fit
+under it. When the view is taken down (the reveal), the board's last rows are
 left in `window.__sportsStageLast` (`[{ id, score }]`), and the e2e test
 compares those with the server's results.
 

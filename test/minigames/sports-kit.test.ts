@@ -160,6 +160,17 @@ describe('rankRows', () => {
     ]);
     expect(rankRows(times, 'lower-wins').map((r) => r.place)).toEqual([1, 2, 3, 4, null]);
   });
+  it("'text': rows that read the same share a place, and rows that read differently never do", () => {
+    const times = [
+      row('a', 'Nana', 10350, '10.4'), row('b', 'Lily', 10440, '10.4'), row('c', 'Aunt', 10940, '10.9'),
+      row('d', 'Dad', 10960, '11.0'), row('e', 'Uncle', 11040, '11.0'), row('f', 'Pop', null),
+    ];
+    expect(rankRows(times, 'lower-wins', 'text').map((r) => [r.id, r.place, r.tied ?? false])).toEqual([
+      ['a', 1, true], ['b', 1, true], ['c', 3, false], ['d', 4, true], ['e', 4, true], ['f', null, false],
+    ]);
+    // within 50 would tie 10.9 with 11.0 and rank the two 10.4s apart
+    expect(rankRows(times, 'lower-wins', 50).map((r) => r.place)).toEqual([1, 2, 3, 3, 5, null]);
+  });
   it('does not change its input', () => {
     const copy = JSON.stringify(rows);
     rankRows(rows, 'higher-wins');
