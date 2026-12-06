@@ -100,7 +100,7 @@ export const periodOf = (gear: number, flying: boolean): number => (flying ? FLY
 export const targetOf = (gear: number, flying: boolean): number => (flying ? FLY_SPEED : GEAR_SPEED[Math.min(TOP_GEAR, Math.max(0, gear))]!);
 export const dnfTime = (dist: number): number => Math.round(CUTOFF_MS + 150 * Math.max(0, TRACK_M - dist));
 
-// The par runner (S5): the opponent character in the lane behind yours, 10.0 s a race, from the gun. A smooth
+// The par runner (S5): the opponent character in the lane behind yours, PAR_RACE_MS a race, from the gun. A smooth
 // start: d = V (t - T0 (1 - e^(-t/T0))), with V chosen so that it is exactly 100 m at PAR_RACE_MS.
 export const PAR_TOTAL_MS = 31000;                // the weak player's median total (a newcomer who lands three beats in four), rounded to 0.1 s
 export const PAR_RACE_MS = PAR_TOTAL_MS / RACES;  // a third, about 10.3 s
