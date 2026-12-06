@@ -8,8 +8,9 @@ import {
   CATCH_MS, CURVE_FLIGHT, boardText, gradeOf, teachPitches, HR_WINDOW_LATE_MS, WINDUP_MAX_MS, WINDUP_MIN_MS, hrWindow, CHANGEUP_FLIGHT, FIRST_WINDUP_MS, HR_WINDOW_MS, HitBook, PAR_SCORE, PITCHES, PITCH_GAP_MS, PLAY_WINDOW_MS,
   STEP_MS, SWING_MS, WINDUP_MS, adoptOwn, allDecided, arrivalAt, buildRound, createState, fastballFlight, feetOf, finishAt, flightFraction, hrOf,
   judge, parseResult, pitchAt, pressDown, releaseAt, resultMessage, resultSpec, scoreOf, step, swingCloseAt, windupStart, wordsOf,
-  type BaseballState,
+  pitchNumber, type BaseballState,
 } from '../../src/minigames/baseball/logic';
+import { ballAt } from '../../src/minigames/baseball/draw';
 
 // Runs the real state machine to `ms`, pressing at the given times (game time, ascending) as the kit would.
 function run(s: BaseballState, ms: number, presses: number[] = [], sent: unknown[][] = []): unknown[][] {
@@ -462,5 +463,41 @@ describe('baseball the skill test (40 seeds)', () => {
     run(s, 42000, [0]);
     expect(s.total).toBe(0);
     void rel;
+  });
+});
+
+describe('baseball fix 5: honest drawing and words', () => {
+  it('the drawn ball moves toward the plate at a steady speed for every pitch type (under 10% across the flight)', () => {
+    for (const curve of [false, true]) {
+      for (const ms of [CURVE_FLIGHT, CHANGEUP_FLIGHT, 600, 420]) {
+        // the speed over each quarter of the flight, from the drawn (whole-pixel) positions
+        const q = [0, 0.25, 0.5, 0.75, 1].map((f) => ballAt(f, curve).y);
+        const v = [1, 2, 3, 4].map((i) => (q[i]! - q[i - 1]!) / (0.25 * ms) * 1000);
+        expect(Math.max(...v) / Math.min(...v) - 1, `${ms} ms curve=${curve}`).toBeLessThan(0.1);
+      }
+    }
+    // the curve bends sideways only, and is back on the aim line at the plate
+    expect(ballAt(1, true).x).toBe(ballAt(1, false).x);
+    expect(ballAt(0, true).x).toBe(ballAt(0, false).x);
+    expect(ballAt(0.5, true).x).not.toBe(ballAt(0.5, false).x);
+  });
+
+  it('a tap after the ball has passed says TOO LATE; no tap says NO SWING', () => {
+    const s = createState(4);
+    pressDown(s, swingCloseAt(s.round, 0) + 50);
+    run(s, swingCloseAt(s.round, 1) + 50);
+    expect(wordsOf(s.swings[0]!).bottom).toBe('TOO LATE');
+    expect(wordsOf(s.swings[1]!).bottom).toBe('NO SWING');
+    expect(s.swings[0]!.kind).toBe('strike');
+    expect(s.total).toBe(0);
+  });
+
+  it('the pitch number turns over at the windup, like the phones', () => {
+    const s = createState(4);
+    expect(pitchNumber(0)).toBe(1);
+    expect(pitchNumber(windupStart(1) - 1)).toBe(1);
+    expect(pitchNumber(windupStart(1))).toBe(2);
+    expect(pitchNumber(swingCloseAt(s.round, 0) + 1)).toBe(1);
+    expect(pitchNumber(1e9)).toBe(PITCHES);
   });
 });

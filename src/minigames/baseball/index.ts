@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalMarks } from './draw';
 import {
-  HitBook, PITCHES, STEP_MS, adoptOwn, allDecided, arrivalAt, createState, decided, finishAt, parseResult, pitchAt, pressDown,
+  HitBook, PITCHES, STEP_MS, adoptOwn, allDecided, arrivalAt, createState, decided, finishAt, parseResult, pitchAt, pitchNumber, pressDown,
   releaseAt, resultMessage, resultSpec, step, swingCloseAt, teachPitches, windupStart,
 } from './logic';
 
@@ -67,7 +67,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       // What the phone shows of every rival: their ball on this pitch and on the one before (a rival with no ball
       // down yet still has a chip on the rail), so every rival is always listed.
       const rivalMarks = (now: number): RivalMarks[] => {
-        const pk = Math.max(0, pitchAt(now)) + 1;
+        const pk = pitchNumber(now);
         return rivalPlayers.map((player) => ({
           player, cur: hits.hitOn(player.id, pk), prev: pk > 1 ? hits.hitOn(player.id, pk - 1) : null,
           struck: hits.of(player.id).some((h) => h.pitch === pk),
@@ -80,7 +80,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         for (let k = 0; k < PITCHES; k++) {
           if (kit.t < swingCloseAt(s.round, k)) {
             const p = s.round.pitches[k]!;
-            return { k, number: k + 1, type: p.type, flight: p.flight, windupEnd: releaseAt(s.round, k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
+            return { k, number: pitchNumber(kit.t), type: p.type, flight: p.flight, windupEnd: releaseAt(s.round, k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
           }
         }
         return null;

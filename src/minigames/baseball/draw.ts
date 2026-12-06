@@ -13,8 +13,8 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  CURVE_DROP, FENCE_FT, HIT_FLIGHT_MS, PAR_SCORE, PITCHES, TYPE_NAME, arrivalAt, flightFraction, hrOf, isHr, pitchAt, releaseAt,
-  teachPitches, windupStart, wordsOf, WINDUP_MS, SWING_MS, type BaseballState, type Hit, type Round, type Swing,
+  FENCE_FT, HIT_FLIGHT_MS, PAR_SCORE, PITCHES, TYPE_NAME, arrivalAt, flightFraction, hrOf, isHr, pitchAt, releaseAt,
+  swingCloseAt, teachPitches, windupStart, wordsOf, WINDUP_MS, SWING_MS, type BaseballState, type Hit, type Round, type Swing,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -166,10 +166,13 @@ function drawZone(c: C, bright: boolean): void {
 }
 
 // The ball's position and size at a fraction of its flight, from the pitcher's hand to the zone. Size steps 3, 4, 5.
+const CURVE_SWAY = -14;      // art pixels, at the middle of a curve's flight
 export function ballAt(f: number, curve: boolean): { x: number; y: number; size: number } {
-  const x = Math.round(HAND.x + (AIM.x - HAND.x) * f);
-  let y = HAND.y + (AIM.y - HAND.y) * f;
-  if (curve) y -= (CURVE_DROP / 2) * (f < 2 / 3 ? 1 : Math.max(0, 1 - (f - 2 / 3) * 3));
+  // Speed toward the plate (y) is the same for every pitch type and constant over the flight: the flight time already
+  // says how fast the ball is. A curve only bends sideways, smoothly, back to the aim point at the plate.
+  const sway = curve ? CURVE_SWAY * Math.sin(Math.PI * f) : 0;
+  const x = Math.round(HAND.x + (AIM.x - HAND.x) * f + sway);
+  const y = HAND.y + (AIM.y - HAND.y) * f;
   return { x, y: Math.round(y), size: f < 0.4 ? 3 : f < 0.75 ? 4 : 5 };
 }
 
@@ -254,12 +257,16 @@ function prompt(v: PhoneView): { text: string; colour: string } | null {
 // ---------------------------------------------------------------- the hint (T2, T4)
 // The hand taps on the beat of a pitch: in the countdown a ghost pitch runs once a loop, in play the hand times
 // itself to the real pitch that is coming.
+// The marker is the ball: frozen at the left while nothing is thrown (the countdown, the windup, the gap after a pitch),
+// then it runs from the release to the green zone at the moment a home-run touch would land, and on past it.
 function hintClock(v: PhoneView): number {
-  if (v.phase === 'ready') return v.clock % DEMO_LOOP;
-  let k = Math.max(0, pitchAt(v.t));
-  if (v.t >= arrivalAt(v.s.round, k) && k < PITCHES - 1) k++;
+  if (v.phase !== 'playing') return 0;
+  const k = Math.max(0, pitchAt(v.t));
+  const release = releaseAt(v.s.round, k);
   const tap = arrivalAt(v.s.round, k) - SWING_MS; // the touch that would be a home run
-  return (((v.t - tap + 1000) % DEMO_LOOP) + DEMO_LOOP) % DEMO_LOOP;
+  if (v.t < release || v.t >= swingCloseAt(v.s.round, k)) return 0;
+  if (v.t <= tap) return (1000 * (v.t - release)) / (tap - release);
+  return Math.min(2100, 1000 + (v.t - tap));
 }
 
 // ---------------------------------------------------------------- the phone
@@ -298,7 +305,6 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawCharacter(c, BATTER.x, BATTER.y, { character: v.me.character as never, colour: v.me.colour, anim: ba.anim, t: ba.t, prop: 'bat' });
 
   drawRivalArcs(c, v, k);
-  drawKChips(c, v, k);
   drawOwnArc(c, v, k);
 
   // the ball
@@ -334,8 +340,11 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (playing || v.phase === 'over') for (const x of s.swings) if (x && x.resolved) drawWords(c, x, v.now);
   if (v.hint && !wordsUp) {
     // the caption says what to do now; the prompt line below stays out of its way
-    const waiting = playing && k >= 0 && v.t < releaseAt(s.round, k);
-    drawGestureHint(c, 'tap-timing', HINT.x, HINT.y, hintClock(v), undefined, 1);
+    const waiting = !playing || v.t < releaseAt(s.round, k) || v.t >= swingCloseAt(s.round, k);
+    const hc = hintClock(v);
+    drawGestureHint(c, 'tap-timing', HINT.x, HINT.y, hc, undefined, 1);
+    // pitch 1 names the marker once
+    if (playing && k === 0) text(c, 'BALL', HINT.x - 28 + Math.round(Math.min(1, hc / 2100) * 56), HINT.y - 34, { align: 'center', colour: PAL.white, shadow: true });
     text(c, waiting ? 'WAIT FOR THE PITCH' : 'TAP BEFORE THE BOX', 90, 308, { align: 'center', colour: PAL.yellow, shadow: true });
   }
   const pr = prompt(v);
@@ -374,15 +383,21 @@ function drawMap(c: C, v: PhoneView, k: number): void {
   if (v.rivals.length > 0) text(c, 'RIVALS', 6, MAP_Y + 3, { colour: PAL.mist });
 
   // the rail of rivals: a chip each, lit when their ball is down on this pitch
+  // and the result beside it (HR, the feet, or K) from the moment their ball is decided until the next windup
+  const cols = v.rivals.length > 8 ? 3 : 2;
   v.rivals.forEach((r, i) => {
-    const x = 6 + (i % 3) * 10;
-    const y = 44 + Math.floor(i / 3) * 9;
+    const x = 6 + (i % cols) * 23;
+    const y = 44 + Math.floor(i / cols) * 9;
     const ramp = teamRamp(r.player.colour);
     const lit = !!r.cur;
-    const fresh = !!r.cur && v.now - r.cur.at >= 0 && v.now - r.cur.at < 1200; // their ball has just landed
+    const miss = r.miss && v.now >= r.miss.at ? r.miss : null;
+    const res = r.cur && v.now >= r.cur.at ? r.cur : null;
+    const fresh = (!!r.cur && v.now - r.cur.at >= 0 && v.now - r.cur.at < 1200) || (!!miss && v.now - miss.at < 1200); // their ball has just landed
     rect(c, x, y, 9, 8, fresh ? PAL.white : PAL.ink);
     rect(c, x + 1, y + 1, 7, 6, lit ? ramp.mid : ramp.dark);
     text(c, initial(r.player), x + 2, y + 1, { colour: lit ? inkOn(ramp.mid) : PAL.mist });
+    if (res) text(c, isHr(res.feet) ? 'HR' : `${res.feet}`, x + 11, y + 1, { colour: isHr(res.feet) ? PAL.yellow : PAL.white, shadow: true });
+    else if (miss) text(c, 'K', x + 11, y + 1, { colour: PAL.bad, shadow: true });
   });
 
   const now = v.now;
@@ -482,26 +497,6 @@ function drawRivalArcs(c: C, v: PhoneView, k: number): void {
       text(c, str, 90, 146 + tags * 9, { align: 'center', colour: teamRamp(r.player.colour).light, shadow: true });
       tags++;
     }
-  }
-}
-// A rival who struck out on this pitch: a small K chip with their initial in a row under the inset for 1.2 s.
-function drawKChips(c: C, v: PhoneView, k: number): void {
-  if (v.phase !== 'playing' || k < 0) return;
-  let own: Swing | null = null;
-  for (const sw of v.s.swings) if (sw && sw.resolved && sw.resolveAt <= v.now && (!own || sw.resolveAt > own.resolveAt)) own = sw;
-  if (!own || v.now >= windupStart(k + 1)) return;
-  let j = 0;
-  for (const r of v.rivals) {
-    const h = r.miss;
-    if (!h || h.pitch !== k + 1) continue;
-    const age = v.now - Math.max(own.resolveAt, h.at);
-    if (age < 0 || age >= RIVAL_ARC_MS) continue;
-    const x = 4 + j * 14;
-    j++;
-    const ramp = teamRamp(r.player.colour);
-    rect(c, x, MAP_Y + MAP_H + 2, 13, 9, PAL.ink);
-    rect(c, x + 1, MAP_Y + MAP_H + 3, 11, 7, ramp.dark);
-    text(c, `K${initial(r.player)}`, x + 1, MAP_Y + MAP_H + 3, { colour: PAL.white });
   }
 }
 function drawOwnArc(c: C, v: PhoneView, k: number): void {

@@ -157,6 +157,7 @@ export interface Swing {
   angle: number;
   resolveAt: number;     // when the pitch is decided: the bat meets the ball, or the ball passes
   resolved: boolean;
+  late?: boolean;        // a pitch nobody swung at, and a tap came after the ball had passed: TOO LATE, not NO SWING
 }
 
 export interface BaseballState {
@@ -165,6 +166,7 @@ export interface BaseballState {
   steps: number;
   t: number;
   swings: Array<Swing | null>;
+  lateTap: boolean[];       // a press came after pitch k had passed (and before the next windup)
   sent: boolean[];          // the result message for pitch k has gone out (or was adopted from the replay)
   total: number;            // the score of the pitches decided so far
   everSwung: boolean;
@@ -178,6 +180,7 @@ export function createState(seed: number): BaseballState {
   return {
     seed, round: buildRound(seed), steps: 0, t: 0,
     swings: Array<Swing | null>(PITCHES).fill(null),
+    lateTap: Array<boolean>(PITCHES).fill(false),
     sent: Array<boolean>(PITCHES).fill(false),
     total: 0, everSwung: false, inputAt: 0, lastResolved: -1,
   };
@@ -195,7 +198,16 @@ export function pressDown(s: BaseballState, t: number): void {
   if (t < 0) return;
   for (let k = 0; k < PITCHES; k++) {
     if (t + EPS < releaseAt(s.round, k)) return; // in this pitch's windup (or before the first): nothing counts
-    if (t + EPS >= swingCloseAt(s.round, k)) continue;
+    if (t + EPS >= swingCloseAt(s.round, k)) {
+      // After the ball has passed and before the next windup: no swing, but the player did tap (said TOO LATE).
+      // Known limit: a reload in the 120 ms between a tap and its result loses that swing (see the kit input comment).
+      if (!s.swings[k]?.touch && (k === PITCHES - 1 || t < windupStart(k + 1))) {
+        s.lateTap[k] = true;
+        const sw = s.swings[k];
+        if (sw && sw.touch === null) sw.late = true;
+      }
+      continue;
+    }
     if (s.swings[k]) return; // already swung
     const j = judge(t, arrivalAt(s.round, k), k);
     // a hit is decided when the bat meets the ball; a miss when the ball has passed
@@ -222,7 +234,7 @@ export function step(s: BaseballState, dtMs = STEP_MS): BaseballEvent[] {
   const events: BaseballEvent[] = [];
   for (let k = 0; k < PITCHES; k++) {
     if (!s.swings[k] && s.t + EPS >= swingCloseAt(s.round, k)) {
-      s.swings[k] = { touch: null, kind: 'strike', e: null, feet: 0, angle: 0, resolveAt: swingCloseAt(s.round, k), resolved: false };
+      s.swings[k] = { touch: null, kind: 'strike', e: null, feet: 0, angle: 0, resolveAt: swingCloseAt(s.round, k), resolved: false, late: s.lateTap[k] };
     }
     const sw = s.swings[k];
     if (sw && !sw.resolved && s.t + EPS >= sw.resolveAt) {
@@ -310,9 +322,13 @@ export function wordsOf(sw: Swing): Words {
   const grade = gradeOf(e);
   if (sw.kind === 'hr') return { top: 'HOME RUN!', bottom: `${sw.touch === null ? '' : `${grade}, `}${sw.feet} ft`, tone: 'good' };
   if (sw.kind === 'play') return { top: 'IN PLAY', bottom: `${sw.touch === null ? '' : `${grade}, `}${sw.feet} ft`, tone: 'warn' };
-  if (sw.touch === null) return { top: 'STRIKE', bottom: 'NO SWING', tone: 'bad' };
+  if (sw.touch === null) return { top: 'STRIKE', bottom: sw.late ? 'TOO LATE' : 'NO SWING', tone: 'bad' };
   return { top: 'STRIKE', bottom: grade, tone: 'bad' };
 }
+
+// The pitch number (1-based) the phones show on their pips and the stage shows in its header, from the one pitch clock:
+// it turns over at each windup, never at the previous swing window's close.
+export const pitchNumber = (t: number): number => Math.max(0, pitchAt(t)) + 1;
 
 // The first changeup and the first curve of a round (0-based pitch index, -1 for none): the game names these before the
 // release and shows the timing bar, so each type is taught the first time it comes.
