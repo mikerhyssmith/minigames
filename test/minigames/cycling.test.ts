@@ -13,7 +13,7 @@ import {
   SURGE_MISS_FROM, SURGE_MISS_TO, missCost, SURGE_LATE_MS, SURGE_WINDOW_MS, EASE_DRAIN, EASE_WINDOW_MS, HOLD_DRAIN, REFILL, SIT_M, surgeIn, easeIn,
   START_GAP, STEP_MS, TIRED_V, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, stageRow, V_MAX, ZONE_FAR, ZONE_NEAR,
   applyOwnResult, buildPacer, createState, dnfScore, gapNow, gapText, liveScore, projectMs, pacerPosAt, pacerSpeedAt, parseResult, poseCode,
-  BLOWN_V, FLAG_BLOWN, TELL_MS, reachDistance, reachNow, resultMessage, resultSpec, ride, setHolding, step, tellAt,
+  BLOWN_V, BLOWN_MS, BLOW_FROM, FLAG_BLOWN, TELL_MS, reachDistance, reachNow, resultMessage, resultSpec, ride, setHolding, step, tellAt,
   type Core, type CyclingState,
 } from '../../src/minigames/cycling/logic';
 
@@ -491,12 +491,12 @@ describe('skill: 40 seeds', () => {
     expect(median(weak)).toBeGreaterThan(median(strong));
   });
 
-  it('strong is 35.5 to 37.5 s, weak 39.5 to 41.5 s and finishing on 40 of 40 seeds, and par is the weak median to the 100 ms', () => {
+  it('strong is 35.5 to 37.5 s, weak 38.5 to 41.5 s and finishing on 40 of 40 seeds, and par is the weak median to the 100 ms', () => {
     const fin = weak.filter((x) => x <= DURATION_MS).length;
     log(`keirin: strong ${median(strong)} weak ${median(weak)}, weak finishes ${fin}/40, strong ${strong.filter((x) => x <= DURATION_MS).length}/40`);
     expect(median(strong)).toBeGreaterThanOrEqual(35500);
     expect(median(strong)).toBeLessThanOrEqual(37500);
-    expect(median(weak)).toBeGreaterThanOrEqual(39500);
+    expect(median(weak)).toBeGreaterThanOrEqual(38500);
     expect(median(weak)).toBeLessThanOrEqual(41500);
     expect(fin).toBe(40);
     expect(PAR_MS).toBe(Math.round(median(weak) / 100) * 100);
@@ -980,7 +980,12 @@ describe('PROJ and the board are honest', () => {
     expect(statusA(view(own)).text).toBe('GO!');
     own.holding = true;
     own.stamina = 20;
-    expect(statusA(view(own)).text).toBe('GO!'); // fix 6: was EASE OFF: LEGS LOW; after GO nothing else is asked
+    own.holdFrom = 90;
+    expect(statusA(view(own)).text).toBe('GO!'); // fix 11: after GO the line is GO! alone, with one exception...
+    own.stamina = 15;
+    expect(statusA(view(own)).text).toBe('LEGS LOW: EASE OFF'); // ...a hold that began with 30 legs or more and will run dry within 1.5 s
+    own.holdFrom = 10;
+    expect(statusA(view(own)).text).toBe('GO!'); // a sliver's dab never warns (it never blows up)
   });
 
   it('the words: one green (the zone), GO and WAIT on the flag, WAIT FOR GO, the two lessons one line at a time, BEAT PAR off the rival row', () => {
@@ -1237,6 +1242,9 @@ describe('one instruction at a time (the round-3 critic\'s three rides, replayed
             } else if (!go && s.holding && s.stamina < 30) {
               expect(text, where).toBe('LEGS LOW: EASE OFF'); // the warning, on the red WAIT flag
               expect(head, where).toBe('WAIT');
+            } else if (go && s.holding && s.holdFrom >= BLOW_FROM && s.stamina < 1.5 * DRAIN_SPRINT) {
+              expect(text, where).toBe('LEGS LOW: EASE OFF'); // fix 11: the one exception after GO
+              expect(head, where).toBe('SPRINTING!');
             } else {
               expect(text, where).toBe(go ? 'GO!' : 'WAIT FOR GO');
               expect(head, where).toBe(go ? (s.holding ? 'SPRINTING!' : 'GO!') : 'WAIT');
@@ -1290,25 +1298,31 @@ describe('the blow-up (fix 10): legs that run dry under a hold, and a rider who 
     return s;
   };
 
-  it('legs that run dry while holding in act two blow the rider up to BLOWN_V for the rest of the lap, whatever the input', () => {
-    expect(BLOWN_V).toBe(8);
+  it('a hold that began with BLOW_FROM legs and runs dry blows the rider up to BLOWN_V for BLOWN_MS, whatever the input, then back to the 10 m/s floor', () => {
+    expect([BLOW_FROM, BLOWN_V, BLOWN_MS]).toEqual([30, 6, 3000]);
     const s = toActTwo(3);
-    s.stamina = 1;
+    s.stamina = 40;
     s.legs = false;
     s.speed = 12;
-    runSteps(s, 120, true);
-    expect(s.blown).toBe(true);
+    let blownAt = -1;
+    for (let i = 0; i < 600 && blownAt < 0; i++) { setHolding(s, true, s.t); step(s); if (s.blown) blownAt = s.t; }
+    expect(blownAt).toBeGreaterThan(0);
     expect(statusA(view(s)).text).toBe('BLOWN UP: ROLL HOME');
     expect(padWords(s).head).toBe('BLOWN UP');
-    expect(s.speed).toBeCloseTo(BLOWN_V, 5);
     expect((progressMessage(s)[5] as number) & FLAG_BLOWN).toBe(FLAG_BLOWN);
-    runSteps(s, 60, false); // letting go does not help
+    for (const hold of [false, true, false]) {
+      runSteps(s, 55, hold); // 3 x 55 steps is 2.75 s: still inside the spell
+      expect(s.blown).toBe(true);
+    }
     expect(s.speed).toBeCloseTo(BLOWN_V, 5);
-    runSteps(s, 60, true); // nor does holding
-    expect(s.speed).toBeCloseTo(BLOWN_V, 5);
+    runSteps(s, 20, false);
+    expect(s.blown).toBe(false);
+    runSteps(s, 120, false);
+    expect(s.speed).toBeCloseTo(ACT2_FLOOR, 5);
+    expect(s.blown).toBe(false);
   });
 
-  it('a rider with no legs who simply arrives, rides or eases stays at the 10 m/s floor and is never BLOWN UP', () => {
+  it('a rider with no legs who arrives, rides or eases stays at the 10 m/s floor and is never BLOWN UP; nor is a dab with a sliver (the hold began under BLOW_FROM)', () => {
     for (const hold of [true, false]) {
       const s = toActTwo(3);
       s.stamina = 0;
@@ -1316,58 +1330,75 @@ describe('the blow-up (fix 10): legs that run dry under a hold, and a rider who 
       s.speed = 12;
       runSteps(s, 300, hold);
       expect(s.blown, `hold ${hold}`).toBe(false);
-      expect(s.speed, `hold ${hold}`).toBeGreaterThanOrEqual(ACT2_FLOOR - 1e-9);
       expect(s.speed, `hold ${hold}`).toBeLessThan(ACT2_FLOOR + 0.1);
+      expect(s.speed, `hold ${hold}`).toBeGreaterThanOrEqual(ACT2_FLOOR - 1e-9);
     }
-  });
-
-  it('a rider who arrives with a sliver of legs and holds is blown up (the sliver is on the blow-up side of the line); one who arrives with none is not', () => {
     const sliver = toActTwo(5);
-    sliver.stamina = 0.3;
+    sliver.stamina = 5;
     sliver.legs = false;
-    runSteps(sliver, 60, true);
-    expect(sliver.blown).toBe(true);
-    const none = toActTwo(5);
-    none.stamina = 0;
-    none.legs = true;
-    runSteps(none, 60, true);
-    expect(none.blown).toBe(false);
+    runSteps(sliver, 120, true);
+    expect(sliver.blown).toBe(false);
+    expect(sliver.speed).toBeGreaterThanOrEqual(ACT2_FLOOR - 1e-9);
+    const real = toActTwo(5);
+    real.stamina = BLOW_FROM + 5;
+    real.legs = false;
+    runSteps(real, 240, true);
+    expect(real.blown).toBe(true);
   });
 
-  it('LEGS LOW: EASE OFF, with the red WAIT flag, shows at least 1 s before a rider holding from the pull-off runs dry on the red flag, with 30 to 75 legs at the bell', () => {
-    const leads: number[] = [];
-    let onRed = 0;
-    let onGreen = 0;
+  it('a phone reloaded during the spell comes back inside it, with the time left to within 100 ms plus the gap, and then back at the floor', () => {
+    const s = toActTwo(3);
+    s.stamina = 40;
+    s.legs = false;
+    for (let i = 0; i < 600 && !s.blown; i++) { setHolding(s, true, s.t); step(s); }
+    runSteps(s, 30, true);
+    const msg = parseProgress(progressMessage(s))!;
+    const left = s.blownLeft;
+    const fresh = createState(3);
+    catchUp(fresh, msg, s.t + 500);
+    expect(fresh.blown).toBe(true);
+    expect(Math.abs(fresh.blownLeft - (left - 500))).toBeLessThanOrEqual(110);
+    const after = createState(3);
+    catchUp(after, msg, s.t + BLOWN_MS + 500);
+    expect(after.blown).toBe(false);
+    runSteps(after, 120, false);
+    expect(after.speed).toBeCloseTo(ACT2_FLOOR, 5);
+  });
+
+  it('no blow-up ever comes without LEGS LOW at least 1 s before it, on the red flag or the green: every start from 30 to 100 legs, holding from the pull-off or from GO or 2 s early', () => {
+    const leads = { red: [] as number[], green: [] as number[] };
     for (const seed of SEEDS) {
-      for (const legs of [30, 45, 60, 75]) {
-        const s = toActTwo(seed);
-        s.stamina = legs;
-        s.legs = false;
-        let warned = -1;
-        let dry = -1;
-        let dryOnRed = false;
-        for (let i = 0; i < 1500 && !s.finished && dry < 0; i++) {
-          setHolding(s, true, s.t);
-          const go = reachNow(s).go;
-          step(s);
-          if (!s.blown && warned < 0 && statusA(view(s)).text === 'LEGS LOW: EASE OFF') {
-            expect(padWords(s).head, `seed ${seed} legs ${legs}`).toBe('WAIT'); // the red flag, and the words with it
-            warned = s.t;
+      const goAt = goTime(seed);
+      for (const legs of [30, 45, 60, 75, 100]) {
+        for (const off of [null, -2000, 0]) {
+          const s = toActTwo(seed);
+          s.stamina = legs;
+          s.legs = false;
+          const from = off === null ? s.t : goAt + off;
+          let warned = -1;
+          let wasHolding = false;
+          for (let i = 0; i < 1500 && !s.finished; i++) {
+            const hold = s.t >= from;
+            if (hold && !wasHolding) warned = -1; // a new hold: the warning is its own
+            wasHolding = hold;
+            setHolding(s, hold, s.t);
+            const go = reachNow(s).go;
+            step(s);
+            if (!s.blown && warned < 0 && statusA(view(s)).text === 'LEGS LOW: EASE OFF') warned = s.t;
+            if (s.blown) {
+              expect(warned, `seed ${seed} legs ${legs} off ${off}: blew up with no LEGS LOW`).toBeGreaterThan(0);
+              (go ? leads.green : leads.red).push(s.t - warned);
+              expect(s.t - warned, `seed ${seed} legs ${legs} off ${off}`).toBeGreaterThanOrEqual(1000);
+              break;
+            }
           }
-          if (s.blown) { dry = s.t; dryOnRed = !go; }
         }
-        if (dry < 0) continue;
-        if (dryOnRed) {
-          onRed++;
-          expect(warned, `seed ${seed} legs ${legs}: ran dry on the red flag with no warning`).toBeGreaterThan(0);
-          leads.push(dry - warned);
-          expect(dry - warned, `seed ${seed} legs ${legs}`).toBeGreaterThanOrEqual(1000);
-        } else onGreen++;
       }
     }
-    log(`keirin: holding from the pull-off with 30 to 75 legs, ${onRed} rides run dry on the red flag (LEGS LOW first, ${Math.min(...leads)} ms ahead at the least, median ${median(leads)}), ${onGreen} on the green flag (after GO nothing else is asked)`);
-    expect(onRed).toBeGreaterThan(0);
-  });
+    const f = (a: number[]): string => (a.length ? `min ${Math.round(Math.min(...a))} ms, median ${Math.round(median(a))} ms over ${a.length}` : 'none');
+    log(`keirin: warning lead before a blow-up: on red ${f(leads.red)}; on green ${f(leads.green)}`);
+    expect(leads.red.length + leads.green.length).toBeGreaterThan(0);
+  }, 120000);
 
   it('every no-legs rider (never pressing, hold-all, hold until LEGS GONE then ease) and every early launcher finishes inside 44 s on all 40 seeds', () => {
     const kinds: [string, (seed: number) => CyclingState][] = [

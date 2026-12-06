@@ -14,7 +14,7 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  BELL_M, DURATION_MS, LIMIT_MS, LAP_M, LAPS, PAR_MS, RACE_M, ZONE_FAR, ZONE_NEAR, gapNow, pacerPosAt, pedalTime, poseName,
+  BELL_M, BLOW_FROM, DRAIN_SPRINT, DURATION_MS, LIMIT_MS, LAP_M, LAPS, PAR_MS, RACE_M, ZONE_FAR, ZONE_NEAR, gapNow, pacerPosAt, pedalTime, poseName,
   reachNow, tellDir, gapText, surgeIn, easeIn, type CyclingState, type Label,
 } from './logic';
 
@@ -371,7 +371,11 @@ export function statusA(v: PhoneView): { text: string; colour: string } {
   if (s.legs && s.holding) return { text: 'LEGS GONE: EASE OFF', colour: PAL.bad };
   // From the pull-off the one instruction is the flag's: WAIT FOR GO until it turns, GO! after (fix 6, item 4)
   if (s.actTwo) {
-    if (reachNow(s).go) return { text: 'GO!', colour: PAL.yellow };
+    if (reachNow(s).go) {
+      // after GO the line is GO! alone, but for a hold that began with BLOW_FROM legs and is about to run dry (fix 11)
+      if (s.holding && s.holdFrom >= BLOW_FROM && s.stamina < 1.5 * DRAIN_SPRINT) return { text: 'LEGS LOW: EASE OFF', colour: PAL.bad };
+      return { text: 'GO!', colour: PAL.yellow };
+    }
     // holding early with the legs running down: told before they run dry (12.5 a second), over the red flag
     if (s.holding && s.stamina < 30) return { text: 'LEGS LOW: EASE OFF', colour: PAL.bad };
     return { text: 'WAIT FOR GO', colour: PAL.bad };

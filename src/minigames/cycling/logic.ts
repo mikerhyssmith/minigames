@@ -50,7 +50,9 @@ export const DRAIN_SPRINT = 12.5;   // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
 export const TIRED_V = 10;         // ...and a rider on empty bleeds speed down to this, the same floor (fix 9)
 export const FADE = 25;            // m/s^2 of that bleeding
-export const BLOWN_V = 8;          // fix 10: a rider whose legs run dry while holding in act two blows up and rolls at this for the rest of the lap
+export const BLOW_FROM = 30;       // fix 11: only a hold that began with at least this many legs, and ran dry, blows up
+export const BLOWN_V = 6;          // ...and rolls at this (m/s)...
+export const BLOWN_MS = 3000;      // ...for this long, then is back at the floor
 export const PRESS_COST = 2;      // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
 export const LEGS_BACK = 10;       // the legs are back when the bar is above this
 export const POWER_UP = 1000;         // the throttle answers the same step (no easing); speed itself still has inertia
@@ -174,7 +176,9 @@ export interface Core {
   speed: number;     // m/s
   stamina: number;   // 0..100
   legs: boolean;     // the legs are gone (latched until the bar is above LEGS_BACK)
-  blown?: boolean;   // the legs ran dry under a hold in act two: BLOWN_V for the rest of the lap (fix 10)
+  blown?: boolean;   // the legs ran dry under a hold that began with BLOW_FROM legs: BLOWN_V for BLOWN_MS (fix 11)
+  blownLeft?: number; // ms of the spell left (0 or undefined: none)
+  holdFrom?: number; // the legs when the current hold began (-1 or undefined: not holding)
   power: number;     // 0..1: how hard the legs are working now (builds with holding, drops with easing)
 }
 
@@ -186,7 +190,9 @@ export interface CyclingState extends Core {
   holding: boolean;
   actTwo: boolean;
   zone: boolean;           // the front wheel is in the slipstream zone now (always, in act one)
-  blown: boolean;          // the legs ran dry under a hold in act two (fix 10)
+  blown: boolean;          // in the blow-up spell now (fix 11)
+  blownLeft: number;
+  holdFrom: number;
   sit: number;             // cosmetic: metres the rider sits back in the wind (fix 8)
   surgeHeld: number;       // ms held inside the current speed-up's window
   settled: number;         // how many of the pacer's surges have been settled (SHELTERED or IN THE WIND)
@@ -206,7 +212,7 @@ export interface CyclingState extends Core {
 export function createState(seed: number): CyclingState {
   return {
     seed, pacer: buildPacer(seed), step: 0, t: 0, holding: false, actTwo: false, zone: false,
-    pos: 0, speed: PACER_V0, stamina: STAMINA_MAX, legs: false, power: 0, blown: false, sit: 0, surgeHeld: 0, settled: 0, easeCost: 0,
+    pos: 0, speed: PACER_V0, stamina: STAMINA_MAX, legs: false, power: 0, blown: false, blownLeft: 0, holdFrom: -1, sit: 0, surgeHeld: 0, settled: 0, easeCost: 0,
     finished: false, score: null, finishedAt: 0, everPressed: false, inputAt: 0, legsAt: -1e9, labels: [], bellAt: null, lapSaid: false, trail: [],
   };
 }
@@ -238,6 +244,8 @@ export function ride(c: Core, holding: boolean, _m?: unknown): RideResult {
   const want = holding;
   const before = c.stamina;
   const hadLegs = !c.legs; // legs not latched empty: only a rider with legs can run dry under effort
+  if (want) { if (c.holdFrom === undefined || c.holdFrom < 0) c.holdFrom = before; } else c.holdFrom = -1;
+  if (c.blownLeft && c.blownLeft > 0) { c.blownLeft = Math.max(0, c.blownLeft - DT * 1000); if (c.blownLeft === 0) { c.blown = false; c.blownLeft = -1; } } // -1: back to the floor, not yet there
   if (want && c.power === 0 && !c.legs) c.stamina = Math.max(0, c.stamina - PRESS_COST);
   c.power = want ? Math.min(1, c.power + POWER_UP * DT) : Math.max(0, c.power - POWER_DOWN * DT);
   if (want && c.stamina <= 0 && !c.legs) {
@@ -256,13 +264,18 @@ export function ride(c: Core, holding: boolean, _m?: unknown): RideResult {
   const was = c.speed;
   c.speed = Math.max(0, Math.min(V_CLAMP, c.speed + a * DT));
   if (was > ACT2_FLOOR && c.speed < ACT2_FLOOR) c.speed = ACT2_FLOOR; // holding is never slower than easing
-  if (c.blown) c.speed = was > BLOWN_V ? Math.max(BLOWN_V, was - FADE * DT) : BLOWN_V; // falls to BLOWN_V and stays, whatever the input
+  if (c.blown) c.speed = was > BLOWN_V ? Math.max(BLOWN_V, was - FADE * DT) : BLOWN_V; // the spell: falls to BLOWN_V and stays, whatever the input
+  else if (c.blownLeft! < 0) { // after it: back up to the floor, then ordinary riding
+    c.speed = Math.min(ACT2_FLOOR, Math.max(was, c.speed) + ACCEL * DT);
+    if (c.speed >= ACT2_FLOOR) c.blownLeft = 0;
+  }
   c.pos += c.speed * DT;
   c.stamina += (-DRAIN_SPRINT * p + GAIN_EASE * (1 - p)) * DT;
   c.stamina = Math.max(0, Math.min(STAMINA_MAX, c.stamina));
   // the blow-up: the bar ran dry under a hold (it had legs a step ago). Arriving empty, or easing on empty, is not it.
-  if (want && hadLegs && before > 0 && c.stamina <= 0 && !c.blown) {
+  if (want && hadLegs && before > 0 && c.stamina <= 0 && !c.blown && (c.holdFrom ?? 0) >= BLOW_FROM) {
     c.blown = true;
+    c.blownLeft = BLOWN_MS;
     c.legs = true;
     out.blown = true;
     out.legsGone = true;
@@ -477,7 +490,8 @@ export const PROGRESS_TAG = 'p';
 export const PROGRESS_EVERY_MS = 2000;
 export const FLAG_LEGS = 1;
 export const FLAG_ACT_TWO = 2;
-export const FLAG_BLOWN = 16;   // the rider has blown up (fix 10)
+export const FLAG_BLOWN = 16;   // the rider is in the blow-up spell (fix 11: the spell left, in 100 ms, is in the bits from 64 up)
+export const BLOWN_SHIFT = 6;
 export const FLAG_HOLDING = 32; // the rider was holding when it sent this (a rebuild assumes the input held)
 export const FLAG_PRESSED = 8; // this rider has pressed at least once (the stage shows `--` for one who has not, before the bell)
 export interface Progress {
@@ -489,7 +503,7 @@ export interface Progress {
   proj: number;     // the sender's projected finish in 100 ms, 0 for none
 }
 export function progressMessage(s: CyclingState): unknown[] {
-  const flags = (s.legs ? FLAG_LEGS : 0) | (s.actTwo ? FLAG_ACT_TWO : 0) | (s.everPressed ? FLAG_PRESSED : 0) | (s.blown ? FLAG_BLOWN : 0) | (s.holding ? FLAG_HOLDING : 0);
+  const flags = (s.legs ? FLAG_LEGS : 0) | (s.actTwo ? FLAG_ACT_TWO : 0) | (s.everPressed ? FLAG_PRESSED : 0) | (s.blown || s.blownLeft < 0 ? FLAG_BLOWN : 0) | (s.holding ? FLAG_HOLDING : 0) | (s.blown ? Math.min(31, Math.ceil(s.blownLeft / 100)) << BLOWN_SHIFT : 0);
   // the last field is this rider's own projection in 100 ms (0: none), so the stage shows what the phone shows
   const proj = projectOwnMs(s);
   return [PROGRESS_TAG, Math.round(s.t), Math.round(s.pos * 10), Math.round(s.speed * 10), Math.round(s.stamina), flags, proj === null ? 0 : Math.round(proj / 100)];
@@ -517,6 +531,10 @@ export function catchUp(s: CyclingState, p: Progress, toMs: number): CyclingEven
   s.easeCost = 0;
   s.sit = 0;
   s.blown = (p.flags & FLAG_BLOWN) !== 0;
+  const left = (p.flags >> BLOWN_SHIFT) * 100;
+  s.blownLeft = !s.blown ? 0 : left > 0 ? left : -1; // the spell left at the message (the gap ticks it down); a flag with no time left is the climb back to the floor
+  s.blown = s.blownLeft > 0;
+  s.holdFrom = (p.flags & FLAG_HOLDING) !== 0 ? p.stamina : -1;
   // the gap since the last message: the last known input is assumed to have held through it, and no refill is granted
   // across it (a reload cannot gain)
   s.holding = (p.flags & FLAG_HOLDING) !== 0;
@@ -635,7 +653,7 @@ export function stamRate(s: CyclingState): number {
 export function projectOwnMs(s: CyclingState): number | null {
   if (s.finished || !(s.t > 0) || !(s.pos > 0)) return null;
   if (!s.actTwo) return projectBell(s.pacer, s.t, s.pos, s.stamina, stamRate(s));
-  const sim: Core = { pos: s.pos, speed: s.speed, stamina: s.stamina, legs: s.legs, power: s.power, blown: s.blown };
+  const sim: Core = { pos: s.pos, speed: s.speed, stamina: s.stamina, legs: s.legs, power: s.power, blown: s.blown, blownLeft: s.blownLeft, holdFrom: s.holdFrom };
   const n = Math.ceil((LIMIT_MS - s.t) / STEP_MS);
   for (let i = 1; i <= n; i++) {
     const before = sim.pos;

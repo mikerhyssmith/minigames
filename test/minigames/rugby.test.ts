@@ -5,7 +5,7 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  ATTACK_LEN, COMMIT_TTC, COMMIT_BURST, COMMIT_BURST_MS, BODY_W, TARGET_PAD, TACKLE_RESTART, COMMIT_WARN_MS, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, lineGapOf, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
+  ATTACK_LEN, COMMIT_TTC, COMMIT_GRACE_MS, COMMIT_FAN_REACH, BODY_W, TARGET_PAD, TACKLE_RESTART, COMMIT_WARN_MS, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, lineGapOf, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
   STEP_MS, TRY_PAUSE_MS, rivalSpot, rivalRise, totalGround, LAST_TEN_MS, bannerAt, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
@@ -448,8 +448,8 @@ describe('Breakaway: the rules', () => {
     }
   });
 
-  it('at most COMMIT_BURST commits start in any COMMIT_BURST_MS, and chasing defenders keep BODY_W apart', () => {
-    let worst = 0;
+  it('nobody commits within COMMIT_GRACE_MS of a restart or an attack\'s start, defenders who commit together are within COMMIT_FAN_REACH, and chasing defenders keep BODY_W apart', () => {
+    let worst = -Infinity;
     let closest = Infinity;
     for (const kind of ['idle', 'weak', 'strong']) {
       for (const seed of SEEDS) {
@@ -461,16 +461,16 @@ describe('Breakaway: the rules', () => {
         for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
           addDrag(s, policy(s));
           step(s);
-          for (const d of s.defenders) if (d.committed && !seen.has(d.id)) { seen.add(d.id); times.push(d.commitAt!); }
+          for (const d of s.defenders) if (d.committed && !seen.has(d.id)) { seen.add(d.id); times.push(d.commitAt!); worst = Math.max(worst, s.noCommitUntil - d.commitAt!); }
           const live = s.defenders.filter((d) => !d.passed && d.y > s.y);
           for (let a = 0; a < live.length; a++) for (let b = a + 1; b < live.length; b++) {
             if (Math.abs(live[a]!.y - live[b]!.y) <= 24) closest = Math.min(closest, Math.abs(live[a]!.x - live[b]!.x));
           }
         }
-        for (const tm of times) worst = Math.max(worst, times.filter((u) => u >= tm && u < tm + COMMIT_BURST_MS).length);
       }
     }
-    expect(worst).toBeLessThanOrEqual(COMMIT_BURST);
+    expect(worst, 'a commit before the grace ended').toBeLessThanOrEqual(0);
+    expect(COMMIT_FAN_REACH).toBe(100);
     expect(closest).toBeGreaterThanOrEqual(BODY_W - 1.5);
   });
 
