@@ -410,7 +410,7 @@ reach of one thumb.
 **How a round unfolds.** A 1 s push-off from the start gate at go (the
 skier accelerates by itself; holding steers already). 36 gates; the first
 is 600 u below the start. Gates 1 to 4 are wide (140 u gap), gently offset
-and fixed (not seeded), gates 5 to 8 wide too but offset 85 to 95 u, seeded and alternating, so
+and fixed (not seeded), gates 5 to 8 wide too but offset 85 to 89 u (90 would put the gap's edge in the nets), seeded and alternating, so
 skiing straight misses them and momentum is learnt on wide gates (fix 2;
 polish 3: at 65 to 75 u an idle skier still passed them); offsets grow by at most
 10 u a gate from gate 26 to 30; then 120 u gaps (fix 1; 100 as first designed) with seeded offsets that grow; the
@@ -465,9 +465,10 @@ opponent (`'npc'`) at `normal`, dithered, labelled `PAR` in `mist`. Snow is
 flat white with sparse dither; gates are the strongest contrast on screen
 (red and blue poles, the gap shaded).
 
-**Starting numbers.** 45 s, 36 gates, 2 s per miss, par 43 000 ms (fix 2:
-a newcomer who starts each turn 300 ms after passing a gate rides about
-43.5 s with four misses; strong 27.6 s, perfect 23 s). The HOLD boxes go 2 s
+**Starting numbers.** 45 s, 36 gates, 2 s per miss, par 44 000 ms (polish 3,
+the weak median: a newcomer who starts each turn 300 ms after passing a gate
+rides about 44.1 s with five misses; strong 30.4 s, perfect 23 s; idle 64.9 s).
+The stage board passes `minNameChars: 4` so gaps keep their decimals. The HOLD boxes go 2 s
 after go or when the next gate is 200 u away, so they never cover it; the
 pointing `TURN` prompt carries T4 from there: it appears as the skier
 crosses the previous gate (about 550 ms ahead) and is drawn beside the
