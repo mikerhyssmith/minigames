@@ -541,7 +541,8 @@ still costs, but never without warning. No defender commits in the last
 commits start in any 0.3 s. Fixes 10 and 11 (a locked lane, fans committing
 together, a restart grace, standing defenders that tackle, a wider lane) were
 tried and rolled back to fix 8: they cured the ambush tackles the round-4
-critic met but broke the balance, and Breakaway stays parked at this build.
+critic met but broke the balance. Breakaway is in the pool at this build by the
+user's choice, without a critic pass.
 On commit he crouches into `tackleLunge`, his chevron turns red, a red lane
 shows where he dives, and his turn rate drops to 120 degrees a second, so a
 late step away from the lane beats him. The words teach that: the countdown

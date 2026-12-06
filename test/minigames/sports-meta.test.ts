@@ -7,7 +7,7 @@ import { GESTURE_CAPTIONS } from '../../src/minigames/pixel/hand';
 
 const SPORTS = ['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint'];
 // Games that have passed their critic and been unparked (docs/sports.md, "Unparking").
-const UNPARKED = ['curling', 'archery', 'football', 'skiing', 'baseball', 'sprint', 'cycling'];
+const UNPARKED = ['curling', 'archery', 'football', 'skiing', 'baseball', 'sprint', 'cycling', 'rugby'];
 const GESTURES = ['pull-release', 'hold-sides', 'drag', 'tap-spot', 'hold-drag-release', 'tap-timing', 'hold-modulate', 'tap-rhythm'];
 
 describe('the eight sports games', () => {
