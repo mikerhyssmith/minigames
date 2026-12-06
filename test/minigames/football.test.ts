@@ -5,7 +5,7 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  keeperLook, labelFor, ballSize, flightFrame, takerAt, windowOf, gapText, missWord, teachLines, straightShot, initialsFor, takerStart,
+  keeperLook, labelFor, ballSize, flightFrame, takerAt, windowOf, stripParts, missWord, teachLines, straightShot, initialsFor, takerStart,
   DEMO_POINT, FAST_AT, STRAIGHT_NOTE, isHighCentral, runUpRule, waitingX, ruleShot, restLine, countdownLine, WINDUP_FROM, WINDUP_MS, HARD_FROM, LABEL_TOP, LINE_Y, GTOP,
 } from '../../src/minigames/football/draw';
 import {
@@ -595,9 +595,6 @@ describe('the channel', () => {
     expect(st[0]!.result).toMatchObject({ score: 40190, text: '4' });
     expect(st[2]!.place).toBeNull();
     expect(book.get('a')!.score).toBe(40160);
-    expect(gapText(190)).toBe('0.1');
-    expect(gapText(20000)).toBe('2');
-    expect(gapText(5000)).toBe('0.5');
     expect(shotNumberAt(0)).toBe(1);
     expect(shotNumberAt(runStart(6))).toBe(7);
     expect(shotNumberAt(39999)).toBe(12);
@@ -757,5 +754,26 @@ describe('skill', () => {
     expect(Math.max(...savesOf(idle, 1, SEEDS200))).toBeLessThanOrEqual(1);
     // par is a decent newcomer's result: the weak player sits at par, give or take a save
     expect(Math.abs(rows['weak']! - PAR_SCORE / 10000)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('phone strip wording', () => {
+  const row = (id: string, name: string, score: number | null) => ({ id, name, colour: '#e33', character: 'x', score, text: score === null ? '' : String(Math.floor(score / 10000)) });
+  const str = (rows: ReturnType<typeof row>[], max = 28) => stripParts(rows as never, 'me', max).map((p) => p.text).join('');
+  it('says saves when saves differ, never a decimal', () => {
+    expect(str([row('me', 'Me', 40190), row('b', 'Uncle Bob', 30100)])).toBe('1ST  +1 SAVE ON UNCLE BOB');
+    expect(str([row('me', 'Me', 50010), row('b', 'Uncle Bob', 30100)])).toBe('1ST  +2 SAVES ON UNCLE BOB');
+    expect(str([row('me', 'Me', 30100), row('b', 'Uncle Bob', 40010)])).toBe('2ND  -1 SAVE TO UNCLE BOB');
+  });
+  it('says level and the quality gap when saves are level', () => {
+    expect(str([row('me', 'Me', 40190), row('b', 'Bob', 40178)])).toBe('1ST  LEVEL: +12 QUALITY');
+    expect(str([row('me', 'Me', 40178), row('b', 'Bob', 40190)])).toBe('2ND  LEVEL: -12 QUALITY');
+  });
+  it('fits 320 px (28 chars), cutting the name first', () => {
+    for (const name of ['Alexandrina Bartholomew', 'Uncle Bob']) {
+      for (const [a, b] of [[60000, 40000], [40000, 60000], [40190, 40100]]) {
+        expect(str([row('me', 'Me', a!), row('b', name, b!)]).length).toBeLessThanOrEqual(27);
+      }
+    }
   });
 });

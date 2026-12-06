@@ -45,7 +45,9 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     drawWorld(c, t) {
       const all: StageHit[] = [];
       for (const player of ctx.players) for (const h of hits.of(player.id)) if (h.feet > 0) all.push({ ...h, player });
-      drawStageWorld(c, { t, round, hits: all });
+      const results: StageHit[] = [];
+      for (const player of ctx.players) for (const h of hits.of(player.id)) results.push({ ...h, player });
+      drawStageWorld(c, { t, round, hits: all, players: ctx.players, results });
     },
   });
 

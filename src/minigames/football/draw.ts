@@ -4,11 +4,11 @@
 
 import type { MinigamePlayer } from '../types';
 import {
-  ICON, PAL, PX_W, circle, dither, drawCharacter, drawGestureHint, drawProp, handAt, line, panel, rect, shadow, teamRamp, text,
+  CELL_W, ICON, PAL, PX_W, circle, dither, drawCharacter, drawGestureHint, drawProp, handAt, line, panel, rect, shadow, teamRamp, text,
   textWidth,
   type AnimName,
 } from '../pixel';
-import { drawRivalStrip, type RivalRow } from '../kit';
+import { ordinal, rankRows, rivalStripParts, STRIP_H, type RivalRow } from '../kit';
 import {
   BEND_FROM, BODY_REACH, DIVE_BASE_MS, DIVE_SPEED, FIXED_SHOTS, GOAL, KEEPER, PAR_SAVES, PAR_SCORE, SHOTS, SPOT, TAKEOFF_MS, ballAt, crossAt, diveKind, flightMs,
   guideFraction, kickAt, runStart, shadowAt, shotNumberAt, type BookDive, type Dive, type FootballState, type Point, type ShotPlan, type ShotResult,
@@ -37,6 +37,7 @@ export const LABEL_TOP = 224;          // the band under the pitch: the 2x outco
 const SUB_TOP = 246;
 const PIPS_TOP = 277;
 const CHIPS_TOP = 296;
+const COUNTDOWN_LIFT = 14;             // in the countdown the waiting markers stand above the hand that presses the first shot's spot
 const GHOST_LINE = LINE_Y - 14;        // the rivals' keepers stand at the back of the net, behind yours
 // Rivals who have not dived wait as markers spread along the goal line, in join order; one who dives becomes a
 // ghost keeper from his marker's x.
@@ -397,10 +398,33 @@ export interface PhoneView {
 // The window a time falls in: the shot whose run-up has begun most recently (shot 0 before the first).
 export const windowOf = (t: number): number => Math.max(0, Math.min(SHOTS - 1, shotNumberAt(t) - 1));
 
-// How a gap between two totals reads: in saves, to a tenth below one.
-export function gapText(diff: number): string {
-  const v = diff / 10000;
-  return v < 1 ? Math.max(0.1, v).toFixed(1) : String(Math.round(v));
+// The phone's strip: never a fraction of a save. Saves differ: the lead in whole saves ("+1 SAVE ON BOB",
+// "-2 SAVES TO BOB"); level on saves: say so, with the quality gap in whole points ("LEVEL: +12 QUALITY").
+// Anything else (alone, no scores yet, tied, you unscored) is the kit's own wording.
+export interface StripPart { text: string; kind: 'place' | 'name' | 'text' | 'dim'; colour?: string }
+const savesWord = (n: number): string => `${n} ${n === 1 ? 'SAVE' : 'SAVES'}`;
+export function stripParts(rows: RivalRow[], meId: string, maxChars: number): StripPart[] {
+  const ranked = rankRows(rows, 'higher-wins');
+  const me = ranked.find((r) => r.id === meId);
+  const scored = ranked.filter((r) => r.score !== null);
+  const other = me && me.score !== null ? (me.place === 1 ? scored.find((r) => r.id !== meId) : scored[0]) : undefined;
+  const diff = other && me ? (me.score ?? 0) - (other.score ?? 0) : 0;
+  if (scored.length < 2 || !me || me.score === null || !other || diff === 0) return rivalStripParts(rows, meId, { direction: 'higher-wins', par: PAR_SCORE, parText: `${PAR_SAVES} SAVES`, maxChars });
+  const ahead = diff > 0;
+  const hi = ahead ? me.score : other.score!;
+  const lo = ahead ? other.score! : me.score;
+  const dSaves = Math.floor(hi / 10000) - Math.floor(lo / 10000);
+  const sign = ahead ? '+' : '-';
+  const parts: StripPart[] = [{ text: ordinal(me.place ?? 1).toUpperCase(), kind: 'place' }];
+  if (dSaves === 0) {
+    parts.push({ text: `  LEVEL: ${sign}${Math.abs(diff)} QUALITY`, kind: 'dim' });
+  } else {
+    parts.push({ text: `  ${sign}${savesWord(dSaves)} ${ahead ? 'ON' : 'TO'} `, kind: 'dim' }, { text: other.name.toUpperCase(), kind: 'name', colour: other.colour });
+    const fixed = parts[0]!.text.length + parts[1]!.text.length;
+    const nm = parts[2]!;
+    nm.text = nm.text.slice(0, Math.max(2, maxChars - 1 - fixed)); // one cell of air at the panel edge
+  }
+  return parts;
 }
 
 const PIP_W = 13;
@@ -501,18 +525,20 @@ export function drawPhone(c: C, v: PhoneView): void {
   const X = crossAt(k);
   for (const r of v.rivals) {
     const dv = r.dive && !demo ? r.dive : null;
-    if (!dv) marker(c, px(r.homeX), LINE_Y - 3, r.player.colour); // waiting
+    if (!dv) marker(c, px(r.homeX), LINE_Y - 3 - (demo ? COUNTDOWN_LIFT : 0), r.player.colour); // waiting (lifted clear of the demonstration hand)
     else if (!(r.asFigure && now < X) && now < X + 1000) marker(c, px(clamp(dv.x, GOAL.l, GOAL.r)), LINE_Y - 3, r.player.colour);
   }
   // a rival who dives becomes a ghost keeper from his marker, and dives to his point
-  for (const r of v.rivals) {
-    if (!r.asFigure || !r.dive || demo || now >= X) continue;
-    const home = { x: r.homeX, y: KEEPER.y - 28 };
+  const figs = v.rivals.filter((r) => r.asFigure && r.dive && !demo && now < X);
+  for (const { r, ox, oy } of spreadGhosts(figs).reverse()) {
+    const dv = { ...r.dive!, x: r.dive!.x + ox, y: r.dive!.y + oy };
+    const home = { x: r.homeX + ox, y: KEEPER.y - 28 + oy };
+    const line = GHOST_LINE + px(oy);
     const look = keeperLook({
-      dive: r.dive, k, result: null, now, home, scale: 0.5, origin: { x: 0, y: 0 }, lineY: GHOST_LINE, view: 'back',
+      dive: dv, k, result: null, now, home, scale: 0.5, origin: { x: 0, y: 0 }, lineY: line, view: 'back',
       character: r.player.character as CharacterId,
     });
-    drawKeeper(c, look, r.player, { ghost: true, view: 'back', line: GHOST_LINE });
+    drawKeeper(c, look, r.player, { ghost: true, view: 'back', line });
   }
 
   // your keeper (and where he was sent; on a miss, where the ball really went, until the next run-up)
@@ -562,8 +588,35 @@ export function drawPhone(c: C, v: PhoneView): void {
   text(c, 'PENALTY SAVE', 4, 2, { colour: PAL.mist });
   const saves = `${s.saves} ${s.saves === 1 ? 'SAVE' : 'SAVES'}`;
   text(c, saves, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
-  drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'higher-wins', par: PAR_SCORE, parText: `${PAR_SAVES} SAVES`, gapText, w: 172 });
+  drawStrip(c, 4, 10, 172, v.rows, v.me.id);
   text(c, `SHOT ${shotNumberAt(now)} OF ${SHOTS}`, 4, 23, { colour: PAL.white });
+}
+
+// Ghosts who dive to (nearly) the same spot would pile into one blob: by join order the first stays on the spot,
+// the rest step aside in x (4 px each way) and back in depth (2 px each), so every rival shows. Returned
+// front first (join order); the caller draws it reversed, deepest first, so nobody hides the front one.
+export function spreadGhosts(figs: RivalView[]): Array<{ r: RivalView; ox: number; oy: number }> {
+  const seen: Array<{ x: number; y: number; n: number }> = [];
+  return figs.map((r) => {
+    const d = r.dive!;
+    let g = seen.find((q) => Math.abs(q.x - d.x) < 16 && Math.abs(q.y - d.y) < 16);
+    if (!g) seen.push((g = { x: d.x, y: d.y, n: 0 }));
+    const n = g.n++;
+    const side = n % 2 === 1 ? 1 : -1;
+    return { r, ox: n === 0 ? 0 : side * Math.ceil(n / 2) * 8, oy: -n * 4 };
+  });
+}
+
+export function drawStrip(c: C, x: number, y: number, w: number, rows: RivalRow[], meId: string): void {
+  const parts = stripParts(rows, meId, Math.floor((w - 4 + 1) / CELL_W));
+  panel(c, x, y, w, STRIP_H);
+  const total = parts.reduce((n, p) => n + p.text.length, 0);
+  let tx = Math.round(x + (w - (total * CELL_W - 1)) / 2);
+  for (const p of parts) {
+    const colour = p.kind === 'name' ? teamRamp(p.colour ?? PAL.white).mid : p.kind === 'place' ? (p.text === '1ST' ? PAL.yellow : PAL.white) : p.kind === 'text' ? PAL.white : PAL.mist;
+    text(c, p.text, tx, y + 2, { colour });
+    tx += p.text.length * CELL_W;
+  }
 }
 
 function drawKeeperAndTarget(c: C, look: Look, v: PhoneView, mine: Dive | null, now: number, k: number, result: ShotResult | null): void {

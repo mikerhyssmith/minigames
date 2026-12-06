@@ -7,7 +7,7 @@ import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalMarks } from './draw';
 import {
   HitBook, PITCHES, STEP_MS, adoptOwn, allDecided, arrivalAt, createState, decided, finishAt, parseResult, pitchAt, pressDown,
-  releaseAt, resultMessage, resultSpec, step, swingCloseAt, windupStart,
+  releaseAt, resultMessage, resultSpec, step, swingCloseAt, teachPitches, windupStart,
 } from './logic';
 
 declare global {
@@ -23,6 +23,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     ctx,
     (kit) => {
       const s = createState(ctx.seed);
+      const teach = teachPitches(s.round);
       const book = new ResultBook(ctx.players, resultSpec);
       const hits = new HitBook();
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
@@ -70,6 +71,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         return rivalPlayers.map((player) => ({
           player, cur: hits.hitOn(player.id, pk), prev: pk > 1 ? hits.hitOn(player.id, pk - 1) : null,
           struck: hits.of(player.id).some((h) => h.pitch === pk),
+          miss: hits.of(player.id).find((h) => h.pitch === pk && h.feet <= 0) ?? null,
         }));
       };
 
@@ -114,7 +116,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const lastTouch = Math.max(-1, ...s.swings.map((x) => x?.touch ?? -1));
           const lastNone = Math.max(-1, ...s.swings.map((x) => (x && x.touch === null && x.resolved ? x.resolveAt : -1)));
           // the hint stays until the first swing, and comes back if a pitch has passed with no swing since
-          const hint = f.phase === 'ready' || (f.phase === 'playing' && (pitchAt(now) <= 2 || !s.everSwung || lastNone > lastTouch));
+          const hint = f.phase === 'ready' || (f.phase === 'playing' && (pitchAt(now) <= 2 || pitchAt(now) === teach.changeup || pitchAt(now) === teach.curve || !s.everSwung || lastNone > lastTouch));
           drawPhone(c, { s, t: f.t, now, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalMarks(now), hint });
         },
 

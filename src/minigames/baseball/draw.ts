@@ -14,7 +14,7 @@ import {
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   CURVE_DROP, FENCE_FT, HIT_FLIGHT_MS, PAR_SCORE, PITCHES, TYPE_NAME, arrivalAt, flightFraction, hrOf, isHr, pitchAt, releaseAt,
-  windupStart, wordsOf, WINDUP_MS, SWING_MS, type BaseballState, type Hit, type Round, type Swing,
+  teachPitches, windupStart, wordsOf, WINDUP_MS, SWING_MS, type BaseballState, type Hit, type Round, type Swing,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -111,6 +111,7 @@ export interface RivalMarks {
   cur: Hit | null;    // their ball on this pitch (feet > 0), if heard
   prev: Hit | null;   // and on the one before
   struck: boolean;    // they have a result for this pitch (a strike or a hit)
+  miss: Hit | null;   // their strike on this pitch, if heard
 }
 
 export interface PhoneView {
@@ -146,8 +147,14 @@ function drawScene(c: C, late: boolean): void {
 }
 
 // The strike zone, faint: dotted corners, nothing that crosses the ball's last pixels.
-function drawZone(c: C): void {
+function drawZone(c: C, bright: boolean): void {
   const { x, y, w, h } = ZONE;
+  if (bright) {
+    rect(c, x - 1, y - 1, w + 2, 1, PAL.yellow);
+    rect(c, x - 1, y + h, w + 2, 1, PAL.yellow);
+    rect(c, x - 1, y - 1, 1, h + 2, PAL.yellow);
+    rect(c, x + w, y - 1, 1, h + 2, PAL.yellow);
+  }
   for (let i = 0; i < w; i += 2) {
     rect(c, x + i, y, 1, 1, PAL.mist);
     rect(c, x + i, y + h - 1, 1, 1, PAL.mist);
@@ -239,7 +246,7 @@ function prompt(v: PhoneView): { text: string; colour: string } | null {
   if (k < 0) return { text: `FIRST PITCH IN ${Math.max(1, Math.ceil((windupStart(0) - t) / 1000))}`, colour: PAL.mist };
   if (t < releaseAt(s.round, k)) return { text: 'WAIT FOR THE PITCH', colour: PAL.mist };
   const sw = s.swings[k];
-  if (!sw && t < arrivalAt(s.round, k)) return { text: 'TAP JUST BEFORE IT ARRIVES', colour: PAL.yellow };
+  if (!sw && t < arrivalAt(s.round, k)) return { text: 'TAP BEFORE THE BOX', colour: PAL.yellow };
   if (k >= PITCHES - 1) return { text: sw?.resolved ? 'ALL PITCHES DONE' : '', colour: PAL.mist };
   return { text: `NEXT PITCH IN ${Math.max(1, Math.ceil((windupStart(k + 1) - t) / 1000))}`, colour: PAL.mist };
 }
@@ -273,11 +280,16 @@ export function drawPhone(c: C, v: PhoneView): void {
     text(c, TYPE_NAME[s.round.pitches[k]!.type], 90, 135, { align: 'center', colour: PAL.yellow, shadow: true });
   }
 
+  // the first changeup and the first curve are named before the release (every other pitch only after it)
+  const tp = teachPitches(s.round);
+  const teach = playing && k >= 0 && v.t < releaseAt(s.round, k) ? (k === tp.changeup ? 'CHANGEUP: WAIT FOR IT' : k === tp.curve ? 'CURVEBALL: A BIT LATER' : null) : null;
+  if (teach) text(c, teach, 90, 135, { align: 'center', colour: PAL.yellow, shadow: true });
   if (playing && (k === 6 || k === 9) && v.t < releaseAt(s.round, k)) {
-    text(c, k === 6 ? 'MORE SLOW ONES NOW' : 'LAST THREE: TIGHTER', 90, 135, { align: 'center', colour: PAL.yellow, shadow: true });
+    text(c, k === 6 ? 'MORE SLOW ONES NOW' : 'LAST THREE: TIGHTER', 90, teach ? 145 : 135, { align: 'center', colour: PAL.yellow, shadow: true });
   }
 
-  drawZone(c);
+  const arrive = playing && k >= 0 ? arrivalAt(s.round, k) : 0;
+  drawZone(c, playing && k >= 0 && k <= 2 && v.t >= arrive - 150 && v.t <= arrive);
   // the catcher behind the plate, then the batter beside it
   shadow(c, CATCHER.x, CATCHER.y + 1, 14);
   drawCharacter(c, CATCHER.x, CATCHER.y, { character: 'npc', colour: PAL.charcoal, anim: 'catcherCrouch', t: v.clock, view: 'back' });
@@ -286,6 +298,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   drawCharacter(c, BATTER.x, BATTER.y, { character: v.me.character as never, colour: v.me.colour, anim: ba.anim, t: ba.t, prop: 'bat' });
 
   drawRivalArcs(c, v, k);
+  drawKChips(c, v, k);
   drawOwnArc(c, v, k);
 
   // the ball
@@ -305,9 +318,10 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // the HUD and the rival strip
   rect(c, 0, 0, PX_W, 31, PAL.night);
-  text(c, 'HR DERBY', 4, 2, { colour: PAL.mist });
-  text(c, `PAR ${PAR_SCORE / 10000}`, 58, 2, { colour: PAL.yellow });
-  text(c, `HR ${hrOf(s.total)}  ${s.total % 10000} ft`, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
+  // the title is on the card, so while playing the line is just par, home runs and feet
+  if (v.phase === 'ready') text(c, 'HR DERBY', 4, 2, { colour: PAL.mist });
+  text(c, `PAR ${PAR_SCORE / 10000}`, v.phase === 'ready' ? 58 : 4, 2, { colour: PAL.yellow });
+  text(c, `HR ${hrOf(s.total)}  ${s.total % 10000} ft`, 172, 2, { align: 'right', colour: PAL.yellow, shadow: true });
   drawRivalStrip(c, 4, 10, v.rows, v.me.id, {
     direction: 'higher-wins', par: PAR_SCORE, parText: `${PAR_SCORE / 10000} HR`,
     gapText: (d) => (d >= 10000 ? `${Math.floor(d / 10000)} HR` : `${Math.round(d)} FT`), w: 172,
@@ -322,7 +336,7 @@ export function drawPhone(c: C, v: PhoneView): void {
     // the caption says what to do now; the prompt line below stays out of its way
     const waiting = playing && k >= 0 && v.t < releaseAt(s.round, k);
     drawGestureHint(c, 'tap-timing', HINT.x, HINT.y, hintClock(v), undefined, 1);
-    text(c, waiting ? 'WAIT FOR THE PITCH' : 'TAP JUST BEFORE IT ARRIVES', 90, 308, { align: 'center', colour: PAL.yellow, shadow: true });
+    text(c, waiting ? 'WAIT FOR THE PITCH' : 'TAP BEFORE THE BOX', 90, 308, { align: 'center', colour: PAL.yellow, shadow: true });
   }
   const pr = prompt(v);
   if (pr && pr.text && !(v.hint && !wordsUp)) text(c, pr.text, 90, 312, { align: 'center', colour: pr.colour, shadow: true });
@@ -370,7 +384,7 @@ function drawMap(c: C, v: PhoneView, k: number): void {
   });
 
   const now = v.now;
-  const labels: Array<{ x: number; y: number; str: string; colour: string; angle: number }> = [];
+  const labels: Array<{ x: number; y: number; str: string; colour: string; angle: number; hr: boolean }> = [];
   // earlier pitch's balls: dithered, so this pitch's read first
   for (const r of v.rivals) if (r.prev) {
     const p = spot(m, r.prev.feet, r.prev.angle);
@@ -388,7 +402,7 @@ function drawMap(c: C, v: PhoneView, k: number): void {
     else {
       const p = spot(m, r.cur.feet, r.cur.angle);
       drawMark(c, p.x, p.y, r.player.colour, 'rival');
-      if (isHr(r.cur.feet)) labels.push({ x: p.x, y: p.y, str: initial(r.player), colour: teamRamp(r.player.colour).light, angle: r.cur.angle });
+      labels.push({ x: p.x, y: p.y, str: initial(r.player), colour: teamRamp(r.player.colour).light, angle: r.cur.angle, hr: isHr(r.cur.feet) });
     }
   }
   const mine = k >= 0 ? s.swings[k] : null;
@@ -398,27 +412,38 @@ function drawMap(c: C, v: PhoneView, k: number): void {
     else if (age >= HIT_FLIGHT_MS || mine.resolved && v.phase === 'over') {
       const p = spot(m, mine.feet, mine.angle);
       drawMark(c, p.x, p.y, v.me.colour, 'me');
-      if (isHr(mine.feet)) labels.push({ x: p.x, y: p.y, str: 'YOU', colour: PAL.white, angle: mine.angle });
+      if (isHr(mine.feet)) labels.push({ x: p.x, y: p.y, str: 'YOU', colour: PAL.white, angle: mine.angle, hr: true });
     }
   }
   // home-run initials outside the fence line, spread by angle; a later one steps up a row when two would touch, and
   // is left out when no row is free (the mark itself is on the map either way)
   const boxes: Array<{ x: number; y: number; w: number }> = [];
-  for (const l of labels.reverse()) {
+  const place = (l: (typeof labels)[number], x: number, y: number, up: boolean): void => {
     const w = textWidth(l.str);
-    const f = spot(m, FENCE_FT, l.angle);
-    const x = clamp(f.x - Math.floor(w / 2), MAP_X + 3, MAP_X + MAP_W - 3 - w);
-    let y = f.y - 12;
-    while (y >= MAP_Y + 3 && boxes.some((b) => x < b.x + b.w + 1 && b.x < x + w + 1 && Math.abs(b.y - y) < 8)) y -= 8;
-    if (y < MAP_Y + 3) continue;
+    while (y >= MAP_Y + 3 && boxes.some((b) => x < b.x + b.w + 1 && b.x < x + w + 1 && Math.abs(b.y - y) < 8)) {
+      if (!up) return;
+      y -= 8;
+    }
+    if (y < MAP_Y + 3) return;
     boxes.push({ x, y, w });
     text(c, l.str, x, y, { colour: l.colour, shadow: true });
+  };
+  for (const l of labels.filter((x) => x.hr).reverse()) {
+    const w = textWidth(l.str);
+    const f = spot(m, FENCE_FT, l.angle);
+    place(l, clamp(f.x - Math.floor(w / 2), MAP_X + 3, MAP_X + MAP_W - 3 - w), f.y - 12, true);
+  }
+  // a ball in play keeps its initial beside its mark until the next windup (skipped where it would sit on another)
+  for (const l of labels.filter((x) => !x.hr)) {
+    const w = textWidth(l.str);
+    place(l, clamp(l.x + 4, MAP_X + 3, MAP_X + MAP_W - 3 - w), l.y - 3, false);
   }
 }
 
 // The balls rivals hit on the pitch that has just been decided for me, flown up my field behind my own ball, and
 // a tag for each rival home run. Everything is over before the next windup.
-const ARC_MS = 600;
+const ARC_MS = 600;       // my own ball
+const RIVAL_ARC_MS = 1200; // theirs, as dithered dots behind mine
 const TAG_MS = 1000;
 function arcAt(feet: number, angle: number, g: number): { x: number; y: number; size: number } {
   const x = 90 + Math.sin(deg(angle)) * feet * 0.13 * g;
@@ -437,10 +462,10 @@ function drawRivalArcs(c: C, v: PhoneView, k: number): void {
     if (!h || h.feet <= 0 || h.pitch !== k + 1) continue;
     const start = Math.max(own.resolveAt, h.at);
     const age = v.now - start;
-    if (age >= 0 && age < ARC_MS && shown < 6) {
+    if (age >= 0 && age < RIVAL_ARC_MS && shown < 6) {
       shown++;
       const ramp = teamRamp(r.player.colour);
-      const g = age / ARC_MS;
+      const g = age / RIVAL_ARC_MS;
       for (let i = 1; i <= 6; i++) {
         const p = arcAt(h.feet, h.angle, Math.max(0, g - i * 0.05));
         if (i % 2 === 0) rect(c, p.x, p.y, 1, 1, ramp.light);
@@ -454,6 +479,26 @@ function drawRivalArcs(c: C, v: PhoneView, k: number): void {
       text(c, str, 90, 146 + tags * 9, { align: 'center', colour: teamRamp(r.player.colour).light, shadow: true });
       tags++;
     }
+  }
+}
+// A rival who struck out on this pitch: a small K chip with their initial in a row under the inset for 1.2 s.
+function drawKChips(c: C, v: PhoneView, k: number): void {
+  if (v.phase !== 'playing' || k < 0) return;
+  let own: Swing | null = null;
+  for (const sw of v.s.swings) if (sw && sw.resolved && sw.resolveAt <= v.now && (!own || sw.resolveAt > own.resolveAt)) own = sw;
+  if (!own || v.now >= windupStart(k + 1)) return;
+  let j = 0;
+  for (const r of v.rivals) {
+    const h = r.miss;
+    if (!h || h.pitch !== k + 1) continue;
+    const age = v.now - Math.max(own.resolveAt, h.at);
+    if (age < 0 || age >= RIVAL_ARC_MS) continue;
+    const x = 4 + j * 14;
+    j++;
+    const ramp = teamRamp(r.player.colour);
+    rect(c, x, MAP_Y + MAP_H + 2, 13, 9, PAL.ink);
+    rect(c, x + 1, MAP_Y + MAP_H + 3, 11, 7, ramp.dark);
+    text(c, `K${initial(r.player)}`, x + 1, MAP_Y + MAP_H + 3, { colour: PAL.white });
   }
 }
 function drawOwnArc(c: C, v: PhoneView, k: number): void {
@@ -478,6 +523,29 @@ export interface StageView {
   t: number;
   round: Round;
   hits: StageHit[];              // every ball in play heard of, any pitch
+  players: MinigamePlayer[];
+  results: StageHit[];           // every result heard of, strikes (feet 0) included
+}
+
+// Every player on the stage on every pitch: their initial in a ring around home plate in the batter's colour, a K for
+// a strike, and a dim chip until the pitch is decided for them. Six on the inner arc, the rest on an outer one.
+function drawPlateRing(c: C, v: StageView, pitch: number): void {
+  const m = STAGE_MAP;
+  const n = v.players.length;
+  v.players.forEach((p, i) => {
+    const inner = i < 6;
+    const count = inner ? Math.min(6, n) : n - 6;
+    const idx = inner ? i : i - 6;
+    const a = count <= 1 ? 0 : -75 + (150 * idx) / (count - 1);
+    const r = inner ? 17 : 31;
+    const x = Math.round(m.cx + Math.sin(deg(a)) * r) - 4;
+    const y = Math.round(m.cy - Math.cos(deg(a)) * r) - 6;
+    const res = v.results.find((h) => h.player.id === p.id && h.pitch === pitch);
+    const ramp = teamRamp(p.colour);
+    rect(c, x, y, 8, 10, PAL.ink);
+    rect(c, x + 1, y + 1, 6, 8, res ? ramp.mid : ramp.dark);
+    text(c, res && res.feet <= 0 ? 'K' : initial(p), x + 1, y + 2, { colour: res ? inkOn(ramp.mid) : PAL.mist });
+  });
 }
 
 export function drawStageWorld(c: C, v: StageView): void {
@@ -525,6 +593,7 @@ export function drawStageWorld(c: C, v: StageView): void {
       if (isHr(hit.feet)) calls.push(hit);
     }
   }
+  drawPlateRing(c, v, pitch);
   // at most three home-run callouts at once, the newest first; the rest are marks only
   calls.sort((a, b) => b.at - a.at);
   const shown = calls.slice(0, 3);

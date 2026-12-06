@@ -295,16 +295,29 @@ export interface Words {
   tone: Tone;
 }
 
-// What a decided pitch says where it happened: HOME RUN! over LATE, 404 ft, IN PLAY over EARLY, 309 ft (PERFECT under
-// 10 ms), STRIKE over EARLY, LATE or NO SWING.
+// What a decided pitch says where it happened: HOME RUN! over A BIT LATE, 404 ft, IN PLAY over EARLY, 309 ft, STRIKE over
+// WAY EARLY. The grade is the timing error: PERFECT under 10 ms, A BIT up to 60 ms, plain up to 100 ms, WAY beyond.
 export const PERFECT_MS = 10;
+export const A_BIT_MS = 60;
+export function gradeOf(e: number): string {
+  const a = Math.abs(e);
+  if (a < PERFECT_MS) return 'PERFECT';
+  const side = e < 0 ? 'EARLY' : 'LATE';
+  return a <= A_BIT_MS ? `A BIT ${side}` : a <= PLAY_WINDOW_MS ? side : `WAY ${side}`;
+}
 export function wordsOf(sw: Swing): Words {
   const e = sw.e ?? 0;
-  const side = Math.abs(e) < PERFECT_MS ? 'PERFECT' : e < 0 ? 'EARLY' : 'LATE';
-  if (sw.kind === 'hr') return { top: 'HOME RUN!', bottom: `${sw.touch === null ? '' : `${side}, `}${sw.feet} ft`, tone: 'good' };
-  if (sw.kind === 'play') return { top: 'IN PLAY', bottom: `${sw.touch === null ? '' : `${side}, `}${sw.feet} ft`, tone: 'warn' };
+  const grade = gradeOf(e);
+  if (sw.kind === 'hr') return { top: 'HOME RUN!', bottom: `${sw.touch === null ? '' : `${grade}, `}${sw.feet} ft`, tone: 'good' };
+  if (sw.kind === 'play') return { top: 'IN PLAY', bottom: `${sw.touch === null ? '' : `${grade}, `}${sw.feet} ft`, tone: 'warn' };
   if (sw.touch === null) return { top: 'STRIKE', bottom: 'NO SWING', tone: 'bad' };
-  return { top: 'STRIKE', bottom: e < 0 ? 'EARLY' : 'LATE', tone: 'bad' };
+  return { top: 'STRIKE', bottom: grade, tone: 'bad' };
+}
+
+// The first changeup and the first curve of a round (0-based pitch index, -1 for none): the game names these before the
+// release and shows the timing bar, so each type is taught the first time it comes.
+export function teachPitches(round: Round): { changeup: number; curve: number } {
+  return { changeup: round.pitches.findIndex((p) => p.type === 'changeup'), curve: round.pitches.findIndex((p) => p.type === 'curve') };
 }
 
 // ---------------------------------------------------------------- what everyone has hit (pictures only)

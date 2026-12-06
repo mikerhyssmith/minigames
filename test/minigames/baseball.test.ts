@@ -5,7 +5,7 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  CATCH_MS, CURVE_FLIGHT, HR_WINDOW_LATE_MS, WINDUP_MAX_MS, WINDUP_MIN_MS, hrWindow, CHANGEUP_FLIGHT, FIRST_WINDUP_MS, HR_WINDOW_MS, HitBook, PAR_SCORE, PITCHES, PITCH_GAP_MS, PLAY_WINDOW_MS,
+  CATCH_MS, CURVE_FLIGHT, gradeOf, teachPitches, HR_WINDOW_LATE_MS, WINDUP_MAX_MS, WINDUP_MIN_MS, hrWindow, CHANGEUP_FLIGHT, FIRST_WINDUP_MS, HR_WINDOW_MS, HitBook, PAR_SCORE, PITCHES, PITCH_GAP_MS, PLAY_WINDOW_MS,
   STEP_MS, SWING_MS, WINDUP_MS, adoptOwn, allDecided, arrivalAt, buildRound, createState, fastballFlight, feetOf, finishAt, flightFraction, hrOf,
   judge, parseResult, pitchAt, pressDown, releaseAt, resultMessage, resultSpec, scoreOf, step, swingCloseAt, windupStart, wordsOf,
   type BaseballState,
@@ -232,15 +232,44 @@ describe('baseball judging', () => {
     };
     expect(wordsOf(swing(0))).toEqual({ top: 'HOME RUN!', bottom: 'PERFECT, 470 ft', tone: 'good' });
     expect(wordsOf(swing(9))).toMatchObject({ bottom: expect.stringMatching(/^PERFECT, /) });
-    expect(wordsOf(swing(20))).toEqual({ top: 'HOME RUN!', bottom: 'LATE, 430 ft', tone: 'good' });
-    expect(wordsOf(swing(-25))).toEqual({ top: 'HOME RUN!', bottom: 'EARLY, 420 ft', tone: 'good' });
-    expect(wordsOf(swing(-50))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^EARLY, \d+ ft$/) });
-    expect(wordsOf(swing(60))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^LATE, \d+ ft$/) });
-    expect(wordsOf(swing(-300))).toEqual({ top: 'STRIKE', bottom: 'EARLY', tone: 'bad' });
-    expect(wordsOf(swing(150))).toEqual({ top: 'STRIKE', bottom: 'LATE', tone: 'bad' });
+    expect(wordsOf(swing(20))).toEqual({ top: 'HOME RUN!', bottom: 'A BIT LATE, 430 ft', tone: 'good' });
+    expect(wordsOf(swing(-25))).toEqual({ top: 'HOME RUN!', bottom: 'A BIT EARLY, 420 ft', tone: 'good' });
+    expect(wordsOf(swing(-50))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^A BIT EARLY, \d+ ft$/) });
+    expect(wordsOf(swing(60))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^A BIT LATE, \d+ ft$/) });
+    expect(wordsOf(swing(80))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^LATE, \d+ ft$/) });
+    expect(wordsOf(swing(-90))).toMatchObject({ top: 'IN PLAY', bottom: expect.stringMatching(/^EARLY, \d+ ft$/) });
+    expect(wordsOf(swing(-300))).toEqual({ top: 'STRIKE', bottom: 'WAY EARLY', tone: 'bad' });
+    expect(wordsOf(swing(150))).toEqual({ top: 'STRIKE', bottom: 'WAY LATE', tone: 'bad' });
     const none = createState(2);
     run(none, 5000, []);
     expect(wordsOf(none.swings[0]!)).toEqual({ top: 'STRIKE', bottom: 'NO SWING', tone: 'bad' });
+  });
+});
+
+describe('baseball teaching', () => {
+  it('grades the timing error: perfect under 10 ms, a bit up to 60, plain up to 100, way beyond', () => {
+    expect(gradeOf(0)).toBe('PERFECT');
+    expect(gradeOf(-9.9)).toBe('PERFECT');
+    expect(gradeOf(10)).toBe('A BIT LATE');
+    expect(gradeOf(-60)).toBe('A BIT EARLY');
+    expect(gradeOf(61)).toBe('LATE');
+    expect(gradeOf(-100)).toBe('EARLY');
+    expect(gradeOf(101)).toBe('WAY LATE');
+    expect(gradeOf(-250)).toBe('WAY EARLY');
+  });
+
+  it('the first changeup and the first curve are found, and a changeup always exists after pitch 2', () => {
+    for (let seed = 0; seed < 500; seed++) {
+      const r = buildRound(seed);
+      const t = teachPitches(r);
+      expect(t.changeup).toBeGreaterThanOrEqual(2);
+      expect(r.pitches[t.changeup]!.type).toBe('changeup');
+      expect(r.pitches.slice(0, t.changeup).some((p) => p.type === 'changeup')).toBe(false);
+      if (t.curve >= 0) {
+        expect(r.pitches[t.curve]!.type).toBe('curve');
+        expect(r.pitches.slice(0, t.curve).some((p) => p.type === 'curve')).toBe(false);
+      }
+    }
   });
 });
 
