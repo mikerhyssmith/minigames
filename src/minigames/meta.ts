@@ -269,7 +269,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Save your legs for the bell.',
     gesture: 'hold-modulate',
-    par: 39300,
+    par: 38700,
     scoreRange: [25000, 53600], // 480 m at the 19 m/s top speed; DNF 44000 + 20 * 480
     parked: true,
   },

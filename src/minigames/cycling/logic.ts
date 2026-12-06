@@ -18,7 +18,7 @@ export const RACE_M = LAP_M * LAPS;      // 480: the finish line, for the front 
 export const BELL_M = LAP_M * (LAPS - 1); // the bell rings when the pacer's back wheel completes this
 export const DURATION_MS = 44000;         // meta.durationMs (test/minigames/cycling.test.ts checks)
 export const LIMIT_MS = DURATION_MS;       // the race clock stops with the round: a rider short of the line gets the did-not-finish score, handed in by the kit
-export const PAR_MS = 39300;              // meta.par: the solo yardstick (the test checks they agree)
+export const PAR_MS = 38700;              // meta.par: the solo yardstick (the test checks they agree)
 export const STEP_MS = 1000 / 60;         // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 
@@ -30,7 +30,7 @@ export const DRAG = 0.145;         // 1/s: easing off slows you by DRAG * v, alw
 export const DRAG_DRAFT = 0.112;   // ...and by this in the zone behind the pacer: the slipstream
 export const ZONE_NEAR = 0.5;      // the slipstream zone: front wheel this far to this far behind the pacer's back wheel
 export const ZONE_FAR = 5;          // fix 3: 2.5 m before; chasers overran the short zone into the wheel
-export const ACT2_FLOOR = 11;      // easing in act two slows you towards this, never to a standstill (fix 6: was 10)
+export const ACT2_FLOOR = 10;      // act two: nobody rolls slower than this, holding or easing (fix 9: one floor for every rider, was 11)
 export const GO_AT_M = 110;        // the bell flag turns at this distance to go at the latest
 export const GRACE_MS = 2000;      // nothing costs anything in the first two seconds (T3)
 export const START_GAP = 3;        // the rider starts this far behind the pacer
@@ -38,7 +38,8 @@ export const STAMINA_MAX = 100;
 export const GAIN_EASE = 4;        // act two: easing refills this much a second (fix 6)
 // Fix 8: in act one the rider rides in the pacer's wake at the pacer's speed and only the legs change. Legs per second
 // or per surge, tuned to the targets.
-export const SURGE_MISS = 42;      // a speed-up not answered at all costs this many legs; a part answer costs in proportion
+export const SURGE_MISS_FROM = 25; // fix 9: the second speed-up missed in full costs this many legs, rising evenly to...
+export const SURGE_MISS_TO = 45;   // ...this on the last one before the bell; the first speed-up of the race is a free lesson when missed
 export const SURGE_LATE_MS = 200;  // a hold that starts by this long after the surge begins covers it in full
 export const EASE_DRAIN = 12;      // holding through PACER EASES (TOO CLOSE): legs per second
 export const HOLD_DRAIN = 10;      // holding at any other time in act one: legs per second
@@ -47,7 +48,7 @@ export const EASE_WINDOW_MS = 1500; // an ease lasts this long from the tell's e
 export const SIT_M = 1.5;          // cosmetic: the rider sits back this far in the wind and is pulled forward again
 export const DRAIN_SPRINT = 12.5;   // holding in act two
 export const LEGS_POWER = 0.4;     // holding on an empty bar gives this share of the acceleration...
-export const TIRED_V = 10;         // ...and a rider on empty bleeds speed down to this (fix 6: was 8)
+export const TIRED_V = 10;         // ...and a rider on empty bleeds speed down to this, the same floor (fix 9)
 export const FADE = 25;            // m/s^2 of that bleeding
 export const PRESS_COST = 2;      // stamina each fresh press costs: mashing drains the legs (a steady hold or a feathered tap is cheap)
 export const LEGS_BACK = 10;       // the legs are back when the bar is above this
@@ -248,7 +249,7 @@ export function ride(c: Core, holding: boolean, _m?: unknown): RideResult {
   }
   const was = c.speed;
   c.speed = Math.max(0, Math.min(V_CLAMP, c.speed + a * DT));
-  if (!(want && c.legs) && was > ACT2_FLOOR && c.speed < ACT2_FLOOR) c.speed = ACT2_FLOOR;
+  if (was > ACT2_FLOOR && c.speed < ACT2_FLOOR) c.speed = ACT2_FLOOR; // holding is never slower than easing
   c.pos += c.speed * DT;
   c.stamina += (-DRAIN_SPRINT * p + GAIN_EASE * (1 - p)) * DT;
   c.stamina = Math.max(0, Math.min(STAMINA_MAX, c.stamina));
@@ -292,6 +293,16 @@ export function easeIn(pacer: Pacer, ms: number): { at: number; delta: number } 
   return undefined;
 }
 
+// What missing this speed-up in full costs (fix 9): the first of the race is free, the second SURGE_MISS_FROM, rising
+// evenly to SURGE_MISS_TO on the last one before the bell.
+export function missCost(pacer: Pacer, g: { at: number; delta: number }): number {
+  const ups = pacer.surges.filter((x) => x.delta > 0);
+  const k = ups.indexOf(g);
+  if (k <= 0) return 0;
+  const n = ups.length;
+  return n <= 2 ? SURGE_MISS_TO : SURGE_MISS_FROM + ((SURGE_MISS_TO - SURGE_MISS_FROM) * (k - 1)) / (n - 2);
+}
+
 // Act one (fix 8): the rider rides in the pacer's wake at its speed, and only the legs move.
 function actOne(s: CyclingState, pacerPos: number, pacerSpeed: number): void {
   const grace = s.t <= GRACE_MS;
@@ -317,9 +328,11 @@ function actOne(s: CyclingState, pacerPos: number, pacerSpeed: number): void {
       if (s.t < g.at + SURGE_WINDOW_MS) break;
       const frac = Math.max(0, Math.min(1, 1 - s.surgeHeld / (SURGE_WINDOW_MS - SURGE_LATE_MS)));
       s.surgeHeld = 0;
-      const cost = SURGE_MISS * frac;
+      const full = missCost(s.pacer, g);
+      const cost = full * frac;
       s.stamina = Math.max(0, s.stamina - cost);
       if (frac < 0.05) say(s, 'SHELTERED', 'good');
+      else if (full === 0) say(s, 'IN THE WIND: 1 FREE', 'warn');
       else say(s, `IN THE WIND -${Math.max(1, Math.round(cost))}`, 'bad');
     } else {
       if (s.t < g.at + EASE_WINDOW_MS) break;

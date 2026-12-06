@@ -4,13 +4,13 @@
 
 import { START_GAP, STEP_MS, createState, setHolding, step, type CyclingState, type Label, type Pacer } from './logic';
 
-export const DEMO_MS = 6000;        // one loop: two seconds for each of the countdown's three lines
-export const DEMO_SURGE_AT = 1700;  // ms: the speed-up (its puff and ! come 600 ms before)
-export const DEMO_EASE_AT = 3500;   // ms: the ease
+export const DEMO_MS = 4000;        // one loop: two seconds for each of the countdown's two lines
+export const DEMO_SURGE_AT = 1200;  // ms: the speed-up (its puff and ! come 600 ms before)
+export const DEMO_EASE_AT = 2600;   // ms: the ease
 const DEMO_BASE = 12;               // m/s: the pacer's speed before the surge
 const DEMO_SURGE = 1.5;             // m/s
-const DEMO_HOLD_FROM = 1300;        // ms: the rider holds from just after the puff...
-const DEMO_HOLD_TO = 2700;          // ...to the end of the speed-up
+const DEMO_HOLD_FROM = 700;         // ms: the rider holds from just after the puff...
+const DEMO_HOLD_TO = 1950;          // ...to the end of the speed-up
 const DEMO_LEGS = 70;               // the rider starts a little tired so the refill shows
 
 interface Frame { pos: number; speed: number; holding: boolean; stamina: number; sit: number; labels: Label[] }

@@ -380,7 +380,7 @@ export function statusA(v: PhoneView): { text: string; colour: string } {
 }
 
 // The countdown's two lines, one at a time every LESSON_MS, in step with the demonstration (demo.ts).
-export const LESSONS = ['HOLD WHEN IT SPEEDS UP', 'LET GO WHEN IT EASES', 'SAVE YOUR LEGS FOR THE BELL'] as const;
+export const LESSONS = ['HOLD WHEN IT SPEEDS UP', 'SAVE LEGS FOR THE BELL'] as const;
 export const LESSON_MS = 2000;
 
 function drawPanels(c: C, v: PhoneView): void {
