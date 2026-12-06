@@ -535,9 +535,9 @@ export interface StageView {
 function drawPlateRing(c: C, v: StageView, pitch: number): void {
   const m = STAGE_MAP;
   const n = v.players.length;
-  const R = 40; // beyond the infield dirt, so no chip sits on it
+  const R = 44; // beyond the infield dirt, so no chip sits on it
   v.players.forEach((p, i) => {
-    const a = n <= 1 ? 0 : -80 + (160 * i) / (n - 1);
+    const a = n <= 1 ? 0 : -78 + (156 * i) / (n - 1);
     const x = Math.round(m.cx + Math.sin(deg(a)) * R) - 4;
     const y = Math.round(m.cy - Math.cos(deg(a)) * R) - 5;
     const res = v.results.find((h) => h.player.id === p.id && h.pitch === pitch);

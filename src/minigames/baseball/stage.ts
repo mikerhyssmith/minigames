@@ -36,7 +36,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
     direction: resultSpec.direction,
-    header: 'HR   FT',
+    header: 'HR  FT',
     tieWithin: 'text',
     rows,
     status,

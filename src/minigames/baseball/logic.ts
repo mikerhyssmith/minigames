@@ -320,8 +320,9 @@ export function teachPitches(round: Round): { changeup: number; curve: number } 
   return { changeup: round.pitches.findIndex((p) => p.type === 'changeup'), curve: round.pitches.findIndex((p) => p.type === 'curve') };
 }
 
-// The stage board's row text: home runs then feet (the tie-break) in fixed columns, ' 6 2451' under 'HR   FT'.
-export const boardText = (score: number): string => `${String(hrOf(score)).padStart(2)} ${String(feetOf(score)).padStart(4)}`;
+// The stage board's row text: home runs then feet (the tie-break), feet in a fixed width, '6 2451' under 'HR  FT'. Six
+// characters, so a name keeps three letters of the board's nine.
+export const boardText = (score: number): string => `${hrOf(score)} ${String(feetOf(score)).padStart(4)}`;
 
 // ---------------------------------------------------------------- what everyone has hit (pictures only)
 export interface Hit {

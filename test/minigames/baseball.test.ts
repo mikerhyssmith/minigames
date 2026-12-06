@@ -275,7 +275,7 @@ describe('baseball teaching', () => {
 
 describe('baseball the stage board', () => {
   it('reads home runs and feet in fixed columns; rows tie only when both match', () => {
-    expect(boardText(62451)).toBe(' 6 2451');
+    expect(boardText(62451)).toBe('6 2451');
     expect(boardText(120900)).toBe('12  900');
     const row = (id: string, score: number) => ({ id, name: id, colour: '#fff', character: 'bear', score, text: boardText(score) });
     const ranked = rankRows([row('a', 62451), row('b', 62451), row('c', 62450), row('d', 50000)], 'higher-wins', 'text');
