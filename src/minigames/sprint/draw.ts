@@ -478,7 +478,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const total = secs(s.total);
   text(c, total, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
   text(c, 'TOTAL', 176 - textWidth(total) - 4, 2, { align: 'right', colour: PAL.mist });
-  drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'lower-wins', par: v.stripPar, parText: (v.stripPar / 1000).toFixed(1), gapText, w: 172 });
+  drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'lower-wins', par: v.stripPar, parText: (v.stripPar / 1000).toFixed(1), gapText, w: 172, tieWithin: 'text' });
   // race pips, then the clock
   for (let i = 0; i < RACES; i++) {
     const x = 4 + i * 12;

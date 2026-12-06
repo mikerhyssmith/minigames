@@ -68,7 +68,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     return n;
   };
   // During a race the board is live: finished totals plus this race as it stands (from the ghosts), `52 m` for a
-  // runner still running and the race time for one who has finished. Once everyone is in, or the cut-off has gone,
+  // runner still running and, for one who has finished, the running total (race 1: the race time, which is the total). Once everyone is in, or the cut-off has gone,
   // it is the book again: the same totals the phones and the server have.
   const rows = (): RivalRow[] => {
     const t = ctx.now();
@@ -89,7 +89,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       if (before !== null) {
         if (done !== null) {
           score = before + done;
-          label = secs(done);
+          label = k > 0 ? secs(score) : secs(done); // from race 2 on a finished runner shows the running total, so the board is the standing
         } else {
           const g = ghosts.pose(p.id, t);
           if (g) {
@@ -252,7 +252,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     world: STAGE_WORLD,
     direction: resultSpec.direction,
     rows,
-    tieWithin: 50, // two race times that read the same to a tenth share a place
+    tieWithin: 'text', // rows next to each other that read the same share a place
+    header: 'TOTAL',
     status,
     banner: () => {
       const since = ctx.now() - sched[RACES - 1]!.start;
