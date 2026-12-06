@@ -868,7 +868,8 @@ the tell. Act two (from the bell, when the pacer completes its second lap,
 holding drains stamina, and at zero your power drops to 40% (`LEGS GONE`).
 In act two easing slows you towards 11 m/s, never to a standstill, and with
 `LEGS GONE` you still roll at 10 m/s; easing out of the zone refills +4/s, so
-a rider dropped in act one still finishes (fix 6).
+a rider dropped in act one still finishes (fix 6). In act one there is no
+floor: a rider who never presses slows to a crawl and does not finish (fix 7).
 From the pull-off the reach marker is a flag on the track, red with `WAIT`
 until a full sprint on your stamina covers the line or 110 m remain,
 whichever comes first, then yellow with `GO` (`SPRINT ON GO`, then `GO!`).
