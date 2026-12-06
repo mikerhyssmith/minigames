@@ -410,8 +410,9 @@ reach of one thumb.
 **How a round unfolds.** A 1 s push-off from the start gate at go (the
 skier accelerates by itself; holding steers already). 36 gates; the first
 is 600 u below the start. Gates 1 to 4 are wide (140 u gap), gently offset
-and fixed (not seeded), gates 5 to 8 wide too but offset 65 to 75 u, so skiing straight misses
-them and momentum is learnt on wide gates (fix 2); offsets grow by at most
+and fixed (not seeded), gates 5 to 8 wide too but offset 85 to 95 u, seeded and alternating, so
+skiing straight misses them and momentum is learnt on wide gates (fix 2;
+polish 3: at 65 to 75 u an idle skier still passed them); offsets grow by at most
 10 u a gate from gate 26 to 30; then 120 u gaps (fix 1; 100 as first designed) with seeded offsets that grow; the
 last eight gates are the tightest rhythm. `FINAL GATES` at
 gate 29. The finish banner; `FINISHED 31.42s`.
@@ -450,9 +451,12 @@ the pose code (R3): 0 tuck facing right, 1 tuck facing left, 2 carve facing
 right, 3 carve facing left, 4 push-off, 5 fallen, 6 finished (cheer). Normal
 `['x', gate]` on a missed gate and `['f', ms]` at the finish.
 
-**One player and twelve.** Solo: the par ghost (par 43 s, the weak median). Twelve: the six
-nearest as dithered ghosts, name tags on the three nearest, markers for the
-rest.
+**One player and twelve.** Solo: the par ghost (par: the weak median). Twelve: the six
+nearest as dithered ghosts, name tags on the three nearest (never on your own
+skier), markers for the rest; no par ghost once real rivals exist, PAR is a
+marker on the progress rail (polish 3: it covered the player's own skier at
+the start). A finished skier's final goes out at the finish line, and the
+stage `WINNER` box shows the best final.
 
 **Art.** Your skier in side view at `normal` (`skiPushOff`, `skiTuck`,
 `skiLeanLeft`, `fall`, `cheer`, facing as above; never `scale` or rotation).
@@ -465,7 +469,12 @@ flat white with sparse dither; gates are the strongest contrast on screen
 a newcomer who starts each turn 300 ms after passing a gate rides about
 43.5 s with four misses; strong 27.6 s, perfect 23 s). The HOLD boxes go 2 s
 after go or when the next gate is 200 u away, so they never cover it; the
-pointing `TURN` prompt carries T4 from there. As built, the skier sits at 110 px of the
+pointing `TURN` prompt carries T4 from there: it appears as the skier
+crosses the previous gate (about 550 ms ahead) and is drawn beside the
+skier on the side of the turn (polish 3; it was in the top corner, 300 to
+450 ms ahead). The countdown cycles `TURN AS YOU PASS A GATE` and
+`LET GO: YOU STILL DRIFT` every 2 s over a 1 s loop of the skier drifting on
+after release. As built, the skier sits at 110 px of the
 320 px buffer, so about 1050 u of course shows ahead, and labels go above
 the skier, over course already skied.
 
