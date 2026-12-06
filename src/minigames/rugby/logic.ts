@@ -93,9 +93,9 @@ export const defendersIn = (attack: number): number => Math.min(MAX_DEFENDERS, a
 // Defender speed range by attack (u/s): slow in attack 1, nearer the top of 150 to 210 from attack 3.
 export function speedRange(attack: number): [number, number] {
   if (attack <= 1) return [170, 178];
-  if (attack === 2) return [160, 170];
-  if (attack === 3) return [256, 266];
-  return [252, 262];
+  if (attack === 2) return [178, 186];
+  if (attack === 3) return [230, 240];
+  return [244, 254];
 }
 
 // Half the width of the line, about the middle of the pitch: the line closes in each attack, so the gaps are small
@@ -232,12 +232,15 @@ export function createState(seed: number): RugbyState {
   return s;
 }
 
+// Line gap by attack: a newcomer gets room early, the later lines come nearer (fix 7).
+export const lineGapOf = (attack: number): number => (attack <= 2 ? 250 : LINE_GAP);
+
 // A new line of defenders LINE_GAP ahead of the runner, standing set at the moment it forms.
 export function spawnLine(s: RugbyState): void {
   const dist = ATTACK_LEN - s.y;
   // 360 u ahead, but not past the line: nearer the line than that a line sets up TRY_CLEAR short of it, and never closer to
   // him than MIN_GAP, so a runner next to the line has them stand on it
-  const gap = s.attack === 1 && s.line === 1 ? FIRST_LINE_AHEAD : Math.min(LINE_GAP, Math.max(dist - TRY_CLEAR, MIN_GAP));
+  const gap = s.attack === 1 && s.line === 1 ? FIRST_LINE_AHEAD : Math.min(lineGapOf(s.attack), Math.max(dist - TRY_CLEAR, MIN_GAP));
   const base = s.y + gap;
   s.defenders = lineSpecs(s.seed, s.attack, s.line).map((sp) => {
     const y = Math.min(ATTACK_LEN, base + sp.dy);

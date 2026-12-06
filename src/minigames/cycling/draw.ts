@@ -122,14 +122,15 @@ function drawVenue(c: C, me: number): void {
 }
 
 // Distance boards every 10 m along the rail (to go), a number on every 50th.
-function drawBoards(c: C, me: number): void {
+// A number is left off where a rival's name tag or initial sits over the board (`avoid`: screen x of the rivals on the far row).
+function drawBoards(c: C, me: number, avoid: readonly number[] = []): void {
   const first = Math.max(0, Math.floor((me - FRONT_X / PX_PER_M) / 10) * 10);
   for (let m = first; m <= RACE_M && m < me + 32; m += 10) {
     const x = xOf(m, me);
     if (x < -8 || x > PX_W + 8) continue;
     const big = m % 50 === 0;
     rect(c, x, TRACK_TOP + 1, 1, big ? 8 : 4, PAL.snow);
-    if (big && m < RACE_M) {
+    if (big && m < RACE_M && !avoid.some((ax) => x + 2 < ax + 9 && x + 2 + textWidth(String(RACE_M - m)) > ax - 7)) {
       const label = String(RACE_M - m);
       text(c, label, x + 2, TRACK_TOP + 2, { colour: PAL.snow, shadow: true });
     }
@@ -504,7 +505,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const me = s.pos + afterLine(s, v);
   rect(c, 0, 0, PX_W, 320, PAL.night);
   drawVenue(c, me);
-  drawBoards(c, me);
+  drawBoards(c, me, v.rivals.filter((r) => r.row === 0 && r.kind !== 'edge').map((r) => xOf(r.d, me)));
   drawFinish(c, me);
   if (s.actTwo) drawLastLap(c, s, me, t);
   drawRivals(c, v, me);
