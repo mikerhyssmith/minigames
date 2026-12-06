@@ -37,7 +37,7 @@ export const LABEL_TOP = 224;          // the band under the pitch: the 2x outco
 const SUB_TOP = 246;
 const PIPS_TOP = 277;
 const CHIPS_TOP = 296;
-const COUNTDOWN_LIFT = 14;             // in the countdown the waiting markers stand above the hand that presses the first shot's spot
+const COUNTDOWN_LIFT = 22;             // in the countdown the waiting markers stand above the hand that presses the first shot's spot
 const GHOST_LINE = LINE_Y - 14;        // the rivals' keepers stand at the back of the net, behind yours
 // Rivals who have not dived wait as markers spread along the goal line, in join order; one who dives becomes a
 // ghost keeper from his marker's x.
@@ -593,7 +593,7 @@ export function drawPhone(c: C, v: PhoneView): void {
 }
 
 // Ghosts who dive to (nearly) the same spot would pile into one blob: by join order the first stays on the spot,
-// the rest step aside in x (4 px each way) and back in depth (2 px each), so every rival shows. Returned
+// the rest step aside in x (7 px each way) and back in depth (4 px each), so every rival shows. Returned
 // front first (join order); the caller draws it reversed, deepest first, so nobody hides the front one.
 export function spreadGhosts(figs: RivalView[]): Array<{ r: RivalView; ox: number; oy: number }> {
   const seen: Array<{ x: number; y: number; n: number }> = [];
@@ -603,7 +603,7 @@ export function spreadGhosts(figs: RivalView[]): Array<{ r: RivalView; ox: numbe
     if (!g) seen.push((g = { x: d.x, y: d.y, n: 0 }));
     const n = g.n++;
     const side = n % 2 === 1 ? 1 : -1;
-    return { r, ox: n === 0 ? 0 : side * Math.ceil(n / 2) * 8, oy: -n * 4 };
+    return { r, ox: n === 0 ? 0 : side * Math.ceil(n / 2) * 14, oy: -n * 8 };
   });
 }
 
