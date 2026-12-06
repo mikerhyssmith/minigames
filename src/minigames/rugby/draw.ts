@@ -11,7 +11,7 @@ import {
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, LANE_LEN, LANE_HALF, TACKLE_R, M, MORE_NOTE_MS, rivalRise, PAR_SCORE, PAR_TRIES, START_X, DURATION_MS,
+  ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, LANE_LEN, M, MORE_NOTE_MS, rivalRise, PAR_SCORE, PAR_TRIES, START_X, DURATION_MS,
   bannerAt, nearTouch, totalGround, pickedOut, poseName, triesWord, viewBack, metresOf,
   GETUP_AT_MS, DIVE_MS, type Defender, type Label, type PoseName, type RugbyState,
 } from './logic';
@@ -140,22 +140,22 @@ function drawLane(c: C, d: Defender, cam: number): void {
   const len = LANE_LEN / 2;
   const sx = Math.sin(d.a);
   const sy = Math.cos(d.a); // screen down is towards the runner
-  const hw = Math.round(Math.max(LANE_HALF, TACKLE_R) / 2 / Math.max(0.5, Math.cos(d.a))); // half the band's width, in pixels, across a row
   for (let k = 0; k <= len; k++) {
     const px = Math.round(x0 + sx * k);
     const py = Math.round(y0 + sy * k);
-    rect(c, px - hw - 1, py - 1, 2 * hw + 3, 3, PAL.ink);
+    rect(c, px - 4, py - 1, 9, 3, PAL.ink);
   }
   for (let k = 0; k <= len; k++) {
     const px = Math.round(x0 + sx * k);
     const py = Math.round(y0 + sy * k);
-    rect(c, px - hw, py, 2 * hw + 1, 1, PAL.bad);
+    rect(c, px - 3, py, 7, 1, PAL.bad);
   }
 }
 
 function drawDefender(c: C, d: Defender, cam: number, v: PhoneView, running: boolean): void {
   const x = wx(d.x);
   const y = wy(d.y, cam);
+  const forming = v.s.t - d.born < FORM_MS && v.phase !== 'ready';
   const go = running && !d.fixed && !d.passed;
   // committed: he crouches into the start of his tackle (held until he arrives)
   if (d.committed && !d.passed && v.phase !== 'ready') {
@@ -164,6 +164,7 @@ function drawDefender(c: C, d: Defender, cam: number, v: PhoneView, running: boo
   }
   figure(c, x, y, {
     character: 'npc', colour: FOE, anim: go || d.passed ? 'run' : 'defendSet', t: v.clock + d.id * 53, view: 'front',
+    ...(forming ? { ghost: true as const } : {}),
   });
 }
 
@@ -220,25 +221,6 @@ function drawBanner(c: C, l: Label, cx: number): number {
   return y;
 }
 
-// The banner in the header band over the HUD: the word at 2x when it fits (else 1x), and its small line beside it.
-function drawHeaderBanner(c: C, l: Label): void {
-  const colour = TONE[l.tone];
-  rect(c, 0, 0, PX_W, PITCH_TOP, PAL.night);
-  const scale = textWidth(l.text, 2) + 8 <= PX_W - 2 ? 2 : 1;
-  const w = textWidth(l.text, scale) + 8;
-  const h = 7 * scale + 7;
-  const sub = l.sub ? textWidth(l.sub) + 6 : 0;
-  const total = w + (sub ? sub + 3 : 0);
-  const x = clamp(Math.round((PX_W - total) / 2), 1, PX_W - total - 1);
-  const top = Math.max(1, Math.round((PITCH_TOP - h) / 2));
-  panel(c, x, top, w, h, { raised: true });
-  text(c, l.text, x + 4, top + 3, { scale, colour });
-  if (sub && x + w + 3 + sub <= PX_W - 1) {
-    panel(c, x + w + 3, top + Math.floor((h - 11) / 2), sub, 11);
-    text(c, l.sub, x + w + 6, top + Math.floor((h - 11) / 2) + 2, { colour: PAL.white });
-  }
-}
-
 function splitWords(str: string): [string, string] {
   const words = str.split(' ');
   const half = Math.ceil(words.length / 2);
@@ -285,7 +267,6 @@ export function drawPhone(c: C, v: PhoneView): void {
     else if (!edgeNear || Math.abs(r.total - myTotal) < edgeNear.gapU) edgeNear = { r, top: feet < PITCH_TOP + 10, gapU: Math.abs(r.total - myTotal) };
     if (r.kind === 'figure') {
       items.push({ y: feet, draw: () => {
-        circle(c, x, feet - 14, 17, teamRamp(r.player.colour).mid, false); // an outline in his colour: a rival, not a defender
         figure(c, x, feet, {
           character: r.player.character as never, colour: r.player.colour, anim: poseName(r.code), t: r.code === 4 || r.code === 5 || r.code === 6 || r.code === 7 ? r.poseT : v.clock,
           view: 'back', ghost: true, prop: 'rugbyBall',
@@ -413,8 +394,6 @@ export function drawPhone(c: C, v: PhoneView): void {
     gapText: (d) => (d >= 10000 ? `${Math.floor(d / 10000)} ${triesWord(Math.floor(d / 10000))}` : `${Math.round(d)}m`),
   });
 
-  if (v.phase !== 'ready' && bannerAt(s, now)) drawHeaderBanner(c, bannerAt(s, now)!);
-
   // ---- teaching and words, below the runner: one banner slot, and one 1x line under it
   const cx = clamp(rx, 46, 134);
   const dragHint = v.hint && (v.phase === 'ready' || (playing && s.mode === 'run' && !s.everDragged));
@@ -427,7 +406,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const banner = v.phase === 'ready' ? null : bannerAt(s, now);
   const lastAt = s.labels.length > 0 ? s.labels[s.labels.length - 1]!.at : -1e9;
   if (banner) {
-    // the banner lives in the header band (drawn after the HUD, below), never over the defenders
+    y = drawBanner(c, banner, 90);
   } else if (v.phase === 'over' || s.mode === 'over') {
     // the end card, once the last words have had their second
     if (now - lastAt >= 1000 || lastAt < 0) {

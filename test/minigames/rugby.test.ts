@@ -5,10 +5,9 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  ATTACK_LEN, COMMIT_TTC, COMMIT_GRACE_MS, COMMIT_FAN_REACH, BODY_W, TARGET_PAD, TACKLE_RESTART, COMMIT_WARN_MS, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, lineGapOf, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
+  ATTACK_LEN, COMMIT_TTC, COMMIT_BURST, COMMIT_BURST_MS, BODY_W, TARGET_PAD, TACKLE_RESTART, COMMIT_WARN_MS, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, lineGapOf, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
   STEP_MS, TRY_PAUSE_MS, rivalSpot, rivalRise, totalGround, LAST_TEN_MS, bannerAt, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
-  LANE_HALF, TACKLE_R,
 } from '../../src/minigames/rugby/logic';
 
 const CAP_STEP = (DRAG_CAP * STEP_MS) / 1000; // the most a step may move him
@@ -329,19 +328,6 @@ describe('Breakaway: the rules', () => {
     expect(inLane, 'tackled stepping 20 u in the lane').toBeGreaterThanOrEqual(36);
   });
 
-  // Fix 11: the band is only as wide as a step the runner can answer. 250 ms after the commit, stepping straight out at full
-  // speed by the band's half width plus a body, he is clear before the defender's dive reaches him, on at least 36 of 40 seeds.
-  it('a 250 ms reaction stepping straight out at full speed clears the LANE_HALF band on at least 36 of 40 seeds', () => {
-    let ok = 0;
-    for (const seed of SEEDS) {
-      const speed = 150 + (seed % 4) * 20;
-      const dx0 = ((seed % 4) + 1) * 12 * (seed % 2 === 0 ? 1 : -1);
-      const side = dx0 > 0 ? -1 : 1;
-      if (loneDefender(seed, speed, 250, (LANE_HALF + TACKLE_R) * side, dx0)) ok++;
-    }
-    expect(ok, `cleared the ${LANE_HALF} u band`).toBeGreaterThanOrEqual(36);
-  });
-
   it('a 250 ms step away beats a lone committed defender at every angle from head-on to 60 degrees', () => {
     for (const deg of [0, 15, 30, 45, 60]) {
       let ok = 0;
@@ -424,7 +410,7 @@ describe('Breakaway: the rules', () => {
     expect(short / total).toBeLessThanOrEqual(0.01);
   });
 
-  it('no tackle by a committed defender comes less than COMMIT_WARN_MS after his lane showed, for idle, drift, weak and strong over 40 seeds', () => {
+  it('no tackle comes less than COMMIT_WARN_MS after that defender\'s lane showed, for idle, drift, weak and strong over 40 seeds', () => {
     let tackles = 0;
     let least = Infinity;
     for (const kind of ['idle', 'drift', 'weak', 'strong']) {
@@ -437,8 +423,8 @@ describe('Breakaway: the rules', () => {
           for (const e of step(s)) {
             if (e.kind === 'tackle' && !e.touch) {
               tackles++;
-              // fix 11, rule 2: a defender who has not committed tackles on contact; only a committed one owes the warning
-              if (s.tackler!.committed) least = Math.min(least, s.t - s.tackler!.commitAt!);
+              expect(s.tackler!.committed, `${kind} seed ${seed}`).toBe(true);
+              least = Math.min(least, s.t - s.tackler!.commitAt!);
             }
           }
         }
@@ -462,8 +448,8 @@ describe('Breakaway: the rules', () => {
     }
   });
 
-  it('nobody commits within COMMIT_GRACE_MS of a restart or an attack\'s start, defenders who commit together are within COMMIT_FAN_REACH, and chasing defenders keep BODY_W apart', () => {
-    let worst = -Infinity;
+  it('at most COMMIT_BURST commits start in any COMMIT_BURST_MS, and chasing defenders keep BODY_W apart', () => {
+    let worst = 0;
     let closest = Infinity;
     for (const kind of ['idle', 'weak', 'strong']) {
       for (const seed of SEEDS) {
@@ -475,53 +461,17 @@ describe('Breakaway: the rules', () => {
         for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
           addDrag(s, policy(s));
           step(s);
-          for (const d of s.defenders) if (d.committed && !seen.has(d.id)) { seen.add(d.id); times.push(d.commitAt!); worst = Math.max(worst, s.noCommitUntil - d.commitAt!); }
+          for (const d of s.defenders) if (d.committed && !seen.has(d.id)) { seen.add(d.id); times.push(d.commitAt!); }
           const live = s.defenders.filter((d) => !d.passed && d.y > s.y);
           for (let a = 0; a < live.length; a++) for (let b = a + 1; b < live.length; b++) {
             if (Math.abs(live[a]!.y - live[b]!.y) <= 24) closest = Math.min(closest, Math.abs(live[a]!.x - live[b]!.x));
           }
         }
+        for (const tm of times) worst = Math.max(worst, times.filter((u) => u >= tm && u < tm + COMMIT_BURST_MS).length);
       }
     }
-    expect(worst, 'a commit before the grace ended').toBeLessThanOrEqual(0);
-    expect(COMMIT_FAN_REACH).toBe(100);
+    expect(worst).toBeLessThanOrEqual(COMMIT_BURST);
     expect(closest).toBeGreaterThanOrEqual(BODY_W - 1.5);
-  });
-
-  // The round-4 critic's three plays (seed 1, 2, 3), as their finger logs: [game ms, 0 down / 1 move / 2 up, x px]. The game
-  // is not the one they played, so what is asserted is the rule they met the traps under: each tackle that remains came after
-  // at least COMMIT_WARN_MS of free movement under a shown lane, and nobody committed inside the restart grace.
-  it('replaying the critic\'s three plays: every tackle comes after at least 400 ms of free movement under a shown lane', () => {
-    const LOGS: Record<number, Array<[number, number, number]>> = {"1":[[3250,0,195],[3270,1,240],[3290,1,290],[4150,2,290],[5350,0,195],[5370,1,250],[5390,1,300],[6250,2,300],[6850,0,195],[6880,1,140],[6910,1,80],[7800,1,60],[7820,1,40],[8100,1,120],[8120,1,200],[8800,1,250],[8820,1,290],[11950,2,290],[12950,0,195],[12970,1,140],[12990,1,80],[13250,2,80],[14400,0,195],[14420,1,235],[14700,1,260],[14720,1,290],[15500,1,315],[15520,1,335],[15770,1,280],[15790,1,230],[16290,2,230],[17550,0,275],[17570,1,305],[17590,1,335],[18850,1,290],[18870,1,250],[19620,2,250],[20950,0,250],[20970,1,280],[20990,1,305],[22000,1,325],[22020,1,345],[22270,2,345],[23450,0,295],[23470,1,320],[23490,1,340],[24450,2,340],[25850,0,295],[25870,1,320],[25890,1,340],[26640,1,320],[26660,1,300],[26910,1,325],[26930,1,345],[28950,2,345],[30550,0,195],[30570,1,150],[30590,1,105],[31350,1,150],[31370,1,200],[32370,1,240],[32390,1,280],[33140,1,240],[33160,1,200],[33660,1,180],[33680,1,160],[34450,1,210],[34470,1,260],[34720,2,260],[35950,0,160],[35970,1,205],[35990,1,250],[36240,2,250],[37450,0,160],[37470,1,130],[37490,1,100],[38350,1,160],[38370,1,220],[38850,2,220]],"2":[[3000,0,195],[3020,1,225],[3040,1,250],[4000,1,280],[4020,1,310],[4300,2,310],[5750,0,250],[5770,1,280],[5790,1,310],[6800,1,275],[6820,1,240],[7320,2,240],[8750,0,290],[8770,1,320],[8790,1,345],[9290,2,345],[10500,0,295],[10520,1,320],[10540,1,345],[11540,1,300],[11560,1,260],[13060,2,260],[14750,0,195],[14770,1,230],[14790,1,260],[15040,2,260],[16550,0,195],[16570,1,235],[16590,1,270],[17340,1,230],[17360,1,195],[18360,1,235],[18380,1,270],[19380,1,300],[19400,1,330],[20400,1,295],[20420,1,260],[21170,2,260],[22650,0,260],[22670,1,290],[22690,1,320],[23690,1,335],[23710,1,345],[24210,2,345],[25450,0,293],[25470,1,320],[25490,1,340],[26990,2,340],[28750,0,195],[28770,1,235],[28790,1,270],[29290,2,270],[30500,0,232],[30520,1,270],[30540,1,300],[31040,2,300],[32050,0,232],[32070,1,270],[32090,1,300],[32590,1,320],[32610,1,340],[33110,1,300],[33130,1,265],[33630,2,265],[35000,0,293],[35020,1,320],[35040,1,340]],"3":[[3000,0,195],[3020,1,225],[3040,1,250],[4000,1,280],[4020,1,310],[4520,2,310],[5750,0,250],[5770,1,280],[5790,1,310],[6790,1,330],[6810,1,345],[8310,2,345],[10400,0,195],[10420,1,240],[10440,1,280],[11440,1,310],[11460,1,335],[12460,1,300],[12480,1,260],[12980,2,260],[14500,0,260],[14520,1,290],[14540,1,320],[15540,1,335],[15560,1,345],[16060,2,345],[17550,0,295],[17570,1,250],[17590,1,210],[18590,1,245],[18610,1,275],[19110,2,275],[20350,0,215],[20370,1,250],[20390,1,280],[22140,2,280],[23350,0,283],[23370,1,315],[23390,1,340],[23890,2,340],[25150,0,283],[25170,1,315],[25190,1,340],[26940,2,340],[28500,0,195],[28520,1,235],[28540,1,270],[29540,1,230],[29560,1,190],[30060,2,190],[31060,0,265],[31080,1,300],[31100,1,330],[31600,2,330]]};
-    let tackles = 0;
-    let least = Infinity;
-    for (const seed of [1, 2, 3]) {
-      const log = LOGS[seed]!;
-      const s = createState(seed);
-      let k = 0;
-      let lastX = 0;
-      let down = false;
-      for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) {
-        let dx = 0;
-        while (k < log.length && log[k]![0] <= s.t + STEP_MS) {
-          const [, kind, x] = log[k]!;
-          if (kind === 0) { down = true; lastX = x; } else if (kind === 1 && down) { dx += x - lastX; lastX = x; } else { down = false; }
-          k++;
-        }
-        addDrag(s, dx);
-        const wasUntil = s.noCommitUntil;
-        for (const e of step(s)) {
-          if (e.kind === 'tackle' && !e.touch) {
-            tackles++;
-            const free = s.t - Math.max(s.tackler!.commitAt!, wasUntil);
-            least = Math.min(least, free);
-          }
-        }
-        for (const d of s.defenders) if (d.committed) expect(d.commitAt!, `seed ${seed}`).toBeGreaterThanOrEqual(Math.min(wasUntil, s.noCommitUntil) - 1e-6);
-      }
-    }
-    expect(tackles).toBeGreaterThan(3);
-    expect(least).toBeGreaterThanOrEqual(COMMIT_WARN_MS - 1e-6);
   });
 
   it('an overshot drag stops 12 u inside the touchline, and a tackle restarts at least 60 u from it', () => {
