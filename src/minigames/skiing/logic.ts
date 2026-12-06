@@ -529,6 +529,14 @@ export function snapTies<T extends { score: number | null }>(rows: T[], within: 
   return rows.map((r, i) => (snapped.has(i) ? { ...r, score: snapped.get(i)! } : r));
 }
 
+// The stage's clock box: the run clock while anybody is still skiing, and `WINNER` with the best final only once every
+// skier is in (never the first or last to finish while the others are out there). All did-not-finish: the clock stays.
+export function clockBox(scores: ReadonlyArray<number | null>, nowMs: number): { label: 'TIME' | 'WINNER'; ms: number } {
+  const allIn = scores.length > 0 && scores.every((x) => x !== null);
+  const best = allIn ? Math.min(...(scores as number[])) : null;
+  return best !== null && best < DNF_BASE ? { label: 'WINNER', ms: best } : { label: 'TIME', ms: Math.max(0, nowMs) };
+}
+
 // The stage board's score text, row by row (in the order the rows are given): the first row at the best score shows the
 // time, every other row its gap to it, whatever its place (a tie reads +0.00); a projection to a tenth, a result to a
 // hundredth; a did-not-finish says DNF; nobody known shows nothing.

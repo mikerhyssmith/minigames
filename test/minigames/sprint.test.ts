@@ -464,6 +464,211 @@ describe('strides: the gears', () => {
   });
 });
 
+// ---------------------------------------------------------------- a late tap counts once; every way to lose speed
+describe('late taps and every way to lose a gear or speed', () => {
+  const hits0 = (s: SprintState, n: number): void => {
+    for (let i = 0; i < n; i++) press(s, s.race.due!);
+  };
+  const run = (k: number): SprintState => {
+    const s = atGun(3, k);
+    while (s.t < s.sched[k]!.gun) step(s);
+    press(s, s.sched[k]!.gun + 100);
+    return s;
+  };
+  const toGear = (s: SprintState, g: number): void => {
+    for (let i = 0; i < SHIFT_HITS * g; i++) press(s, s.race.due!);
+    if (g > 0) press(s, s.race.due!); // the free stride after the last shift, used up
+  };
+  const pressAt = (s: SprintState, off: number): SprintEvent[] => press(s, s.race.due! + off);
+
+  it('a press just after a missed beat is that beat\'s late tap: one slip, no stumble, LATE', () => {
+    const s = run(2);
+    toGear(s, 2);
+    expect(s.race.gear).toBe(2);
+    expect(s.race.slips).toBe(0);
+    const due = s.race.due!;
+    const ev = press(s, due + beatWindow(2) + 10);
+    expect(ev.map((e) => e.kind)).toEqual(['miss', 'late']);
+    expect(s.race.gear).toBe(2);
+    expect(s.race.slips).toBe(1);
+    expect(s.race.stumbles).toBe(0);
+    expect(s.flash?.text).toBe('LATE');
+    // and the next beat is judged on its own
+    expect(press(s, s.race.due!)[0]).toMatchObject({ kind: 'hit' });
+  });
+
+  it('a press more than half a period after the missed beat is a press for the next beat', () => {
+    const s = run(2);
+    toGear(s, 2);
+    const due = s.race.due!;
+    const ev = press(s, due + GEAR_PERIOD[2]! / 2 + 5); // well past the half period: nothing to do with the missed beat
+    // a new press: the missed beat is a slip, this tap a stumble on the next beat: the second slip, the gear goes, and the pips said so
+    expect(ev.map((e) => e.kind)).toEqual(['miss', 'shift', 'stumble']);
+  });
+
+  it('early and late cost the same, at every gear: the same slip, the same pips, the same next slip', () => {
+    for (let g = 0; g <= TOP_GEAR; g++) {
+      const margin = 20;
+      const out: Record<string, { slips: number; v: number; gear: number; slipsAfter: number }> = {};
+      for (const [name, sign] of [['early', -1], ['late', 1]] as const) {
+        const s = run(2);
+        toGear(s, g);
+        const gear0 = s.race.gear;
+        const v0 = s.race.v;
+        const due0 = s.race.due!;
+        const period = periodOf(gear0, s.race.flying);
+        pressAt(s, sign * (beatWindow(2) + margin));
+        if (sign > 0 && !s.race.flying && g < TOP_GEAR) expect(s.race.due).toBe(due0 + period); // the late tap was the missed beat's
+        // the first slip, read the moment it is paid
+        const first = { slips: s.race.slips, v: s.race.v / v0 };
+        // the following beat goes unpressed: the second slip, the same moment either way
+        while (s.t < due0 + period + beatWindow(2) + 40) step(s);
+        out[name] = { slips: first.slips, v: first.v, gear: s.race.gear - gear0, slipsAfter: s.race.slips };
+      }
+      expect(out.late!.slips).toBe(out.early!.slips);
+      expect(out.late!.gear).toBe(out.early!.gear);
+      expect(out.late!.slipsAfter).toBe(out.early!.slipsAfter);
+      // the speed: a miss is x0.88 and a stumble x0.85 (the rule's own numbers); nothing else is taken
+      expect(Math.abs(out.late!.v - out.early!.v)).toBeLessThan(0.05);
+    }
+  });
+
+  // ---- every path that lowers a gear or slows the runner, with the pip or word that shows it first
+  it('path: a beat with no tap (miss): x0.88, a pip, MISSED', () => {
+    const s = run(2);
+    toGear(s, 1);
+    const v = s.race.v;
+    const due = s.race.due!;
+    while (s.t < due + beatWindow(2) + 40) step(s);
+    expect(s.race.v).toBeCloseTo(v * MISS_DECAY, 9);
+    expect(s.race.slips).toBe(1);
+    expect(s.flash).toMatchObject({ text: 'MISSED', tone: 'bad' });
+  });
+
+  it('path: a tap off the beat (stumble): x0.85, a pip, STUMBLE', () => {
+    const s = run(2);
+    toGear(s, 1);
+    const v = s.race.v;
+    press(s, s.race.due! - 200);
+    expect(s.race.v).toBeCloseTo(v * STUMBLE_FACTOR, 9);
+    expect(s.race.slips).toBe(1);
+    expect(s.flash).toMatchObject({ text: 'STUMBLE', tone: 'bad' });
+  });
+
+  it('path: a late tap: the miss was the slip; LATE, nothing more taken', () => {
+    const s = run(2);
+    toGear(s, 1);
+    pressAt(s, beatWindow(2) + 10);
+    const v = s.race.v;
+    expect(s.race.slips).toBe(1);
+    expect(s.flash?.text).toBe('LATE');
+    expect(s.race.v).toBe(v);
+  });
+
+  it('path: the second slip within four strides drops a gear: the first pip was already lit, DOWN A GEAR with the shift event', () => {
+    const s = run(2);
+    toGear(s, 2);
+    pressAt(s, -(beatWindow(2) + 30)); // slip 1
+    expect(s.race.slips).toBe(1); // lit before anything is lost
+    const g = s.race.gear;
+    const ev = pressAt(s, -(beatWindow(2) + 30)); // slip 2
+    expect(ev.some((e) => e.kind === 'shift' && e.dir === -1)).toBe(true);
+    expect(s.race.gear).toBe(g - 1);
+    expect(s.race.shiftDir).toBe(-1); // the banner says DOWN A GEAR from shiftDir and shiftAt
+    expect(s.race.freeLeft).toBe(2);
+  });
+
+  it('path: the four-stride limit holds a second down-shift back: both pips lit', () => {
+    const s = run(2);
+    toGear(s, 3);
+    pressAt(s, -(beatWindow(2) + 30));
+    pressAt(s, -(beatWindow(2) + 30)); // down
+    // two free strides, then slips again soon after the drop
+    hits0(s, 2);
+    pressAt(s, -(beatWindow(2) + 30)); // first slip after the drop
+    const g = s.race.gear;
+    pressAt(s, -(beatWindow(2) + 30)); // second: within four strides of the drop
+    expect(s.race.gear).toBe(g); // no second down-shift
+    expect(s.race.slips).toBe(2); // and both pips say why
+  });
+
+  it('path: a free stride costs nothing, says FREE, lights no pip', () => {
+    const s = run(2);
+    toGear(s, 1);
+    // hit until the next shift up: the stride after it is free
+    for (let i = 0; i < 10 && s.race.freeLeft === 0; i++) press(s, s.race.due!);
+    expect(s.race.freeLeft).toBe(1);
+    const v = s.race.v;
+    const slips = s.race.slips;
+    press(s, s.race.due! - 200);
+    expect(s.race.v).toBe(v);
+    expect(s.race.slips).toBe(slips);
+    expect(s.flash).toMatchObject({ text: 'FREE', tone: 'warn' });
+    const due = s.race.due!;
+    while (s.t < due + beatWindow(2) + 40) step(s); // the same stride goes by unpressed: free as well
+    expect(s.race.v).toBe(v);
+    expect(s.flash?.tone).not.toBe('bad');
+  });
+
+  it('path: a stumble then the same beat going by is one slip, not two', () => {
+    const s = run(2);
+    toGear(s, 1);
+    press(s, s.race.due! - 200);
+    const v = s.race.v;
+    const due = s.race.due!;
+    while (s.t < due + beatWindow(2) + 40) step(s);
+    expect(s.race.v).toBe(v);
+    expect(s.race.slips).toBe(1);
+  });
+
+  it('path: a slip ends FLYING and says FLYING LOST (the word is drawn from flyEvent)', () => {
+    const s = run(2);
+    toGear(s, TOP_GEAR);
+    for (let i = 0; i < FLY_PERFECTS + 1 && !s.race.flying; i++) press(s, s.race.due!);
+    expect(s.race.flying).toBe(true);
+    press(s, s.race.due! - 200);
+    expect(s.race.flying).toBe(false);
+    expect(s.race.flyEvent).toBe('off');
+  });
+
+  it('path: a false start costs 0.5 s and says FALSE START +0.5s at once', () => {
+    const s = atGun(3, 0);
+    const ev = press(s, s.sched[0]!.gun - 100);
+    expect(ev[0]).toMatchObject({ kind: 'false' });
+    expect(s.labels[s.labels.length - 1]!.lines).toEqual(['FALSE START', '+0.5s']);
+  });
+
+  it('path: the cut-off: the DNF label says NO FINISH and how far short, with the time it counts', () => {
+    const s = createState(3);
+    while (s.t < s.sched[0]!.cutoff + 100) step(s);
+    const l = s.labels.find((x) => x.lines[0] === 'NO FINISH');
+    expect(l).toBeDefined();
+    expect(l!.lines[1]).toMatch(/M SHORT/);
+  });
+
+  it('a player 40 ms late on average does not lose more than one 40 ms early', () => {
+    const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
+    const biased = (bias: number): Policy => (st, rng) => {
+      const r = st.race;
+      const sc = st.sched[st.k]!;
+      if (r.mode === 'wait') return r.falseStart ? null : sc.gun + 180;
+      if (r.mode === 'run' && r.due !== null) return r.due + bias + (rng.next() * 2 - 1) * 35;
+      return null;
+    };
+    const stats = (bias: number): { med: number; downs: number } => {
+      const runs = SEEDS.map((seed) => play(seed, biased(bias), seed));
+      const downs = runs.reduce((n, x) => n + x.events.filter((e) => e.kind === 'shift' && e.dir === -1).length, 0) / SEEDS.length;
+      return { med: median(runs.map((x) => x.s.total)), downs };
+    };
+    const late = stats(40);
+    const early = stats(-40);
+    // eslint-disable-next-line no-console
+    console.log(`40 ms late: ${late.med} ms, ${late.downs.toFixed(1)} down-shifts a round; 40 ms early: ${early.med} ms, ${early.downs.toFixed(1)}`);
+    expect(Math.abs(late.med - early.med)).toBeLessThan(700);
+    expect(Math.abs(late.downs - early.downs)).toBeLessThan(1);
+  });
+});
+
 // ---------------------------------------------------------------- a race
 describe('a race', () => {
   it('all perfect is about 8 s, all good (+40 ms) about 9 s, a weak player 10.5 to 11 s', () => {

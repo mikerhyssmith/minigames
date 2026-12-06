@@ -226,7 +226,7 @@ describe('Breakaway: the rules', () => {
     }
   });
 
-  it('a defender commits 130 u out: a crouch, a slow turn, and he aims at where the runner has been, not 0.3 s ahead', () => {
+  it('a defender commits 170 u out: a crouch, a slow turn, and he aims at where the runner has been, not 0.3 s ahead', () => {
     const s = createState(1);
     s.defenders = [];
     step(s);
@@ -241,7 +241,7 @@ describe('Breakaway: the rules', () => {
     expect(Math.hypot(d.x - s.x, d.y - s.y)).toBeLessThanOrEqual(COMMIT_DIST + 8);
     expect(at).toBeGreaterThan(0);
     expect(d.commitAt).toBeGreaterThan(0);
-    expect(COMMIT_DIST).toBe(130);
+    expect(COMMIT_DIST).toBe(170);
   });
 
   // A lone defender 520 u ahead, running at `speed`, aimed at the runner in the middle; the runner swipes `size` u to the
@@ -290,6 +290,24 @@ describe('Breakaway: the rules', () => {
       expect(loneDefender(seed, speed, 0, 60 * side, dx0), `on the commit, seed ${seed}`).toBe(true);
       expect(loneDefender(seed, speed, -400, 60 * side, dx0), `0.4 s early, seed ${seed}`).toBe(false);
     }
+  });
+
+  // The brief: a rider reacting 250 ms after the commit and stepping 100 u away from the lane beats a lone committed
+  // defender on at least 36 of 40 seeds. A step "towards the lane" cannot be tackled by a lone defender at 100 u (he
+  // turns at only 120 degrees a second, so any wide step passes him on either side); what the lane punishes is a step
+  // that stays in it, so that case is a 20 u step along his lean, which is tackled on at least 36 of 40.
+  it('a rider reacting 250 ms after the commit by stepping 100 u away from the lane beats a lone defender on at least 36 of 40 seeds; a step that stays in the lane is tackled on at least 36', () => {
+    let away = 0;
+    let inLane = 0;
+    for (const seed of SEEDS) {
+      const speed = 150 + (seed % 4) * 20;
+      const dx0 = ((seed % 4) + 1) * 12 * (seed % 2 === 0 ? 1 : -1);
+      const side = dx0 > 0 ? -1 : 1;
+      if (loneDefender(seed, speed, 250, 100 * side, dx0)) away++;
+      if (!loneDefender(seed, speed, 250, 20 * side, dx0)) inLane++;
+    }
+    expect(away, 'got past stepping 100 u away').toBeGreaterThanOrEqual(36);
+    expect(inLane, 'tackled stepping 20 u in the lane').toBeGreaterThanOrEqual(36);
   });
 
   it('gives seeds 1, 2 and 3 different lines, and the same seed the same line', () => {
@@ -399,8 +417,8 @@ describe("Breakaway: a rival's live score", () => {
   it('counts the ground made in the attack in hand, and nothing extra in the pause after a try', () => {
     expect(liveScore(0, ATTACK_LEN)).toBe(0);
     expect(liveScore(0, ATTACK_LEN - 300)).toBe(10);
-    expect(liveScore(2, ATTACK_LEN - 300)).toBe(20000 + 100 + 10);
-    expect(liveScore(3, 0)).toBe(30000 + 150); // the try is counted in the tries already
+    expect(liveScore(2, ATTACK_LEN - 300)).toBe(20000 + 80 + 10);
+    expect(liveScore(3, 0)).toBe(30000 + 120); // the try is counted in the tries already
   });
 });
 

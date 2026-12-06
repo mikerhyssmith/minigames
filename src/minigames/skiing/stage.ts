@@ -8,7 +8,7 @@ import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow 
 import { PAL, drawCharacter, line, nameTag, panel, rect, shadow, teamRamp, text, textWidth } from '../pixel';
 import { SKIER_Y, drawGate, drawNets, drawSnow } from './draw';
 import {
-  DNF_BASE, boardText, FINAL_GATE, FINISH_D, GATES, MISS_MS, buildCourse, snapTies, parseMiss, parseResult, poseView, projectMs, resultSpec,
+  DNF_BASE, boardText, FINAL_GATE, FINISH_D, GATES, MISS_MS, buildCourse, clockBox, snapTies, parseMiss, parseResult, poseView, projectMs, resultSpec,
 } from './logic';
 
 declare global {
@@ -198,15 +198,14 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     }
     c.restore();
     // the finish clock: the leader's run time, and the winning time once they are home
-    const lead2 = leadOf(rs);
-    const done = rs.filter((k) => k.score !== null && k.score < DNF_BASE).sort((a, b) => a.score! - b.score!)[0];
-    const clock = done ? `${fmt(done.score!)}` : fmt(Math.max(0, t));
-    const label = done ? 'WINNER' : 'TIME';
+    // WINNER only once every skier is home (or out): the best final then, never the last to finish; until then the run clock.
+    const box = clockBox(rs.map((k) => k.score), t);
+    const clock = fmt(box.ms);
+    const label: string = box.label;
     const w = textWidth(label) + textWidth(clock, 2) + 14;
     panel(c, 3, CAM_H - 21, w, 18, { raised: true }); // low in the cam: the leader skis near the top
     text(c, label, 7, CAM_H - 15, { colour: PAL.mist });
     text(c, clock, 7 + textWidth(label) + 4, CAM_H - 19, { scale: 2, colour: PAL.yellow, shadow: true });
-    void lead2;
   }
 
   function drawStrip(c: C, t: number, rs: Skier[]): void {

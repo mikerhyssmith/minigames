@@ -206,7 +206,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         },
 
         draw(c, f) {
-          const clock = ctx.now() + 10000; // runs in the countdown too
+          const clock = f.phase === 'ready' ? f.readyMs : ctx.now() + 10000; // the kit repaints the countdown every frame: it moves
           const mePose = myView(f.t);
           const myD = f.phase === 'ready' ? 0 : mePose.dist;
           lastFigs = figs(f.t, myD);

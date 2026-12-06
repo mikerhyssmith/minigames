@@ -245,7 +245,7 @@ function drawMeter(c: C, v: PhoneView): void {
   // flash words, once per beat
   const fl = s.flash;
   if (fl && t - fl.at < 600 && t >= fl.at) {
-    const col = fl.tone === 'gold' ? PAL.yellow : fl.tone === 'good' ? PAL.good : PAL.bad;
+    const col = fl.tone === 'gold' || fl.tone === 'warn' ? PAL.yellow : fl.tone === 'good' ? PAL.good : PAL.bad;
     text(c, fl.text, ZONE_X - 8, METER_TOP + 5, { align: 'center', colour: col, shadow: true });
   }
   // the bar: a time axis at 4 px per 16 ms, the beat at ZONE_X
@@ -270,6 +270,10 @@ function drawMeter(c: C, v: PhoneView): void {
   const infoCol = ready || !s.strideEver || freeNow ? PAL.yellow : offBeat ? PAL.bad : tighter || s.k === RACES - 1 ? PAL.yellow : PAL.good;
   text(c, info, BAR_X, by + bh + 2, { align: 'left', colour: infoCol });
   if (ready || !s.strideEver) text(c, 'HITS THE LINE', BAR_X, by + bh + 10, { align: 'left', colour: PAL.yellow });
+  // a slip on a free stride is said to be free: yellow FREE under the new-beat note, never a red word and no pip
+  else if (freeNow && lastFlash && lastFlash.text === 'FREE' && t - lastFlash.at >= 0 && t - lastFlash.at < 1200) {
+    text(c, 'FREE', BAR_X, by + bh + 10, { align: 'left', colour: PAL.yellow });
+  }
   // the marker, and in the countdown a demonstration of it: the mark runs to the line and the feet light
   let beatLit = false;
   if (running) {

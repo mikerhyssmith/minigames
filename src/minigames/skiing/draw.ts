@@ -478,9 +478,10 @@ function drawHalves(c: C, clock: number, s: SkiState): void {
     const free = (yy: number): boolean => s.gates.every((g) => {
       const gy = yPx(g.d, s.d);
       const [xl, xr] = gateXs(g);
-      return !(cx - 22 < xr + 4 && cx + 22 > xl - 4 && yy < gy + 14 && yy + 15 > gy - 16);
+      return !(cx - 22 < xr + 56 && cx + 22 > xl - 52 && yy < gy + 14 && yy + 15 > gy - 16); // the gate and its MISS +2s tag beside it
     });
-    const y = rows.find(free) ?? rows[0]!;
+    const y = rows.find(free);
+    if (y === undefined) continue; // nowhere clear of the gates: no tag rather than one over a gate
     panel(c, cx - 22, y, 44, 15, { raised: true });
     text(c, side < 0 ? 'LEFT' : 'RIGHT', cx + (side < 0 ? 4 : -4), y + 4, { align: 'center', colour: PAL.white });
     const wob = Math.floor(clock / 300) % 2;

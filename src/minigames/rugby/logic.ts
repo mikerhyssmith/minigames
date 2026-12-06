@@ -28,7 +28,7 @@ export const START_X = 180;
 export const RUN_SPEED = 190;
 export const RUN_UP_MS = 400;           // he sets off from standing (the mark, or getting up) and reaches full speed in this long
 export const DRAG_CAP = 450;            // u/s: how fast the runner moves to where the thumb has taken the target
-export const LINE_GAP = 360;            // a new line sets up this far in front of the runner
+export const LINE_GAP = 250;            // a new line sets up this far in front of the runner
 export const TACKLE_R = 22;
 export const DRIVE_BACK = 4 * M;        // 120 u
 export const RECYCLE_MS = 1200;
@@ -83,19 +83,19 @@ export const defendersIn = (attack: number): number => Math.min(MAX_DEFENDERS, a
 
 // Defender speed range by attack (u/s): slow in attack 1, nearer the top of 150 to 210 from attack 3.
 export function speedRange(attack: number): [number, number] {
-  if (attack <= 1) return [150, 156];
-  if (attack === 2) return [154, 170];
-  if (attack === 3) return [206, 218];
-  return [214, 226];
+  if (attack <= 1) return [176, 184];
+  if (attack === 2) return [172, 184];
+  if (attack === 3) return [210, 220];
+  return [224, 234];
 }
 
 // Half the width of the line, about the middle of the pitch: the line closes in each attack, so the gaps are small
 // and a sidestep has to be bigger to get round it (the line's angles tighten).
-export const halfWidthOf = (attack: number): number => [140, 140, 84, 66, 60, 56][Math.min(5, Math.max(0, attack - 1))]!;
+export const halfWidthOf = (attack: number): number => [100, 104, 96, 80, 72, 66][Math.min(5, Math.max(0, attack - 1))]!;
 
 // How far the line is staggered in depth (half the range, u): later lines come at him in waves, so a second defender
 // arrives soon after the first.
-export const depthOf = (attack: number): number => [24, 30, 150, 160, 170, 170][Math.min(5, Math.max(0, attack - 1))]!;
+export const depthOf = (attack: number): number => [24, 30, 110, 120, 130, 130][Math.min(5, Math.max(0, attack - 1))]!;
 
 // How loosely the line is spread: a fraction of the slot width. Tighter (more even, smaller gaps) each attack.
 export function spreadOf(attack: number): number {

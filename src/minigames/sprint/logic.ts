@@ -5,6 +5,23 @@
 // target a stride at a time. A runner's speed changes only at a beat, so a press is judged at the moment it was made:
 // `press(s, at)` first runs the race up to `at`, whichever frame the touch was noticed in.
 //
+// EVERY WAY A RUNNER LOSES SPEED OR A GEAR (T6: no hidden rules). Each is shown before or at the moment it costs
+// anything, and each has a test in test/minigames/sprint.test.ts ('late taps and every way to lose a gear or speed'):
+//  1. A beat with no press (`miss`, x0.88 speed, first slip): the beat bar passes the line with nothing on it; red
+//     MISSED at once, and a slip pip lights. A press just after the window is that beat's LATE tap: no second slip.
+//  2. A press off the beat (`stumble`, x0.85, a slip): the tap is more than the window from the due beat; red STUMBLE
+//     at once and a pip. The beat stays due, and when it passes unpressed that is the same slip (no second miss).
+//  3. The second slip within FORGIVE_STRIDES (four) strides drops one gear (`shiftDown`): the first slip's pip was
+//     already lit; DOWN A GEAR / SLOWER BEAT is shown on the stride that drops, with the shift event.
+//  4. At most one drop in any four strides (`downAt`): a second slip soon after a drop costs no gear. Both pips stay
+//     lit and say why; the speed cost of the slip itself still applies.
+//  5. FLYING is lost on any slip (`endFlying`): FLYING LOST is shown in the same frame.
+//  6. A false start (a press before the gun): the runner leaves 0.5 s late; FALSE START +0.5s is said at once.
+//  7. The cut-off: a runner not home 12 s after the gun is stopped at the distance reached; NO FINISH and the metres
+//     short are said, and CUT-OFF IN counts down when the projection is near the limit.
+// A FREE stride (the first after a shift up, the first two after a shift down) costs nothing on any of paths 1 to 4:
+// yellow FREE, no pip. Nothing else slows a runner: the speed eases to the gear's target, and no rival ever enters.
+//
 // Rivals never enter these rules (S6): the only things here that read the channel are `restore` (your own finished
 // races, from your own replayed results) and the result helpers at the end, which the strip and the stage use.
 
@@ -121,6 +138,9 @@ export interface RaceState {
   slipDue: number | null;   // the beat that a stumble was already counted for: when it then goes by unpressed, that is the same slip
   freeLeft: number;         // free strides left after a gear change (1 after a shift up, 2 after a shift down): a slip on them costs nothing and does not count
   freeDir: 1 | -1;          // which shift made them free (NEW BEAT after an up-shift, SLOWER BEAT after a down-shift)
+  lateDue: number | null;   // the beat that was just counted a miss: a press within lateHalf of it is that beat's late tap (LATE), not a stumble on the next one
+  lateHalf: number;         // half the period of the gear the missed beat was in
+  lateFree: boolean;        // that miss was on a free stride (a late tap then costs nothing and is not red)
   slips: number;            // the slip pips: 1 after a forgiven slip (until FORGIVE_STRIDES strides have passed), 2 when a second slip came but a gear had just dropped
   downAt: number;           // `strides + stumbles` at the last down-shift (-Infinity: none): at most one down-shift in four strides
   failAt: number;           // `strides` when the last failure was forgiven (-Infinity: none): a second one within 4 strides costs a gear
@@ -185,13 +205,14 @@ export type SprintEvent =
   | { kind: 'hit'; race: number; at: number; perfect: boolean; err: number }
   | { kind: 'miss'; race: number; at: number }
   | { kind: 'stumble'; race: number; at: number }
+  | { kind: 'late'; race: number; at: number }
   | { kind: 'shift'; race: number; at: number; gear: number; dir: 1 | -1 }
   | { kind: 'flying'; race: number; at: number; on: boolean }
   | { kind: 'finish'; race: number; at: number; ms: number; dnf: boolean };
 
 function freshRace(k: number): RaceState {
   return {
-    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, gear: 0, streak: 0, slipDue: null, freeLeft: 0, freeDir: 1, slips: 0, downAt: -Infinity, failAt: -Infinity, perfects: 0, flying: false,
+    k, mode: 'wait', falseStart: false, startAt: null, reaction: null, v: 0, gear: 0, streak: 0, slipDue: null, freeLeft: 0, freeDir: 1, lateDue: null, lateHalf: 0, lateFree: false, slips: 0, downAt: -Infinity, failAt: -Infinity, perfects: 0, flying: false,
     flyAt: -Infinity, flyEvent: null, shiftAt: -Infinity, shiftDir: 1, dist: 0, due: null, lastBeat: null,
     strides: 0, hits: 0, perfectHits: 0, stumbles: 0, stumbleAt: -Infinity, finishAt: null, timeMs: null, dnf: false,
   };
@@ -342,7 +363,11 @@ function process(s: SprintState, e: Ev, out: SprintEvent[]): void {
     case 'miss': {
       // The beat has gone by with no press: speed decays, the next beat is a period after this one.
       const free = r.freeLeft > 0 || r.slipDue === r.due;
+      const onFree = r.freeLeft > 0;
       if (r.freeLeft > 0) r.freeLeft--;
+      r.lateDue = r.due; // a press just after this window is this beat's late tap
+      r.lateHalf = periodOf(r.gear, r.flying) / 2;
+      r.lateFree = free;
       if (!free) {
         r.v *= MISS_DECAY;
         shiftDown(s, r, e.at, out);
@@ -350,7 +375,7 @@ function process(s: SprintState, e: Ev, out: SprintEvent[]): void {
       r.lastBeat = r.due;
       r.due = r.due! + periodOf(r.gear, r.flying);
       r.strides++;
-      s.flash = { text: 'MISSED', tone: 'bad', at: e.at };
+      s.flash = onFree ? { text: 'FREE', tone: 'warn', at: e.at } : { text: 'MISSED', tone: 'bad', at: e.at };
       out.push({ kind: 'miss', race: r.k, at: e.at });
       break;
     }
@@ -428,6 +453,18 @@ export function press(s: SprintState, at: number): SprintEvent[] {
   s.strideEver = true;
   s.strideCount++;
   const free = r.freeLeft > 0; // the free strides end when the stride does (a hit), not on a stumble: the beat stays due
+  if (r.lateDue !== null) {
+    // The beat that was just counted a miss: a press shortly after its window is that beat's late tap. One slip (the
+    // miss), no stumble on top, never a second slip on the next beat.
+    const since = when - r.lateDue;
+    const lateFree = r.lateFree;
+    r.lateDue = null;
+    if (since > beatWindow(r.k) && since < r.lateHalf) {
+      s.flash = { text: 'LATE', tone: lateFree ? 'warn' : 'bad', at: when };
+      out.push({ kind: 'late', race: r.k, at: when });
+      return out;
+    }
+  }
   const err = when - r.due!;
   if (Math.abs(err) <= beatWindow(r.k)) {
     const perfect = Math.abs(err) <= WINDOW_PERFECT;
@@ -469,7 +506,7 @@ export function press(s: SprintState, at: number): SprintEvent[] {
     r.stumbleAt = when;
     if (!free) shiftDown(s, r, when, out);
     r.slipDue = r.due;
-    s.flash = { text: 'STUMBLE', tone: 'bad', at: when };
+    s.flash = free ? { text: 'FREE', tone: 'warn', at: when } : { text: 'STUMBLE', tone: 'bad', at: when };
     out.push({ kind: 'stumble', race: r.k, at: when });
   }
   return out;
