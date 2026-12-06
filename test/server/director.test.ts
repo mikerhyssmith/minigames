@@ -484,12 +484,13 @@ describe('choosing the playlist', () => {
       return out;
     };
     for (const id of needTwo) expect(seen(1)).not.toContain(id);
-    for (const id of needTwo) expect(seen(2)).toContain(id);
+    // A parked game is not picked at random however many players there are.
+    for (const id of needTwo.filter((id) => !MINIGAMES[id]!.parked)) expect(seen(2)).toContain(id);
   });
 
   it('only picks games the connected players are enough for', () => {
-    MINIGAMES.duo = { ...MINIGAMES.masher!, id: 'duo', minPlayers: 2 };
-    MINIGAMES.crowd = { ...MINIGAMES.masher!, id: 'crowd', minPlayers: 4 };
+    MINIGAMES.duo = { ...MINIGAMES.masher!, id: 'duo', minPlayers: 2, parked: false };
+    MINIGAMES.crowd = { ...MINIGAMES.masher!, id: 'crowd', minPlayers: 4, parked: false };
     try {
       const picked = (players: number) => {
         const seen = new Set<string>();
@@ -520,7 +521,9 @@ describe('choosing the playlist', () => {
       h.send('p0', { type: 'start' });
       const second = playlist();
       expect(new Set(second).size).toBe(PARTY_LENGTH);
-      expect(second.filter((id) => first.includes(id))).toEqual([]);
+      // The pool is the unparked games: when it is smaller than two parties, only the shortfall repeats.
+      const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked).length;
+      expect(second.filter((id) => first.includes(id))).toHaveLength(Math.max(0, 2 * PARTY_LENGTH - pool));
     }
   });
 
@@ -550,7 +553,7 @@ describe('choosing the playlist', () => {
 
   it('never picks a parked game at random, but plays one named in a playlist', () => {
     const parked = GAME_IDS.filter((id) => MINIGAMES[id]!.parked);
-    expect(parked).toEqual(expect.arrayContaining(['rugby', 'cycling']));
+    expect(parked).toEqual(expect.arrayContaining(['rugby', 'masher', 'stack', 'maze']));
     for (let r = 0; r < 1; r += 0.01) {
       freshRoom(3, r);
       h.send('p0', { type: 'start' });

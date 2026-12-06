@@ -157,7 +157,7 @@ Each player is one of twelve sports characters (`src/shared/characters.ts`), pic
 
 ## How a party is chosen
 
-A party is `PARTY_LENGTH` (5, in `src/shared/constants.ts`) games picked at random from the pool in `MINIGAMES`. The Director only considers games whose `minPlayers` is at most the number of connected players, and prefers games that were not in the room's previous party, repeating one only when the pool is too small. Games whose meta says `parked: true` are never picked at random (new games start parked and are unparked when they have been reviewed); an explicit playlist may still name them. The lobby's `playlist` is empty until the host starts.
+A party is `PARTY_LENGTH` (5, in `src/shared/constants.ts`) games picked at random from the pool in `MINIGAMES`. The pool is the games not marked `parked`: today the seven sports games (Curling, Slalom, Penalty Save, Archery, Home Run Derby, Keirin, 100 Metres). Breakaway and the fourteen older games are parked: never picked at random, still playable from a playlist. The Director only considers games whose `minPlayers` is at most the number of connected players, and prefers games that were not in the room's previous party, repeating one only when the pool is too small. Games whose meta says `parked: true` are never picked at random (new games start parked and are unparked when they have been reviewed); an explicit playlist may still name them. The lobby's `playlist` is empty until the host starts.
 
 Two testing aids pick the games by hand. Neither has any UI:
 

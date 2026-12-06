@@ -112,7 +112,13 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - The stage and phones render from the latest room state and the synced server
   clock (`serverNow()`), never from timers started when a message arrived.
 - A party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
-  Director (README: "How a party is chosen"). `start` can carry a `playlist`
+  Director (README: "How a party is chosen"). Only games without `parked` in
+  their meta are picked: the seven accepted sports games (`curling`, `skiing`,
+  `football`, `archery`, `baseball`, `cycling`, `sprint`). `rugby` (Breakaway,
+  at its fix-8 build, with two known red unit tests) and the fourteen older
+  games are parked: an explicit playlist can still name them, and the e2e test
+  does. Sports games are specified in `docs/sports.md`; each has a player in
+  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. `start` can carry a `playlist`
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
 - Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.

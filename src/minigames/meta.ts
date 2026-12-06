@@ -42,6 +42,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'race',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   timing: {
     id: 'timing',
@@ -52,6 +53,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'lower-wins',
     live: 'race',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   memory: {
     id: 'memory',
@@ -62,6 +64,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'race',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   tiles: {
     id: 'tiles',
@@ -72,6 +75,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'survival',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   beam: {
     id: 'beam',
@@ -82,6 +86,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'survival',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   rail: {
     id: 'rail',
@@ -92,6 +97,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'lower-wins',
     live: 'race',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   slide: {
     id: 'slide',
@@ -102,6 +108,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'race',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   stack: {
     id: 'stack',
@@ -112,6 +119,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'survival',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   maze: {
     id: 'maze',
@@ -122,6 +130,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'lower-wins',
     live: 'race',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   vault: {
     id: 'vault',
@@ -132,6 +141,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'lower-wins',
     live: 'race',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   charge: {
     id: 'charge',
@@ -142,6 +152,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'race',
     minPlayers: 1,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   fuse: {
     id: 'fuse',
@@ -152,6 +163,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 2,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   power: {
     id: 'power',
@@ -162,6 +174,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 2,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   crossfire: {
     id: 'crossfire',
@@ -172,6 +185,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 2,
+    parked: true, // retired from the random pool (2026-12): the pool is the sports games
   },
   curling: {
     id: 'curling',
@@ -271,7 +285,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'hold-modulate',
     par: 38700,
     scoreRange: [25000, 53600], // 480 m at the 19 m/s top speed; DNF 44000 + 20 * 480
-    parked: true,
   },
   sprint: {
     id: 'sprint',

@@ -7,7 +7,7 @@ import { GESTURE_CAPTIONS } from '../../src/minigames/pixel/hand';
 
 const SPORTS = ['curling', 'skiing', 'rugby', 'football', 'archery', 'baseball', 'cycling', 'sprint'];
 // Games that have passed their critic and been unparked (docs/sports.md, "Unparking").
-const UNPARKED = ['curling', 'archery', 'football', 'skiing', 'baseball', 'sprint'];
+const UNPARKED = ['curling', 'archery', 'football', 'skiing', 'baseball', 'sprint', 'cycling'];
 const GESTURES = ['pull-release', 'hold-sides', 'drag', 'tap-spot', 'hold-drag-release', 'tap-timing', 'hold-modulate', 'tap-rhythm'];
 
 describe('the eight sports games', () => {
@@ -49,10 +49,11 @@ describe('the eight sports games', () => {
     }
   });
 
-  it('leave the fourteen older games unparked', () => {
+  it('park the fourteen older games: the random pool is the unparked sports games', () => {
     const old = Object.values(MINIGAMES).filter((g) => !SPORTS.includes(g.id));
     expect(old).toHaveLength(14);
-    expect(old.some((g) => g.parked)).toBe(false);
+    expect(old.every((g) => g.parked)).toBe(true);
+    expect(Object.values(MINIGAMES).filter((g) => !g.parked).map((g) => g.id).sort()).toEqual([...UNPARKED].sort());
   });
 
   it('format scores as agreed', () => {
