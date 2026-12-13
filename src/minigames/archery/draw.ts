@@ -3,13 +3,13 @@
 // (docs/art.md); every moving thing is a function of the state and the game clock.
 //
 // Layout of the phone (px, 180 x 320): readout and rival strip y 0..22; the target y 35..115 (1 px = 2 u); your
-// bow at the bottom, y 270..320.
+// bow at the bottom, y 270..320. Before the first arrow the bow itself shows how: a hand pulls the string back and lets go.
 
 import type { MinigamePlayer } from '../types';
-import { PAL, PX_W, circle, dither, drawCharacter, drawGestureHint, line, rect, shadow, teamRamp, text } from '../pixel';
+import { PAL, PX_W, circle, dither, drawCharacter, line, rect, shadow, teamRamp, text } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  FACE_R, FLIGHT_MS, TARGET_Y, aimOf, arrowsLeft, ringWord, targetX,
+  FACE_R, FLIGHT_MS, TARGET_Y, aimOf, ringWord, targetX,
   type ArcherAnim, type ArcheryState, type Point, type LandedArrow, type Round,
 } from './logic';
 
@@ -62,6 +62,31 @@ const HORIZON = 122;
 const POP_MS = 900;
 const FLASH_MS = 300;
 const SHAKE_MS = 160;
+const STEP_PULSE_MS = 600;          // the ring that flies out of the target when it speeds up
+const OWN_SHOWN = 12;               // your newest arrows left in the face (more would just be clutter)
+
+// The teaching loop on the bow (clock ms): rest, pull back with the hand, hold, let go, rest. Returns how far the
+// string is drawn (0..1) and whether the hand is on it; null once the loop is in its resting part.
+const DEMO_MS = 2600;
+function demoPull(clock: number): { draw: number; hand: boolean; burst: number } {
+  const u = ((clock % DEMO_MS) + DEMO_MS) % DEMO_MS;
+  if (u < 400) return { draw: 0, hand: u > 150, burst: -1 };
+  if (u < 1300) {
+    const f = (u - 400) / 900;
+    return { draw: 0.55 * (1 - (1 - f) * (1 - f)), hand: true, burst: -1 };
+  }
+  if (u < 1650) return { draw: 0.55, hand: true, burst: -1 };
+  return { draw: 0, hand: false, burst: u < 1900 ? u - 1650 : -1 };
+}
+
+// A glove, its fingertip at (x, y), pointing up.
+function glove(c: C, x: number, y: number): void {
+  rect(c, x - 2, y - 1, 5, 7, PAL.ink);
+  rect(c, x - 1, y, 3, 6, PAL.white);
+  rect(c, x - 5, y + 3, 11, 9, PAL.ink);
+  rect(c, x - 4, y + 4, 9, 7, PAL.white);
+  rect(c, x - 4, y + 9, 9, 1, PAL.silver);
+}
 
 export interface RivalMarks {
   player: MinigamePlayer;
@@ -93,7 +118,8 @@ function arrowAt(c: C, x: number, y: number, dx: number, dy: number, len: number
 function drawBow(c: C, v: PhoneView, sight: Point | null): void {
   const { s } = v;
   const ramp = teamRamp(v.me.colour);
-  const p = s.pull;
+  const demo = !s.pull && s.shots.length === 0 && v.phase !== 'over' ? demoPull(v.clock) : null;
+  const p = s.pull ?? (demo && demo.draw > 0 ? { x: 0, y: demo.draw * 90 } : null);
   const draw = p ? clamp(Math.hypot(p.x, p.y) / 90, 0, 1) : 0;
   const fx = Math.round(GRIP.x + (p ? clamp(p.x * 0.25, -18, 18) : 0));
   const fy = Math.round(GRIP.y + 20 + draw * 22);
@@ -119,7 +145,7 @@ function drawBow(c: C, v: PhoneView, sight: Point | null): void {
   line(c, tipL.x + 1, tipL.y, sx + 1, sy, PAL.mist);
   line(c, tipR.x - 1, tipR.y, sx - 1, sy, PAL.mist);
   // the arrow, nocked: it points at the sight when pulling, straight up at rest
-  if (arrowsLeft(s) > 0) {
+  if (v.now >= s.readyAt || v.phase !== 'playing') {
     let dx = 0;
     let dy = -1;
     if (sight) {
@@ -129,9 +155,18 @@ function drawBow(c: C, v: PhoneView, sight: Point | null): void {
     }
     arrowAt(c, sx, sy, dx, dy, rest ? 36 : 42 + draw * 8, PAL.snow);
   }
-  if (p) {
+  if (s.pull) {
     rect(c, fx - 2, fy + 1, 5, 4, PAL.ink);
     rect(c, fx - 1, fy + 1, 3, 3, ramp.light);
+  }
+  if (demo) {
+    // the hand on the nock and string, and a little burst along the arrow when it lets go
+    if (demo.hand) {
+      circle(c, fx, fy, 6 + (Math.floor(v.clock / 250) % 2), PAL.yellow, false);
+      glove(c, fx, fy - 2);
+    }
+    else if (demo.burst < 0) circle(c, GRIP.x, tipY, 5 + (Math.floor(v.clock / 300) % 2), PAL.yellow, false);
+    if (demo.burst >= 0) for (const ox of [-5, 0, 5]) line(c, GRIP.x + ox, tipY - 8 - Math.floor(demo.burst / 25) * 3, GRIP.x + ox, tipY - 2 - Math.floor(demo.burst / 25) * 3, PAL.yellow);
   }
 }
 
@@ -169,10 +204,19 @@ export function drawPhone(c: C, v: PhoneView): void {
       stuck(c, p.x, p.y, r.player.colour, false);
     }
   }
-  for (const sh of s.shots) {
+  for (const sh of s.shots.slice(-OWN_SHOWN)) {
     if (!sh.landed) continue;
     const p = px(sh);
     stuck(c, p.x, p.y, v.me.colour, true);
+  }
+
+  // the target speeds up: a ring flies out of the face
+  for (const u of s.round.ups) {
+    const age = now - u;
+    if (age < 0 || age >= STEP_PULSE_MS) continue;
+    const r = 41 + Math.floor(age / 18);
+    circle(c, cx, cy, r, age < 150 ? PAL.white : PAL.yellow, false);
+    if (age < 400) circle(c, cx, cy, r - 3, PAL.yellow, false);
   }
 
   // the pop for the newest arrow, and a flash on a bullseye
@@ -219,12 +263,8 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // the readout and the rival strip
   rect(c, 0, 0, PX_W, 22, PAL.night);
-  text(c, `${arrowsLeft(s)} LEFT`, 4, 2, { colour: PAL.mist });
   text(c, `${s.points} PTS`, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
   drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'higher-wins', w: 172, gapText: (d) => String(Math.max(1, Math.round(d / 1000))) });
-
-  // the countdown shows the hand; nothing is drawn over the range once it is under way
-  if (v.phase === 'ready') drawGestureHint(c, 'hold-drag-release', 90, 215, v.clock, undefined, 1);
 }
 
 // ---------------------------------------------------------------- the stage
@@ -232,6 +272,7 @@ export const STAGE_WORLD = { w: 212, h: 166 };
 const SK = 0.42;           // px per u
 const S_FEET = 153;
 const S_CY = Math.round(TARGET_Y * SK);
+const STAGE_SHOWN = 8;       // each archer's newest arrows left in the face
 
 export interface StageArcher {
   player: MinigamePlayer;
@@ -262,7 +303,7 @@ export function drawStageWorld(c: C, v: StageView): void {
 
   // every arrow stuck in the face, in its shooter's colour
   for (const a of v.archers) {
-    for (const r of a.arrows) {
+    for (const r of a.arrows.slice(-STAGE_SHOWN)) {
       if (r.landAt > v.t) continue;
       const x = clamp(cx + Math.round(r.x * SK), 2, w - 3);
       const y = clamp(S_CY + Math.round(r.y * SK), 2, 120);

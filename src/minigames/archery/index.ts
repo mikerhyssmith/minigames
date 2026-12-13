@@ -1,12 +1,12 @@
 // Archery on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the drawing in
-// draw.ts. Eight arrows, shot whenever you like; rivals are pictures only (their arrows stuck in your target),
+// draw.ts. As many arrows as you can shoot, with a short reload; rivals are pictures only (their arrows stuck in your target),
 // nothing here reads them into the rules.
 
 import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalMarks } from './draw';
 import {
-  ARROWS, ArrowBook, FLIGHT_MS, LandingFeed, adoptOwn, addDrag, createState, parseResult, pressDown, release, resultMessage,
+  ArrowBook, DURATION_MS, FLIGHT_MS, RELOAD_MS, LandingFeed, adoptOwn, addDrag, createState, parseResult, pressDown, release, resultMessage,
   resultSpec, startMessage, scoreNow, step, targetX, BASE, GAIN, TARGET_Y,
 } from './logic';
 
@@ -15,8 +15,6 @@ declare global {
     __archery?: unknown;
   }
 }
-
-const FINISH_AFTER_MS = 1000; // the last arrow stays up this long before the round is reported finished
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
@@ -29,7 +27,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const arrows = new ArrowBook();
       const feed = new LandingFeed((m) => book.push(m));
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
-      let finished = false;
       let announced = false;
 
       kit.input({
@@ -73,7 +70,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         t: () => kit.t,
         rivals: () => rivalPlayers.map((p) => p.id),
         targetX: (t: number) => targetX(s.round, t),
-        BASE, GAIN, TARGET_Y, FLIGHT_MS, ARROWS,
+        BASE, GAIN, TARGET_Y, FLIGHT_MS, RELOAD_MS,
       };
       window.__archery = debug;
 
@@ -86,7 +83,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           }
           for (const e of step(s)) {
             if (e.kind === 'land') {
-              kit.progress(s.shots.filter((x) => x.landed).length / ARROWS);
+              kit.progress(Math.min(1, t / DURATION_MS));
               try {
                 navigator.vibrate?.(25); // the thud
               } catch {
@@ -95,10 +92,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             }
           }
           feed.drain(t);
-          if (!finished && s.shots.length >= ARROWS && s.shots.every((x) => x.landed) && t >= s.shots[ARROWS - 1]!.landAt + FINISH_AFTER_MS) {
-            finished = true;
-            kit.finish(scoreNow(s));
-          }
         },
 
         draw(c, f) {

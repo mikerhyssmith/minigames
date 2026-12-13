@@ -1,4 +1,5 @@
-// Archery on the stage: one big drifting target with every arrow stuck in it in its shooter's colour, arrows flying
+// Archery on the stage: one big drifting target (at the starting speed: each phone's own target speeds up with its
+// player's score, which the stage does not follow) with every arrow stuck in it in its shooter's colour, arrows flying
 // in for 0.4 s after each result, and below it the shooting line with every archer, and the leaderboard from the same
 // ResultBook as the phones. All of it comes from the seed, ctx.now() and the stream, so a stage that reloads in the
 // middle of a round draws the same picture.
@@ -6,7 +7,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld } from './draw';
-import { ARROWS, ArrowBook, LandingFeed, buildRound, resultSpec } from './logic';
+import { ArrowBook, LandingFeed, buildRound, resultSpec } from './logic';
 
 declare global {
   interface Window {
@@ -33,10 +34,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     }));
   };
   // How many arrows are in the target so far.
-  const status = (): string => {
-    const shot = ctx.players.reduce((n, p) => n + arrows.landed(p.id, ctx.now()).length, 0);
-    return `${shot} of ${ctx.players.length * ARROWS} arrows`;
-  };
+  const status = (): string => `${ctx.players.reduce((n, p) => n + arrows.landed(p.id, ctx.now()).length, 0)} arrows`;
 
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
