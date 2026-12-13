@@ -7,7 +7,7 @@ import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { PAL } from '../pixel';
 import { drawPhone, type GhostRider, type Word } from './draw';
 import {
-  CHECK_EVERY_MS, DNF_BASE, END_HOLD_MS, LAPS, POSE, RACE_M, boardEntry, checkMessage, createState, dnfScore, finishMessage, lapOf, poseCode, press,
+  CHECK_EVERY_MS, DNF_BASE, END_HOLD_MS, LAPS, POSE, RACE_M, boardEntry, checkMessage, createState, dnfScore, finishMessage, gearOf, lapOf, poseCode, press,
   resultSpec, restoreFrom, step, type VeloEvent,
 } from './logic';
 
@@ -34,6 +34,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let word: (Word & { until: number }) | null = null;
       let saidSpent = false;
       let bellAt = -1;
+      let gear = 0;
+      let gearAt = -1;
 
       const buzz = (ms: number): void => {
         try {
@@ -94,6 +96,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const lap = lapOf(s.x);
           handle(step(s));
           if (lap < LAPS && lapOf(s.x) === LAPS && s.timeMs === null) bellAt = s.t;
+          const g = gearOf(s.v, gear); // a tick for each speed step reached
+          if (g > gear && s.timeMs === null) {
+            gearAt = s.t;
+            buzz(8 + 6 * g);
+          }
+          gear = g;
           kit.ghosts.publish(s.bar, s.x, poseCode(s));
           kit.progress(Math.min(1, s.x / RACE_M));
           // once a second while riding: where you are, for a reload to pick up
@@ -111,7 +119,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         draw(c, f) {
           if (word && f.t >= word.until) word = null;
           const clock = f.phase === 'ready' ? f.readyMs : f.t;
-          drawPhone(c, { s, t: f.t, clock, phase: f.phase, me: ctx.me, rows: rows(f.t), ghosts: rivals(), word, bellAt });
+          drawPhone(c, { s, t: f.t, clock, phase: f.phase, me: ctx.me, rows: rows(f.t), ghosts: rivals(), word, bellAt, gear, gearAt });
         },
 
         // The round's last message, from the kit once the score is handed in: a rider short of the line says where they got to,
