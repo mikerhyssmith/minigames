@@ -88,14 +88,16 @@ describe('baseball the schedule', () => {
 });
 
 describe('baseball the ball in the air', () => {
-  it('grows slowly then fast, and ball and shadow meet at the plate when the flight ends', () => {
-    const sizes = [0, 0.25, 0.5, 0.75, 1].map((f) => approach(f).size);
-    expect(sizes[0]).toBeLessThanOrEqual(3);
-    expect(sizes[4]).toBeGreaterThanOrEqual(7);
-    expect(sizes[4]! - sizes[3]!).toBeGreaterThan(sizes[1]! - sizes[0]!);
+  it('moves down the lane at a steady speed, big all the way, and meets its shadow at the plate', () => {
+    const ys = [0, 0.25, 0.5, 0.75, 1].map((f) => approach(f).y);
+    const steps = ys.slice(1).map((y, i) => y - ys[i]!);
+    expect(Math.max(...steps) - Math.min(...steps)).toBeLessThanOrEqual(1); // linear in the flight, to a pixel
+    expect(steps[0]).toBeGreaterThan(20);
+    for (const f of [0, 0.5, 1]) expect(approach(f).size).toBeGreaterThanOrEqual(8);
     const end = approach(1);
-    expect(end.gy).toBe(294);          // the shadow is on the plate
-    expect(end.x).toBe(106);           // and the ball is straight above it, at the bat
+    expect(end.gy - end.y).toBeLessThanOrEqual(4); // the shadow has come up to the ball at the plate
+    expect(approach(0).gy - approach(0).y).toBeGreaterThan(end.gy - end.y);
+    expect(approach(0.3).x).toBe(end.x);           // straight down the lane
     let lastY = -1;
     for (let f = 0; f <= 1; f += 0.05) {
       const b = approach(f);
