@@ -1,13 +1,12 @@
-// Penalty Save on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the
-// drawing in draw.ts. Twelve shots on a shared schedule; rivals are pictures only (their dives from the channel),
-// nothing here reads them into the rules.
+// Penalty Kick on the phone: input and the channel on top of the kit. The rules are in logic.ts, the drawing in
+// draw.ts. One swipe, one shot; each kick goes out as one message and everyone works out its result from the seed.
 
 import type { MinigameContext, MinigameInstance } from '../types';
-import { ResultBook, STEP_MS, mountGame, type Frame, type RivalRow } from '../kit';
-import { drawPhone, waitingX, windowOf, type RivalView } from './draw';
+import { ResultBook, mountGame, type Frame, type RivalRow } from '../kit';
+import { drawPhone } from './draw';
 import {
-  SHOTS, ShootoutBook, crossAt, createState, diveMessage, kickAt, parseDive, parseResult, press, resultMessage, resultSpec,
-  restoreDive, restoreResult, runStart, step,
+  FIRST_BALL_MS, SHOTS, ShotBook, createState, endMessage, goalsOf, keeperAt, kick, parseShot, readyAt, resultSpec, restoreShot, shotMessage, step, swipeFor,
+  totalOf,
 } from './logic';
 
 declare global {
@@ -16,8 +15,6 @@ declare global {
   }
 }
 
-const FIGURES_SHOWN = 6; // at most this many rival keepers drawn as dithered figures; the rest are markers
-
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
   const instance = mountGame(
@@ -25,119 +22,84 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     ctx,
     (kit) => {
       const s = createState(ctx.seed);
-      const book = new ResultBook(ctx.players, resultSpec);
-      const shoot = new ShootoutBook();
+      const book = new ResultBook(ctx.players, resultSpec(ctx.seed));
+      const shotBook = new ShotBook(ctx.seed);
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
+      let drag: { sx: number; sy: number; cx: number; cy: number } | null = null;
+
       kit.input({
-        // Judged at the touch: the press carries its own game time.
         hold: (down, at, _id, t) => {
-          if (!down) return;
-          const e = press(s, at, t);
-          if (e && e.kind === 'dive') {
-            kit.send(diveMessage(e.k, e.dive));
-            try {
-              navigator.vibrate?.(10);
-            } catch {
-              // not supported
-            }
+          if (down) {
+            drag = { sx: at.x, sy: at.y, cx: at.x, cy: at.y };
+            return;
+          }
+          if (!drag) return;
+          const shot = kick(s, t, at.x - drag.sx, at.y - drag.sy);
+          drag = null;
+          if (!shot) return;
+          kit.send(shotMessage(shot));
+          kit.progress(s.shots.length / SHOTS);
+          try {
+            navigator.vibrate?.(10);
+          } catch {
+            // not supported
+          }
+        },
+        drag: (_dx, _dy, at) => {
+          if (drag) {
+            drag.cx = at.x;
+            drag.cy = at.y;
           }
         },
       });
 
       kit.onMessage((m) => {
         book.push(m);
-        shoot.push(m);
-        // A reload: the channel's replay hands back our own messages before the first step. Take up what we had
-        // done, so the catch-up never reports a shot twice and never reports a lower total.
+        shotBook.push(m);
+        // A reload: the channel hands back our own kicks before the first step. Take them up.
         if (m.from === ctx.me.id && s.steps === 0) {
-          const r = parseResult(m.data);
-          if (r) restoreResult(s, r);
-          const d = parseDive(m.data);
-          if (d) restoreDive(s, d);
+          const p = parseShot(m.data);
+          if (p) restoreShot(s, p);
         }
       });
 
       const rows = (): RivalRow[] =>
-        book.standings().map((r) => ({
-          id: r.player.id, name: r.player.name, colour: r.player.colour, character: r.player.character,
-          score: r.result?.score ?? null, text: r.result?.text ?? '',
-        }));
-
-      // Every rival, always: a marker waiting on the goal line (join order); the six most recent to dive become
-      // ghost keepers from their marker; the rest stay markers at their dive.
-      const rivalViews = (now: number): RivalView[] => {
-        const k = windowOf(now);
-        const dives = rivalPlayers.map((player) => {
-          const d = shoot.dive(player.id, k);
-          return { player, dive: d && d.ms <= now + 50 ? d : null };
-        });
-        const recent = dives.filter((d) => d.dive).sort((a, b) => b.dive!.ms - a.dive!.ms).slice(0, FIGURES_SHOWN).map((d) => d.player.id);
-        return dives.map(({ player, dive }, i) => {
-          const li = shoot.lastResult(player.id);
-          const r = li >= 0 ? shoot.result(player.id, li) : undefined;
+        book.standings().map((r) => {
+          const mine = r.player.id === ctx.me.id && s.shots.length > 0;
+          const goals = mine ? goalsOf(s.shots) : Math.floor((r.result?.score ?? 0) / 10000);
           return {
-            player, dive, asFigure: recent.includes(player.id), homeX: waitingX(i, rivalPlayers.length),
-            last: r ? { saved: r.saved, at: r.at, shot: r.shot } : null,
+            id: r.player.id, name: r.player.name, colour: r.player.colour, character: r.player.character,
+            score: mine ? totalOf(s.shots) : r.result?.score ?? null,
+            text: mine || r.result ? `${goals} ${goals === 1 ? 'goal' : 'goals'}` : '',
           };
         });
-      };
 
-      // For scripted players (the e2e test, the skill test); the drawing never uses these.
       debug = {
         state: s,
         t: () => kit.t,
-        rivals: () => {
-          const now = kit.t;
-          const X = crossAt(windowOf(now));
-          return rivalViews(now).map((r) => ({
-            id: r.player.id,
-            kind: r.dive && r.asFigure && now < X ? ('ghost' as const) : r.dive ? ('marker' as const) : ('mark' as const),
-          }));
-        },
-        // The current shot (the one whose ball has not yet crossed): its number, times and true crossing point.
-        shot: () => {
-          const now = kit.t;
-          for (let k = 0; k < SHOTS; k++) {
-            if (now < crossAt(k)) {
-              const p = s.plans[k]!;
-              return { k, number: k + 1, runStart: runStart(k), kickAt: kickAt(k), crossAt: crossAt(k), x: p.x, y: p.y, flight: p.flight, hint: p.hint, dived: !!s.dives[k] };
-            }
-          }
-          return null;
-        },
-        STEP_MS,
+        ready: () => kit.t >= readyAt(s),
+        keeperAt: (t: number) => keeperAt(ctx.seed, t),
+        swipeFor,
+        FIRST_BALL_MS,
+        rivals: () => rivalPlayers.map((p) => ({ id: p.id, shots: shotBook.shots(p.id).length })),
       };
       window.__football = debug;
 
-      const paint = (c: CanvasRenderingContext2D, f: Frame): void => {
-        const clock = ctx.now() + 10000; // runs in the countdown too
-        const now = f.phase === 'over' ? f.t + f.overMs : f.t;
-        const k = windowOf(now);
-        const open = f.phase === 'playing' && now >= runStart(k) && now < crossAt(k) && !s.dives[k];
-        // The hand: in the countdown and through shot 2, and again after a shot with no dive, up to shot 4.
-        const hint = f.phase === 'ready' || (f.phase === 'playing' && open && (k < 2 || (k < 4 && !s.dives[k - 1])));
-        drawPhone(c, { s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(now), hint, readyMs: f.readyMs });
-      };
-
       return {
         update() {
-          for (const e of step(s)) {
-            if (e.kind === 'result') {
-              kit.send(resultMessage(s, e.k)); // every shot, dive or not
-              kit.progress((e.k + 1) / SHOTS);
-              try {
-                if (s.results[e.k]!.saved) navigator.vibrate?.(25);
-              } catch {
-                // not supported
-              }
-            } else if (e.kind === 'finish') kit.finish(s.total);
-          }
+          for (const e of step(s)) if (e.kind === 'finish') kit.finish(totalOf(s.shots));
         },
-
-        draw: (c, f) => paint(c, f),
-
-        // At time-up: what the shootout is worth now.
-        score: () => s.total,
+        draw: (c, f: Frame) => {
+          const t = f.phase === 'over' ? f.t + f.overMs : f.t;
+          const hint = f.phase === 'ready' || (f.phase === 'playing' && s.shots.length === 0 && !drag);
+          drawPhone(c, {
+            seed: ctx.seed, shots: s.shots, t, readyAt: readyAt(s), phase: f.phase, me: ctx.me, rows: rows(),
+            rivals: rivalPlayers.map((player) => ({ player, shots: shotBook.shots(player.id) })),
+            drag: f.phase === 'playing' ? drag : null, hint, readyMs: f.readyMs,
+          });
+        },
+        score: () => totalOf(s.shots),
+        handIn: () => kit.send(endMessage()),
       };
     },
     { pixel: true },
@@ -145,7 +107,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
   return {
     ...instance,
     destroy() {
-      if (debug && window.__football === debug) delete window.__football; // the next game's object stays
+      if (debug && window.__football === debug) delete window.__football;
       instance.destroy();
     },
   };
