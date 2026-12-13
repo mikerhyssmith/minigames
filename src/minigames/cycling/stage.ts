@@ -1,13 +1,12 @@
-// Bike Race on the stage: the whole course side-on as one long track, all three laps end to end, with the bends marked
-// in red (banked up, deeper and steeper the tighter), a banner at each lap line and every rider as their head on it,
-// the leader ringed. The order is on the board from the same ResultBook as the phones. All of it comes from the seed,
-// ctx.now() and the stream, so a stage that reloads in the middle of a round draws the same picture.
+// BMX on the stage: the whole course as one long strip of track, a banner at the finish, and every rider as their head
+// on it at the place their phone says (from the ghost messages), the leader ringed. The order is on the board from the
+// same ResultBook as the phones. All of it comes from the seed, ctx.now() and the stream, so a stage that reloads in the
+// middle of a round draws the same picture.
 
 import type { StageContext, StageViewInstance } from '../types';
 import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { PAL, drawHead, rect } from '../pixel';
-import { LAPS, DURATION_MS, buildTrack, parseResult, resultSpec, riderRow } from './logic';
-import { BANK, bendColours } from './draw';
+import { COURSE_PX, DNF_BASE, DURATION_MS, boardEntry, buildCourse, resultSpec } from './logic';
 
 declare global {
   interface Window {
@@ -16,63 +15,46 @@ declare global {
 }
 
 export const STAGE_WORLD = { w: 212, h: 172 };
-const X0 = 10;
-const X1 = 202;
-const WALL_TOP = 34;
-const TOP = 64;      // the track's top edge
-const BOT = 134;
+const X0 = 12;
+const X1 = 196;
+const TOP = 70;
+const BOT = 130;
 const LANES = 4;
-const BANK_K = 0.5;  // the stage draws the banking half as tall
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
-  const track = buildTrack(ctx.seed);
-  const len = track.len;
+  const course = buildCourse(ctx.seed);
   const book = new ResultBook(ctx.players, resultSpec);
   const ghosts = new GhostBook();
   const dropAt = new Map<string, number>();
-  const lastD = new Map<string, number>(); // laps, from the newest ghost heard
+  const lastX = new Map<string, number>();
 
   ctx.onMessage((m) => {
     const d = m.data;
     if (!Array.isArray(d)) return;
     if (d[0] === 'g' && typeof d[2] === 'number') {
-      ghosts.push(m.from, m.at, d[1] as number, d[2], typeof d[3] === 'number' ? d[3] : undefined);
-    } else if (parseResult(d) !== null) {
+      ghosts.push(m.from, m.at, typeof d[1] === 'number' ? d[1] : 0, d[2], typeof d[3] === 'number' ? d[3] : undefined);
+    } else if (d[0] === 'f') {
       book.push(m);
       dropAt.set(m.from, m.at + GHOST_DELAY_MS + 60);
     }
   });
 
-  interface Rider {
-    id: string;
-    player: (typeof ctx.players)[number];
-    laps: number;
-    crashed: boolean;
-    finished: boolean;
-    score: number | null;
-  }
-  const riders = (t: number): Rider[] =>
-    ctx.players.map((player) => {
-      const r = book.get(player.id);
-      const g = ghosts.pose(player.id, t);
-      if (g) lastD.set(player.id, g.y / 1000);
-      const finished = !!r && r.score <= DURATION_MS;
-      const laps = finished ? LAPS : r ? Math.max(lastD.get(player.id) ?? 0, 0) : g ? g.y / 1000 : lastD.get(player.id) ?? 0;
-      return { id: player.id, player, laps, crashed: (g?.s ?? 0) === 1, finished, score: r?.score ?? null };
-    });
-
-  const rows = (): RivalRow[] =>
-    riders(ctx.now()).map((r) => {
-      const row = riderRow(book.get(r.id), r.laps);
-      return { id: r.id, name: r.player.name, colour: r.player.colour, character: r.player.character, score: row.score, text: row.text, tentative: row.tentative };
-    });
-
-  const status = (): string => {
-    const rs = riders(ctx.now());
-    if (rs.length > 0 && rs.every((r) => r.score !== null)) return 'Finished';
-    const lead = Math.max(0, ...rs.map((r) => r.laps));
-    return `Lap ${Math.min(LAPS, Math.floor(lead) + 1)} of ${LAPS}`;
+  const place = (id: string, t: number): { x: number; crashed: boolean } => {
+    const g = ghosts.pose(id, t);
+    if (g) lastX.set(id, g.y);
+    return { x: lastX.get(id) ?? 0, crashed: (g?.s ?? 0) === 1 };
   };
+
+  const rows = (): RivalRow[] => {
+    const t = ctx.now();
+    return ctx.players.map((p) => {
+      const e = boardEntry(book.get(p.id)?.score ?? null, place(p.id, t).x, t, t >= DURATION_MS);
+      return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: e.score, text: e.text, tentative: e.tentative };
+    });
+  };
+  const status = (): string => 'BMX';
+
+  const px = (d: number): number => X0 + (Math.min(d, COURSE_PX) / COURSE_PX) * (X1 - X0);
 
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
@@ -88,43 +70,37 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
           dropAt.delete(id);
         }
       }
-      const total = LAPS * len;
-      const px = (d: number): number => X0 + (d / total) * (X1 - X0);
-      // the wall, then the strip of track with the bends on it, lap after lap
-      rect(c, 0, WALL_TOP, STAGE_WORLD.w, TOP - WALL_TOP, PAL.navy);
-      rect(c, 0, TOP - 2, STAGE_WORLD.w, 2, PAL.woodD);
-      rect(c, X0, TOP, X1 - X0, BOT - TOP, PAL.wood);
-      rect(c, X0, BOT, X1 - X0, 2, PAL.woodD);
-      for (let lap = 0; lap < LAPS; lap++) {
-        for (const b of track.bends) {
-          const x0 = Math.round(px(lap * len + b.from));
-          const x1 = Math.round(px(lap * len + b.to));
-          const col = bendColours(b.level);
-          const h = Math.round(BANK[b.level] * BANK_K);
-          rect(c, x0, TOP - h, x1 - x0, h, col.face);
-          rect(c, x0, TOP - h - 1, x1 - x0, 1, PAL.white);
-          rect(c, x0, TOP, x1 - x0, BOT - TOP, col.top);
-          for (let x = x0; x < x1; x += 4) {
-            rect(c, x, BOT, 2, 2, PAL.bad);
-            rect(c, x + 2, BOT, 2, 2, PAL.white);
-          }
-        }
+      rect(c, 0, 34, STAGE_WORLD.w, TOP - 34, PAL.sky);
+      rect(c, 0, TOP - 3, STAGE_WORLD.w, 3, PAL.grassD);
+      rect(c, X0, TOP, X1 - X0, BOT - TOP, PAL.dirtD);
+      rect(c, X0, TOP, X1 - X0, 2, PAL.dirt);
+      // the obstacles, as little marks on the strip
+      for (const o of course) {
+        const x = Math.round(px(o.x));
+        const w = Math.max(2, Math.round((o.w / COURSE_PX) * (X1 - X0)));
+        if (o.kind === 'gap') rect(c, x, TOP + 2, w, BOT - TOP - 2, PAL.waterD);
+        else rect(c, x, TOP - 4, w, 4, o.kind === 'mound' ? PAL.wood : PAL.leather);
       }
-      // the banner at each lap line, the finish last
-      for (let k = 0; k <= LAPS; k++) {
-        const x = Math.round(px(k * len)) - (k === LAPS ? 2 : 0);
-        for (let y = TOP; y < BOT; y += 2) rect(c, x, y, 2, 2, (y / 2) % 2 === 0 ? PAL.ink : PAL.snow);
-        rect(c, x, WALL_TOP + 2, 2, TOP - WALL_TOP - 2, PAL.snow);
-        rect(c, x + 2, WALL_TOP + 2, 8, 5, k === LAPS ? PAL.yellow : PAL.white);
-      }
-      // the riders: finished ones at the line, the rest by distance, neighbours in different lanes so nobody hides
-      const rs = riders(t).map((r) => ({ r, x: px(r.finished ? total : Math.min(total, r.laps * len)) })).sort((a, b) => b.x - a.x);
+      // the finish
+      const fx = Math.round(px(COURSE_PX));
+      for (let y = TOP; y < BOT; y += 2) rect(c, fx, y, 2, 2, (y / 2) % 2 === 0 ? PAL.ink : PAL.snow);
+      rect(c, fx, 40, 2, TOP - 40, PAL.snow);
+      rect(c, fx + 2, 40, 9, 6, PAL.yellow);
+      // the riders: finished ones at the line, the rest by distance, in lanes so nobody hides
+      const rs = ctx.players
+        .map((p) => {
+          const r = book.get(p.id);
+          const done = !!r && r.score < DNF_BASE;
+          const pl = place(p.id, t);
+          return { p, x: px(done ? COURSE_PX : pl.x), crashed: pl.crashed };
+        })
+        .sort((a, b) => b.x - a.x);
       for (let i = rs.length - 1; i >= 0; i--) {
-        const { r, x } = rs[i]!;
-        const y = TOP + 3 + (i % LANES) * 16;
-        if (r.crashed && Math.floor(t / 90) % 2 === 1) continue;
-        if (i === 0 && rs.length > 1 && r.laps > 0) rect(c, Math.round(x) - 6, y - 1, 12, 12, PAL.yellow);
-        drawHead(c, Math.round(x) - 5, y, { character: r.player.character as never, colour: r.player.colour });
+        const { p, x, crashed } = rs[i]!;
+        const y = TOP + 6 + (i % LANES) * 14;
+        if (crashed && Math.floor(t / 90) % 2 === 1) continue;
+        if (i === 0 && rs.length > 1 && x > X0 + 2) rect(c, Math.round(x) - 6, y - 1, 12, 12, PAL.yellow);
+        drawHead(c, Math.round(x) - 5, y, { character: p.character as never, colour: p.colour });
       }
     },
   });

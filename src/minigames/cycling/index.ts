@@ -1,13 +1,14 @@
-// Bike Race on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the drawing in
-// draw.ts. One input (hold anywhere to pedal). Rivals are pictures only: ghosts on the same course from their progress.
+// BMX on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the drawing in draw.ts.
+// One input: every pointerdown is a jump if the bike is on the ground. Rivals are pictures only: dithered ghost riders
+// at the place and jump height their phones say, and their finished times in the strip.
 
 import type { MinigameContext, MinigameInstance } from '../types';
-import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
+import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { PAL } from '../pixel';
-import { drawPhone, type Message, type RivalView } from './draw';
+import { drawPhone, type GhostRider, type Word } from './draw';
 import {
-  DURATION_MS, LAPS, PROGRESS_EVERY_MS, STEP_MS, createState, dnfScore, ghostY, lapsRidden, parseProgress, parseResult, poseCode, POSE_CRASH,
-  progressMessage, resultMessage, resultSpec, restoreFrom, riderRow, setHolding, step, timeText, type CyclingState, type Progress,
+  CHECK_EVERY_MS, COURSE_PX, DNF_BASE, END_HOLD_MS, POSE, boardEntry, checkMessage, createState, dnfScore, finishMessage, poseCode, press, resultSpec, restoreFrom,
+  step, jumpHeight, type BmxEvent,
 } from './logic';
 
 declare global {
@@ -16,7 +17,7 @@ declare global {
   }
 }
 
-const MESSAGE_MS = { crash: 1200, lap: 1500 };
+const WORD_MS = 900;
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
@@ -24,136 +25,111 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     container,
     ctx,
     (kit) => {
-      const s: CyclingState = createState(ctx.seed);
-      const len = s.track.len;
+      const s = createState(ctx.seed);
       const book = new ResultBook(ctx.players, resultSpec);
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
-      const dropAt = new Map<string, number>();
-      const lastD = new Map<string, number>(); // px along the race: where each rival was last seen
-      let ownResult: number | null = null;     // from the replay after a reload
-      let restore: Progress | null = null;     // this rider's own latest 'p' from the replay after a reload
-      let sent = false;
-      let updates = 0;
-      let nextProgress = PROGRESS_EVERY_MS;
-      let message: (Message & { until: number }) | null = null;
+      const lastX = new Map<string, number>();
+      let lastCheck = -1;
+      let finished = false;
+      let word: (Word & { until: number }) | null = null;
+      let landAt = -1e9;
+      let landX = 0;
 
-      kit.input({ hold: (down) => setHolding(s, down) });
+      const say = (text: string, colour: string, t: number): void => {
+        word = { text, colour, until: t + WORD_MS };
+      };
+      const buzz = (ms: number): void => {
+        try {
+          navigator.vibrate?.(ms);
+        } catch {
+          // not supported
+        }
+      };
+
+      const handle = (events: BmxEvent[]): void => {
+        for (const e of events) {
+          if (e.kind === 'clear') {
+            if (e.stepUp) say(s.stepIx >= 3 ? 'MAX!' : 'FAST!', PAL.yellow, s.t);
+          } else if (e.kind === 'land') {
+            landAt = s.t;
+            landX = s.x;
+            if (e.clean) buzz(15);
+          } else if (e.kind === 'crash') {
+            say('CRASH', PAL.bad, s.t);
+            buzz(120);
+          } else if (e.kind === 'finish') {
+            kit.send(finishMessage(e.ms));
+            kit.progress(1);
+          }
+        }
+      };
+
+      // Every finger counts, the second while the first is still down; each press is a jump if the bike is on the ground.
+      kit.input({ maxPointers: 10, hold: (down) => { if (down) press(s); } });
 
       kit.onMessage((m) => {
-        if (m.from === ctx.me.id) {
-          const p = parseProgress(m.data);
-          // Only a replay after a reload counts: it is read before the first step, or it is ahead of this rider's own clock.
-          if (p !== null && (updates === 0 || p.t > s.t + 500) && (restore === null || p.t > restore.t)) restore = p;
-        }
-        const score = parseResult(m.data);
-        if (score === null) return;
         book.push(m);
-        if (m.from === ctx.me.id) {
-          if (ownResult === null) ownResult = score;
-        } else {
-          dropAt.set(m.from, m.at + GHOST_DELAY_MS + 60);
-        }
+        if (m.from === ctx.me.id) restoreFrom(s, m.data); // the echo, or the replay after a reload: rebuilt, never sent twice
       });
 
-      const rivalViews = (): RivalView[] => {
+      const rivals = (): GhostRider[] => {
         const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
-        return rivalPlayers.map((player, i) => {
+        return rivalPlayers.map((player) => {
           const g = poses.get(player.id);
-          if (g) lastD.set(player.id, (g.y / 1000) * len);
           const r = book.get(player.id);
-          const done = !!r && r.score <= DURATION_MS;
-          return { player, d: done ? LAPS * len : lastD.get(player.id) ?? 0, crashed: (g?.s ?? 0) === POSE_CRASH, finished: done, row: i % 3 };
+          if (g) lastX.set(player.id, g.y);
+          const done = !!r && r.score < DNF_BASE;
+          const x = done ? COURSE_PX + 8 : lastX.get(player.id) ?? 0;
+          return { player, x, h: done || !g ? 0 : Math.max(0, g.x), crashed: !done && g?.s === POSE.crash, done };
         });
       };
 
-      // The strip is the stage board's: the same rows from the same function (riderRow), so the phone's place is the stage's.
-      const rows = (): RivalRow[] =>
-        ctx.players.map((player) => {
-          const mine = player.id === ctx.me.id;
-          const r = mine ? (s.score !== null ? { score: s.score, text: timeText(s.score) } : null) : book.get(player.id);
-          const row = riderRow(r, mine ? lapsRidden(s) : (lastD.get(player.id) ?? 0) / len);
-          return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: row.score, text: row.text, tentative: row.tentative };
+      const rows = (t: number): RivalRow[] =>
+        ctx.players.map((p) => {
+          const mine = p.id === ctx.me.id;
+          const e = boardEntry(mine ? s.timeMs : book.get(p.id)?.score ?? null, mine ? s.x : lastX.get(p.id) ?? 0, t);
+          return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: e.score, text: e.text, ...(e.tentative ? { tentative: true } : {}) };
         });
 
       debug = {
         state: s,
-        track: { len, bends: s.track.bends },
         t: () => kit.t,
-        rivals: () => rivalViews().map((r) => ({ id: r.player.id })),
-        message: () => message?.text ?? null,
+        rivals: () => rivalPlayers.map((p) => ({ id: p.id })),
+        word: () => word?.text ?? null,
       };
       window.__cycling = debug;
 
-      const say = (text: string, colour: string, ms: number, t: number): void => {
-        message = { text, colour, until: ms > 0 ? t + ms : Infinity };
-      };
-
       return {
-        update(dt, t) {
-          void dt;
-          if (ownResult !== null && !s.finished) {
-            // A reload after the finish: the result is already out; show it and send nothing more.
-            s.finished = true;
-            s.score = ownResult;
-            if (ownResult <= DURATION_MS) s.dist = LAPS * len;
-            sent = true;
-            kit.progress(1);
-            kit.finish(ownResult);
-            return;
+        update() {
+          handle(step(s));
+          kit.ghosts.publish(jumpHeight(s), s.x, poseCode(s));
+          kit.progress(Math.min(1, s.x / COURSE_PX));
+          // once a second while riding: where you are, for a reload to pick up
+          const sec = Math.floor(s.t / CHECK_EVERY_MS);
+          if (s.timeMs === null && s.x > 1 && sec !== lastCheck) {
+            lastCheck = sec;
+            kit.send(checkMessage(s));
           }
-          updates++;
-          // A reload mid-race: when the catch-up reaches the last 'p' this rider sent, carry on from it.
-          if (restore !== null && s.t + STEP_MS >= restore.t) {
-            restoreFrom(s, restore);
-            nextProgress = (Math.floor(restore.t / PROGRESS_EVERY_MS) + 1) * PROGRESS_EVERY_MS;
-            restore = null;
-          }
-          for (const e of step(s)) {
-            if (e.kind === 'crash') {
-              say('CRASH!', PAL.bad, MESSAGE_MS.crash, t);
-              try {
-                navigator.vibrate?.(80);
-              } catch {
-                // no haptics here
-              }
-            } else if (e.kind === 'lap') say(e.lap >= LAPS ? 'FINAL LAP' : `LAP ${e.lap}`, PAL.yellow, MESSAGE_MS.lap, t);
-            else if (e.kind === 'finish') {
-              say('FINISHED', PAL.good, 0, t);
-              kit.progress(1);
-              kit.finish(e.ms);
-            } else if (e.kind === 'timeup') {
-              kit.progress(lapsRidden(s) / LAPS);
-              kit.finish(e.score);
-            }
-          }
-          if (!s.finished) kit.ghosts.publish(0, ghostY(s), poseCode(s));
-          if (!s.finished && s.t >= nextProgress) {
-            kit.send(progressMessage(s));
-            nextProgress += PROGRESS_EVERY_MS;
-          }
-          if (!s.finished && Math.floor(t / 250) !== Math.floor((t - dt) / 250)) kit.progress(lapsRidden(s) / LAPS);
-          for (const [id, at] of dropAt) {
-            if (kit.t >= at) {
-              kit.ghosts.drop(id);
-              dropAt.delete(id);
-            }
+          if (!finished && s.timeMs !== null && s.t >= (s.finishAt ?? 0) + END_HOLD_MS) {
+            finished = true;
+            kit.finish(s.timeMs);
           }
         },
 
         draw(c, f) {
-          if (message && f.t >= message.until) message = null;
-          drawPhone(c, { s, me: ctx.me, rows: rows(), rivals: rivalViews(), message, t: f.t });
+          if (word && f.t >= word.until) word = null;
+          const clock = f.phase === 'ready' ? f.readyMs : f.t;
+          drawPhone(c, { s, t: f.t, clock, phase: f.phase, me: ctx.me, rows: rows(f.t), ghosts: rivals(), word, landAt, landX });
         },
 
-        // The round's last message, from the kit once the score is handed in (a finish, or the round's end).
-        handIn(score) {
-          if (sent) return;
-          sent = true;
-          kit.send(resultMessage(score));
+        // The round's last message, from the kit once the score is handed in: a rider short of the line says where they got to,
+        // so the stage has the same score as the server.
+        handIn(sc) {
+          if (s.timeMs === null) kit.send(finishMessage(sc));
         },
 
-        // At time-up (if the last step has not already said): the did-not-finish score.
-        score: () => s.score ?? dnfScore(lapsRidden(s)),
+        // At time-up: the finish time, or the did-not-finish score by how far you got.
+        score: () => s.timeMs ?? dnfScore(s.x),
       };
     },
     { pixel: true },
