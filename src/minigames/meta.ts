@@ -246,16 +246,15 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   archery: {
     id: 'archery',
     title: 'Archery',
-    instruction: 'Hold to draw, slide onto the gold, let go to shoot.',
+    instruction: 'Pull back, aim, let go.',
     icon: '🏹',
-    durationMs: 42000,
+    durationMs: 30000,
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Aim off for the wind.',
+    howTo: 'Lead the moving target.',
     gesture: 'hold-drag-release',
-    par: 42000,
-    scoreRange: [0, 60720], // 60 ring points * 1000 + 6 arrows * 120 closeness
+    scoreRange: [0, 80000], // 8 arrows * 10 ring points * 1000
   },
   baseball: {
     id: 'baseball',
