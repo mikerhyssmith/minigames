@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { connectRoom, roomSocketUrl, type ConnectionStatus, type RoomConnection } from '../client/connection';
 import type { ClientMessage, RoomState, ServerMessage } from '../shared/protocol';
 import { RoundController } from './round';
@@ -55,6 +55,7 @@ export function App() {
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [, redraw] = useState(0);
+  const [pick, setPick] = useState('');
 
   const conn = useRef<RoomConnection | null>(null);
   const round = useRef<RoundController | null>(null);
@@ -150,7 +151,14 @@ export function App() {
   }, []);
 
   const c = conn.current;
-  const me = state?.players.find((p) => p.id === playerId);
+  // The tapped character shows at once; the server's answer (a round trip away) confirms it. If someone
+  // else holds it, or the lobby is over, the server's state stands.
+  const shown = useMemo(() => {
+    if (!state || !pick || state.beat.kind !== 'lobby') return state;
+    if (state.players.some((p) => p.id !== playerId && p.character === pick)) return state;
+    return { ...state, players: state.players.map((p) => (p.id === playerId ? { ...p, character: pick } : p)) };
+  }, [state, pick, playerId]);
+  const me = shown?.players.find((p) => p.id === playerId);
   const w = window as PlayWindow;
   w.__play = {
     beat: state?.beat.kind ?? null,
@@ -168,10 +176,10 @@ export function App() {
   }
 
   let body;
-  if (view === 'room' && state && c && round.current) {
+  if (view === 'room' && state && shown && c && round.current) {
     body = (
       <RoomScreen
-        state={state}
+        state={shown}
         me={me}
         host={state.players.find((p) => p.isHost)}
         send={(m) => c.send(m)}
@@ -181,6 +189,7 @@ export function App() {
         onLeave={leave}
         onCharacter={(id) => {
           store.saveCharacter(id);
+          setPick(id);
           c.send({ type: 'character', character: id });
         }}
       />

@@ -233,7 +233,12 @@ h1, p { margin: 0; }
 .count-badge { position: absolute; padding: calc(var(--px) * 2) calc(var(--px) * 3); background: var(--ink); box-shadow: inset 0 0 0 var(--px) var(--indigo); line-height: 0; }
 .count { animation: pop 180ms steps(3) 1; }
 @keyframes pop { from { transform: translateY(calc(var(--px) * -3)); } to { transform: translateY(0); } }
-.done { background: var(--night); pointer-events: auto; }
+/* The end of a game: the night comes down over the picture in steps, then the card drops in. */
+@keyframes wipe { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes drop { from { transform: translateY(calc(var(--px) * -12)); visibility: hidden; } to { transform: translateY(0); visibility: visible; } }
+.done { background: var(--night); pointer-events: auto; animation: wipe 420ms steps(10) both; }
+.done .done-card { animation: drop 240ms steps(6) 380ms both; }
+@media (prefers-reduced-motion: reduce) { .done, .done .done-card { animation: none; } }
 .done-card {
   width: calc(var(--px) * 164);
   display: flex;
