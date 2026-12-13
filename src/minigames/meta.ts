@@ -268,13 +268,13 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   cycling: {
     id: 'cycling',
     title: 'Bike Race',
-    instruction: 'Hold to pedal. Let go for the corners.',
+    instruction: 'Hold to pedal. Let go for the bends.',
     icon: '🚴',
     durationMs: 40000,
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Slow down for the red bends.',
+    howTo: 'Slow down for red bends.',
     gesture: 'hold-modulate',
     scoreRange: [18000, 59001], // three laps at best about 18 s; a rider short of the line scores 44001 plus 5000 per lap to go
   },

@@ -3,7 +3,7 @@ import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook, rivalStripText } from '../../src/minigames/kit/sports';
 import {
-  CRASH_MS, DNF_BASE, DURATION_MS, LAPS, SCORE_MAX, SCORE_MIN, STEP_MS, TOLERANCE, V_MAX, WALK, buildTrack, carefulHold, cornerAt, createState,
+  CRASH_MS, DNF_BASE, DURATION_MS, LAPS, SCORE_MAX, SCORE_MIN, STEP_MS, V_MAX, WALK, buildTrack, carefulHold, bendAt, bendAhead, createState,
   dnfScore, gapText, parseProgress, parseResult, progressMessage, resultMessage, resultSpec, restoreFrom, riderRow, setHolding, step, timeText,
   type CyclingState,
 } from '../../src/minigames/cycling/logic';
@@ -71,31 +71,33 @@ describe('meta and scores', () => {
   });
 });
 
-describe('the circuit', () => {
+describe('the course', () => {
   it('is the same for the same seed and different for another', () => {
     expect(buildTrack(7)).toEqual(buildTrack(7));
-    expect(buildTrack(7).len).not.toBe(buildTrack(8).len);
+    expect(buildTrack(7)).not.toEqual(buildTrack(8));
   });
 
-  it('is a closed loop with straights and three or more corners of different tightness, inside the screen', () => {
+  it('is a strip with three bends of different tightness and plain track between them', () => {
     for (const seed of SEEDS) {
       const t = buildTrack(seed);
       expect(t.len).toBeGreaterThan(380);
-      expect(t.len).toBeLessThan(480);
-      expect(Math.hypot(t.x[0]! - t.x[t.len - 1]!, t.y[0]! - t.y[t.len - 1]!)).toBeLessThan(1.6); // the end meets the start
-      for (let i = 0; i < t.len; i++) {
-        expect(t.x[i]!).toBeGreaterThan(14);
-        expect(t.x[i]!).toBeLessThan(166);
-        expect(t.y[i]!).toBeGreaterThan(62);
-        expect(t.y[i]!).toBeLessThan(300);
-      }
-      expect(t.corners.length).toBeGreaterThanOrEqual(3);
-      expect(new Set(t.corners.map((c) => c.level)).size).toBeGreaterThanOrEqual(2);
-      for (const c of t.corners) {
-        expect(c.vs).toBeLessThan(V_MAX); // a corner you must slow for
-        expect(c.vs).toBeGreaterThan(WALK * 1.5); // and one the walking pace is safe in
-      }
-      expect(cornerAt(t, 0)).toBeNull(); // the start line is on a straight
+      expect(t.len).toBeLessThan(450);
+      expect(t.bends.length).toBe(3);
+      expect(new Set(t.bends.map((b) => b.level)).size).toBe(3);
+      t.bends.forEach((b, i) => {
+        expect(b.vs).toBeLessThan(V_MAX * 0.85); // a bend you must slow for
+        expect(b.vs).toBeGreaterThan(WALK * 1.5); // and one the walking pace is safe in
+        expect(b.to - b.from).toBeGreaterThanOrEqual(38);
+        if (i > 0) expect(b.from - t.bends[i - 1]!.to).toBeGreaterThanOrEqual(56);
+        expect(b.vs).toBeLessThan([60, 50, 42][b.level]!); // tighter is slower
+      });
+      expect(bendAt(t, 0)).toBeNull(); // the line is on plain track
+      expect(t.bends[0]!.from).toBeGreaterThan(70); // a run-in before the first bend
+      // the bends repeat on every lap, and the next one can be seen at least 1.5 s ahead at top speed
+      const b0 = t.bends[0]!;
+      expect(bendAt(t, b0.from + 2 * t.len + 1)).toBe(b0);
+      expect(bendAhead(t, b0.from - 100, 140)).toBe(b0);
+      expect(bendAhead(t, 0, 50)).toBeNull();
     }
   });
 });
@@ -113,11 +115,11 @@ describe('the rules', () => {
     expect(s.dist).toBeGreaterThan(0);
   });
 
-  it('crashes above a corner’s safe speed: stop for 1.2 s, then walking pace, and rides on', () => {
+  it('crashes above a bend’s safe speed: stop for 1.2 s, then walking pace, and rides on', () => {
     const s = createState(3);
-    const c = s.track.corners[0]!;
+    const c = s.track.bends[0]!;
     s.dist = c.from - 1;
-    s.v = c.vs * TOLERANCE + 3;
+    s.v = c.vs + 3;
     const ev = step(s);
     for (let i = 0; i < 4 && ev.length === 0; i++) ev.push(...step(s));
     expect(ev.some((e) => e.kind === 'crash')).toBe(true);
@@ -134,7 +136,25 @@ describe('the rules', () => {
     expect(s.crashes).toBe(1);
   });
 
-  it('forgives a corner taken at its safe speed, and counts three laps', () => {
+  it('crashes at any moment inside a bend, not on a straight, and lets you power on under the safe speed inside one', () => {
+    const s = createState(3);
+    const b = s.track.bends[1]!;
+    s.dist = b.from + 5;
+    s.v = b.vs - 2;
+    setHolding(s, true);
+    step(s);
+    expect(s.crashes).toBe(0); // just under: on the power in a bend is fine
+    s.v = b.vs + 0.5;
+    step(s);
+    expect(s.crashes).toBe(1);
+    const f = createState(3);
+    f.dist = 5;
+    f.v = V_MAX;
+    step(f);
+    expect(f.crashes).toBe(0); // flat out on plain track
+  });
+
+  it('forgives a bend taken at its safe speed, and counts three laps', () => {
     const s = ride(2, careful);
     expect(s.crashes).toBe(0);
     expect(s.finished).toBe(true);
@@ -176,17 +196,17 @@ describe('the rules', () => {
 });
 
 describe('three riders over 20 seeds', () => {
-  it('a careful rider takes 20 to 30 s and beats a relaxed one; both beat flat out; flat out beats idle', () => {
+  it('a careful rider takes 22 to 28 s and beats a relaxed one; both beat flat out; flat out beats idle', () => {
     for (const seed of SEEDS) {
       const good = ride(seed, careful);
       const poor = ride(seed, relaxed);
       const flat = ride(seed, flatOut);
       const none = ride(seed, idle);
       expect(good.crashes + poor.crashes, `seed ${seed}`).toBe(0);
-      expect(good.score!, `seed ${seed}`).toBeGreaterThan(20000);
-      expect(good.score!, `seed ${seed}`).toBeLessThan(30000);
+      expect(good.score!, `seed ${seed}`).toBeGreaterThan(22000);
+      expect(good.score!, `seed ${seed}`).toBeLessThan(28000);
       expect(good.score!, `seed ${seed}`).toBeLessThan(poor.score!);
-      expect(poor.score!, `seed ${seed}`).toBeLessThan(33000);
+      expect(poor.score!, `seed ${seed}`).toBeLessThan(32000);
       expect(flat.crashes, `seed ${seed}`).toBeGreaterThanOrEqual(5);
       expect(poor.score!, `seed ${seed}`).toBeLessThan(flat.score!);
       expect(flat.score!, `seed ${seed}`).toBeLessThan(none.score!);

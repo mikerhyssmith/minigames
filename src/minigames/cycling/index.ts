@@ -1,5 +1,5 @@
 // Bike Race on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the drawing in
-// draw.ts. One input (hold anywhere to pedal). Rivals are pictures only: ghosts on the same track from their progress.
+// draw.ts. One input (hold anywhere to pedal). Rivals are pictures only: ghosts on the same course from their progress.
 
 import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
@@ -62,7 +62,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           if (g) lastD.set(player.id, (g.y / 1000) * len);
           const r = book.get(player.id);
           const done = !!r && r.score <= DURATION_MS;
-          return { player, d: done ? LAPS * len : lastD.get(player.id) ?? 0, crashed: (g?.s ?? 0) === POSE_CRASH, finished: done, lane: i % 2 === 0 ? -4 : 4 };
+          return { player, d: done ? LAPS * len : lastD.get(player.id) ?? 0, crashed: (g?.s ?? 0) === POSE_CRASH, finished: done, row: i % 3 };
         });
       };
 
@@ -77,7 +77,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
       debug = {
         state: s,
-        track: { len, corners: s.track.corners },
+        track: { len, bends: s.track.bends },
         t: () => kit.t,
         rivals: () => rivalViews().map((r) => ({ id: r.player.id })),
         message: () => message?.text ?? null,

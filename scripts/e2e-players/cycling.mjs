@@ -1,7 +1,7 @@
 // cycling: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// Bike Race: one throttle (hold anywhere), corners with a safe speed. 'good' rides the careful line: it holds only while it
-// could still brake in time for every corner ahead (the same rule as carefulHold in src/minigames/cycling/logic.ts),
-// to 92% of each safe speed. 'poor' is the newcomer: it decides 160 ms late and gives each corner more room (78% of the
+// Bike Race: one throttle (hold anywhere), bends with a safe speed. 'good' rides the careful line: it holds only while it
+// could still brake in time for every bend ahead (the same rule as carefulHold in src/minigames/cycling/logic.ts),
+// to 92% of each bend's safe speed. 'poor' is the newcomer: it decides 160 ms late and gives each bend more room (78% of the
 // safe speed and 14 px to spare), so it is slower but does not crash. 'idle' never touches the screen and does not finish
 // (a did-not-finish score of 44 001 and more).
 
@@ -45,10 +45,10 @@ export async function play({ role }) {
     if (v >= V_MAX) return false;
     let last = -1;
     for (let ahead = 0; ahead < 300; ahead += 2) {
-      const id = tr.corner[Math.floor((((s.dist + ahead) % tr.len) + tr.len) % tr.len)];
+      const id = tr.bendIx[Math.floor((((s.dist + ahead) % tr.len) + tr.len) % tr.len)];
       if (id < 0 || id === last) continue;
       last = id;
-      const limit = tr.corners[id].vs * rider.margin;
+      const limit = tr.bends[id].vs * rider.margin;
       if (ahead === 0 && v > limit) return false;
       if (ahead > 0 && v > limit && (v * v - limit * limit) / (2 * DRAG) + rider.lead + v * DT > ahead) return false;
     }
