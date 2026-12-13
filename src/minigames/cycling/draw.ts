@@ -1,8 +1,10 @@
 // Velodrome drawing: the side-on view on the 180 x 320 buffer (whole art pixels, the pixel kit's palette). The
-// track scrolls past a rider fixed at RIDER_X, drawn at twice the character scale: banked wood under a wall with
-// posts, a chequered line at every lap, the rivals as dithered ghosts up the banking at their real places. Speed
-// shows in the cadence of the legs and the speed lines, effort in the stance (head down above half the bar, sagging
-// when spent) and sweat in the red. The one extra thing on screen is the exhaustion bar along the bottom.
+// ground scrolls under the wheels at GROUND_PPM screen pixels a metre of real distance, linearly, never eased (the
+// lane lines, plank seams, boards and posts are layers of it at their own fractions), and the rider sits further up
+// the screen the faster they go, so a burst surges up the track. The rivals are placed at POS_PPM pixels a metre
+// from the rider (a wider span than the ground's), dithered ghosts up the banking; one out of the span is a small
+// marker at the edge. Speed also shows in the cadence of the legs and the speed lines, effort in the stance (head
+// down above half the bar, sagging when spent) and sweat in the red. The one extra thing on screen is the bar.
 
 import type { MinigamePlayer } from '../types';
 import { PAL, PX_W, dither, drawCharacter, rect, shadow, teamRamp, text, textHeight, textWidth } from '../pixel';
@@ -11,7 +13,7 @@ import { LAPS, LAP_M, RACE_M, RED_AT, SPENT_MS, gapText, lapOf, type VeloState }
 
 type C = CanvasRenderingContext2D;
 
-export const RIDER_X = 62;       // the screen x of the rider at rest (the bike's centre); the camera pushes it forward as you speed up
+export const RIDER_X = 44;       // the screen x of the rider at a gentle cruise (the bike's centre); a faster ride moves them up the screen
 export const GY = 252;           // the ground under the wheels
 const WALL_TOP = 40;
 const STANDS_BOT = 74;
@@ -21,10 +23,11 @@ const ROW_FEET = [146, 172, 198] as const; // the rivals' rows up the banking
 const BAR = { x: 8, y: 284, w: 164, h: 18 };
 const SEGMENTS = 20;
 const BELL_MS = 1600;
-const TOP_V = 24;                // m/s the camera counts as flat out
-const PPM_SLOW = 5;              // screen px a metre at rest ...
-const PPM_FAST = 9.5;            // ... and flat out
-const PUSH = 30;                 // px the rider moves forward on screen flat out
+export const GROUND_PPM = 9.5;    // screen px a metre of the ground under the wheels: 4 strokes a second is about 195 px/s
+export const POS_PPM = 1.25;     // screen px a metre between riders (the rivals' places), a wider view than the ground's
+const RANGE = 60;                // px the rider moves up the screen, from the gentle cruise to flat out
+const V_LO = 16;                 // m/s: the gentle cruise (3 strokes a second), where the rider is at RIDER_X
+const V_HI = 46;                 // m/s: flat out (10 strokes a second)
 const hash = (n: number): number => (Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0) >>> 8;
 const mod = (a: number, n: number): number => ((a % n) + n) % n;
 const clamp01 = (n: number): number => Math.max(0, Math.min(1, n));
@@ -57,41 +60,44 @@ export interface PhoneView {
 }
 
 // ---------------------------------------------------------------- the camera
-// What the picture knows about speed, eased so a tap's jump in speed does not jerk the world: a smoothed speed, the
-// pixels a metre and the rider's place on screen that follow it, and the crank's turns (the legs' pace follows the
-// speed too: about 1.5 turns a second rolling, 5 flat out).
+// What the picture keeps between frames: the speed smoothed twice, shortly for the legs and longer for the rider's place
+// on screen (so a tap's jump does not jerk them), and the crank's turns. The ground itself is never smoothed.
 interface Cam {
-  vs: number;
-  ppm: number;
-  x: number;
+  vs: number;      // m/s, short smoothing (legs)
+  vp: number;      // m/s, long smoothing (the rider's place)
+  x: number;       // the rider's screen x
   crank: number;   // pedal turns so far
-  at: number;      // the game time of the last step
+  at: number;      // the clock of the last frame
 }
-const CAM: Cam = { vs: 0, ppm: PPM_SLOW, x: RIDER_X, crank: 0, at: -1 };
-export const turnsPerSec = (v: number): number => (v < 0.8 ? 0 : Math.min(5, 1 + v * 0.155));
-export const ppmOf = (v: number): number => PPM_SLOW + (PPM_FAST - PPM_SLOW) * clamp01(v / TOP_V);
+const CAM: Cam = { vs: 0, vp: 0, x: RIDER_X, crank: 0, at: -1 };
+export const TURNS_PER_M = 0.135;   // pedal turns per metre: about 2 a second at the gentle cruise, 3 at 4 strokes, 5 to 6 flat out
+export const turnsPerSec = (v: number): number => (v < 0.8 ? 0 : Math.min(6.4, v * TURNS_PER_M));
+export const riderX = (vp: number): number => RIDER_X + Math.round(RANGE * clamp01((vp - V_LO) / (V_HI - V_LO)));
 
 function stepCam(v: PhoneView): Cam {
   const { s } = v;
   const dt = v.clock - CAM.at;
   if (v.phase === 'ready' || CAM.at < 0 || dt < 0 || dt > 250) {
     CAM.vs = s.v;
+    CAM.vp = s.v;
     if (v.phase === 'ready') CAM.crank = 0;
   } else {
-    CAM.vs += (s.v - CAM.vs) * (1 - Math.exp(-dt / 200));
+    CAM.vs += (s.v - CAM.vs) * (1 - Math.exp(-dt / 120));
+    CAM.vp += (s.v - CAM.vp) * (1 - Math.exp(-dt / 450));
     CAM.crank += (turnsPerSec(CAM.vs) * (s.spentLeft > 0 ? 0.55 : 1) * dt) / 1000;
   }
   CAM.at = v.clock;
-  const k = clamp01(CAM.vs / TOP_V);
-  CAM.ppm = ppmOf(CAM.vs);
-  CAM.x = RIDER_X + Math.round(PUSH * Math.pow(k, 1.2));
+  CAM.x = riderX(CAM.vp);
   return CAM;
 }
 
-// the screen x of a place m metres along, on a layer that moves k times the ground's speed
-const xAt = (m: number, me: number, cam: Cam, k = 1): number => Math.round(cam.x + (m - me) * cam.ppm * k);
-const xOf = (m: number, me: number, cam: Cam): number => xAt(m, me, cam, 1);
-const cadence = (x: number): number => x * 95; // ms of the ghosts' pedal animation per metre
+// The screen x of a place m metres along on the ground, on a layer that moves k times the ground's speed: a pure
+// function of the distance ridden, anchored at RIDER_X whatever the rider's place on screen.
+const xAt = (m: number, me: number, k = 1): number => Math.round(RIDER_X + (m - me) * GROUND_PPM * k);
+const xOf = (m: number, me: number): number => xAt(m, me, 1);
+// A rival's screen x: the true gap to the rider at POS_PPM, from the rider's own place.
+const rivalX = (m: number, me: number, cam: Cam): number => Math.round(cam.x + (m - me) * POS_PPM);
+const cadence = (x: number): number => (x * PEDAL_MS) / (1 / TURNS_PER_M); // ms of the ghosts' pedal animation: the same turns a metre as the rider's
 const PEDAL_MS = 560;      // one turn of the 'pedal' and 'pedalSprint' animations
 const SPRINT_MS = 480;
 
@@ -101,12 +107,12 @@ const BOARDS = [PAL.pink, PAL.blue, PAL.yellow, PAL.teal, PAL.orange, PAL.white]
 // ---------------------------------------------------------------- the venue
 // A row of heads in the stands, on a layer of the world k times the ground's pace. Flat out they smear into bands.
 function drawCrowdRow(c: C, y: number, k: number, gap: number, seed: number, me: number, cam: Cam, gear: number): void {
-  const lo = Math.floor((me - cam.x / (cam.ppm * k)) / gap) - 1;
-  const hi = Math.ceil((me + (PX_W - cam.x) / (cam.ppm * k)) / gap) + 1;
+  const lo = Math.floor((me - RIDER_X / (GROUND_PPM * k)) / gap) - 1;
+  const hi = Math.ceil((me + (PX_W - RIDER_X) / (GROUND_PPM * k)) / gap) + 1;
   for (let n = lo; n <= hi; n++) {
     const h = hash(n * 13 + seed);
     if (h % 7 > 4) continue;
-    const x = xAt(n * gap, me, cam, k);
+    const x = xAt(n * gap, me, k);
     const col = CROWD[h % CROWD.length]!;
     if (gear >= 4) rect(c, x - 6, y, 14 + (h % 3) * 8, 2, col);
     else if (gear === 3) rect(c, x - 2, y, 6 + (h % 3), 2, col);
@@ -124,17 +130,17 @@ function drawVenue(c: C, me: number, cam: Cam, gear: number, lastLap: boolean): 
   dither(c, 0, WALL_TOP + 1, PX_W, 4, PAL.navy, PAL.night);
   const far = [WALL_TOP + 6, WALL_TOP + 12, WALL_TOP + 18];
   const near = [WALL_TOP + 24, WALL_TOP + 30];
-  far.forEach((y, i) => drawCrowdRow(c, y, 0.16, 1.5, 7 + i * 5, me, cam, gear));
-  near.forEach((y, i) => drawCrowdRow(c, y, 0.3, 1.5, 31 + i * 9, me, cam, gear));
+  far.forEach((y, i) => drawCrowdRow(c, y, 0.16, 6, 7 + i * 5, me, cam, gear));
+  near.forEach((y, i) => drawCrowdRow(c, y, 0.3, 4, 31 + i * 9, me, cam, gear));
   // the hoardings along the wall: advertising boards, a different colour and mark each
   rect(c, 0, STANDS_BOT, PX_W, 16, PAL.night);
   const bw = 6;
   const bk = 0.55;
-  const lo = Math.floor((me - cam.x / (cam.ppm * bk)) / bw) - 1;
-  const hi = Math.ceil((me + (PX_W - cam.x) / (cam.ppm * bk)) / bw) + 1;
+  const lo = Math.floor((me - RIDER_X / (GROUND_PPM * bk)) / bw) - 1;
+  const hi = Math.ceil((me + (PX_W - RIDER_X) / (GROUND_PPM * bk)) / bw) + 1;
   for (let i = lo; i <= hi; i++) {
-    const x0 = xAt(i * bw, me, cam, bk);
-    const w = Math.round(bw * cam.ppm * bk) - 1;
+    const x0 = xAt(i * bw, me, bk);
+    const w = Math.round(bw * GROUND_PPM * bk) - 1;
     const col = BOARDS[mod(hash(i) , BOARDS.length)]!;
     rect(c, x0, STANDS_BOT + 1, w, 14, col);
     rect(c, x0, STANDS_BOT + 1, w, 1, PAL.snow);
@@ -148,11 +154,11 @@ function drawVenue(c: C, me: number, cam: Cam, gear: number, lastLap: boolean): 
   }
   // upright posts and the rail along the top of the wall
   const pk = 0.7;
-  const pgap = 25;
-  const plo = Math.floor((me - cam.x / (cam.ppm * pk)) / pgap) - 1;
-  const phi = Math.ceil((me + (PX_W - cam.x) / (cam.ppm * pk)) / pgap) + 1;
+  const pgap = 12;
+  const plo = Math.floor((me - RIDER_X / (GROUND_PPM * pk)) / pgap) - 1;
+  const phi = Math.ceil((me + (PX_W - RIDER_X) / (GROUND_PPM * pk)) / pgap) + 1;
   for (let i = plo; i <= phi; i++) {
-    const x = xAt(i * pgap, me, cam, pk);
+    const x = xAt(i * pgap, me, pk);
     rect(c, x, WALL_TOP + 20, 3, TRACK_TOP - WALL_TOP - 20, PAL.steel);
     rect(c, x, WALL_TOP + 20, 1, TRACK_TOP - WALL_TOP - 20, PAL.silver);
     rect(c, x - 1, WALL_TOP + 19, 5, 2, PAL.silver);
@@ -170,27 +176,27 @@ function drawVenue(c: C, me: number, cam: Cam, gear: number, lastLap: boolean): 
   // lane lines, dashed, each layer of the banking at its own pace: the far ones slow, the ones under the wheels fastest
   const lanes: [number, number, number, number][] = [[TRACK_TOP + 40, 0.62, 5, 1], [TRACK_TOP + 66, 0.74, 5, 1], [TRACK_TOP + 92, 0.87, 5, 1], [TRACK_TOP + 118, 1, 5, 1], [GY + 6, 1.18, 4, 2]];
   lanes.forEach(([y, k, gap, h], li) => {
-    const l0 = Math.floor((me - cam.x / (cam.ppm * k)) / gap) - 1;
-    const l1 = Math.ceil((me + (PX_W - cam.x) / (cam.ppm * k)) / gap) + 1;
-    for (let m = l0 * gap; m <= l1 * gap; m += gap) rect(c, xAt(m, me, cam, k), y, Math.max(3, Math.round(gap * 0.55 * cam.ppm * k)), h, PAL.woodD);
+    const l0 = Math.floor((me - RIDER_X / (GROUND_PPM * k)) / gap) - 1;
+    const l1 = Math.ceil((me + (PX_W - RIDER_X) / (GROUND_PPM * k)) / gap) + 1;
+    for (let m = l0 * gap; m <= l1 * gap; m += gap) rect(c, xAt(m, me, k), y, Math.max(3, Math.round(gap * 0.55 * GROUND_PPM * k)), h, PAL.woodD);
     // plank seams between this lane and the next: short ticks that whip by
     if (li < lanes.length - 1) {
       const y2 = lanes[li + 1]![0];
       const sgap = 3;
-      const s0 = Math.floor((me - cam.x / (cam.ppm * k)) / sgap) - 1;
-      const s1 = Math.ceil((me + (PX_W - cam.x) / (cam.ppm * k)) / sgap) + 1;
-      for (let n = s0; n <= s1; n++) if (n % 2 === 0 || cam.vs > 8) rect(c, xAt(n * sgap, me, cam, k), y + 1, 1, y2 - y - 1, PAL.woodD);
+      const s0 = Math.floor((me - RIDER_X / (GROUND_PPM * k)) / sgap) - 1;
+      const s1 = Math.ceil((me + (PX_W - RIDER_X) / (GROUND_PPM * k)) / sgap) + 1;
+      for (let n = s0; n <= s1; n++) rect(c, xAt(n * sgap, me, k), y + 1, 1, y2 - y - 1, PAL.woodD);
     }
   });
   if (lastLap) rect(c, 0, TRACK_TOP - 8, PX_W, 2, PAL.bad);
 }
 
 // A chequered line across the track at every lap; the last one has a banner over it.
-function drawLines(c: C, me: number, cam: Cam): void {
+function drawLines(c: C, me: number): void {
   for (let k = 0; k <= LAPS; k++) {
-    const x = xOf(k * LAP_M, me, cam);
+    const x = xOf(k * LAP_M, me);
     if (x < -40 || x > PX_W + 4) continue;
-    const w = Math.max(4, Math.round(cam.ppm * 0.8));
+    const w = Math.max(4, Math.round(GROUND_PPM * 0.8));
     for (let y = TRACK_TOP; y < TRACK_BOT; y += 2) {
       for (let j = 0; j * 2 < w; j++) rect(c, x + j * 2, y, 2, 2, ((y - TRACK_TOP) / 2 + j) % 2 === 0 ? PAL.ink : PAL.snow);
     }
@@ -204,11 +210,20 @@ function drawLines(c: C, me: number, cam: Cam): void {
 
 // ---------------------------------------------------------------- the riders
 function drawGhosts(c: C, v: PhoneView, cam: Cam): void {
-  const near = v.ghosts.filter((g) => { const x = xOf(g.x, v.s.x, cam); return x > -30 && x < PX_W + 30; });
-  near.sort((a, b) => b.x - a.x);
+  const edge = (g: GhostRider, i: number, ahead: boolean): void => {
+    // out of the span: a small arrow in their colour on the screen's edge, on their row (no text)
+    const y = ROW_FEET[i % ROW_FEET.length]! - 12;
+    const col = teamRamp(g.player.colour).mid;
+    for (let k = 0; k < 5; k++) {
+      const x = ahead ? PX_W - 6 + k : 5 - k;
+      const half = 4 - k;
+      rect(c, x - (ahead ? 0 : 0), y - half - 1, 1, half * 2 + 3, PAL.ink);
+      rect(c, x, y - half, 1, half * 2 + 1, col);
+    }
+  };
   v.ghosts.forEach((g, i) => {
-    if (!near.includes(g)) return;
-    const x = xOf(g.x, v.s.x, cam);
+    const x = rivalX(g.x, v.s.x, cam);
+    if (x <= -30 || x >= PX_W + 30) return edge(g, i, x > 0);
     const y = ROW_FEET[i % ROW_FEET.length]!;
     shadow(c, x, y + 1, 16);
     drawCharacter(c, x, y, {
@@ -220,19 +235,19 @@ function drawGhosts(c: C, v: PhoneView, cam: Cam): void {
 
 // Speed lines across the track, more and longer with every gear, streaming back faster than the ground; at the top
 // gear a few right under the wheels, thick and white.
-const STREAKS = [0, 4, 9, 15, 22] as const;
+const STREAKS = [0, 3, 8, 14, 20] as const;
 function drawEffects(c: C, v: PhoneView, cam: Cam): void {
   const { s } = v;
   const gear = v.gear;
   if (s.timeMs !== null && s.v < 3) return;
   const n = STREAKS[gear]!;
-  const len0 = 8 + Math.round(cam.vs * 2.2);
+  const len0 = 8 + Math.round(cam.vs * 1.1);
   const span = GY + 16 - (TRACK_TOP + 10);
   for (let i = 0; i < n; i++) {
     const y = TRACK_TOP + 10 + (hash(i * 7 + 3) % span);
     const kk = 1.5 + (i % 4) * 0.45;
     const len = len0 + (i % 3) * 5;
-    const x = mod(i * 53 + 17 - Math.floor(s.x * 7 * kk), PX_W + 120) - 60;
+    const x = mod(i * 53 + 17 - Math.floor(s.x * GROUND_PPM * kk), PX_W + 120) - 60;
     if (x > cam.x - 60 && x < cam.x + 40 && y > GY - 62 && y < GY + 4) continue; // never across the rider
     rect(c, x, y, len, 1, i % 3 === 0 ? PAL.snow : i % 3 === 1 ? PAL.mist : PAL.woodD);
     if (gear >= 3 && i % 2 === 0) rect(c, x + 3, y + 1, Math.round(len * 0.6), 1, PAL.woodD);
@@ -242,7 +257,7 @@ function drawEffects(c: C, v: PhoneView, cam: Cam): void {
     const m = 3 + gear * 2;
     for (let i = 0; i < m; i++) {
       const kk = 2.4 + (i % 3) * 0.5;
-      const x = mod(i * 37 + 5 - Math.floor(s.x * 7 * kk), PX_W + 100) - 50;
+      const x = mod(i * 37 + 5 - Math.floor(s.x * GROUND_PPM * kk), PX_W + 100) - 50;
       const y = GY - 6 + ((i * 5) % 18);
       rect(c, x, y, 14 + gear * 5, 2, i % 2 === 0 ? PAL.white : PAL.yellow);
     }
@@ -308,7 +323,7 @@ function drawMe(c: C, v: PhoneView, cam: Cam): void {
   drawCharacter(c, rx, ry, { character: v.me.character as never, colour: v.me.colour, view: 'side', scale: 2, anim, t });
   // wheels: spokes turning with the ground; flat out they blur into a spinning disc
   if (rolling && !done) {
-    const ang = s.x * 0.9;
+    const ang = (s.x * GROUND_PPM) / 8; // a wheel of radius 8 rolling on the ground
     for (const hx of [-18, 18]) {
       const cx = rx + hx;
       const cy = ry - 12;
@@ -419,7 +434,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const cam = stepCam(v);
   rect(c, 0, 0, PX_W, 320, PAL.night);
   drawVenue(c, s.x, cam, v.gear, lastLap);
-  drawLines(c, s.x, cam);
+  drawLines(c, s.x);
   drawEffects(c, v, cam);
   drawGearFlash(c, v);
   drawGhosts(c, v, cam);

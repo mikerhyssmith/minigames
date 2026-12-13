@@ -1,14 +1,17 @@
 // cycling (Velodrome): the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
 // A bot rides the same physics as the phones (a copy of src/minigames/cycling/logic.ts's step, self-contained) with a
-// scripted tapper: a well-paced rider (about 28 s), a steady one (4 strokes a second, 30 s), a masher (10 a second,
-// blows up now and then, about 35 s) or a gentle one (3 a second, about 39 s); one in ten barely pedals and does not
+// scripted tapper: a well-paced rider (about 28 s), a steady one (4 strokes a second, 31 s), a masher (10 a second,
+// blows up now and then, about 34 s) or a gentle one (3 a second, about 40 s); one in ten barely pedals and does not
 // reach the line in the round's 44 s. It says where it is while it rides (['g', bar, metres, pose code], volatile; 0
 // riding, 1 spent, 2 done) and at the line the result the phones fold into their strips (['f', ms]).
 
-const RACE = 600;
-const KICK = 6.4;
+const RACE = 615;
+const KICK = 6.9;
 const DRAG = 1.2;
-const MAX_V = 26;
+const DRAG_V = 0.00563;
+const SPENT_DRAG = 4;
+const BLOWUP_KEEP = 0.4;
+const MAX_V = 54;
 const PER_TAP = 0.07;
 const DRAIN = 0.28;
 const SPENT_MS = 2500;
@@ -39,6 +42,7 @@ function advance(s, to, rule, k) {
     s.acc -= strokes;
     if (s.spent > 0) {
       s.v = Math.min(MAX_V, s.v + strokes * KICK * 0.1);
+      s.v = Math.max(0, s.v * (1 - (DRAG + DRAG_V * s.v) * (SPENT_DRAG - 1) * (DT / 1000)));
       s.spent = Math.max(0, s.spent - DT);
       s.bar = s.spent / SPENT_MS;
     } else {
@@ -47,9 +51,10 @@ function advance(s, to, rule, k) {
       if (s.bar >= 1) {
         s.bar = 1;
         s.spent = SPENT_MS;
+        s.v *= BLOWUP_KEEP;
       }
     }
-    s.v = Math.max(0, s.v * (1 - (DRAG * DT) / 1000));
+    s.v = Math.max(0, s.v * (1 - ((DRAG + DRAG_V * s.v) * DT) / 1000));
     const px = s.x;
     s.x += (s.v * DT) / 1000;
     if (s.x >= RACE) s.ms = Math.round(s.t - DT + ((RACE - px) / (s.x - px)) * DT);

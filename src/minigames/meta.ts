@@ -286,7 +286,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Tap. Mind the bar.',
     gesture: 'tap-spot',
-    scoreRange: [24000, 44601], // a well-paced race about 28 s; a rider short of the line scores 44001 plus the metres to go
+    scoreRange: [24000, 44616], // a well-paced race about 28 s; a rider short of the line scores 44001 plus the metres to go
   },
   sprint: {
     id: 'sprint',
