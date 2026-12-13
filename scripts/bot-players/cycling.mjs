@@ -23,7 +23,7 @@ export function plan(durationMs, { rand, randInt }) {
     return { at: durationMs + randInt(0, 60), score: DNF_BASE + Math.round((LAPS - laps) * DNF_PER_LAP), progress: laps / LAPS, laps };
   }
   const strong = r < 0.45;
-  const ms = strong ? randInt(24000, 29000) : randInt(29000, 37500);
+  const ms = strong ? randInt(23000, 28000) : randInt(28000, 37500);
   return { at: ms, score: ms, progress: 1, laps: LAPS };
 }
 

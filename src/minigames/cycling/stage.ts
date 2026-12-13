@@ -1,13 +1,13 @@
-// Bike Race on the stage: the circuit from above, turned on its side to fill the screen, with every rider as their head
-// on it, the leader ringed, and the order on the board from the same ResultBook as the phones. A finished rider
-// parks in the infield with their place. All of it comes from the seed, ctx.now() and the stream, so a stage that
-// reloads in the middle of a round draws the same picture.
+// Bike Race on the stage: the whole course side-on as one long track, all three laps end to end, with the bends marked
+// in red (banked up, deeper and steeper the tighter), a banner at each lap line and every rider as their head on it,
+// the leader ringed. The order is on the board from the same ResultBook as the phones. All of it comes from the seed,
+// ctx.now() and the stream, so a stage that reloads in the middle of a round draws the same picture.
 
 import type { StageContext, StageViewInstance } from '../types';
 import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
-import { PAL, drawHead, rect, text } from '../pixel';
-import { LAPS, DURATION_MS, buildTrack, parseResult, resultSpec, riderRow, trackAt } from './logic';
-import { trackLayer, type Fit } from './draw';
+import { PAL, drawHead, rect } from '../pixel';
+import { LAPS, DURATION_MS, buildTrack, parseResult, resultSpec, riderRow } from './logic';
+import { BANK, bendColours } from './draw';
 
 declare global {
   interface Window {
@@ -16,9 +16,13 @@ declare global {
 }
 
 export const STAGE_WORLD = { w: 212, h: 172 };
-const K = 0.84;
-// the phone's portrait circuit, turned a quarter so it is wide
-const FIT: Fit = { w: STAGE_WORLD.w, h: STAGE_WORLD.h, k: K, at: (x, y) => [106 + (y - 182) * K, 86 + (x - 90) * K] };
+const X0 = 10;
+const X1 = 202;
+const WALL_TOP = 34;
+const TOP = 64;      // the track's top edge
+const BOT = 134;
+const LANES = 4;
+const BANK_K = 0.5;  // the stage draws the banking half as tall
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
   const track = buildTrack(ctx.seed);
@@ -84,30 +88,43 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
           dropAt.delete(id);
         }
       }
-      c.drawImage(trackLayer(track, FIT), 0, 0);
-      const rs = riders(t);
-      // finished riders park in the infield in the order they finished, with their place
-      rs.filter((r) => r.finished).sort((a, b) => (a.score ?? 0) - (b.score ?? 0)).forEach((r, i) => {
-        const x = 70 + (i % 5) * 16;
-        const y = 70 + Math.floor(i / 5) * 18;
-        drawHead(c, x, y, { character: r.player.character as never, colour: r.player.colour });
-        text(c, String(i + 1), x + 3, y + 11, { colour: i === 0 ? PAL.yellow : PAL.white, shadow: true });
-      });
-      // the riders on the road: the leader last (on top) with a yellow ring, spread over the width when close
-      const racing = rs.filter((r) => !r.finished).sort((a, b) => b.laps - a.laps);
-      const lanes = new Map<string, number>();
-      let k = 0;
-      racing.forEach((r, i) => {
-        k = i > 0 && (racing[i - 1]!.laps - r.laps) * len < 6 ? k + 1 : 0;
-        lanes.set(r.id, [0, -4, 4][k % 3]!);
-      });
-      for (let i = racing.length - 1; i >= 0; i--) {
-        const r = racing[i]!;
-        const p = trackAt(track, r.laps * len);
-        const [x, y] = FIT.at(p.x - Math.sin(p.h) * (lanes.get(r.id) ?? 0), p.y + Math.cos(p.h) * (lanes.get(r.id) ?? 0));
+      const total = LAPS * len;
+      const px = (d: number): number => X0 + (d / total) * (X1 - X0);
+      // the wall, then the strip of track with the bends on it, lap after lap
+      rect(c, 0, WALL_TOP, STAGE_WORLD.w, TOP - WALL_TOP, PAL.navy);
+      rect(c, 0, TOP - 2, STAGE_WORLD.w, 2, PAL.woodD);
+      rect(c, X0, TOP, X1 - X0, BOT - TOP, PAL.wood);
+      rect(c, X0, BOT, X1 - X0, 2, PAL.woodD);
+      for (let lap = 0; lap < LAPS; lap++) {
+        for (const b of track.bends) {
+          const x0 = Math.round(px(lap * len + b.from));
+          const x1 = Math.round(px(lap * len + b.to));
+          const col = bendColours(b.level);
+          const h = Math.round(BANK[b.level] * BANK_K);
+          rect(c, x0, TOP - h, x1 - x0, h, col.face);
+          rect(c, x0, TOP - h - 1, x1 - x0, 1, PAL.white);
+          rect(c, x0, TOP, x1 - x0, BOT - TOP, col.top);
+          for (let x = x0; x < x1; x += 4) {
+            rect(c, x, BOT, 2, 2, PAL.bad);
+            rect(c, x + 2, BOT, 2, 2, PAL.white);
+          }
+        }
+      }
+      // the banner at each lap line, the finish last
+      for (let k = 0; k <= LAPS; k++) {
+        const x = Math.round(px(k * len)) - (k === LAPS ? 2 : 0);
+        for (let y = TOP; y < BOT; y += 2) rect(c, x, y, 2, 2, (y / 2) % 2 === 0 ? PAL.ink : PAL.snow);
+        rect(c, x, WALL_TOP + 2, 2, TOP - WALL_TOP - 2, PAL.snow);
+        rect(c, x + 2, WALL_TOP + 2, 8, 5, k === LAPS ? PAL.yellow : PAL.white);
+      }
+      // the riders: finished ones at the line, the rest by distance, neighbours in different lanes so nobody hides
+      const rs = riders(t).map((r) => ({ r, x: px(r.finished ? total : Math.min(total, r.laps * len)) })).sort((a, b) => b.x - a.x);
+      for (let i = rs.length - 1; i >= 0; i--) {
+        const { r, x } = rs[i]!;
+        const y = TOP + 3 + (i % LANES) * 16;
         if (r.crashed && Math.floor(t / 90) % 2 === 1) continue;
-        if (i === 0 && racing.length > 1 && racing[0]!.laps > 0) rect(c, x - 6, y - 6, 12, 12, PAL.yellow);
-        drawHead(c, Math.round(x) - 5, Math.round(y) - 5, { character: r.player.character as never, colour: r.player.colour });
+        if (i === 0 && rs.length > 1 && r.laps > 0) rect(c, Math.round(x) - 6, y - 1, 12, 12, PAL.yellow);
+        drawHead(c, Math.round(x) - 5, y, { character: r.player.character as never, colour: r.player.colour });
       }
     },
   });
