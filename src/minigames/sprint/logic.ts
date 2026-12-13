@@ -18,9 +18,8 @@
 // stage is dropped only once the speed is clearly below it. The gear travels with the ghost's pose code
 // (pose + 8 * gear) so the rivals show the same wind-up.
 //
-// The legs turn by distance, never by time: `cyc` counts run cycles (two steps) and grows by the ground covered in
-// screen pixels over the pixels one run cycle takes in the current gear (CYCLE_PX), so a foot on the ground stays put
-// on the ground at any speed.
+// Your legs turn with the speed (strideRate), a function of the game clock only: `cyc` counts run cycles (two steps).
+// Rivals' legs, seen from afar, turn by the distance they cover (turn, CYCLE_PX).
 
 import type { GameMessage } from '../types';
 import type { AnimName } from '../pixel/rig/types';
@@ -40,10 +39,10 @@ export const GEAR_DOWN_MARGIN = 0.6;    // m/s below its entry a gear is held be
 export const GEARS = GEAR_UP.length + 1;
 export const DIP_MS = 450;              // the lunge at the line
 export const FINISH_FLASH_MS = 300;     // the white flash at the line
-export const CYCLE_PX = [18, 21, 24, 28, 32] as const; // screen px the ground moves under one run cycle (two steps), by gear: the stride grows. run.ts plants the foot for 45% of it
-export const LEAN_PX = [0, 1, 2, 3, 4] as const;       // forward lean in art px, by gear
-export const PX_PER_M_SLOW = 6;         // the camera's scale at a standstill ...
-export const PX_PER_M_FAST = 8;         // ... and at top speed: the push-in
+export const CYCLE_PX = [12, 18, 24, 29, 32] as const; // for runners seen from afar (rivals, the stage): screen px of ground per run cycle (two steps) in a gear, their legs turn by distance
+export const LEAN_PX = [0, 1, 3, 4, 6] as const;       // forward lean in art px, by gear (your runner is drawn 3x: obvious by gear 2)
+export const PX_PER_M_SLOW = 7;         // the camera's scale at a standstill ...
+export const PX_PER_M_FAST = 11;         // ... and at top speed: the push-in
 export const PX_PER_M_MID = (PX_PER_M_SLOW + PX_PER_M_FAST) / 2; // for runners whose scale is not ours (rivals, the stage)
 export const GEAR_FLASH_MS = 220;       // the lines that mark a gear reached stay this long
 export const RECENT = 8;                // strides remembered for the dust puffs
@@ -51,6 +50,10 @@ export const END_HOLD_MS = 1500;        // a finished runner waits this long bef
 
 // Unfinished at the end: worse than any finish (a finish is at most DURATION - 1500 after go).
 export const dnfTime = (dist: number): number => Math.round(DURATION_MS + 150 * Math.max(0, TRACK_M - Math.min(TRACK_M, dist)));
+
+// Your own legs turn by speed, not by ground: strides a second (two a cycle) from 2 at a jog to 5 flat out, so the legs
+// look quick at every gear and the foot slides a little on the ground at low speed. Dead still: no turning.
+export const strideRate = (v: number): number => (v < 0.05 ? 0 : Math.min(5, 2 + (2.9 * v) / 11));
 
 export const pxPerM = (v: number): number => PX_PER_M_SLOW + (PX_PER_M_FAST - PX_PER_M_SLOW) * Math.min(1, Math.max(0, v / TOP_SPEED));
 
@@ -115,7 +118,7 @@ function advanceTo(s: SprintState, to: number, out: SprintEvent[]): void {
     s.dist = Math.max(s.dist, cp.dist);
     s.v = cp.v;
     s.gear = gearFor(s.v, 0);
-    s.cyc = Math.max(s.cyc, (s.dist * pxPerM(s.v)) / CYCLE_PX[s.gear]!);
+    s.cyc = Math.max(s.cyc, (cp.t / 1000) * 1.2);
   }
   const dt = to - s.t;
   if (dt <= 0) return;
@@ -134,7 +137,7 @@ function advanceTo(s: SprintState, to: number, out: SprintEvent[]): void {
   }
   const v1 = v0 > 0 ? (v0 * e) / (1 + k) : 0;
   const before = Math.floor(s.cyc * 2);
-  s.cyc += (gain * pxPerM((v0 + v1) / 2)) / CYCLE_PX[s.gear]!;
+  s.cyc += (sec * strideRate((v0 + v1) / 2)) / 2;
   s.dist += gain;
   s.v = v1 < 0.05 ? 0 : v1;
   s.t = to;

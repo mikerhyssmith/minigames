@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MINIGAMES } from '../../src/minigames/meta';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit';
 import {
-  CYCLE_PX, DURATION_MS, GEARS, GEAR_UP, STEP_MS, TOP_SPEED, TRACK_M, boardEntry, checkMessage, createState, dnfTime, finishMessage, gearFor,
+  CYCLE_PX, DURATION_MS, GEARS, GEAR_UP, STEP_MS, TOP_SPEED, TRACK_M, boardEntry, checkMessage, createState, dnfTime, finishMessage, gearFor, strideRate,
   gearOfCode, packPose, poseOf, press, pxPerM, resultSpec, restoreFrom, runnerView, score, step, turn, POSE, type SprintState,
 } from '../../src/minigames/sprint/logic';
 
@@ -184,16 +184,21 @@ describe('100 Metres rules', () => {
     expect(play(6, alternate).timeMs).toBe(rate(6, 8).timeMs);
   });
 
-  it('the legs turn by distance covered: faster ground, faster legs, and the feet stay on the ground', () => {
+  it('your legs turn with the speed: about 2 strides a second at a jog, near 5 flat out, never at a standstill', () => {
+    expect(strideRate(0)).toBe(0);
+    expect(strideRate(1)).toBeGreaterThanOrEqual(2);
+    expect(strideRate(1)).toBeLessThan(2.5);
+    expect(strideRate(TOP_SPEED)).toBeGreaterThanOrEqual(4.5);
+    expect(strideRate(TOP_SPEED)).toBeLessThanOrEqual(5);
     const s = createState(1);
     for (let t = 0; t < 4000; t += 110) press(s, t);
     const cyc0 = s.cyc;
-    const d0 = s.dist;
+    const v0 = s.v;
     while (s.t < 4300) step(s);
-    // cycles gained = ground covered in px over one cycle's px (the gear's), at the scale of the moment
-    const dd = s.dist - d0;
-    expect(s.cyc - cyc0).toBeGreaterThan((dd * pxPerM(0)) / CYCLE_PX[4] - 1e-9);
-    expect(s.cyc - cyc0).toBeLessThan((dd * pxPerM(TOP_SPEED)) / CYCLE_PX[0] + 1e-9);
+    // cycles gained = seconds times strides a second over two, at the speed of the moment
+    const sec = (s.t - 4000) / 1000 + (4000 - 3960) / 1000;
+    expect(s.cyc - cyc0).toBeGreaterThan(0);
+    expect(s.cyc - cyc0).toBeLessThan((sec * strideRate(Math.max(v0, s.v))) / 2 + 0.2);
     // no distance, no leg movement; a standstill holds the pose
     const idle = createState(1);
     for (let i = 0; i < 100; i++) step(idle);
