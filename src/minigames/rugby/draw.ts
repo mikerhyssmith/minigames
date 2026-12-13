@@ -6,13 +6,13 @@
 
 import type { MinigamePlayer } from '../types';
 import {
-  PAL, PX_W, circle, drawCharacter, drawGestureHint, drawHead, line, panel, rect, shadow, tag, nameTag, teamRamp, text,
+  PAL, PX_W, circle, drawCharacter, drawGestureHint, drawHead, panel, rect, shadow, teamRamp, text,
   textWidth,
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, LANE_LEN, M, MORE_NOTE_MS, rivalRise, PAR_SCORE, PAR_TRIES, START_X, DURATION_MS,
-  bannerAt, nearTouch, totalGround, pickedOut, poseName, triesWord, viewBack, metresOf,
+  ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, LANE_LEN, rivalRise, START_X,
+  nearTouch, totalGround, pickedOut, poseName, triesWord, viewBack, metresOf,
   GETUP_AT_MS, DIVE_MS, type Defender, type Label, type PoseName, type RugbyState,
 } from './logic';
 
@@ -46,16 +46,14 @@ function drawPitch(c: C, cam: number, warnSide: -1 | 0 | 1, now: number): void {
     const inGoal = k * BAND >= ATTACK_LEN;
     rect(c, PX_L, top, PX_R - PX_L, bottom - top, inGoal ? PAL.grassD : k % 2 === 0 ? PAL.grass : PAL.grassD);
   }
-  // metre lines every 10 m, labelled at the touchline with how far from the try line
+  // lines every 10 m, the try line thicker
   for (let m = 0; m <= 5; m++) {
     const wyU = m * 2 * BAND;
     const y = wy(wyU, cam);
     if (y < PITCH_TOP - 2 || y > 322) continue;
     const isTry = wyU >= ATTACK_LEN;
-    if (wyU > ATTACK_LEN) continue; // one try line, one TRY LINE label: nothing marked past it
+    if (wyU > ATTACK_LEN) continue;
     rect(c, PX_L, y - (isTry ? 1 : 0), PX_R - PX_L, isTry ? 2 : 1, PAL.white);
-    if (!isTry) text(c, String(Math.round((ATTACK_LEN - wyU) / M)), PX_L + 3, y - 8, { colour: PAL.white, shadow: true });
-    else text(c, 'TRY LINE', PX_L + 3, y - 8, { colour: PAL.white, shadow: true });
   }
   // the touchlines, solid; the near one flashes red when he is close to it
   const flash = Math.floor(now / 200) % 2 === 0;
@@ -197,34 +195,13 @@ function callout(c: C, cx: number, top: number, str: string, colour: string, sca
   return { x, y: top, w, h };
 }
 
-// A small 1x line on a panel, centred on cx.
-function note(c: C, cx: number, top: number, str: string, colour: string): number {
-  const w = textWidth(str) + 6;
-  const x = clamp(Math.round(cx - w / 2), 1, PX_W - w - 1);
-  panel(c, x, top, w, 11);
-  text(c, str, x + 3, top + 2, { colour });
-  return top + 12;
-}
-
-// The banner and its small line, below the runner. Returns the next free y.
-function drawBanner(c: C, l: Label, cx: number): number {
-  let y = LABEL_TOP;
-  const colour = TONE[l.tone];
-  if (textWidth(l.text, 2) + 8 > PX_W - 2) {
-    const [a, b] = splitWords(l.text);
-    y += callout(c, cx, y, a, colour).h + 1;
-    y += callout(c, cx, y, b, colour).h + 1;
-  } else {
-    y += callout(c, cx, y, l.text, colour).h + 1;
+// The one word showing now: only the big events (TRY!, TACKLED; a touch reads as TACKLED), the newest still alive.
+function wordAt(s: RugbyState, now: number): Label | null {
+  for (let i = s.labels.length - 1; i >= 0; i--) {
+    const l = s.labels[i]!;
+    if ((l.text === 'TRY!' || l.text === 'TACKLED' || l.text === 'TOUCH') && now >= l.at && now - l.at < l.life) return l;
   }
-  if (l.sub) y = note(c, cx, y, l.sub, PAL.white);
-  return y;
-}
-
-function splitWords(str: string): [string, string] {
-  const words = str.split(' ');
-  const half = Math.ceil(words.length / 2);
-  return [words.slice(0, half).join(' '), words.slice(half).join(' ')];
+  return null;
 }
 
 // ---------------------------------------------------------------- the phone
@@ -255,9 +232,6 @@ export function drawPhone(c: C, v: PhoneView): void {
   const myTotal = s.tries * ATTACK_LEN + (s.mode === 'try' ? 0 : cam);
   // rivals ahead of you stand above you, behind you below: one rule for figures, markers and edges
   const rel = (total: number): number => RUNNER_FEET - rivalRise(total - myTotal);
-  // name tags: nearest rival first, and none that would sit on another tag or under the words
-  const tags: Array<{ near: number; cx: number; top: number; w: number; draw: () => void }> = [];
-  const edges: Array<{ x: number; top: boolean; who: MinigamePlayer | null; label: string; colour: string }> = [];
   let onPitch = false;
   let edgeNear: { r: RivalView; top: boolean; gapU: number } | null = null;
   for (const r of v.phase === 'ready' ? [] : v.rivals) { // in the countdown everyone stands at the start: nothing is drawn over your runner
@@ -271,17 +245,9 @@ export function drawPhone(c: C, v: PhoneView): void {
           character: r.player.character as never, colour: r.player.colour, anim: poseName(r.code), t: r.code === 4 || r.code === 5 || r.code === 6 || r.code === 7 ? r.poseT : v.clock,
           view: 'back', ghost: true, prop: 'rugbyBall',
         });
-        // a rival within 30 u of the runner gets no tag: it would sit on him
-        const nearMe = Math.abs(r.total - myTotal) < 30 + 84 && Math.abs(r.x - s.x) < 40;
-        if (r.near < 3 && !nearMe) {
-          const name = r.player.name.slice(0, 6).toUpperCase();
-          tags.push({ near: r.near, cx: x, top: feet - 42, w: textWidth(name) + 4, draw: () => nameTag(c, x, feet - 42, name, r.player.colour) });
-        }
       } });
     } else if (r.kind === 'marker') {
       items.push({ y: feet, draw: () => marker(c, x, feet - 2, r.player.colour) });
-    } else {
-      edges.push({ x, top: feet < PITCH_TOP + 10, who: r.player, label: r.gap ? `${initial(r.player)} ${r.gap}` : initial(r.player), colour: r.player.colour });
     }
   }
   // nobody on the picture: the nearest rival shows as a half-visible ghost clamped at the top or bottom edge (the chips stay)
@@ -293,20 +259,6 @@ export function drawPhone(c: C, v: PhoneView): void {
       character: en.r.player.character as never, colour: en.r.player.colour, anim: poseName(en.r.code), t: v.clock,
       view: 'back', ghost: true, prop: 'rugbyBall',
     }) });
-  }
-  // PAR: the par runner is a dithered ghost only when you are alone in the round; with rivals it is a marker on the
-  // pitch's left edge (PAR in the margin, a dashed line across), and an edge marker when it is off the picture. Its tag
-  // never sits on the field, so it cannot cover a defender.
-  let parEdge: { top: boolean } | null = null;
-  let parLine: number | null = null;
-  if (v.phase !== 'ready') {
-    const feet = Math.round(rel(parTotal(now)));
-    if (feet > PITCH_TOP + 36 && feet < 316) {
-      if (v.solo) {
-        items.push({ y: feet, draw: () => figure(c, wx(START_X), feet, { character: 'npc', colour: PAL.mist, anim: 'run', t: v.clock, view: 'back', ghost: true }) });
-      }
-      parLine = feet;
-    } else parEdge = { top: feet <= PITCH_TOP + 36 };
   }
   // the countdown's demonstration, looping every 2 s: the defender stands set, then crouches and his lane goes red, and the
   // runner steps away from it (the hand swipes then)
@@ -328,11 +280,6 @@ export function drawPhone(c: C, v: PhoneView): void {
   }
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.draw();
-  if (parLine !== null) {
-    // the margin marker: P A R down the left margin and a dashed mist line across the pitch
-    for (let px = PX_L; px < PX_R; px += 6) rect(c, px, parLine, 3, 1, PAL.mist);
-    ['P', 'A', 'R'].forEach((ch, k) => text(c, ch, 3, parLine - 10 + k * 8, { colour: PAL.mist, shadow: true }));
-  }
 
   // ---- the runner, then the tackler lunging over him
   const { anim, t: at } = runnerAnim(s, now, v.phase);
@@ -348,99 +295,24 @@ export function drawPhone(c: C, v: PhoneView): void {
     const lt = Math.max(0, now - (s.tackler.lungeAt ?? s.modeAt));
     drawCharacter(c, rx + 6 * side, RUNNER_FEET + 1, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: lt, view: 'front' });
   }
-  const taken: Array<{ l: number; r: number; t: number; b: number }> = [{ l: rx - 14, r: rx + 14, t: RUNNER_FEET - 36, b: RUNNER_FEET + 2 }]; // the runner's own place
-  for (const t of tags.sort((a, b) => a.near - b.near)) {
-    const box = { l: Math.round(t.cx - t.w / 2) - 1, r: Math.round(t.cx + t.w / 2) + 1, t: t.top - 1, b: t.top + 11 };
-    if (box.b > LABEL_TOP - 1 || box.t < PITCH_TOP) continue;
-    if (taken.some((o) => box.l < o.r && o.l < box.r && box.t < o.b && o.t < box.b)) continue;
-    taken.push(box);
-    t.draw();
-  }
-  // edge markers: someone off the top or the bottom of the picture
-  const rowEnd = { top: [2, 2, 2], bottom: [2, 2, 2] };
-  const edgeList = [...edges];
-  if (parEdge) edgeList.push({ x: wx(START_X), top: parEdge.top, who: null, label: 'PAR', colour: PAL.mist });
-  for (const e of edgeList.sort((a, b) => a.x - b.x)) {
-    // markers sit side by side and, when the row is full, stack in a second and third row: none covers another
-    const ends = e.top ? rowEnd.top : rowEnd.bottom;
-    let label = e.label;
-    let w = textWidth(label) + 4;
-    let row = ends.findIndex((end) => Math.max(end + 1, clamp(e.x - Math.floor(w / 2), 2, PX_W - w - 2)) + w <= PX_W - 2);
-    if (row < 0) {
-      label = label.slice(0, 1); // no room anywhere: the initial alone
-      w = textWidth(label) + 4;
-      row = ends.findIndex((end) => end + 1 + w <= PX_W - 2);
-      if (row < 0) continue;
-    }
-    const left = Math.max(ends[row]! + 1, clamp(e.x - Math.floor(w / 2), 2, PX_W - w - 2));
-    ends[row] = left + w;
-    const y = e.top ? PITCH_TOP + 2 + row * 10 : 308 - row * 10;
-    const fill = e.who ? teamRamp(e.colour).mid : PAL.slate;
-    rect(c, left, y, w, 9, PAL.ink);
-    rect(c, left + 1, y + 1, w - 2, 7, fill);
-    text(c, label, left + 2, y + 1, { colour: PAL.white });
-    // an arrow showing which way they are
-    if (row === 0) rect(c, left + Math.floor(w / 2), e.top ? y - 1 : y + 9, 1, 1, PAL.white);
-  }
-
-  // ---- the HUD and the rival strip
+  // ---- the one readout and the rival strip
   rect(c, 0, 0, PX_W, PITCH_TOP, PAL.night);
-  text(c, 'BREAKAWAY', 4, 2, { colour: PAL.mist });
-  const trs = `TRIES ${s.tries}`;
-  text(c, trs, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
-  text(c, `${metresOf(s)} m`, 176 - textWidth(trs) - 6, 2, { align: 'right', colour: PAL.mist });
+  text(c, `TRIES ${s.tries}  ${metresOf(s)} m`, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
   drawRivalStrip(c, 4, 10, v.rows, v.me.id, {
-    direction: 'higher-wins', tieWithin: 'text', par: PAR_SCORE, parText: `${PAR_TRIES} tries`, w: 172,
+    direction: 'higher-wins', tieWithin: 'text', w: 172,
     gapText: (d) => (d >= 10000 ? `${Math.floor(d / 10000)} ${triesWord(Math.floor(d / 10000))}` : `${Math.round(d)}m`),
   });
 
-  // ---- teaching and words, below the runner: one banner slot, and one 1x line under it
-  const cx = clamp(rx, 46, 134);
+  // ---- the hand in the countdown and until the first sidestep; then one short word for the big events only
   const dragHint = v.hint && (v.phase === 'ready' || (playing && s.mode === 'run' && !s.everDragged));
   if (dragHint) {
     // in the countdown the hand's swipe lands on the runner's step (about 0.7 s into the 2 s loop)
     const ht = v.phase === 'ready' ? ((demoP + 1655) % DEMO_MS) * 0.9 : v.clock;
-    drawGestureHint(c, 'drag', cx, RUNNER_FEET - 21, ht, 'DRAG ACROSS');
+    drawGestureHint(c, 'drag', clamp(rx, 46, 134), RUNNER_FEET - 21, ht);
   }
-  let y = LABEL_TOP;
-  const banner = v.phase === 'ready' ? null : bannerAt(s, now);
-  const lastAt = s.labels.length > 0 ? s.labels[s.labels.length - 1]!.at : -1e9;
-  if (banner) {
-    y = drawBanner(c, banner, 90);
-  } else if (v.phase === 'over' || s.mode === 'over') {
-    // the end card, once the last words have had their second
-    if (now - lastAt >= 1000 || lastAt < 0) {
-      const word = `${s.tries} ${triesWord(s.tries)}`;
-      const box = callout(c, 90, LABEL_TOP, word, PAL.yellow, 2);
-      note(c, 90, box.y + box.h + 1, `${metresOf(s)} m GAINED`, PAL.white);
-    }
-  }
-  if (playing || v.phase === 'ready') {
-    // one 1x line at a time: the warning first, then what comes next, then the lesson
-    const lines: Array<[string, string]> = [];
-    if (v.phase === 'ready') {
-      lines.push([Math.floor(v.readyMs / DEMO_MS) % 2 === 0 ? COUNTDOWN_A : COUNTDOWN_B, PAL.yellow]);
-    } else {
-      if (warn !== 0) lines.push(['TOUCHLINE!', PAL.bad]);
-      if (s.mode === 'recycle') lines.push(['RUN IN 1', PAL.white]);
-      if (s.mode === 'try') lines.push([`NEW ATTACK, ${ATTACK_LEN / M} m`, PAL.white]);
-      if (s.moreAt !== null && s.mode === 'run' && now - s.moreAt < MORE_NOTE_MS) lines.push(['MORE TACKLERS EACH TRY', PAL.yellow]);
-      if (s.mode === 'run' && s.redHintDue === 2 && now - s.redHintAt < RED_HINT_MS && !dragHint) lines.push([RED_HINT, PAL.yellow]);
-    }
-    const first = lines[0];
-    // under the banner when there is one; the countdown's line sits under the demo
-    // one slot: a banner owns it (TOUCHLINE! never goes under LAST 10 SECONDS); the 1x line shows only when there is none
-    if (first && !banner) note(c, 90, v.phase === 'ready' ? RUNNER_FEET + 44 : Math.min(y, 306), first[0], first[1]);
-  }
+  const word = v.phase === 'ready' ? null : wordAt(s, now);
+  if (word) callout(c, 90, LABEL_TOP, word.text === 'TOUCH' ? 'TACKLED' : word.text, TONE[word.tone]);
 }
-
-export const COUNTDOWN_A = 'RED LINE: HE DIVES THERE';
-export const COUNTDOWN_B = 'STEP AWAY, INTO THE GAP';
-export const RED_HINT = 'STEP AWAY FROM THE RED';
-const RED_HINT_MS = 3000;
-
-// How much ground the par runner has made: a steady pace that makes PAR_TRIES tries in the round.
-export const parTotal = (now: number): number => Math.min(PAR_TRIES * ATTACK_LEN, (Math.max(0, now) / DURATION_MS) * PAR_TRIES * ATTACK_LEN);
 
 // ---------------------------------------------------------------- the stage's world
 // The pitch takes about 60% of the stage's picture (the board is beside it): the tries are the markings, and runners stand

@@ -5,7 +5,7 @@ import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
-  ATTACK_LEN, COMMIT_TTC, COMMIT_BURST, COMMIT_BURST_MS, BODY_W, TARGET_PAD, TACKLE_RESTART, COMMIT_WARN_MS, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, lineGapOf, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, PAR_SCORE, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
+  ATTACK_LEN, COMMIT_TTC, COMMIT_BURST, COMMIT_BURST_MS, BODY_W, TARGET_PAD, TACKLE_RESTART, COMMIT_WARN_MS, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, lineGapOf, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
   STEP_MS, TRY_PAUSE_MS, rivalSpot, rivalRise, totalGround, LAST_TEN_MS, bannerAt, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
@@ -138,10 +138,10 @@ const PLAYERS: MinigamePlayer[] = [
 ];
 
 describe('Breakaway: the numbers agree with the meta and the kit', () => {
-  it('uses the meta duration, par and score range, and the kit step', () => {
+  it('uses the meta duration and score range, and the kit step', () => {
     const m = MINIGAMES.rugby!;
     expect(m.durationMs).toBe(DURATION_MS);
-    expect(m.par).toBe(PAR_SCORE);
+    expect(m.par).toBeUndefined();
     expect(m.scoreRange![1]).toBe(SCORE_MAX);
     expect(m.scoring).toBe('higher-wins');
     expect(STEP_MS).toBeCloseTo(KIT_STEP_MS, 9);
@@ -635,11 +635,10 @@ describe('Breakaway: the skill test (40 seeds)', () => {
   const tries = (k: string): number[] => res[k]!.map((r) => r.tries);
   const metres = (k: string): number[] => res[k]!.map((r) => r.metres);
 
-  it('prints the medians and the par they suggest', () => {
+  it('prints the medians', () => {
     const rows = kinds.map((k) => `${k.padEnd(7)} median ${median(tries(k))} tries, ${median(metres(k))} m (mean ${mean(tries(k)).toFixed(2)} tries, ${mean(res[k]!.map((r) => r.metres)).toFixed(0)} m, ${mean(res[k]!.map((r) => r.s.tackles)).toFixed(1)} tackles)`);
-    const suggested = median(tries('weak')) * 10000 + median(metres('weak'));
-    console.log(`\n${rows.join('\n')}\nsuggested par ${suggested} against the meta's ${PAR_SCORE}`);
-    expect(suggested).toBeGreaterThan(0);
+    console.log(`\n${rows.join('\n')}`);
+    expect(median(tries('weak'))).toBeGreaterThan(0);
   });
 
   it('a runner who aims at fresh defenders on purpose never beats strong, and beats weak by less than strong does', () => {
@@ -656,17 +655,14 @@ describe('Breakaway: the skill test (40 seeds)', () => {
     SEEDS.forEach((seed, i) => expect(res.weak![i]!.score, `seed ${seed}`).toBeGreaterThan(res.idle![i]!.score));
   });
 
-  it('idle scores no try, and weak is close to par', () => {
+  it('idle scores no try', () => {
     expect(Math.max(...tries('idle'))).toBe(0);
-    const weak = median(tries('weak')) * 10000 + median(metres('weak'));
-    expect(Math.abs(weak - PAR_SCORE)).toBeLessThanOrEqual(5000);
   });
 
-  it('every degenerate player has a median at least a try below weak, and below par', () => {
+  it('every degenerate player has a median at least a try below weak', () => {
     for (const k of ['zigzag', 'drift', 'hugger']) {
       expect(median(tries(k)), k).toBeLessThanOrEqual(median(tries('weak')) - 1);
       expect(mean(tries(k)), `${k}: mean`).toBeLessThanOrEqual(mean(tries('weak')) - 0.8);
-      expect(median(res[k]!.map((r) => r.score)), k).toBeLessThan(PAR_SCORE);
     }
   });
 
