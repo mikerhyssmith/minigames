@@ -262,7 +262,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     live: 'custom',
     minPlayers: 1,
     howTo: 'Tap as it crosses the plate.',
-    gesture: 'tap-timing',
+    gesture: 'tap-spot',
     scoreRange: [0, 104700], // 10 home runs * 10000 + 10 * 470 ft
   },
   cycling: {

@@ -16,6 +16,16 @@ declare global {
   }
 }
 
+// The bat meets the ball: a long buzz for a home run, a short one for a hit.
+function buzz(kind: string): void {
+  try {
+    if (kind === 'hr') navigator.vibrate?.(30);
+    else if (kind === 'hit') navigator.vibrate?.(15);
+  } catch {
+    // not supported
+  }
+}
+
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
   const instance = mountGame(
@@ -32,16 +42,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         // Judged at the touch: the tap carries its own game time. Known limit: a reload between a tap and the bat
         // meeting the ball (50 ms) loses that swing.
         hold: (down, _at, _id, t) => {
-          if (!down) return;
-          const before = s.swings.filter(Boolean).length;
-          pressDown(s, t);
-          if (s.swings.filter(Boolean).length > before) {
-            try {
-              navigator.vibrate?.(15);
-            } catch {
-              // not supported
-            }
-          }
+          if (down) pressDown(s, t);
         },
       });
 
@@ -79,6 +80,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       return {
         update() {
           for (const e of step(s)) {
+            buzz(s.swings[e.k]!.kind);
             kit.send(resultMessage(s, e.k));
             kit.progress(decided(s) / PITCHES);
           }
