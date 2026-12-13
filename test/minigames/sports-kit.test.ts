@@ -251,9 +251,9 @@ describe('rivalStripText', () => {
   });
   it('alone: your score and the par', () => {
     const me = [row('me', 'Me', 143)];
-    expect(rivalStripText(me, 'me', { ...opts, par: 180 })).toBe('YOU 143  PAR 180');
-    expect(rivalStripText(me, 'me', { ...opts, par: 18000, parText: '18.0s' })).toBe('YOU 143  PAR 18.0s');
-    expect(rivalStripText([row('me', 'Me', null)], 'me', { ...opts, par: 180 })).toBe('YOU --  PAR 180');
+    expect(rivalStripText(me, 'me', { ...opts, par: 180 })).toBe('YOU 143');
+    expect(rivalStripText(me, 'me', { ...opts, par: 18000, parText: '18.0s' })).toBe('YOU 143');
+    expect(rivalStripText([row('me', 'Me', null)], 'me', { ...opts, par: 180 })).toBe('YOU --');
     expect(rivalStripText(me, 'me', opts)).toBe('YOU 143');
   });
   it('cuts long names to stay within 30 characters, and in a narrower strip', () => {

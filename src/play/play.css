@@ -183,7 +183,7 @@ h1, p { margin: 0; }
 .characters li { display: block; }
 .character {
   width: 100%;
-  padding: var(--px) 0 calc(var(--px) * 2);
+  padding: calc(var(--px) * 5) 0 calc(var(--px) * 2);
   border: 0;
   background: none;
   display: flex;
@@ -195,7 +195,7 @@ h1, p { margin: 0; }
 .character:active { transform: translateY(var(--px)); }
 .character.mine { cursor: default; }
 .character.taken { cursor: default; }
-.character .taker { position: absolute; left: 0; right: 0; top: calc(var(--px) * 21); display: flex; justify-content: center; pointer-events: none; }
+.character .taker { position: absolute; left: 0; right: 0; top: calc(var(--px) * 25); display: flex; justify-content: center; pointer-events: none; }
 .actions { width: 100%; display: flex; flex-direction: column; align-items: center; gap: calc(var(--px) * 3); }
 .row { width: 100%; display: flex; gap: calc(var(--px) * 3); }
 .row .btn { flex: 1 1 0; min-width: 0; padding-left: calc(var(--px) * 2); padding-right: calc(var(--px) * 2); }

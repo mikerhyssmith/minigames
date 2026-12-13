@@ -185,15 +185,13 @@ function stripParts(rows: RivalRow[], meId: string, opts: RivalStripOpts, withAb
   const me = meIdx >= 0 ? ranked[meIdx]! : null;
   const gap = opts.gapText ?? ((d: number): string => String(Math.round(Math.abs(d))));
 
-  // Alone: your score and the par.
+  // Alone: your score. (No par: `par` and `parText` are accepted and ignored.)
   if (ranked.length <= 1) {
     const mine = me && me.score !== null ? me.text : '--';
     const parts: StripPart[] = [
       { text: 'YOU ', kind: 'dim' },
       { text: mine, kind: 'text' },
     ];
-    const par = opts.parText ?? (opts.par !== undefined ? String(opts.par) : undefined);
-    if (par !== undefined) parts.push({ text: '  PAR ', kind: 'dim' }, { text: par, kind: 'text' });
     return fit(parts, max, withAbove);
   }
 
@@ -260,7 +258,7 @@ function fit(parts: StripPart[], max: number, strict: boolean): StripPart[] | nu
 }
 
 // The strip's text, at most `maxChars` (30) characters:
-//   `3RD  DAD 176  MUM LEADS 188`, `1ST  +12 ON DAD`, `NO SCORES YET`, `YOU 143  PAR 180`.
+//   `3RD  DAD 176  MUM LEADS 188`, `1ST  +12 ON DAD`, `NO SCORES YET`, `YOU 143`.
 export function rivalStripText(rows: RivalRow[], meId: string, opts: RivalStripOpts): string {
   return rivalStripParts(rows, meId, opts).map((p) => p.text).join('');
 }
