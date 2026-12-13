@@ -17,7 +17,9 @@ import { FINISH_FLASH_MS, GEARS, GEAR_FLASH_MS, POSE_ANIM, TRACK_M, gapText, pxP
 
 type C = CanvasRenderingContext2D;
 
-export const ME_X = 54;
+export const ME_X = 62;
+export const ME_SCALE = 3;          // your runner is drawn three times the size of the rivals
+const RIVAL_GAP = 56;               // the rivals' lanes start this far above your feet: clear of your head
 export const FEET_Y = 250;          // your lane: the runner's feet
 const LANE_LINE = 3;                // a lane line sits this far under the feet of the lane it closes
 const STANDS_TOP = 30;
@@ -34,9 +36,9 @@ export const runAnim = sprintRun;
 
 // The lanes behind yours share the whole track; your lane stays full size.
 export function laneSpacing(rivals: number): number {
-  return clamp(Math.floor((FEET_Y - (TRACK_TOP + 14)) / Math.max(1, rivals)), 4, 22);
+  return clamp(Math.floor((FEET_Y - RIVAL_GAP - (TRACK_TOP + 14)) / Math.max(1, rivals - 1)), 4, 22);
 }
-export const laneFeet = (spacing: number, lane: number): number => FEET_Y - lane * spacing;
+export const laneFeet = (spacing: number, lane: number): number => (lane === 0 ? FEET_Y : FEET_Y - RIVAL_GAP - (lane - 1) * spacing);
 
 export interface Fig {
   player: MinigamePlayer;
@@ -49,10 +51,21 @@ export interface Fig {
 }
 
 // Two layers of crowd, the far one slow: heads in rows.
-function drawStands(c: C, myD: number, ppm: number): void {
+function drawStands(c: C, myD: number, ppm: number, gear: number, t: number): void {
   const bottom = TRACK_TOP - WALL_H;
   rect(c, 0, STANDS_TOP, PX_W, bottom - STANDS_TOP, PAL.navy);
   for (let y = STANDS_TOP + 3; y < bottom; y += 6) rect(c, 0, y, PX_W, 1, PAL.indigo);
+  if (gear >= GEARS - 1) {
+    // top gear: the crowd goes by too fast to see, long horizontal bands that shift with the ground
+    const off = Math.floor(myD * ppm * 0.35);
+    for (let y = STANDS_TOP + 5, i = 0; y < bottom - 1; y += 6, i++) {
+      for (let x = 0, j = 0; x < PX_W + 40; x += 22 + ((j * 7) % 13), j++) {
+        const w = 14 + ((j * 5 + i * 3) % 12);
+        rect(c, wrap(x - off * (1 + (i % 2)) - (Math.floor(t / 33) % 4) * 6, PX_W + 40) - 20, y, w, 2, (j + i) % 3 === 0 ? PAL.pink : (j + i) % 3 === 1 ? PAL.lavender : PAL.slate);
+      }
+    }
+    return;
+  }
   const layers: [number, number][] = [[0.15, 0], [0.35, 3]];
   for (const [k, row] of layers) {
     const off = Math.floor(myD * ppm * k);
@@ -95,10 +108,11 @@ function drawTrack(c: C, myD: number, ppm: number, spacing: number, speed: numbe
   for (let k = 0; laneFeet(spacing, k) + LANE_LINE > TRACK_TOP + 2; k++) rect(c, 0, laneFeet(spacing, k) + LANE_LINE, PX_W, 1, PAL.snow);
   const lo = myD - ME_X / ppm - 2;
   const hi = myD + (PX_W - ME_X) / ppm + 2;
-  // ground marks in your lane every 2 m: what the legs are measured against
-  for (let i = Math.floor(lo / 2); i <= Math.ceil(hi / 2); i++) rect(c, screenX(i * 2, myD, ppm), FEET_Y + LANE_LINE + 1, 2, 3, PAL.track);
+  // ground marks in your lane every metre, longer the faster you go: what the legs are measured against
+  const mw = 2 + Math.floor(speed / 2);
+  for (let i = Math.floor(lo); i <= Math.ceil(hi); i++) rect(c, screenX(i, myD, ppm), FEET_Y + LANE_LINE + 1, mw, 3, PAL.track);
   // a stripe over every lane each 10 m
-  for (let m = Math.ceil(lo / 10) * 10; m <= hi; m += 10) if (m > 0 && m < TRACK_M) rect(c, screenX(m, myD, ppm), TRACK_TOP, 2, FEET_Y + LANE_LINE - TRACK_TOP, PAL.snow);
+  for (let m = Math.ceil(lo / 10) * 10; m <= hi; m += 10) if (m > 0 && m < TRACK_M) rect(c, screenX(m, myD, ppm), TRACK_TOP, 2 + Math.floor(speed / 4), FEET_Y + LANE_LINE - TRACK_TOP, PAL.snow);
   // the start line
   rect(c, screenX(0, myD, ppm) - 1, TRACK_TOP, 2, BOTTOM - TRACK_TOP, PAL.snow);
   // the finish: checkers over every lane, the gantry post and its banner
@@ -131,9 +145,9 @@ function drawTape(c: C, s: SprintState, myD: number, ppm: number): void {
   const since = Math.max(0, s.t - (s.finishAt ?? s.t));
   const k = Math.floor(since / 40);
   if (since < 700) {
-    rect(c, ME_X + 4 - k, FEET_Y - 21 + (k >> 1), 8, 1, PAL.pink);
-    rect(c, ME_X + 2 - k * 2, FEET_Y - 17 - (k >> 1), 6, 1, PAL.white);
-    rect(c, ME_X - k * 3, FEET_Y - 19 + (k >> 2), 5, 1, PAL.pink);
+    rect(c, ME_X + 12 - k, FEET_Y - 63 + (k >> 1), 16, 2, PAL.pink);
+    rect(c, ME_X + 8 - k * 2, FEET_Y - 55 - (k >> 1), 12, 2, PAL.white);
+    rect(c, ME_X + 4 - k * 3, FEET_Y - 59 + (k >> 2), 10, 2, PAL.pink);
   }
 }
 
@@ -159,14 +173,29 @@ function finishFlash(c: C, since: number): void {
 function drawDust(c: C, s: SprintState, myD: number, ppm: number): void {
   for (const r of s.recent) {
     const age = s.t - r.t;
-    if (age < 0 || age > 360) continue;
+    if (age < 0 || age > 400) continue;
     const k = Math.floor(age / 80);
-    const big = r.v > 9 ? 3 : r.v > 6.5 ? 2 : r.v > 4 ? 1 : 0; // a harder-running foot kicks up a bigger puff
-    const x = screenX(r.d, myD, ppm) - 4;
-    rect(c, x - k, FEET_Y - 1 - k, 3 + big - (k >> 1), 3 + big - (k >> 1), PAL.snow);
-    rect(c, x - 2 - k * 2, FEET_Y - k * 2, 2 + (big >> 1), 2 + (big >> 1), PAL.slate);
-    if (k < 3) rect(c, x + 1, FEET_Y - 3 - k * 2 - (big >> 1), 2 + big, 2 + (big >> 1), PAL.snow);
-    if (big >= 2 && k < 2) rect(c, x - 5 - k * 3, FEET_Y - 2 - k, 2, 2, PAL.snow);
+    const big = (r.v > 9 ? 3 : r.v > 6.5 ? 2 : r.v > 4 ? 1 : 0) * 2 + 3; // a harder-running foot kicks up a bigger puff
+    const x = screenX(r.d, myD, ppm) - 12;
+    const sz = Math.max(2, big - k);
+    rect(c, x - k * 2, FEET_Y - 2 - k, sz, sz, PAL.snow);
+    rect(c, x - 6 - k * 4, FEET_Y - 1 - k, 2 + (big >> 1), 2 + (big >> 1), PAL.slate);
+    if (k < 4) rect(c, x + 3, FEET_Y - 6 - k * 3 - (big >> 1), 2 + big - k, 2 + (big >> 1), PAL.snow);
+    if (big >= 5 && k < 3) rect(c, x - 12 - k * 5, FEET_Y - 4 - k, 4, 2, PAL.snow);
+  }
+}
+
+// Streaks right at the feet: from the second gear, short bright dashes flying back along the ground, quicker and longer
+// with the gear, so the ground itself seems to tear past.
+function drawFootStreaks(c: C, v: number, gear: number, myD: number, ppm: number, t: number): void {
+  if (gear < 1) return;
+  const n = 3 + gear * 2;
+  const len = Math.round(8 + v * 3);
+  const off = Math.floor(myD * ppm * 2.4) + Math.floor(t / 16) * 3;
+  for (let i = 0; i < n; i++) {
+    const x = wrap(i * 29 + 70 - off * (1 + (i % 3) * 0.3), PX_W + 80) - 60;
+    const y = FEET_Y - 8 + ((i * 5) % 16);
+    rect(c, x, y, len, 1, i % 2 === 0 ? PAL.white : PAL.yellow);
   }
 }
 
@@ -179,20 +208,20 @@ function drawStreaks(c: C, v: number, gear: number, myD: number, ppm: number): v
   const len = Math.round(6 + v * 3);
   const span = BOTTOM - TRACK_TOP - 14;
   for (let i = 0; i < n; i++) {
-    const x = wrap(i * 53 + 90 - myD * ppm * (1.5 + (i % 3) * 0.35), PX_W + 90) - 45;
+    const x = wrap(i * 53 + 90 - myD * ppm * (1.8 + (i % 3) * 0.45), PX_W + 90) - 45;
     const y = TRACK_TOP + 6 + ((i * 37) % span);
     rect(c, x, y, len, 1, i % 2 === 0 ? PAL.white : PAL.lavender);
   }
 }
 
-// The streak behind you at the top gear: seven bands in your colour, long and ragged, flickering with the clock.
-function drawTrail(c: C, colour: string, t: number): void {
-  const ramp = teamRamp(colour);
+// The streak behind you at the top gear: seven bands in white and yellow (they read against the red track), long and
+// ragged, flickering with the clock, starting behind the runner's back.
+function drawTrail(c: C, t: number): void {
   const flick = Math.floor(t / 50) % 3;
-  const bands: [number, number, string][] = [[FEET_Y - 26, 44, ramp.light], [FEET_Y - 22, 70, PAL.white], [FEET_Y - 18, 96, ramp.light], [FEET_Y - 14, 120, PAL.white], [FEET_Y - 10, 96, ramp.light], [FEET_Y - 6, 70, PAL.white], [FEET_Y - 2, 44, ramp.light]];
+  const bands: [number, number, string][] = [[FEET_Y - 62, 44, PAL.yellow], [FEET_Y - 53, 70, PAL.white], [FEET_Y - 44, 96, PAL.yellow], [FEET_Y - 35, 120, PAL.white], [FEET_Y - 26, 96, PAL.yellow], [FEET_Y - 17, 70, PAL.white], [FEET_Y - 8, 44, PAL.yellow]];
   bands.forEach(([y, len, col], i) => {
     const l = len - ((i + flick) % 3) * 6;
-    for (let x = 0; x < l; x += 2) if ((x / 2 + i + flick) % 5 !== 0 || x < l / 2) rect(c, ME_X - 8 - x - 2, y, 2, 3, x > l * 0.65 ? PAL.white : col);
+    for (let x = 0; x < l; x += 2) if ((x / 2 + i + flick) % 5 !== 0 || x < l / 2) rect(c, ME_X - 26 - x - 2, y, 2, 4, x > l * 0.65 ? PAL.white : col);
   });
 }
 
@@ -201,7 +230,7 @@ function drawGearFlash(c: C, s: SprintState): void {
   const age = s.t - s.gearAt;
   if (age < 0 || age >= GEAR_FLASH_MS || s.gear === 0) return;
   const k = Math.floor((age / GEAR_FLASH_MS) * 4);
-  for (let i = 0; i < 3; i++) rect(c, 0, FEET_Y - 10 - i * 12, PX_W - k * 36, 1, PAL.white);
+  for (let i = 0; i < 3; i++) rect(c, 0, FEET_Y - 14 - i * 24, PX_W - k * 36, 2, PAL.white);
 }
 
 export interface PhoneView {
@@ -222,7 +251,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const myD = ready ? 0 : v.mePose.dist;
   const ppm = ready ? pxPerM(0) : pxPerM(s.v);
   const spacing = laneSpacing(v.figs.length);
-  drawStands(c, myD, ppm);
+  drawStands(c, myD, ppm, ready ? 0 : s.gear, v.t);
   drawWall(c, myD, ppm);
   drawTrack(c, myD, ppm, spacing, ready ? 0 : s.v);
   // the blocks at the start line
@@ -247,12 +276,13 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (!ready) {
     drawStreaks(c, s.v, s.gear, myD, ppm);
     drawDust(c, s, myD, ppm);
+    drawFootStreaks(c, s.v, s.gear, myD, ppm, s.t);
     drawGearFlash(c, s);
-    if (s.gear === GEARS - 1 && s.timeMs === null) drawTrail(c, v.me.colour, s.t);
+    if (s.gear === GEARS - 1 && s.timeMs === null) drawTrail(c, s.t);
   }
-  shadow(c, ME_X, FEET_Y + 1, 14);
+  shadow(c, ME_X, FEET_Y + 1, 30);
   const mine = ready ? 'sprintSet' : v.mePose.pose === 3 ? runAnim(v.mePose.gear) : POSE_ANIM[v.mePose.pose] ?? 'idle';
-  drawCharacter(c, ME_X, FEET_Y, { character: v.me.character as never, colour: v.me.colour, anim: mine, t: ready ? 0 : v.mePose.animT, view: 'side' });
+  drawCharacter(c, ME_X, FEET_Y, { character: v.me.character as never, colour: v.me.colour, anim: mine, t: ready ? 0 : v.mePose.animT, view: 'side', scale: ME_SCALE });
 
   if (v.hint) drawGestureHint(c, 'tap-rhythm', 90, 282, v.clock, undefined, 1);
 

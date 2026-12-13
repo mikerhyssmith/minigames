@@ -1,12 +1,17 @@
 // The sprinter's run cycle, authored here (the library's `run` has a short stride and small arms, which at speed read as
 // shuffling). Eight frames per cycle (two steps). One foot is on the ground for 45% of the cycle and, while it is, it
-// moves back along the ground at exactly the ground's speed: its travel is 0.45 * CYCLE_PX[gear], so when the cycle count
-// advances by the ground covered over CYCLE_PX[gear] (logic.ts) the planted foot stays planted and never skates. The other
+// moves back along the ground: its travel is 0.45 * STRIDE_ART[gear] art px. Your own cycle count follows the speed
+// (logic.ts strideRate), so at a jog the foot slides a little; rivals' follows distance. The other
 // foot swings through high (heel to the seat, then the knee drives), the arms pump opposite the legs with the elbows at
 // a right angle, and `lean` pushes the upper body forward at speed. Frames are whole art pixels in the rig's 32 x 32 frame.
 
 import type { Anim, Pose, XY } from '../pixel/rig/types';
-import { CYCLE_MS, CYCLE_PX, LEAN_PX } from './logic';
+import { CYCLE_MS, LEAN_PX } from './logic';
+
+// Art px the planted foot's cycle covers, by gear (your runner is drawn 3x, so 21 is 63 screen px a cycle: a long stride, the foot
+// slides back faster than the ground a little). The bounce of the hips, in art px, grows with the gear too.
+const STRIDE_ART = [8, 12, 15, 18, 21] as const;
+const BOB = [0.6, 1, 1.5, 2, 2.6] as const;
 
 const FRAMES = 8;
 const STANCE = 0.45;                       // the share of the cycle a foot is down
@@ -33,7 +38,7 @@ function foot(phase: number, sx: number): { x: number; lift: number } {
   if (phase < STANCE) return { x: sx - (2 * sx * phase) / STANCE, lift: 0 };
   const u = (phase - STANCE) / (1 - STANCE);
   const e = u * u * (3 - 2 * u);
-  return { x: -sx + 2 * sx * e, lift: 8.5 * Math.sin(Math.PI * Math.pow(u, 0.8)) };
+  return { x: -sx + 2 * sx * e, lift: (6.5 + 1.1 * sx) * Math.sin(Math.PI * Math.pow(u, 0.8)) };
 }
 
 function arm(chest: XY, swing: number): readonly [XY, XY] {
@@ -44,9 +49,9 @@ function arm(chest: XY, swing: number): readonly [XY, XY] {
   return [e, [Math.round(e[0] + 4 * Math.sin(tf)), Math.round(e[1] + 4 * Math.cos(tf))]];
 }
 
-function frame(k: number, lean: number, sx: number): Pose {
+function frame(k: number, lean: number, sx: number, bobMax: number): Pose {
   const phase = (k + 0.5) / FRAMES;
-  const bob = Math.round(1.5 * Math.abs(Math.sin(2 * Math.PI * phase)));
+  const bob = Math.round(bobMax * Math.abs(Math.sin(2 * Math.PI * phase)));
   const hip: XY = [HIP_X, HIP_Y - bob];
   const chest: XY = [HIP_X + 2 + lean, HIP_Y - bob - 8];
   const head: XY = [chest[0] + 1, chest[1] - 5];
@@ -64,11 +69,11 @@ const cache = new Map<number, Anim>();
 // The run cycle in a gear (0 to 4): the planted foot travels 0.45 * that gear's cycle length, so the stride grows with
 // the gear, and the upper body leans further. `t` in ms advances by CYCLE_MS per cycle.
 export function sprintRun(gear: number): Anim {
-  const g = Math.max(0, Math.min(CYCLE_PX.length - 1, Math.round(gear)));
+  const g = Math.max(0, Math.min(STRIDE_ART.length - 1, Math.round(gear)));
   let a = cache.get(g);
   if (!a) {
-    const sx = (STANCE * CYCLE_PX[g]!) / 2;
-    const frames = Array.from({ length: FRAMES }, (_, k) => frame(k, LEAN_PX[g]!, sx));
+    const sx = (STANCE * STRIDE_ART[g]!) / 2;
+    const frames = Array.from({ length: FRAMES }, (_, k) => frame(k, LEAN_PX[g]!, sx, BOB[g]!));
     a = { frames, ms: frames.map(() => CYCLE_MS / FRAMES), loop: true };
     cache.set(g, a);
   }
