@@ -15,11 +15,20 @@ export function plan(durationMs, { rand, randInt }) {
   return { at: durationMs - 200, score: ms, progress: dnf ? 0.8 : 1 };
 }
 
-const T0 = 600;
-// Metres at tau ms into the run when the run takes `run` ms: a quick pick-up, exactly 100 m at the end.
+// Speed climbs the whole race, as a tapper's does (logic.ts): v(t) ~ 1 - e^(-t / T0), so metres follow x - T0 (1 - e^(-x / T0)),
+// scaled to exactly 100 m at the end. The gear (0 to 4) is read from the speed as logic.ts does and sent in the pose code.
+const T0 = 2000;
+const GEAR_UP = [2.6, 5.2, 7.8, 10.2];
 function distance(tau, run) {
   const f = (x) => x - T0 * (1 - Math.exp(-x / T0));
   return Math.max(0, (100 * f(tau)) / f(run));
+}
+function gearAt(tau, run, held) {
+  const v = (distance(tau + 100, run) - distance(tau, run)) * 10; // m/s over the next 100 ms
+  let g = held;
+  while (g < 4 && v >= GEAR_UP[g]) g++;
+  while (g > 0 && v < GEAR_UP[g - 1] - 0.6) g--;
+  return g;
 }
 
 export function sender({ plan: p, ids, me, end }) {
@@ -29,6 +38,7 @@ export function sender({ plan: p, ids, me, end }) {
   const run = dnf ? DURATION - react : p.score; // a runner's time is from GO, so the run starts `react` late
   const total = dnf ? p.score : Math.round(p.score + react);
   let sent = false;
+  let gear = 0;
   return {
     tick(elapsed, sayFn) {
       const since = elapsed - react;
@@ -36,7 +46,8 @@ export function sender({ plan: p, ids, me, end }) {
       let code = POSE.set;
       if (since >= 0) {
         d = dnf ? Math.min(85, distance(Math.min(since, run), run * 1.35)) : distance(Math.min(since, run), run);
-        code = POSE.run;
+        gear = gearAt(Math.min(since, run), dnf ? run * 1.35 : run, gear);
+        code = POSE.run + 8 * gear;
         if (!dnf && since >= run) {
           d = 100 + Math.min(6, (since - run) / 200);
           code = since - run < 450 ? POSE.dip : POSE.cheer;

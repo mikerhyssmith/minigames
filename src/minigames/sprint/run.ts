@@ -1,16 +1,15 @@
 // The sprinter's run cycle, authored here (the library's `run` has a short stride and small arms, which at speed read as
 // shuffling). Eight frames per cycle (two steps). One foot is on the ground for 45% of the cycle and, while it is, it
-// moves back along the ground at exactly the ground's speed: its travel is 0.45 * CYCLE_PX, so when the cycle count
-// advances by the ground covered over CYCLE_PX (logic.ts) the planted foot stays planted and never skates. The other
+// moves back along the ground at exactly the ground's speed: its travel is 0.45 * CYCLE_PX[gear], so when the cycle count
+// advances by the ground covered over CYCLE_PX[gear] (logic.ts) the planted foot stays planted and never skates. The other
 // foot swings through high (heel to the seat, then the knee drives), the arms pump opposite the legs with the elbows at
 // a right angle, and `lean` pushes the upper body forward at speed. Frames are whole art pixels in the rig's 32 x 32 frame.
 
 import type { Anim, Pose, XY } from '../pixel/rig/types';
-import { CYCLE_MS, CYCLE_PX } from './logic';
+import { CYCLE_MS, CYCLE_PX, LEAN_PX } from './logic';
 
 const FRAMES = 8;
 const STANCE = 0.45;                       // the share of the cycle a foot is down
-const SX = (STANCE * CYCLE_PX) / 2;        // half the planted foot's travel, px
 const GROUND = 29;                         // the ankle's row on the ground (the rig's GROUND_ANKLE)
 const THIGH = 5.4;
 const SHIN = 5.4;
@@ -30,11 +29,11 @@ function knee(h: XY, f: XY): XY {
 }
 
 // The ankle's offset from the hip (x) and height above the ground, by the leg's phase in [0, 1).
-function foot(phase: number): { x: number; lift: number } {
-  if (phase < STANCE) return { x: SX - (2 * SX * phase) / STANCE, lift: 0 };
+function foot(phase: number, sx: number): { x: number; lift: number } {
+  if (phase < STANCE) return { x: sx - (2 * sx * phase) / STANCE, lift: 0 };
   const u = (phase - STANCE) / (1 - STANCE);
   const e = u * u * (3 - 2 * u);
-  return { x: -SX + 2 * SX * e, lift: 8.5 * Math.sin(Math.PI * Math.pow(u, 0.8)) };
+  return { x: -sx + 2 * sx * e, lift: 8.5 * Math.sin(Math.PI * Math.pow(u, 0.8)) };
 }
 
 function arm(chest: XY, swing: number): readonly [XY, XY] {
@@ -45,14 +44,14 @@ function arm(chest: XY, swing: number): readonly [XY, XY] {
   return [e, [Math.round(e[0] + 4 * Math.sin(tf)), Math.round(e[1] + 4 * Math.cos(tf))]];
 }
 
-function frame(k: number, lean: number): Pose {
+function frame(k: number, lean: number, sx: number): Pose {
   const phase = (k + 0.5) / FRAMES;
   const bob = Math.round(1.5 * Math.abs(Math.sin(2 * Math.PI * phase)));
   const hip: XY = [HIP_X, HIP_Y - bob];
   const chest: XY = [HIP_X + 2 + lean, HIP_Y - bob - 8];
   const head: XY = [chest[0] + 1, chest[1] - 5];
-  const lf = foot(phase);
-  const lb = foot((phase + 0.5) % 1);
+  const lf = foot(phase, sx);
+  const lb = foot((phase + 0.5) % 1, sx);
   const ff: XY = [Math.round(hip[0] + 1 + lf.x), Math.round(GROUND - lf.lift)];
   const fb: XY = [Math.round(hip[0] + 1 + lb.x), Math.round(GROUND - lb.lift)];
   // the near arm swings forward as the near leg goes back
@@ -62,13 +61,16 @@ function frame(k: number, lean: number): Pose {
 }
 
 const cache = new Map<number, Anim>();
-// The run cycle, for a lean of 0, 1 or 2 art px; `t` in ms advances by CYCLE_MS per cycle.
-export function sprintRun(lean: 0 | 1 | 2): Anim {
-  let a = cache.get(lean);
+// The run cycle in a gear (0 to 4): the planted foot travels 0.45 * that gear's cycle length, so the stride grows with
+// the gear, and the upper body leans further. `t` in ms advances by CYCLE_MS per cycle.
+export function sprintRun(gear: number): Anim {
+  const g = Math.max(0, Math.min(CYCLE_PX.length - 1, Math.round(gear)));
+  let a = cache.get(g);
   if (!a) {
-    const frames = Array.from({ length: FRAMES }, (_, k) => frame(k, lean));
+    const sx = (STANCE * CYCLE_PX[g]!) / 2;
+    const frames = Array.from({ length: FRAMES }, (_, k) => frame(k, LEAN_PX[g]!, sx));
     a = { frames, ms: frames.map(() => CYCLE_MS / FRAMES), loop: true };
-    cache.set(lean, a);
+    cache.set(g, a);
   }
   return a;
 }

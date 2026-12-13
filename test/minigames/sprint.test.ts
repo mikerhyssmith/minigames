@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MINIGAMES } from '../../src/minigames/meta';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit';
 import {
-  CYCLE_PX, DURATION_MS, KICK, STEP_MS, TOP_SPEED, TRACK_M, boardEntry, checkMessage, createState, dnfTime, finishMessage, leanOf,
-  press, pxPerM, resultSpec, restoreFrom, runnerView, score, step, POSE, type SprintState,
+  CYCLE_PX, DURATION_MS, GEARS, GEAR_UP, STEP_MS, TOP_SPEED, TRACK_M, boardEntry, checkMessage, createState, dnfTime, finishMessage, gearFor,
+  gearOfCode, packPose, poseOf, press, pxPerM, resultSpec, restoreFrom, runnerView, score, step, turn, POSE, type SprintState,
 } from '../../src/minigames/sprint/logic';
 
 // A player is a list of tap times from go (game time 0); the run goes on to the end of the round.
@@ -37,7 +37,8 @@ describe('100 Metres rules', () => {
   it('the race clock starts at go: a tap at t = 0 is the first stride, and the time is from 0', () => {
     const s = createState(1);
     expect(press(s, 0).map((e) => e.kind)).toEqual(['stride']);
-    expect([s.taps, s.v]).toEqual([1, KICK]);
+    expect(s.taps).toBe(1);
+    expect(s.v).toBeGreaterThan(0.5);
     expect(runnerView(createState(1)).pose).toBe(POSE.start); // springs up at go
     const t0 = play(2, every(0, 100));
     const t1 = play(2, every(150, 100));
@@ -46,29 +47,109 @@ describe('100 Metres rules', () => {
     expect(t0.timeMs).toBe(Math.round(t0.finishAt!)); // no wait before the clock: finish time is the game time
   });
 
-  it('5, 7 and 10 taps a second finish in about 15, 11.5 and 10 s; no taps never finish', () => {
+  // A steady tapper's run as a function of time: the speed (and the metres) at the given times, and when 60 m passes.
+  function steady(perS: number, react = 150): { v: (ms: number) => number; at60: { t: number; v: number }; time: number } {
+    const s = createState(1);
+    const taps = every(react, 1000 / perS);
+    const vAt = new Map<number, number>();
+    let i = 0;
+    let at60 = { t: 0, v: 0 };
+    while (s.t < DURATION_MS) {
+      while (i < taps.length && taps[i]! <= s.t + STEP_MS) press(s, taps[i++]!);
+      step(s);
+      for (const m of [1000, 3000, 5000, 7000]) if (s.t >= m && !vAt.has(m)) vAt.set(m, s.v);
+      if (!at60.t && s.dist >= 60) at60 = { t: s.t, v: s.v };
+    }
+    return { v: (ms) => vAt.get(ms)!, at60, time: s.timeMs ?? Infinity };
+  }
+
+  it('speed builds through the race: a good tapper (8 a second) is at 40% of top after 1 s, 70% after 3 s, near the top at 60 m', () => {
+    const g = steady(8);
+    expect(g.v(1000) / TOP_SPEED).toBeGreaterThan(0.33);
+    expect(g.v(1000) / TOP_SPEED).toBeLessThan(0.45);
+    expect(g.v(3000) / TOP_SPEED).toBeGreaterThan(0.65);
+    expect(g.v(3000) / TOP_SPEED).toBeLessThan(0.78);
+    expect(g.v(5000)).toBeGreaterThan(g.v(3000) + 0.8); // still climbing at 5 s ...
+    expect(g.v(7000)).toBeGreaterThan(g.v(5000));        // ... and at 7 s
+    expect(g.at60.v / TOP_SPEED).toBeGreaterThan(0.8);   // about the 60 m mark the climb is nearly done
+    expect(g.at60.t).toBeGreaterThan(6000);
+    // the faster you tap the higher the speed settles: it takes the tap rate to hold a high speed
+    expect(steady(10).v(7000)).toBeGreaterThan(g.v(7000) + 1);
+    expect(steady(5).v(7000)).toBeLessThan(g.v(7000) - 1.5);
+    expect(steady(14).v(3000)).toBeGreaterThan(TOP_SPEED * 0.95); // mashing holds the cap
+  });
+
+  it('finish times: 8 a second 10.5 to 12 s, 4 a second 15 to 17 s, idle never', () => {
     for (const seed of seeds) {
-      const five = rate(seed, 5).timeMs!;
-      const seven = rate(seed, 7).timeMs!;
-      const ten = rate(seed, 10).timeMs!;
-      expect(five, `5/s ${seed}`).toBeGreaterThan(14000);
-      expect(five, `5/s ${seed}`).toBeLessThan(15500);
-      expect(seven, `7/s ${seed}`).toBeGreaterThan(10500);
-      expect(seven, `7/s ${seed}`).toBeLessThan(12000);
-      expect(ten, `10/s ${seed}`).toBeGreaterThan(9700);
-      expect(ten, `10/s ${seed}`).toBeLessThan(10600);
+      const eight = rate(seed, 8).timeMs!;
+      const four = rate(seed, 4).timeMs!;
+      expect(eight, `8/s ${seed}`).toBeGreaterThan(10500);
+      expect(eight, `8/s ${seed}`).toBeLessThan(12000);
+      expect(four, `4/s ${seed}`).toBeGreaterThan(15000);
+      expect(four, `4/s ${seed}`).toBeLessThan(17000);
+      expect(rate(seed, 10).timeMs!).toBeLessThan(eight);
       const idle = play(seed, []);
       expect(idle.timeMs).toBeNull();
       expect(score(idle)).toBe(dnfTime(0));
     }
   });
 
-  it('stopping tapping slows the runner within about a second', () => {
+  it('stopping costs the momentum steadily: a 1 s pause loses speed but not all, and the speed keeps falling', () => {
     const s = createState(1);
-    for (let t = 100; t < 4000; t += 110) press(s, t);
-    const fastV = s.v;
-    while (s.t < 5000) step(s);
-    expect(s.v).toBeLessThan(fastV * 0.4);
+    for (let t = 150; t < 5000; t += 125) press(s, t);
+    const v0 = s.v;
+    while (s.t < 6000) step(s);
+    const v1 = s.v;
+    while (s.t < 7000) step(s);
+    const v2 = s.v;
+    expect(v1).toBeLessThan(v0 * 0.8);
+    expect(v1).toBeGreaterThan(v0 * 0.4);
+    expect(v2).toBeLessThan(v1 * 0.85);
+    expect(v2).toBeGreaterThan(0);
+    // and a runner who picks the taps up again gets back to speed sooner than one who starts from nothing
+    const back = createState(1);
+    for (let t = 150; t < 5000; t += 125) press(back, t);
+    while (back.t < 6000) step(back);
+    for (let t = 6000; t < 7000; t += 125) press(back, t);
+    expect(back.v).toBeGreaterThan(v1 + 2);
+  });
+
+  it('the gears: five stages that come in order with the speed, and are held a little past their entry', () => {
+    expect(GEARS).toBe(5);
+    expect(gearFor(0, 0)).toBe(0);
+    expect(gearFor(GEAR_UP[0]! + 0.01, 0)).toBe(1);
+    expect(gearFor(GEAR_UP[3]! + 0.01, 0)).toBe(4);
+    expect(gearFor(GEAR_UP[3]! - 0.3, 4)).toBe(4); // held
+    expect(gearFor(GEAR_UP[3]! - 1, 4)).toBe(3);   // dropped
+    const s = createState(1);
+    const seen: number[] = [];
+    const events: number[] = [];
+    for (const at of every(150, 100)) {
+      if (at > 6000) break;
+      while (s.t + STEP_MS < at) step(s);
+      for (const e of press(s, at)) if (e.kind === 'gear') events.push(e.gear);
+      if (seen[seen.length - 1] !== s.gear) seen.push(s.gear);
+    }
+    expect(seen).toEqual([0, 1, 2, 3, 4]);
+    expect(events).toEqual([1, 2, 3, 4]); // one tick per stage reached
+    // a stage dropped after a lapse is not a tick
+    const before = s.gear;
+    while (s.t < 12000) step(s);
+    expect(s.gear).toBeLessThan(before);
+  });
+
+  it('the gear rides on the ghost pose code, so rivals show the same wind-up', () => {
+    for (let g = 0; g < GEARS; g++) {
+      const code = packPose(POSE.run, g);
+      expect(poseOf(code)).toBe(POSE.run);
+      expect(gearOfCode(code)).toBe(g);
+    }
+    expect(gearOfCode(POSE.run)).toBe(0); // an old bare code is gear 0
+    const r = { at: 0, cyc: 0 };
+    const slow = turn(r, 10, 0);
+    const r2 = { at: 0, cyc: 0 };
+    expect(turn(r2, 10, 4)).toBeLessThan(slow); // a longer stride turns the legs less over the same ground
+    expect(CYCLE_PX[4]!).toBeGreaterThan(CYCLE_PX[0]!);
   });
 
   it('a good player beats a clumsy one, who beats idle, on every seed', () => {
@@ -91,7 +172,7 @@ describe('100 Metres rules', () => {
     expect(s.taps).toBe(Math.floor(850 / 20) + 1);
     expect(s.v).toBeLessThanOrEqual(TOP_SPEED + 1e-9);
     const mash = play(seed, taps);
-    expect(mash.timeMs!).toBeGreaterThan(9000);
+    expect(mash.timeMs!).toBeGreaterThan(7500);
     expect(mash.timeMs!).toBeLessThan(rate(seed, 10).timeMs!);
   });
 
@@ -109,10 +190,10 @@ describe('100 Metres rules', () => {
     const cyc0 = s.cyc;
     const d0 = s.dist;
     while (s.t < 4300) step(s);
-    // cycles gained = ground covered in px over one cycle's px, at the scale of the moment
+    // cycles gained = ground covered in px over one cycle's px (the gear's), at the scale of the moment
     const dd = s.dist - d0;
-    expect(s.cyc - cyc0).toBeGreaterThan((dd * pxPerM(0)) / CYCLE_PX - 1e-9);
-    expect(s.cyc - cyc0).toBeLessThan((dd * pxPerM(TOP_SPEED)) / CYCLE_PX + 1e-9);
+    expect(s.cyc - cyc0).toBeGreaterThan((dd * pxPerM(0)) / CYCLE_PX[4] - 1e-9);
+    expect(s.cyc - cyc0).toBeLessThan((dd * pxPerM(TOP_SPEED)) / CYCLE_PX[0] + 1e-9);
     // no distance, no leg movement; a standstill holds the pose
     const idle = createState(1);
     for (let i = 0; i < 100; i++) step(idle);
@@ -121,8 +202,8 @@ describe('100 Metres rules', () => {
     const slow = rate(1, 4, 150);
     const quick = rate(1, 9, 150);
     expect(quick.cyc / quick.finishAt!).toBeGreaterThan(slow.cyc / DURATION_MS);
-    expect(leanOf(10)).toBe(2);
-    expect(leanOf(0)).toBe(0);
+    expect(runnerView(quick).gear).toBe(0); // the run is over: stopped
+    expect(runnerView(s).gear).toBe(s.gear);
   });
 
   it('the finish time does not depend on the frame', () => {
@@ -140,7 +221,7 @@ describe('100 Metres rules', () => {
   it('an unfinished runner scores worse than any finisher, ordered by distance', () => {
     expect(dnfTime(99)).toBeGreaterThan(DURATION_MS);
     expect(dnfTime(40)).toBeGreaterThan(dnfTime(60));
-    const slow = rate(2, 3, 200);
+    const slow = rate(2, 2, 200);
     expect(slow.timeMs).toBeNull();
     expect(score(slow)).toBe(dnfTime(slow.dist));
     expect(score(slow)).toBeGreaterThan(score(fast(2)));
