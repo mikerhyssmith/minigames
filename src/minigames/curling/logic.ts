@@ -1,10 +1,10 @@
-// Curling rules: pure, seeded, no DOM and no kit. Four stones on a shared schedule, thrown from the hack
-// up a sheet at the house. Everything advances in fixed 1/60 s steps from game time, so every phone plays
-// out the same round and a stone thrown at the same moment lands in the same place (the same seed gives
-// the same guard and the same curl on every phone).
+// Curling rules: pure, seeded, no DOM and no kit. Five stones thrown from the hack up a sheet at the house, each
+// one whenever the player likes once the last has stopped (plus a short pause). Everything advances in fixed 1/60 s
+// steps from game time, so a throw made by the same pull lands in the same place on every phone. A stone slides
+// in a straight line along the aim.
 //
 // Units are the arena's logical units (360 x 640, y down). The phone draws the sheet at half size.
-// Rivals are pictures: nothing here reads another player's message (see the result helpers at the end,
+// Rivals are pictures: nothing here reads another player's message into the rules (see the helpers at the end,
 // which only the drawing uses).
 
 import { createRng } from '../../shared/rng';
@@ -25,17 +25,11 @@ export const BUTTON_R = 8;
 export const STONE_R = 12;
 export const HOUSE_REACH = RING_OUTER + STONE_R; // a stone whose centre is this close touches the house: 84
 
-// ---------------------------------------------------------------- the schedule (game time, ms)
-export const STONES = 4;
-export const WINDOW_MS = 11000;     // stone k opens at k * WINDOW_MS, on every phone at once
-export const AIM_MS = 6500;         // up to this long to throw, then TOO SLOW
+// ---------------------------------------------------------------- the pace (game time, ms)
+export const STONES = 5;
+export const READY_MS = 800;        // the next stone is ready this long after the last one (and what it hit) stops
 export const STEP_MS = 1000 / 60;   // the kit's fixed step (test/minigames/curling.test.ts checks)
 const EPS = 1e-6;
-
-export const windowStart = (k: number): number => k * WINDOW_MS;
-export const windowEnd = (k: number): number => (k + 1) * WINDOW_MS;
-// Which stone's window game time t is in (0..3; the last window runs on to the end of the round).
-export const stoneAt = (t: number): number => Math.min(STONES - 1, Math.max(0, Math.floor((t + EPS) / WINDOW_MS)));
 
 // ---------------------------------------------------------------- the throw
 export const MAX_PULL = 130;        // drag length that gives full power, u
@@ -44,8 +38,6 @@ export const AIM_LINE = 90;         // the direction line shown while aiming, u
 export const MAX_AIM_DEG = 75;      // a throw is at most this far off straight up the sheet
 export const POWER = 3;             // launch speed per unit of pull, u/s
 export const FRICTION = 120;        // u/s^2
-export const CURL = 14;             // sideways acceleration towards the curl side, u/s^2
-export const FIRST_CURL = 8;        // stone 1's curl: gentle, to the right, never seeded
 export const RESTITUTION = 0.9;
 
 export interface Point {
@@ -56,54 +48,34 @@ export interface Point {
 // ---------------------------------------------------------------- the round, from the seed
 export interface Round {
   guard: Point;
-  // The second guard that joins when stone 3's window opens, where the seed puts it: opposite the first guard, 45 to
-  // 60 u off the centre line (it moves further out if a stone is in the way: see placeSecondGuard).
-  guard2: Point;
-  // Signed curl acceleration per stone: positive curls right, negative left. Stone 1 is fixed.
-  curl: number[];
 }
 
 // The same on every phone and on the stage. Guard: y 270 to 300, 40 to 70 u off the centre line (so the
-// centre line stays open), side seeded. Curl: stone 1 gentle and to the right; the rest 14 to a seeded side.
+// centre line stays open), side seeded.
 export function buildRound(seed: number): Round {
   const rng = createRng(seed);
   const gy = 270 + rng.int(31);
   const off = 40 + rng.int(31);
   const gside = rng.next() < 0.5 ? -1 : 1;
-  const curl = [FIRST_CURL];
-  for (let k = 1; k < STONES; k++) curl.push((rng.next() < 0.5 ? -1 : 1) * CURL);
-  // Drawn last, so every value above is what it was before the second guard existed.
-  const g2y = 300 + rng.int(31);
-  const g2off = 45 + rng.int(16);
-  return { guard: { x: BUTTON.x + gside * off, y: gy }, guard2: { x: BUTTON.x - gside * g2off, y: g2y }, curl };
+  return { guard: { x: BUTTON.x + gside * off, y: gy } };
 }
 
 // ---------------------------------------------------------------- bodies and physics
 export const GUARD_ID = -1;        // the seeded side guard, on the sheet from the start
-export const GUARD2_ID = -2;       // the second guard that joins when stone 3's window opens
-export const GUARD2_WINDOW = 2;    // ... the window (0-based) it joins in
-export const GUARD2_STEP = 4;      // u it moves out from the centre line per try, if a stone is in the way
 export const isGuard = (id: number): boolean => id < 0;
 
-// A stone on the sheet. A thrown stone is `curling`: it slides along its launch direction (vx, vy, friction acts
-// on that) and gathers sideways speed vl along (lx, ly) at the curl acceleration. A collision turns it into a
-// plain stone (velocity vx, vy; friction on the whole speed; no curl), like the stones it hits.
+// A stone on the sheet: it slides along its velocity and friction acts on the whole speed.
 export interface Body extends Point {
-  id: number; // the stone's number 0..3, or GUARD_ID
+  id: number; // the stone's number 0..4, or GUARD_ID
   vx: number;
   vy: number;
-  vl: number;
-  lx: number;
-  ly: number;
-  acc: number;
-  curling: boolean;
 }
 
 export function restBody(id: number, x: number, y: number): Body {
-  return { id, x, y, vx: 0, vy: 0, vl: 0, lx: 0, ly: 0, acc: 0, curling: false };
+  return { id, x, y, vx: 0, vy: 0 };
 }
 
-export const isMoving = (b: Body): boolean => b.vx !== 0 || b.vy !== 0 || b.vl !== 0;
+export const isMoving = (b: Body): boolean => b.vx !== 0 || b.vy !== 0;
 
 // The way a pull (the finger's drag) sends the stone: opposite to the drag, at most MAX_AIM_DEG off straight up
 // the sheet. Null for a pull too short to count. The aim line, the throw and predict all use this.
@@ -117,54 +89,17 @@ export function aimDirection(pull: Point): Point | null {
 export const pullLength = (pull: Point): number => Math.hypot(pull.x, pull.y);
 export const pullPower = (pull: Point): number => Math.min(1, pullLength(pull) / MAX_PULL);
 
-// The stone as thrown by a pull, on the hack, curling by `curl` (signed acceleration).
-export function throwBody(id: number, pull: Point, curl: number): Body | null {
+// The stone as thrown by a pull, on the hack.
+export function throwBody(id: number, pull: Point): Body | null {
   const dir = aimDirection(pull);
   if (!dir) return null;
   const speed = Math.min(pullLength(pull), MAX_PULL) * POWER;
-  const side = curl < 0 ? -1 : 1;
-  return {
-    id, x: HACK.x, y: HACK.y, vx: dir.x * speed, vy: dir.y * speed,
-    vl: 0, lx: side * -dir.y, ly: side * dir.x, acc: Math.abs(curl), curling: true,
-  };
-}
-
-function detach(b: Body): void {
-  if (!b.curling) return;
-  b.vx += b.vl * b.lx;
-  b.vy += b.vl * b.ly;
-  b.vl = 0;
-  b.curling = false;
+  return { id, x: HACK.x, y: HACK.y, vx: dir.x * speed, vy: dir.y * speed };
 }
 
 // Constant deceleration: after dt the speed is s - f dt, the distance is exact for the whole step
-// (and for the last partial one), so a straight throw stops at (speed^2 / 2f) as the formula says.
+// (and for the last partial one), so a throw stops at (speed^2 / 2f) as the formula says.
 function advance(b: Body, dt: number): void {
-  if (b.curling) {
-    const vf = Math.hypot(b.vx, b.vy);
-    if (vf === 0) {
-      b.vl = 0;
-      return;
-    }
-    b.vl += b.acc * dt;
-    const ux = b.vx / vf;
-    const uy = b.vy / vf;
-    const nvf = vf - FRICTION * dt;
-    if (nvf <= 0) {
-      const ts = vf / FRICTION;
-      const dist = (vf * ts) / 2;
-      b.x += ux * dist + b.lx * b.vl * ts;
-      b.y += uy * dist + b.ly * b.vl * ts;
-      b.vx = b.vy = b.vl = 0;
-    } else {
-      const dist = ((vf + nvf) / 2) * dt;
-      b.x += ux * dist + b.lx * b.vl * dt;
-      b.y += uy * dist + b.ly * b.vl * dt;
-      b.vx = ux * nvf;
-      b.vy = uy * nvf;
-    }
-    return;
-  }
   const s = Math.hypot(b.vx, b.vy);
   if (s === 0) return;
   const ns = s - FRICTION * dt;
@@ -198,8 +133,6 @@ function collide(bodies: Body[]): void {
         const d = Math.hypot(dx, dy);
         const nx = d > 1e-9 ? dx / d : 0;
         const ny = d > 1e-9 ? dy / d : -1;
-        detach(a);
-        detach(b);
         const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         if (rv < 0) {
           const j2 = (-(1 + RESTITUTION) * rv) / 2;
@@ -256,20 +189,10 @@ export const houseScore = (stones: Point[]): number => stones.reduce((n, p) => n
 
 const mine = (bodies: Body[]): Body[] => bodies.filter((b) => !isGuard(b.id));
 
-// Where the second guard stands: the seeded spot, or the first free one further from the centre line in 4 u steps
-// if any stone on the sheet is in the way. The same on every phone that has the same stones.
-export function placeSecondGuard(round: Round, bodies: Body[]): Body {
-  let { x } = round.guard2;
-  const { y } = round.guard2;
-  const out = x < BUTTON.x ? -1 : 1;
-  const free = (): boolean => bodies.every((b) => Math.hypot(b.x - x, b.y - y) >= 2 * STONE_R);
-  while (!free() && x + out * (STONE_R + 4) > SHEET_L && x + out * (STONE_R + 4) < SHEET_R) x += out * GUARD2_STEP;
-  return restBody(GUARD2_ID, x, y);
-}
 
 // ---------------------------------------------------------------- the round's state
 export type Phase = 'aim' | 'travel' | 'result' | 'done';
-export type Outcome = 'rest' | 'hog' | 'out' | 'slow';
+export type Outcome = 'rest' | 'hog' | 'out';
 export type Tone = 'good' | 'warn' | 'bad';
 
 // The one short pop when a stone stops: its points, or MISS. Drawn from the game time `at`.
@@ -285,7 +208,7 @@ export interface CurlingState {
   round: Round;
   steps: number;
   t: number;               // game ms
-  k: number;               // the stone whose window it is, 0..3
+  k: number;               // the stone being played (or just played), 0..4
   phase: Phase;
   bodies: Body[];          // every stone on the sheet: the guard and the player's stones in play
   thrown: Body | null;     // the stone that is sliding
@@ -293,7 +216,7 @@ export interface CurlingState {
   pull: Point;             // accumulated finger drag, capped at MAX_PULL
   releasedAt: number | null; // game time of the lift that throws (judged at the touch)
   launchedAt: number;      // game time the current stone was thrown
-  resultAt: number;        // game time the current result began (cosmetic)
+  readyAt: number;         // game time the next stone is ready (set when the last one stops)
   inputAt: number;         // game time of the last press, drag or lift (for bringing the hint back)
   everThrown: boolean;     // the player has thrown at least once (the hint stays until then)
   total: number;           // what the house is worth after the last stone to settle
@@ -303,7 +226,7 @@ export interface CurlingState {
 }
 
 export type CurlingEvent =
-  | { kind: 'launch'; k: number }
+  | { kind: 'launch'; k: number; pull: Point }
   | { kind: 'result'; k: number; outcome: Outcome; value: number };
 
 export function createState(seed: number): CurlingState {
@@ -312,7 +235,7 @@ export function createState(seed: number): CurlingState {
     seed, round, steps: 0, t: 0, k: 0, phase: 'aim',
     bodies: [restBody(GUARD_ID, round.guard.x, round.guard.y)],
     thrown: null, pulling: false, pull: { x: 0, y: 0 }, releasedAt: null,
-    launchedAt: 0, resultAt: 0, inputAt: 0, everThrown: false, total: 0,
+    launchedAt: 0, readyAt: 0, inputAt: 0, everThrown: false, total: 0,
     points: Array<number | null>(STONES).fill(null),
     outcomes: Array<Outcome | null>(STONES).fill(null),
     labels: [],
@@ -320,8 +243,6 @@ export function createState(seed: number): CurlingState {
 }
 
 export const myStones = (s: CurlingState): Body[] => mine(s.bodies);
-export const curlOf = (s: CurlingState, k = s.k): number => s.round.curl[Math.min(STONES - 1, Math.max(0, k))]!;
-export const curlSide = (s: CurlingState, k = s.k): 'left' | 'right' => (curlOf(s, k) < 0 ? 'left' : 'right');
 
 // ---------------------------------------------------------------- input
 // Finger down while aiming starts a fresh pull. Otherwise nothing.
@@ -347,8 +268,8 @@ export function addPull(s: CurlingState, dx: number, dy: number): void {
   s.inputAt = s.t;
 }
 
-// Finger up. `at` is the game time of the touch: a lift that happened inside the window throws even if the
-// step that notices it comes a frame later.
+// Finger up. `at` is the game time of the touch: a lift is judged at the touch even if the step that notices it
+// comes a frame later.
 export function releaseFinger(s: CurlingState, at = s.t): void {
   if (s.phase === 'aim' && s.pulling) {
     s.releasedAt = at;
@@ -357,7 +278,7 @@ export function releaseFinger(s: CurlingState, at = s.t): void {
 }
 
 // ---------------------------------------------------------------- the round
-export const LABEL_MS = 1000;        // the pop is up this long (the kit stops drawing 1.2 s after stone 4's result)
+export const LABEL_MS = 1000;        // the pop is up this long
 
 function label(s: CurlingState, text: string, tone: Tone, x: number): void {
   const lx = Math.round(Math.min(SHEET_R - 40, Math.max(SHEET_L + 40, x)));
@@ -382,7 +303,7 @@ function resolve(s: CurlingState, outcome: Outcome, value: number, at: Point): C
   s.total = houseScore(mine(s.bodies));
   s.thrown = null;
   s.pulling = false;
-  s.resultAt = s.t;
+  s.readyAt = s.t + READY_MS;
   if (outcome === 'rest') label(s, `+${value}`, toneOf(value), at.x);
   else label(s, 'MISS', 'bad', at.x);
   s.phase = s.k === STONES - 1 ? 'done' : 'result';
@@ -395,7 +316,6 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
   s.steps++;
   s.t = (s.steps * 1000) / 60;
   const events: CurlingEvent[] = [];
-  const start = windowStart(s.k);
 
   if (s.phase === 'aim') {
     if (s.releasedAt !== null && s.t + EPS >= s.releasedAt) {
@@ -403,26 +323,21 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
       s.releasedAt = null;
       s.pulling = false;
       s.pull = { x: 0, y: 0 };
-      const body = pullLength(pull) >= MIN_PULL ? throwBody(s.k, pull, curlOf(s)) : null;
+      const body = pullLength(pull) >= MIN_PULL ? throwBody(s.k, pull) : null;
       if (body) {
         s.bodies.push(body);
         s.thrown = body;
         s.phase = 'travel';
         s.launchedAt = s.t;
         s.everThrown = true;
-        events.push({ kind: 'launch', k: s.k });
-        return events;
+        events.push({ kind: 'launch', k: s.k, pull });
       }
     }
-    if (s.t + EPS >= start + AIM_MS) events.push(resolve(s, 'slow', 0, HACK));
     return events;
   }
 
   if (s.phase === 'travel') {
     stepBodies(s.bodies, dtMs);
-    // The next window opens on time: a stone still sliding is brought to a stop where it is.
-    const last = s.t + EPS >= windowEnd(s.k);
-    if (last) for (const b of s.bodies) b.vx = b.vy = b.vl = 0;
     if (!s.bodies.some(isMoving)) {
       const end = s.thrown ? { x: s.thrown.x, y: s.thrown.y } : { x: HACK.x, y: BACK_Y + 40 };
       const { outcome, value } = settle(s.bodies, s.thrown);
@@ -431,13 +346,10 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
     return events;
   }
 
-  // result: wait for the next window
-  if (s.t + EPS >= windowEnd(s.k)) {
+  // result: the next stone is ready a moment after everything has stopped
+  if (s.t + EPS >= s.readyAt) {
     s.k++;
     s.phase = 'aim';
-    if (s.k === GUARD2_WINDOW) {
-      s.bodies.push(placeSecondGuard(s.round, s.bodies));
-    }
     s.pulling = false;
     s.pull = { x: 0, y: 0 };
     s.releasedAt = null;
@@ -457,11 +369,10 @@ export interface Prediction {
 }
 
 // Where a pull would send the stone from the hack, by the very same steps as the real throw, with the stones
-// now on the sheet in the way.
-// The drawing never uses this.
+// now on the sheet in the way. The drawing never uses this.
 export function predict(s: CurlingState, pull: Point): Prediction {
   const bodies = s.bodies.filter((b) => b.id !== s.k).map((b) => ({ ...b }));
-  const thrown = throwBody(s.k, pull, curlOf(s));
+  const thrown = throwBody(s.k, pull);
   if (!thrown) return { x: HACK.x, y: HACK.y, outcome: 'hog', value: 0, total: houseScore(mine(bodies)), travelMs: 0 };
   bodies.push(thrown);
   let n = 0;
@@ -474,9 +385,46 @@ export function predict(s: CurlingState, pull: Point): Prediction {
   return { x: end.x, y: end.y, outcome, value, total: houseScore(mine(bodies)), travelMs: n * STEP_MS };
 }
 
+// ---------------------------------------------------------------- a rival's throw, replayed
+// ['t', stone, pullX, pullY]: sent at the moment of a throw (whole units). A phone or the stage that gets it plays the
+// stone up the sheet from the arrival, past the seeded guard, and draws it as a ghost.
+export const THROW_TAG = 't';
+
+export function throwMessage(k: number, pull: Point): unknown[] {
+  return [THROW_TAG, k + 1, Math.round(pull.x), Math.round(pull.y)];
+}
+
+export function parseThrow(data: unknown): Point | null {
+  if (!Array.isArray(data) || data[0] !== THROW_TAG) return null;
+  const x = data[2];
+  const y = data[3];
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x, y };
+}
+
+// Where the stone is at each fixed step after the throw (index 0 is the hack), until it stops or leaves the sheet.
+export function trajectory(round: Round, pull: Point): Point[] {
+  const thrown = throwBody(0, pull);
+  if (!thrown) return [];
+  const bodies = [restBody(GUARD_ID, round.guard.x, round.guard.y), thrown];
+  const out: Point[] = [{ x: thrown.x, y: thrown.y }];
+  for (let n = 0; n < 1200 && bodies.includes(thrown) && bodies.some(isMoving); n++) {
+    stepBodies(bodies, STEP_MS);
+    if (bodies.includes(thrown)) out.push({ x: thrown.x, y: thrown.y });
+  }
+  return out;
+}
+
+// Where a replayed throw is `ageMs` after it began, or null once it has stopped.
+export function trajectoryAt(path: Point[], ageMs: number): Point | null {
+  if (ageMs < 0) return null;
+  const i = Math.floor(ageMs / STEP_MS);
+  return i >= path.length - 1 ? null : path[i]!;
+}
+
 // ---------------------------------------------------------------- results on the channel
 // ['r', stone, total, x1, y1, x2, y2, ...]: after every stone, whatever happened, with every stone of the sender's
-// that is still in play (whole units). A player who never throws still sends one per stone.
+// that is still in play (whole units). A player who never throws sends none.
 export const RESULT_TAG = 'r';
 
 export function resultMessage(s: CurlingState, k: number): unknown[] {
@@ -506,9 +454,9 @@ export function parseResult(data: unknown): ParsedResult | null {
 }
 
 // A phone that reloads mid-round: rebuild this player's state from their latest own result (the channel's replay
-// carries it). The stones in play, the total and the stones done come back, and the round resumes in the result
-// phase of the last reported stone, so the catch-up starts at the next window and never reports a stone again.
-// Call it before the first step. Which stone each position was is not in the message: they are numbered in order.
+// carries it). The stones in play, the total and the stones done come back, and the round resumes with the next
+// stone ready, so the catch-up never reports a stone again. Call it before the first step. Which stone each position
+// was is not in the message: they are numbered in order.
 export function restoreFromResult(s: CurlingState, r: ParsedResult): void {
   if (s.steps > 0 || r.stone < 1 || r.stone > STONES) return;
   const k = r.stone - 1;
@@ -516,13 +464,10 @@ export function restoreFromResult(s: CurlingState, r: ParsedResult): void {
   s.phase = k === STONES - 1 ? 'done' : 'result';
   s.total = r.total;
   s.bodies = [s.bodies[0]!, ...r.stones.map((p, i) => restBody(i, p.x, p.y))];
-  if (k >= GUARD2_WINDOW) {
-    s.bodies.push(placeSecondGuard(s.round, s.bodies));
-  }
   s.thrown = null;
   s.everThrown = true;
   s.outcomes = s.outcomes.map((_, i) => (i <= k ? 'rest' : null));
-  s.resultAt = k === STONES - 1 ? 0 : windowEnd(k); // (after the last stone the frozen clock never reaches windowEnd)
+  s.readyAt = 0;
 }
 
 // The leaderboard and strip: a player's score is the total of their latest result, shown as the number alone.

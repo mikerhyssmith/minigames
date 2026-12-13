@@ -1,13 +1,13 @@
 // Curling on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the drawing
-// in draw.ts. Four stones on a shared schedule; rivals are pictures only (their stones sliding up your sheet and
-// their best stone in your house), nothing here reads them into the rules.
+// in draw.ts. Five stones thrown whenever the player likes; rivals are pictures only (their throws replayed as
+// ghosts from the moment the message arrives), nothing here reads them into the rules.
 
 import type { MinigameContext, MinigameInstance } from '../types';
-import { GHOST_DELAY_MS, ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
+import { ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  STONES, addPull, createState, isMoving, parseResult, predict, pressDown, releaseFinger, restoreFromResult,
-  resultMessage, resultSpec, step, windowStart,
+  STONES, addPull, buildRound, createState, parseResult, parseThrow, predict, pressDown, releaseFinger, restoreFromResult,
+  resultMessage, resultSpec, step, throwMessage, trajectory, trajectoryAt, type Point,
 } from './logic';
 
 declare global {
@@ -27,9 +27,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const s = createState(ctx.seed);
       const book = new ResultBook(ctx.players, resultSpec);
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
-      // A rival's stone is "moving" from their first position message until their result for it arrives.
-      const movingSince = new Map<string, number>();
-      const dropAt = new Map<string, number>();
+      const round = buildRound(ctx.seed);
+      // A rival's throw, replayed from the moment it arrived; replaced by their next throw.
+      const replays = new Map<string, { path: Point[]; at: number }>();
 
       kit.input({
         // Judged at the touch: the lift that throws carries its own game time.
@@ -40,8 +40,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       kit.onMessage((m) => {
         const d = m.data;
         if (!Array.isArray(d)) return;
-        if (d[0] === 'g') {
-          if (m.from !== ctx.me.id && !movingSince.has(m.from)) movingSince.set(m.from, m.at);
+        if (d[0] === 't') {
+          const pull = parseThrow(d);
+          if (pull && m.from !== ctx.me.id) replays.set(m.from, { path: trajectory(round, pull), at: m.at });
         } else if (d[0] === 'r') {
           // A reload: the channel's replay hands back our own results before the first step. Pick the round up
           // from the latest, so the catch-up never reports a stone again.
@@ -50,11 +51,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             if (mine && mine.stone > s.k + (s.phase === 'aim' ? 0 : 1)) restoreFromResult(s, mine);
           }
           book.push(m);
-          if (m.from !== ctx.me.id) {
-            movingSince.delete(m.from);
-            // Keep their stone on screen until the delayed ghost has arrived where it stopped.
-            dropAt.set(m.from, m.at + GHOST_DELAY_MS + 60);
-          }
         }
       });
 
@@ -65,19 +61,17 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         }));
 
       // What the phone shows of every rival: their stone as a dithered ghost while it slides up the sheet.
-      const rivalViews = (): RivalView[] => {
-        const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
-        return rivalPlayers.map((player) => {
-          const pose = movingSince.has(player.id) ? poses.get(player.id) : undefined;
-          return { player, moving: pose ? { x: pose.x, y: pose.y } : null };
+      const rivalViews = (t: number): RivalView[] =>
+        rivalPlayers.map((player) => {
+          const r = replays.get(player.id);
+          return { player, moving: r ? trajectoryAt(r.path, t - r.at) : null };
         });
-      };
 
       // For scripted players (the e2e test, the skill test); the drawing never uses predict.
       debug = {
         state: s,
         t: () => kit.t,
-        rivals: () => rivalViews().map((r) => ({ id: r.player.id, kind: r.moving ? ('ghost' as const) : ('mark' as const) })),
+        rivals: () => rivalViews(kit.t).map((r) => ({ id: r.player.id, kind: r.moving ? ('ghost' as const) : ('mark' as const) })),
         predict: (pull: { x: number; y: number }) => predict(s, pull),
         STEP_MS,
       };
@@ -86,10 +80,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       return {
         update(dt) {
           const events = step(s, dt);
-          // Your stone sliding: its position to the others, as often as the kit lets it.
-          if (s.thrown && s.bodies.includes(s.thrown) && isMoving(s.thrown)) kit.ghosts.publish(s.thrown.x, s.thrown.y);
           for (const e of events) {
             if (e.kind === 'launch') {
+              kit.send(throwMessage(e.k, e.pull));
               try {
                 navigator.vibrate?.(15);
               } catch {
@@ -102,12 +95,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               if (s.phase === 'done') kit.finish(s.total);
             }
           }
-          for (const [id, at] of dropAt) {
-            if (kit.t >= at) {
-              kit.ghosts.drop(id);
-              dropAt.delete(id);
-            }
-          }
         },
 
         draw(c, f) {
@@ -115,8 +102,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const aimingIdle = s.phase === 'aim' && !s.pulling;
           const hint =
             f.phase === 'ready' ||
-            (f.phase === 'playing' && aimingIdle && (!s.everThrown || f.t - Math.max(s.inputAt, windowStart(s.k)) > HINT_RETURN_MS));
-          drawPhone(c, { s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(), hint });
+            (f.phase === 'playing' && aimingIdle && (!s.everThrown || f.t - s.inputAt > HINT_RETURN_MS));
+          drawPhone(c, { s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(f.t), hint });
         },
 
         // At time-up, what the house is worth now (a stone still sliding is not counted).
