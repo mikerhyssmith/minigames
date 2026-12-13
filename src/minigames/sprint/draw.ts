@@ -12,8 +12,8 @@
 import type { MinigamePlayer } from '../types';
 import { PAL, PX_H, PX_W, drawCharacter, drawGestureHint, rect, shadow, teamRamp, text, textWidth } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
-import { sprintRun } from './run';
-import { FINISH_FLASH_MS, GEARS, GEAR_FLASH_MS, POSE_ANIM, TRACK_M, gapText, pxPerM, type PoseCode, type RunnerView, type SprintState } from './logic';
+import { isKeyed, sprintRun } from './run';
+import { CYCLE_MS, FINISH_FLASH_MS, GEARS, GEAR_UP, GEAR_FLASH_MS, POSE_ANIM, TRACK_M, gapText, pxPerM, type PoseCode, type RunnerView, type SprintState } from './logic';
 
 type C = CanvasRenderingContext2D;
 
@@ -233,6 +233,65 @@ function drawGearFlash(c: C, s: SprintState): void {
   for (let i = 0; i < 3; i++) rect(c, 0, FEET_Y - 14 - i * 24, PX_W - k * 36, 2, PAL.white);
 }
 
+// Your runner, with the cartoon speed on top of the cycle: from the third gear dithered after-images of the previous key
+// poses trail behind (never alpha), the feet leave smears, and at the top gear a whirl of legs (an old cartoon's spinning
+// feet) turns under the body between the key poses. Art px are 3 screen px: art (ax, ay) is at (ME_X + (ax - 16) * 3,
+// FEET_Y + (ay - 31) * 3).
+const art = (ax: number, ay: number): [number, number] => [ME_X + (ax - 16) * ME_SCALE, FEET_Y + (ay - 31) * ME_SCALE];
+
+function drawLegBlur(c: C, hipAt: [number, number], colour: string, t: number): void {
+  const ramp = teamRamp(colour);
+  const R = 8 * ME_SCALE;
+  const cx = hipAt[0] + 3;
+  const cy = hipAt[1] + 7 * ME_SCALE;
+  const spin = (t / 14) % 8;
+  // a checkered disc, then the feet round it in the shirt colour and the shoe's white
+  for (let y = -R; y < R; y += ME_SCALE) for (let x = -R; x < R; x += ME_SCALE) {
+    const gx = Math.round(x / ME_SCALE);
+    const gy = Math.round(y / ME_SCALE);
+    if (gx * gx + gy * gy > 64 || (gx + gy) % 2 !== 0) continue;
+    rect(c, cx + x, cy + y, ME_SCALE, ME_SCALE, PAL.slate);
+  }
+  for (let k = 0; k < 8; k += 2) {
+    const a = ((k + spin) / 8) * Math.PI * 2;
+    const x = Math.round(Math.cos(a) * 6) * ME_SCALE;
+    const y = Math.round(Math.sin(a) * 6) * ME_SCALE;
+    rect(c, cx + x - 3, cy + y - 3, 9, 6, PAL.ink);
+    rect(c, cx + x - 3, cy + y - 3, 6, 3, k % 4 === 0 ? ramp.light : PAL.white);
+  }
+}
+
+function drawRunner(c: C, v: PhoneView, t: number, ready: boolean): void {
+  const gear = ready ? 0 : v.mePose.gear;
+  const running = !ready && v.mePose.pose === 3;
+  const drive = Math.floor((v.s.v / GEAR_UP[0]!) * 4);
+  const anim = ready ? 'sprintSet' : running ? sprintRun(gear, drive) : POSE_ANIM[v.mePose.pose] ?? 'idle';
+  const animT = ready ? 0 : v.mePose.animT;
+  const opts = { character: v.me.character as never, colour: v.me.colour, view: 'side' as const, scale: ME_SCALE };
+  if (running && gear >= 2) {
+    const quarter = CYCLE_MS / (isKeyed(gear) ? 4 : 8);
+    // after-images: the poses a moment ago, further behind, dithered
+    const lag = quarter * (isKeyed(gear) ? 1 : 2);
+    if (gear >= 3) drawCharacter(c, ME_X - 24, FEET_Y, { ...opts, anim, t: Math.max(1, animT - lag), ghost: true });
+    if (gear === 4) drawCharacter(c, ME_X - 51, FEET_Y, { ...opts, anim, t: Math.max(1, animT - 2 * lag), ghost: 'crowd' });
+    // smears behind the feet
+    const fr2 = sprintRun(gear).frames;
+    const f2 = fr2[Math.floor((animT % CYCLE_MS) / (CYCLE_MS / fr2.length)) % fr2.length]!;
+    for (const foot of [f2.legFront[1], f2.legBack[1]]) {
+      const [x, y] = art(foot[0], foot[1]);
+      const len = 6 + gear * 5;
+      rect(c, x - len - 6, y - 1, len, 2, PAL.white);
+      rect(c, x - Math.round(len * 0.6) - 6, y + 2, Math.round(len * 0.6), 2, PAL.yellow);
+    }
+    if (gear === GEARS - 1) {
+      const fr = sprintRun(gear).frames;
+      const f = fr[Math.floor((animT % CYCLE_MS) / (CYCLE_MS / fr.length)) % fr.length]!;
+      drawLegBlur(c, art(f.hip[0], f.hip[1]), v.me.colour, t);
+    }
+  }
+  drawCharacter(c, ME_X, FEET_Y, { ...opts, anim, t: animT });
+}
+
 export interface PhoneView {
   s: SprintState;
   t: number;                 // the frame's game time (0 in the ready state)
@@ -281,8 +340,7 @@ export function drawPhone(c: C, v: PhoneView): void {
     if (s.gear === GEARS - 1 && s.timeMs === null) drawTrail(c, s.t);
   }
   shadow(c, ME_X, FEET_Y + 1, 30);
-  const mine = ready ? 'sprintSet' : v.mePose.pose === 3 ? runAnim(v.mePose.gear) : POSE_ANIM[v.mePose.pose] ?? 'idle';
-  drawCharacter(c, ME_X, FEET_Y, { character: v.me.character as never, colour: v.me.colour, anim: mine, t: ready ? 0 : v.mePose.animT, view: 'side', scale: ME_SCALE });
+  drawRunner(c, v, v.t, ready);
 
   if (v.hint) drawGestureHint(c, 'tap-rhythm', 90, 282, v.clock, undefined, 1);
 
