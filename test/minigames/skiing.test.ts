@@ -17,7 +17,7 @@ import { DEMO_MS, HEAD_TOP, NOTE_Y, driftDemo, TOP, SKIER_Y, labelBoxes, skierBo
 import {
   CARVE_DECEL, DNF_BASE, DURATION_MS, FINISH_D, FIRST_GATE_D, FIXED_GATES, GAP, GATES, GATE_SPACING, LAT_ACCEL, LAT_BRAKE, LAT_V, MISS_MS,
   NET_CUT, NET_FALL_MS, NET_L, NET_R, OFFSET_MAX, OFFSET_MIN, PUSH_MS, SCORE_MAX, SCORE_MIN, START_X, STEP_MS, STRONG, TUCK_ACCEL,
-  V_MAX, V_MIN, WIDE_GAP, advance, applyOwnResult, buildCourse, createState, dnfScore, faceOf, finishScore, gapText, lineX, missMessage, netsAhead,
+  V_MAX, V_MIN, GAP_END, STREAK_MAX, STREAK_BOOST, WIDE_GAP, advance, applyOwnResult, buildCourse, createState, dnfScore, faceOf, finishScore, gapText, lineX, missMessage, netsAhead,
   newCore, parseMiss, parseResult, poseCode, poseView, projectMs, resultMessage, resultSpec, resultText, runPolicy, setHold,
   sideOfPress, step, strongPolicy, turnNow, personPolicy, boardText, FLASH_MS, GATE_TOL, WIDE_GATES, WEAK_PERSON, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, restoreFrom, snapTies, clockBox, turnPrompt, STRONG_PERSON, xAtGate, type Core, type Gate, type Hold, type SkiState,
 } from '../../src/minigames/skiing/logic';
@@ -27,6 +27,34 @@ const run = (c: Core, hold: Hold, gates: Gate[], n: number): void => {
   for (let i = 0; i < n; i++) advance(c, hold, gates);
 };
 const GATES7 = buildCourse(7);
+
+describe('the speed streak', () => {
+  it('speeds the skier up with each clean gate in a row, up to the cap', () => {
+    const g = buildCourse(1).map((x) => ({ ...x, cx: START_X, gap: 400 })); // every gate is clean going straight
+    const c = newCore();
+    const seen: number[] = [];
+    for (let i = 0; i < 3000 && c.next < GATES; i++) {
+      const before = c.next;
+      advance(c, 0, g);
+      if (c.next !== before) seen.push(c.streak);
+    }
+    expect(seen.slice(0, 3)).toEqual([1, 2, 3]);
+    expect(Math.max(...seen)).toBe(STREAK_MAX);
+    // the same speed covers more ground with the streak than without
+    const a = newCore();
+    const b = { ...newCore(), streak: STREAK_MAX };
+    for (let i = 0; i < 120; i++) { advance(a, 0, g); advance(b, 0, g); }
+    expect(b.d - a.d).toBeGreaterThan(STREAK_MAX * STREAK_BOOST * 1.5);
+  });
+
+  it('drops back to the base speed on a missed gate', () => {
+    const g = buildCourse(1).map((x) => ({ ...x, cx: 40, gap: 40 })); // far to the side: straight on misses
+    const c = { ...newCore(), step: 100, v: 400, streak: STREAK_MAX, next: 0 };
+    for (let i = 0; i < 400 && c.missed === 0; i++) advance(c, 0, g);
+    expect(c.missed).toBe(1);
+    expect(c.streak).toBe(0);
+  });
+});
 
 describe('slalom and the rest of the build', () => {
   it('uses the kit step, the meta duration and score range', () => {
@@ -39,17 +67,17 @@ describe('slalom and the rest of the build', () => {
 });
 
 describe('the course', () => {
-  it('is the same for the same seed, and 36 gates 300 u apart ending 11 200 u down', () => {
+  it('is the same for the same seed, and 36 gates 340 u apart ending 12 600 u down', () => {
     expect(buildCourse(5)).toEqual(buildCourse(5));
     const g = buildCourse(5);
     expect(g).toHaveLength(GATES);
     expect(g[0]!.d).toBe(FIRST_GATE_D);
     for (let i = 1; i < GATES; i++) expect(g[i]!.d - g[i - 1]!.d).toBe(GATE_SPACING);
-    expect(FINISH_D).toBe(11200);
+    expect(FINISH_D).toBe(12600);
     expect(g[GATES - 1]!.d).toBeLessThan(FINISH_D);
   });
 
-  it('has the same wide gates 1 to 4 on every seed (T3), gates 5 to 8 wide and offset 85 to 89 (the teaching turns), then 120 u gaps that alternate sides', () => {
+  it('has the same wide gates 1 to 4 on every seed (T3), gates 5 to 8 wide and offset 85 to 89 (the teaching turns), then gaps that narrow from 120 u and alternate sides', () => {
     const base = buildCourse(1);
     for (let seed = 1; seed <= 60; seed++) {
       const g = buildCourse(seed);
@@ -59,7 +87,9 @@ describe('the course', () => {
         expect(Math.abs(g[i]!.cx - START_X)).toBeLessThanOrEqual(60); // gently offset: straight on passes all four
       }
       for (let i = FIXED_GATES; i < GATES; i++) {
-        expect(g[i]!.gap).toBe(i < WIDE_GATES ? WIDE_GAP : GAP); // gates 1 to 8: 140 u
+        if (i < WIDE_GATES) expect(g[i]!.gap).toBe(WIDE_GAP); // gates 1 to 8: 140 u
+        else expect(g[i]!.gap).toBeLessThanOrEqual(GAP);
+        if (i === GATES - 1) expect(g[i]!.gap).toBe(GAP_END);
         const off = g[i]!.cx - START_X;
         if (i < WIDE_GATES) {
           expect(Math.abs(off)).toBeGreaterThanOrEqual(85); // skiing straight misses them (70 u half-gap + 4 u tolerance)
@@ -71,6 +101,10 @@ describe('the course', () => {
         if (i > FIXED_GATES) expect(Math.sign(off)).toBe(-Math.sign(g[i - 1]!.cx - START_X)); // alternates (the first seeded gate picks its side)
       }
     }
+    // later gates are narrower and sit further out sideways than the early ones
+    const c = buildCourse(3);
+    expect(c[GATES - 1]!.gap).toBeLessThan(c[WIDE_GATES]!.gap);
+    expect(Math.abs(c[GATES - 1]!.cx - START_X)).toBeGreaterThan(Math.abs(c[WIDE_GATES]!.cx - START_X) + 20);
     // the seed matters after gate 4
     expect(buildCourse(1)[10]!.cx === buildCourse(2)[10]!.cx && buildCourse(1)[20]!.cx === buildCourse(2)[20]!.cx).toBe(false);
   });
@@ -679,14 +713,14 @@ describe('the skill test (40 seeds)', () => {
     for (const s of play('perfect', perfectPlay)) expect(s.score!).toBeGreaterThanOrEqual(SCORE_MIN);
   }, 240000);
 
-  it('has a newcomer who finishes comfortably: 40 to 45 s with 3 to 7 misses, ', () => {
+  it('has a newcomer who finishes comfortably: 45 to 55 s with 4 to 10 misses, ', () => {
     const wk = play('weak', weakPlay);
     const total = median(wk.map((x) => x.score!));
-    expect(total).toBeGreaterThanOrEqual(40000);
-    expect(total).toBeLessThanOrEqual(45000);
+    expect(total).toBeGreaterThanOrEqual(45000);
+    expect(total).toBeLessThanOrEqual(55000);
     const misses = median(wk.map((x) => x.missed));
-    expect(misses).toBeGreaterThanOrEqual(3);
-    expect(misses).toBeLessThanOrEqual(7);
+    expect(misses).toBeGreaterThanOrEqual(4);
+    expect(misses).toBeLessThanOrEqual(10);
     for (const x of wk) expect(x.crossed).toBe(true);
     // the strong skier is well inside the newcomer's time, and at least 1 s off perfect
     const st = median(scores('strong'));

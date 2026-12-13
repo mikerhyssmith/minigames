@@ -1,13 +1,13 @@
 // skiing: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
-// A bot skis the 11 200 u course in its planned time: a push-off, then an even pace, weaving about the middle of the slope
+// A bot skis the 12 600 u course in its planned time: a push-off, then an even pace, weaving about the middle of the slope
 // the way the gates do. It says where it is while it skis (['g', x, d, pose code], volatile, as the phones do), says
 // ['x', gate] for the gates it misses, and at the line (or at time-up, short of it) the result the phones fold into their
 // board (['f', score], the same message src/minigames/skiing/logic.ts builds). Self-contained: the few constants below
 // mirror logic.ts (FINISH_D, the gate spacing, the 2 s a miss, the did-not-finish score and its 45 s).
 
-const FINISH_D = 11200;
+const FINISH_D = 12600;
 const FIRST_GATE = 600;
-const SPACING = 300;
+const SPACING = 340;
 const GATES = 36;
 const MISS_MS = 2000;
 const DNF_BASE = 200000;
@@ -29,7 +29,7 @@ export function plan(durationMs, { rand, randInt }) {
     return { at: durationMs + randInt(0, 60), score: DNF_BASE + left + MISS_MS * missed, progress: 1 - left / FINISH_D };
   }
   const strong = r < 0.4;
-  const ms = strong ? randInt(23000, 27500) : randInt(34000, 44000);
+  const ms = strong ? randInt(24000, 28500) : randInt(34000, 44000);
   const missed = strong ? randInt(0, 2) : randInt(1, 5);
   return { at: ms, score: ms + MISS_MS * missed, progress: 1 };
 }
@@ -56,7 +56,7 @@ export function sender({ plan: p, seed }) {
     if (d < FIRST_GATE) return START_X + (d / FIRST_GATE) * 30;
     const k = (d - FIRST_GATE) / SPACING;
     const i = Math.floor(k);
-    const off = (n) => (n < 4 ? 30 + n * 8 : 40 + (44 * (n - 4)) / 31) * (n % 2 === 0 ? 1 : -1) + Math.sin(n * 1.7 + phase) * 6;
+    const off = (n) => (n < 4 ? 30 + n * 8 : 40 + (52 * (n - 4)) / 31) * (n % 2 === 0 ? 1 : -1) + Math.sin(n * 1.7 + phase) * 6;
     const a = off(i);
     const b = off(i + 1);
     const u = k - i;
