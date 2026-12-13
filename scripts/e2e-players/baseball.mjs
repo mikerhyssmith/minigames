@@ -38,7 +38,7 @@ export async function play({ role }) {
   // good taps on the arrival with a little error (about 8 home runs); poor is off by 30 to 70 ms on most pitches
   // (hits and fouls, an occasional home run). The errors are fixed per pitch so a run is steady.
   const goodErr = [8, -14, 12, -9, 55, 6, -12, 10, -60, 7];
-  const poorErr = [45, -60, 38, -75, 55, 40, -70, 66, -35, 50];
+  const poorErr = [68, -90, 57, -112, 82, 60, -105, 99, -52, 75];
   let stamp = 0;
   window.addEventListener('pointerdown', (e) => { stamp = e.timeStamp; }, true);
   const log = [];

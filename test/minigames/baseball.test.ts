@@ -30,8 +30,8 @@ const timed = (sd: number): Player => (seed, rng) => {
   const r = buildRound(seed);
   return Array.from({ length: PITCHES }, (_, k) => arrivalAt(r, k) - SWING_MS + gauss(rng, sd));
 };
-const strong = timed(20);
-const clumsy = timed(70);
+const strong = timed(30); // the windows are 60 / 120 / 180 ms: a good finger is within about 30
+const clumsy = timed(105);
 const idle: Player = () => [];
 
 function scoreFor(player: Player, seed: number): number {

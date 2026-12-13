@@ -44,9 +44,9 @@ function flights(seed) {
 // Mirrors judge in logic.ts.
 function judge(e) {
   const a = Math.abs(e);
-  const ang = Math.sign(e) * Math.min(45, Math.round((a / 120) * 45)) + 0;
-  if (a <= 40) return { feet: Math.round(470 - (70 * a) / 40), angle: ang };
-  if (a <= 80) return { feet: Math.round(380 - (180 * (a - 40)) / 40), angle: ang };
+  const ang = Math.sign(e) * Math.min(45, Math.round((a / 180) * 45)) + 0;
+  if (a <= 60) return { feet: Math.round(470 - (70 * a) / 60), angle: ang };
+  if (a <= 120) return { feet: Math.round(380 - (180 * (a - 60)) / 60), angle: ang };
   return { feet: 0, angle: 0 };
 }
 

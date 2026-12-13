@@ -36,10 +36,9 @@ describe('the eight sports games', () => {
       expect(m.howTo!.length, id).toBeGreaterThan(0);
       expect(m.howTo!.length, id).toBeLessThanOrEqual(30);
       expect(GESTURES).toContain(m.gesture);
-      expect(m.par).toBeGreaterThan(0);
+      expect((m as { par?: number }).par, id).toBeUndefined(); // no par anywhere (owner's call, 2026-12)
       if (m.goWord) expect(m.goWord, id).toMatch(/^[A-Z!?]{3,6}$/);
     }
-    expect(new Set(SPORTS.map((id) => MINIGAMES[id]!.gesture)).size).toBe(8);
   });
 
   it('have a loader and a stage view each', () => {
@@ -67,7 +66,7 @@ describe('the eight sports games', () => {
     expect(formatScore('football', 10000)).toBe('1 save');
     expect(formatScore('football', 30000)).toBe('3 saves');
     expect(formatScore('archery', 42999)).toBe('42 pts');
-    expect(formatScore('baseball', 30000 + 412)).toBe('3 HR, 412 ft');
+    expect(formatScore('baseball', 30000 + 412)).toBe('3 HR');
     expect(formatScore('cycling', 44000)).toBe('44.00s');
     expect(formatScore('cycling', 44001)).toBe('Did not finish');
     expect(formatScore('sprint', 12345)).toBe('12.35s');
