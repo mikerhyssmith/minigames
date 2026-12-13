@@ -1,14 +1,15 @@
-// 100 Metres rules: pure, seeded, no DOM and no kit. One race. SET is up from the start; the gun fires 1.5 to 3.5 s
-// into the round (seeded, the same on every phone). After the gun every tap is a stride: it kicks the runner's speed,
-// and the speed decays between taps, so tapping faster is running faster. Taps closer together than 1/9 s are not
-// counted (the cap is on taps a second, not on how many fingers you have). A tap before the gun is a false start:
-// that runner is held on the blocks until 0.8 s after the gun. The score is the time from the gun to the line, in ms;
-// a runner who has not finished when the round ends scores worse than any finisher, ordered by distance.
+// 100 Metres rules: pure, seeded, no DOM and no kit. One race. The runners crouch on the blocks (WAIT...) and the gun
+// fires 1.0 to 2.5 s into the round (seeded, the same on every phone). After the gun EVERY tap is a stride, whichever
+// finger and wherever on the screen, however close to the last one: each adds KICK to the speed, the speed decays
+// between taps, and the speed is capped at TOP_SPEED, so very fast tapping just holds top speed. A tap before the gun
+// does nothing except mark the runner TOO SOON!: that runner's first 0.4 s after the gun is at half push. A finger
+// already down at the gun does not count: only a tap that begins after it does. The score is the time from the gun to
+// the line, in ms; a runner who has not finished when the round ends scores worse than any finisher, by distance.
 //
 // Speed is exact between events: v decays as e^(-t/TAU), so the distance covered is v * TAU * (1 - e^(-dt/TAU)) and the
 // moment the line is crossed is solved, not sampled: a press is judged at its own time, whichever frame saw it.
-// A steady tapper at r taps a second settles at KICK * TAU * r m/s: 9 a second is about 10 s over 100 m, 6 a second
-// about 15 s.
+// Finish times with a steady tapper (about 0.15 s to react): 5 taps a second 14.8 s, 7 a second 10.9 s, 10 a second
+// 10.2 s, mashing 9.4 s.
 
 import { createRng } from '../../shared/rng';
 import type { GameMessage } from '../types';
@@ -19,14 +20,16 @@ export const STEP_MS = 1000 / 60;      // the kit's fixed step (the test checks)
 export const DURATION_MS = 20000;
 export const TRACK_M = 100;
 export const OVERRUN_M = 12;            // the track goes on past the line, for the slowing down
-export const GUN_MIN_MS = 1500;
-export const GUN_SPAN_MS = 2000;        // the gun falls 1500 to 3500 ms in
-export const HOLD_MS = 800;             // a false starter leaves the blocks this long after the gun
-export const MAX_TAPS_PER_S = 9;
-export const MIN_GAP_MS = 1000 / MAX_TAPS_PER_S;
-export const TAU_MS = 600;              // speed decays by e every 0.6 s without taps
-export const KICK = 1.9;                // m/s added by one stride
+export const GUN_MIN_MS = 1000;
+export const GUN_SPAN_MS = 1500;        // the gun falls 1000 to 2500 ms in
+export const SOON_MS = 400;             // a runner who tapped too soon is at half push this long after the gun
+export const SOON_FACTOR = 0.5;
+export const TAU_MS = 900;              // speed decays by e every 0.9 s without taps
+export const KICK = 1.6;                // m/s added by one stride
+export const TOP_SPEED = 10.6;          // m/s: the cap, so mashing only holds top speed
+export const TOO_SOON_SHOWN_MS = 800;   // TOO SOON! stays up this long
 export const GO_FLASH_MS = 700;         // GO! stays up this long
+export const RECENT = 8;                // strides remembered for the dust puffs
 export const END_HOLD_MS = 1500;        // a finished runner waits this long before handing in the time
 
 // Unfinished at the end: worse than any finish (a finish is at most DURATION - 1500 after the gun).
@@ -37,10 +40,10 @@ export function gunTime(seed: number): number {
 }
 
 // ---------------------------------------------------------------- pose codes (on the wire, in ghosts)
-export const POSE = { set: 1, run: 3, idle: 6, cheer: 7 } as const;
+export const POSE = { set: 1, start: 2, run: 3, idle: 6, cheer: 7 } as const;
 export type PoseCode = (typeof POSE)[keyof typeof POSE];
-export const POSE_ANIM: Record<number, AnimName> = { 1: 'sprintSet', 3: 'run', 6: 'idle', 7: 'cheer' };
-export const RUN_STEP_MS = 240;          // the run cycle: legs advance with the ground covered
+export const POSE_ANIM: Record<number, AnimName> = { 1: 'sprintSet', 2: 'sprintStart', 3: 'run', 6: 'idle', 7: 'cheer' };
+export const RUN_STEP_MS = 240;          // one stride of the run cycle (three frames): every tap moves the legs this far
 
 // ---------------------------------------------------------------- the state
 export interface SprintState {
@@ -51,20 +54,18 @@ export interface SprintState {
   dist: number;                 // metres (past the line too)
   v: number;                    // m/s
   taps: number;                 // strides counted
-  lastTap: number;              // game time of the last counted stride
-  falseAt: number | null;       // game time of the false start
+  soonAt: number | null;        // game time of the latest tap before the gun (null: none)
+  recent: { t: number; d: number }[]; // the last strides (game time, metres), for the dust
   timeMs: number | null;        // the finish, from the gun
   finishAt: number | null;      // game time of the finish
   cp: { t: number; dist: number; v: number } | null; // a checkpoint heard after a reload, applied as the clock passes it
 }
 
-export type SprintEvent = { kind: 'stride' | 'false' } | { kind: 'finish'; ms: number };
+export type SprintEvent = { kind: 'stride' | 'soon' | 'gun' } | { kind: 'finish'; ms: number };
 
 export function createState(seed: number): SprintState {
-  return { seed, gun: gunTime(seed), t: 0, steps: 0, dist: 0, v: 0, taps: 0, lastTap: -1e9, falseAt: null, timeMs: null, finishAt: null, cp: null };
+  return { seed, gun: gunTime(seed), t: 0, steps: 0, dist: 0, v: 0, taps: 0, soonAt: null, recent: [], timeMs: null, finishAt: null, cp: null };
 }
-
-export const releasedAt = (s: SprintState): number => (s.falseAt !== null ? s.gun + HOLD_MS : s.gun);
 
 function advanceTo(s: SprintState, to: number, out: SprintEvent[]): void {
   const cp = s.cp;
@@ -76,6 +77,7 @@ function advanceTo(s: SprintState, to: number, out: SprintEvent[]): void {
   }
   const dt = to - s.t;
   if (dt <= 0) return;
+  if (s.t < s.gun && to >= s.gun) out.push({ kind: 'gun' });
   const v0 = s.v;
   const reach = v0 * TAU_MS / 1000;
   const gain = reach * (1 - Math.exp(-dt / TAU_MS));
@@ -104,16 +106,16 @@ export function press(s: SprintState, at: number): SprintEvent[] {
   advanceTo(s, at, out);
   if (s.timeMs !== null) return out;
   if (at < s.gun) {
-    if (s.falseAt === null) {
-      s.falseAt = at;
-      out.push({ kind: 'false' });
-    }
+    const first = s.soonAt === null;
+    s.soonAt = at;
+    if (first) out.push({ kind: 'soon' });
     return out;
   }
-  if (at < releasedAt(s) || at - s.lastTap < MIN_GAP_MS) return out;
-  s.v += KICK;
-  s.lastTap = at;
+  const soon = s.soonAt !== null && at - s.gun < SOON_MS;
+  s.v = Math.min(TOP_SPEED, s.v + (soon ? KICK * SOON_FACTOR : KICK));
   s.taps++;
+  s.recent.push({ t: at, d: s.dist });
+  if (s.recent.length > RECENT) s.recent.shift();
   out.push({ kind: 'stride' });
   return out;
 }
@@ -131,20 +133,21 @@ export interface RunnerView {
 }
 
 export function runnerView(s: SprintState): RunnerView {
-  const animT = s.dist * 70;
+  // The legs take one stride per tap, so the feet are felt on every tap, not only in the ground covered.
+  const animT = s.taps * RUN_STEP_MS;
   if (s.timeMs !== null) return { dist: s.dist, pose: s.v > 0.5 ? POSE.run : POSE.cheer, animT: s.v > 0.5 ? animT : Math.max(0, s.t - (s.finishAt ?? s.t)) };
-  if (s.taps === 0) return { dist: s.dist, pose: POSE.set, animT: Math.max(0, s.t - s.gun) };
+  if (s.t < s.gun) return { dist: s.dist, pose: POSE.set, animT: s.t };
+  if (s.taps === 0) return { dist: s.dist, pose: POSE.start, animT: Math.max(0, s.t - s.gun) };
   return { dist: s.dist, pose: s.v > 0.8 ? POSE.run : POSE.idle, animT };
 }
 
 // ---------------------------------------------------------------- what is said on the screen (one at a time)
-export type Say = 'SET' | 'GO!' | 'FALSE START' | 'FINISHED' | null;
+export type Say = 'WAIT...' | 'GO!' | 'TOO SOON!' | 'FINISHED' | null;
 export function sayAt(s: SprintState, t: number): Say {
   if (s.timeMs !== null) return 'FINISHED';
-  if (s.falseAt !== null && t < releasedAt(s)) return 'FALSE START';
-  if (t < s.gun) return 'SET';
-  if (t - s.gun < GO_FLASH_MS && s.falseAt === null) return 'GO!';
-  return null;
+  if (t >= s.gun) return t - s.gun < GO_FLASH_MS ? 'GO!' : null;
+  if (s.soonAt !== null && t - s.soonAt < TOO_SOON_SHOWN_MS) return 'TOO SOON!';
+  return 'WAIT...';
 }
 
 // ---------------------------------------------------------------- the channel

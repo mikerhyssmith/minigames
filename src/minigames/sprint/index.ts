@@ -38,8 +38,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             kit.send(finishMessage(e.ms));
             kit.progress(1);
           }
+          // One buzz for the gun, a short one for too soon, one at the line; none per stride.
+          if (e.kind === 'stride') continue;
           try {
-            navigator.vibrate?.(e.kind === 'stride' ? 6 : e.kind === 'false' ? 40 : 20);
+            navigator.vibrate?.(e.kind === 'gun' ? 60 : e.kind === 'soon' ? 25 : 20);
           } catch {
             // not supported
           }
@@ -47,7 +49,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       };
 
       kit.input({
-        // Judged at the touch: the press carries its own game time.
+        // Every finger counts, the second while the first is still down; judged at the touch: the press carries its own game time.
+        maxPointers: 10,
         hold: (down, _at, _id, t) => {
           if (down) handle(press(s, t));
         },
@@ -116,7 +119,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const clock = f.phase === 'ready' ? f.readyMs : ctx.now() + 10000; // the kit repaints the countdown every frame: it moves
           const mePose = runnerView(s);
           const myD = f.phase === 'ready' ? 0 : mePose.dist;
-          const hint = f.phase === 'ready' || (f.phase === 'playing' && s.timeMs === null && s.taps < HINT_STRIDES);
+          const hint = f.phase === 'ready' || (f.phase === 'playing' && s.timeMs === null && f.t >= s.gun && s.taps < HINT_STRIDES);
           drawPhone(c, { s, t: f.t, clock, phase: f.phase, me: ctx.me, rows: rows(f.t, myD), figs: figs(f.t, myD), mePose, hint });
         },
 
