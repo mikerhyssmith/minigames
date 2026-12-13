@@ -36,7 +36,6 @@ export const OFFSET_MAX = 84;
 const FIXED_CENTRES = [210, 140, 225, 125]; // gates 1 to 4 (offsets 30, 40, 45, 55: they alternate)
 
 export const DURATION_MS = 45000;  // meta.durationMs (test/minigames/skiing.test.ts checks)
-export const PAR_MS = 44000;       // meta.par: the weak person's median (the test checks they agree)
 export const STEP_MS = 1000 / 60;  // the kit's fixed step (the test checks)
 const DT = 1 / 60;
 
@@ -226,7 +225,7 @@ export interface SkiState extends Core {
   gatesSincePress: number;  // gates passed since the last press (the hint comes back at two)
   missedGates: number[];    // 1-based, in order
   labels: Label[];          // at most one: a new word replaces the old
-  flashes: Flash[];         // the last gates' verdicts, for the 0.4 s green or red flash
+  flashes: Flash[];         // the last gates' verdicts, for the short flash and the miss pop
   trail: TrackPoint[];      // the last 0.8 s
   netsSeen: boolean;        // the first net contact has been explained
 }
@@ -236,7 +235,7 @@ export interface Flash {
   ok: boolean;
   at: number;               // game time, ms
 }
-export const FLASH_MS = 400;
+export const FLASH_MS = 600;
 
 export const TRAIL_MS = 800;
 export const LABEL_KEEP_MS = 800;
@@ -293,7 +292,6 @@ export function step(s: SkiState): SkiEvent[] {
       s.missedGates.push(e.gate);
       s.flashes.push({ gate: e.gate, ok: false, at: s.t });
       s.gatesSincePress++;
-      say(s, 'MISSED +2s', 'bad', e.gate);
       events.push(e);
     } else if (e.kind === 'net') {
       events.push(e);
@@ -557,10 +555,6 @@ export function gapText(diffMs: number): string {
   return `${(Math.abs(diffMs) / 1000).toFixed(2)}s`;
 }
 
-// Where the par skier is at game time t: an even pace over PAR_MS, down a line through the gate centres.
-export function parD(t: number): number {
-  return Math.max(0, Math.min(FINISH_D, (FINISH_D * t) / PAR_MS));
-}
 export function lineX(gates: Gate[], d: number): number {
   // a cosine blend between the centres of the gates either side of d
   if (d <= 0) return START_X;
@@ -574,25 +568,6 @@ export function lineX(gates: Gate[], d: number): number {
   const u = (d - a.d) / GATE_SPACING;
   return a.cx + (b.cx - a.cx) * (1 - Math.cos(Math.PI * u)) / 2;
 }
-// The par skier starts one lane to the side of you (PAR_LANE u away from the first gate) and joins its line by gate 1.
-export const PAR_LANE = 70;
-export function parX(gates: Gate[], d: number): number {
-  const first = gates[0]!;
-  const lane = -Math.sign(first.cx - START_X || 1) * PAR_LANE;
-  const k = Math.max(0, 1 - Math.max(0, d) / first.d);
-  return lineX(gates, d) + lane * k;
-}
-// The par skier's pose code from the line it skis.
-export function parCode(gates: Gate[], t: number): number {
-  const d = parD(t);
-  if (t >= PAR_MS) return POSE_DONE;
-  if (t < PUSH_MS) return POSE_PUSH;
-  const dx = lineX(gates, d + 8) - lineX(gates, d - 8);
-  const moving = Math.abs(dx) > 5;
-  if (moving) return dx > 0 ? POSE_CARVE_R : POSE_CARVE_L;
-  return dx >= 0 ? POSE_TUCK_R : POSE_TUCK_L;
-}
-
 // ---------------------------------------------------------------- controllers (the skill test, the e2e player)
 // All of them play the real model. A controller returns the hold it wants now; `delayed` makes any of them react
 // late (a queue of what it decided, applied `reactionMs` later).

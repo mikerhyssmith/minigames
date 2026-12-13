@@ -8,11 +8,11 @@
 
 import type { MinigamePlayer } from '../types';
 import {
-  PAL, PX_W, PX_H, CELL_W, circle, dither, drawCharacter, drawGestureHint, line, nameTag, panel, rect, shadow, tag, teamRamp, text, textWidth,
+  PAL, PX_W, PX_H, CELL_W, dither, drawCharacter, line, panel, rect, shadow, teamRamp, text, textWidth,
 } from '../pixel';
 import { STRIP_H, rivalStripParts, type RivalRow } from '../kit';
 import {
-  FINISH_D, FINAL_GATE, FLASH_MS, GATES, MISS_MS, NET_FALL_MS, NET_L, NET_R, PAR_MS, STEP_MS, DNF_BASE, parCode, parD, parX, poseView,
+  FINISH_D, FINAL_GATE, FLASH_MS, MISS_MS, NET_FALL_MS, NET_L, NET_R, STEP_MS, poseView,
   LABEL_KEEP_MS, type Gate, type Label, type SkiState,
 } from './logic';
 
@@ -24,13 +24,8 @@ export const PX_PER_X = 0.5;         // px across per u
 export const TOP = 30;               // the slope starts under the HUD and the strip
 export const HEAD_TOP = SKIER_Y - 31;
 const LABEL_H = 21;
-export const TAG_HIDE_U = 40;        // the per-gate MISS +2s tag hides this close to the gate
-export const NAME_HIDE_U = 30;       // a rival's name tag hides this close to you
-export const HINT_MS = 2000;         // the HOLD boxes stay this long after go
-export const HINT_GATE_U = 200;      // ...or until the next gate is this close
-export const NOTE_Y = TOP + 11;      // the 1x words (turn now, nets, tuck): in the course already skied, over the skier's head
+export const NOTE_Y = TOP + 11;      // the 1x line's row: in the course already skied, over the skier's head
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-const initial = (p: { name: string }): string => (Array.from(p.name.trim())[0] ?? '?').toUpperCase();
 
 export const xPx = (x: number): number => Math.round(x * PX_PER_X);
 export const yPx = (d: number, me: number): number => Math.round(SKIER_Y + (d - me) * PX_PER_D);
@@ -57,36 +52,12 @@ export interface PhoneView {
   me: MinigamePlayer;
   rows: RivalRow[];
   rivals: RivalView[];
-  hint: boolean;           // the gesture hint and the HOLD halves are up
-  warn: { kind: 'turn' | 'nets'; side: 1 | -1 } | null; // TURN with an arrow / NETS AHEAD with an arrow, towards the side
-  tuckNote: boolean;       // LET GO = TUCK = FASTER
-  netNote: boolean;        // NETS SLOW YOU (the first time)
-  finalGates: boolean;     // FINAL GATES (2 s)
-  par: boolean;            // the par pace is shown (the strip's PAR and the rail marker)
-  parGhost: boolean;       // ...and the par skier skis: only when you are alone in the round
-  readyMs: number;         // wall ms since the countdown began (0 from go): the two prompt lines take turns, the drift demo loops
-  parText: string;
+  readyMs: number;         // wall ms since the countdown began (0 from go): the drift demo loops
 }
 
 const TONE = { good: PAL.good, warn: PAL.yellow, bad: PAL.bad } as const;
 
 // ---------------------------------------------------------------- small pieces
-function triangleDown(c: C, cx: number, y: number, colour: string): void {
-  rect(c, cx - 2, y, 5, 1, colour);
-  rect(c, cx - 1, y + 1, 3, 1, colour);
-  rect(c, cx, y + 2, 1, 1, colour);
-}
-function triangleSide(c: C, x: number, y: number, dir: 1 | -1, colour: string, size = 2): void {
-  for (let i = 0; i <= size; i++) rect(c, dir === 1 ? x + i : x - i, y - (size - i), 1, 1 + 2 * (size - i), colour);
-}
-function triangleUpDown(c: C, cx: number, y: number, up: boolean, colour: string): void {
-  if (up) {
-    rect(c, cx, y, 1, 1, colour);
-    rect(c, cx - 1, y + 1, 3, 1, colour);
-    rect(c, cx - 2, y + 2, 5, 1, colour);
-  } else triangleDown(c, cx, y, colour);
-}
-
 const marker = (c: C, x: number, y: number, colour: string): void => {
   rect(c, x - 2, y - 2, 5, 5, PAL.ink);
   rect(c, x - 1, y - 1, 3, 3, teamRamp(colour).mid);
@@ -99,16 +70,6 @@ function callout(c: C, cx: number, top: number, str: string, colour: string, sca
   panel(c, x, top, w, h, { raised: true });
   text(c, str, x + 4, top + 3, { scale, colour });
   return { x, y: top, w, h };
-}
-
-// A 1x line on a panel with a pixel arrow beside it (the font has only a right arrow): dir 1 points right, -1 left.
-function arrowNote(c: C, cx: number, top: number, str: string, colour: string, dir: 1 | -1): void {
-  const w = textWidth(str) + 6 + 10;
-  const x = clamp(Math.round(cx - w / 2), 1, PX_W - w - 1);
-  panel(c, x, top, w, 11);
-  const tx = dir === 1 ? x + 3 : x + 13;
-  text(c, str, tx, top + 2, { colour });
-  triangleSide(c, dir === 1 ? x + w - 7 : x + 7, top + 5, dir, colour, 2);
 }
 
 // A 1x line on a panel, centred on cx.
@@ -157,36 +118,64 @@ export function drawNets(c: C, me: number, y0: number, y1: number, ox = 0, w = P
 // ---------------------------------------------------------------- gates
 export type GateState = 'next' | 'future' | 'passed' | 'missed';
 
-// A gate at px row y between poles at xl and xr: two poles, red or blue by gate number, the gap shaded.
-export function drawGate(c: C, g: Gate, xl: number, xr: number, y: number, state: GateState, clock: number, big = true): void {
+// A gate at px row y between poles at xl and xr. The next gate is the loudest thing on the slope: tall poles with big
+// yellow flags, a pulsing outline and a band between them. Gates further ahead are small and dull; a gate already
+// passed is a dithered ghost of itself. A gate just missed has grey flags for a moment. `pop` is 0..1 through a clean
+// pass: the gate flashes white and the flags whip.
+export function drawGate(c: C, g: Gate, xl: number, xr: number, y: number, state: GateState, clock: number, pop = 0): void {
   const pole = g.n % 2 === 1 ? PAL.bad : PAL.blue;
-  const dark = g.n % 2 === 1 ? '#9c2f33' : '#2f5db0';
-  const h = big ? 12 : 8;
-  const flag = g.n % 2 === 1 ? PAL.white : PAL.yellow;
-  const gapCol = state === 'missed' ? PAL.bad : state === 'passed' ? PAL.good : state === 'next' ? PAL.yellow : PAL.waterD;
+  if (state === 'passed') {
+    for (const px of [xl, xr]) dither(c, px - 1, y - 10, 3, 11, PAL.snow, pole);
+    return;
+  }
+  const next = state === 'next';
+  const h = next ? 18 : 8;
+  const flagCol = state === 'missed' ? PAL.silver : next ? PAL.yellow : PAL.mist;
+  const pulse = Math.floor(clock / 200) % 2;
   if (xr - xl > 6) {
     const w = xr - xl - 4;
-    rect(c, xl + 3, y - 2, w, 5, PAL.ink);
-    if (state === 'next' || state === 'missed') rect(c, xl + 3, y - 1, w, 3, gapCol);
-    else dither(c, xl + 3, y - 1, w, 3, PAL.snow, gapCol);
+    if (next) {
+      dither(c, xl + 3, y - 4, w, 9, PAL.snow, PAL.yellow);
+      rect(c, xl + 3, y - 1, w, 3, PAL.yellow);
+    } else if (state === 'future') dither(c, xl + 3, y - 1, w, 3, PAL.snow, PAL.waterD);
   }
-  for (const [px, flagDir] of [[xl, 1], [xr, -1]] as const) {
+  const whip = pop > 0 ? 2 + (Math.floor(pop * 12) % 2) * 3 : next ? 3 + pulse : 2;
+  for (const [px, dir] of [[xl, 1], [xr, -1]] as const) {
     rect(c, px - 2, y - h - 1, 5, h + 3, PAL.ink);
-    rect(c, px - 1, y - h, 3, h + 1, state === 'passed' ? dark : pole);
-    rect(c, px + (flagDir === 1 ? 2 : -4), y - h, 2, 4, PAL.ink);
-    rect(c, px + (flagDir === 1 ? 2 : -3), y - h + 1, 1, 2, flag);
+    rect(c, px - 1, y - h, 3, h + 1, next || state === 'missed' ? pole : teamDim(pole));
+    const fw = next ? whip + 2 : whip;
+    const fx = dir === 1 ? px + 2 : px - 1 - fw;
+    const fh = next ? 7 : 4;
+    rect(c, fx - 1, y - h - 1, fw + 2, fh + 2, PAL.ink);
+    rect(c, fx, y - h, fw, fh, flagCol);
   }
-  if (state === 'next' && Math.floor(clock / 250) % 2 === 0) {
-    // the glow: a yellow frame round the gate
-    rect(c, xl - 4, y - h - 3, xr - xl + 8, 1, PAL.yellow);
-    rect(c, xl - 4, y + 4, xr - xl + 8, 1, PAL.yellow);
-    rect(c, xl - 4, y - h - 3, 1, h + 8, PAL.yellow);
-    rect(c, xr + 4, y - h - 3, 1, h + 8, PAL.yellow);
+  if (next) {
+    const e = pulse; // the outline breathes by a pixel
+    const col = pulse ? PAL.white : PAL.yellow;
+    rect(c, xl - 5 - e, y - h - 4 - e, xr - xl + 10 + 2 * e, 1, col);
+    rect(c, xl - 5 - e, y + 5 + e, xr - xl + 10 + 2 * e, 1, col);
+    rect(c, xl - 5 - e, y - h - 4 - e, 1, h + 10 + 2 * e, col);
+    rect(c, xr + 5 + e, y - h - 4 - e, 1, h + 10 + 2 * e, col);
+  }
+  if (pop > 0 && pop < 0.5 && xr - xl > 6) rect(c, xl + 3, y - 3, xr - xl - 4, 7, PAL.white); // the flash
+}
+const teamDim = (col: string): string => (col === PAL.bad ? '#9c2f33' : '#2f5db0');
+
+// The snow burst from a clean gate: a few whole-pixel specks thrown up and out from the gap, a function of the age.
+function drawBurst(c: C, cx: number, y: number, age: number, n: number, seed: number): void {
+  const k = age / FLASH_MS;
+  for (let i = 0; i < n; i++) {
+    const h = Math.imul(seed * 31 + i + 1, 2654435761) >>> 0;
+    const ang = ((h % 1000) / 1000) * Math.PI;
+    const sp = 14 + ((h >>> 10) % 22);
+    const px = cx + Math.round(Math.cos(ang) * sp * k * 1.4);
+    const py = y - Math.round(Math.sin(ang) * sp * k) + Math.round(k * k * 14);
+    rect(c, px, py, 2, 2, i % 3 === 0 ? PAL.yellow : PAL.white);
   }
 }
 
-function gateState(s: SkiState, g: Gate): GateState {
-  if (g.n - 1 < s.next) return s.missedGates.includes(g.n) ? 'missed' : 'passed';
+function gateState(s: SkiState, g: Gate, now: number): GateState {
+  if (g.n - 1 < s.next) return s.missedGates.includes(g.n) && s.flashes.some((f) => f.gate === g.n && now - f.at < FLASH_MS) ? 'missed' : 'passed';
   return g.n - 1 === s.next ? 'next' : 'future';
 }
 
@@ -194,58 +183,47 @@ function gateXs(g: Gate): [number, number] {
   return [xPx(g.cx - g.gap / 2), xPx(g.cx + g.gap / 2)];
 }
 
+// Clean gates in a row up to and including gate n.
+function streakAt(s: SkiState, n: number): number {
+  let k = 0;
+  for (let i = n; i >= 1 && !s.missedGates.includes(i); i--) k++;
+  return k;
+}
+
 function drawGates(c: C, s: SkiState, me: number, clock: number, now: number): void {
   for (let i = s.gates.length - 1; i >= 0; i--) {
     const g = s.gates[i]!;
     const y = yPx(g.d, me);
-    if (y < TOP - 4 || y > PX_H + 12) continue;
+    if (y < TOP - 4 || y > PX_H + 22) continue;
     const [xl, xr] = gateXs(g);
-    const st = gateState(s, g);
-    drawGate(c, g, xl, xr, y, st, clock);
+    const st = gateState(s, g, now);
     const fl = s.flashes.find((f) => f.gate === g.n && now - f.at >= 0 && now - f.at < FLASH_MS);
-    if (fl && xr - xl > 6) {
-      // the verdict, flashed in the gap for 0.4 s: green made, red missed
-      rect(c, xl + 3, y - 3, xr - xl - 4, 7, PAL.ink);
-      rect(c, xl + 4, y - 2, xr - xl - 6, 5, fl.ok ? PAL.good : PAL.bad);
-    }
-    if (st === 'missed') {
-      // the penalty stays on the gate that cost it
-      const w = textWidth('+2s') + 4;
-      rect(c, Math.round((xl + xr) / 2 - w / 2), y + 3, w, 9, PAL.bad);
-      text(c, '+2s', Math.round((xl + xr) / 2 - w / 2) + 2, y + 4, { colour: PAL.white });
-    }
-    if (st === 'next') {
-      triangleDown(c, Math.round((xl + xr) / 2), y - 20, PAL.yellow);
-      // the rule, on the gate itself (T6): gone when the skier is within 40 u of it
-      if (Math.abs(g.d - me) >= TAG_HIDE_U) {
-        const wTag = textWidth('MISS +2s') + 4;
-        const room = PX_W - 12;
-        if (xr + 9 + wTag <= room) tag(c, xr + 9, y - 10, 'MISS +2s', PAL.orange);
-        else tag(c, xl - 9 - wTag, y - 10, 'MISS +2s', PAL.orange);
-      }
+    drawGate(c, g, xl, xr, y, st, clock, fl?.ok ? (now - fl.at) / FLASH_MS : 0);
+    const cx = Math.round((xl + xr) / 2);
+    if (fl?.ok) drawBurst(c, cx, y, now - fl.at, 7 + Math.min(6, streakAt(s, g.n) >> 1), g.n);
+    if (fl && !fl.ok) {
+      const rise = Math.round(((now - fl.at) / FLASH_MS) * 4);
+      text(c, '+2s', cx, y - 12 - rise, { align: 'center', colour: PAL.silver, shadow: true });
     }
   }
 }
 
-function drawStartAndFinish(c: C, me: number, ready: boolean): void {
+function drawStartAndFinish(c: C, me: number): void {
   // the start gate: a bar across the slope at d = 0 with the two posts
   const ys = yPx(0, me);
   if (ys > TOP - 12 && ys < PX_H) {
     rect(c, NET_L * PX_PER_X + 2, ys - 1, (NET_R - NET_L) * PX_PER_X - 4, 2, PAL.steel);
     for (const px of [xPx(NET_L) + 4, xPx(NET_R) - 7]) {
       rect(c, px, ys - 14, 3, 15, PAL.ink);
-      rect(c, px + 1, ys - 13, 1, 13, PAL.yellow);
+      rect(c, px + 1, ys - 13, 1, 13, PAL.mist);
     }
     rect(c, xPx(NET_L) + 4, ys - 14, xPx(NET_R) - xPx(NET_L) - 7, 5, PAL.ink);
-    text(c, 'START', 90, ys - 13, { align: 'center', colour: PAL.yellow });
   }
-  void ready;
   const yf = yPx(FINISH_D, me);
   if (yf > TOP - 6 && yf < PX_H + 6) {
     for (let x = xPx(NET_L); x < xPx(NET_R); x += 3) {
       for (let k = 0; k < 2; k++) rect(c, x, yf + k * 2, 3, 2, ((x - xPx(NET_L)) / 3 + k) % 2 === 0 ? PAL.ink : PAL.white);
     }
-    tag(c, 90 - Math.floor((textWidth('FINISH') + 4) / 2), yf - 12, 'FINISH', PAL.yellow);
   }
 }
 
@@ -312,23 +290,9 @@ function drawMe(c: C, v: PhoneView): void {
   drawCharacter(c, x, SKIER_Y, { character: v.me.character as never, colour: v.me.colour, anim, t: at, view: 'side', facing: demo ? (demo.side > 0 ? 'right' : 'left') : s.facing });
 }
 
-// A rival's name tag (above its head) must never sit on your skier: hidden when it would touch your figure, or the rival
-// is within NAME_HIDE_U of you down the course.
-// The rival name tags drawn this frame (cleared by drawPhone): two rivals on one spot show one tag.
-const tagsDrawn: Array<{ x: number; y: number; w: number; h: number }> = [];
-function tagOnMe(x: number, y: number, myXu: number): boolean {
-  const t = { x: x - 24, y: y - 41, w: 48, h: 11 };
-  const hit = (o: { x: number; y: number; w: number; h: number }): boolean => t.x < o.x + o.w && t.x + t.w > o.x && t.y < o.y + o.h && t.y + t.h > o.y;
-  if (hit(skierBox(myXu)) || Math.abs((y - SKIER_Y) / PX_PER_D) < NAME_HIDE_U) return true;
-  if (tagsDrawn.some(hit)) return true; // rivals sharing a spot: one tag
-  tagsDrawn.push(t);
-  return false;
-}
-
-function drawRival(c: C, r: RivalView, me: number, near: boolean, ghostClock: number, myXu: number): void {
+function drawRival(c: C, r: RivalView, me: number, ghostClock: number): void {
   const x = xPx(r.x);
   const y = yPx(r.d, me);
-  const ramp = teamRamp(r.player.colour);
   if (r.kind === 'figure') {
     const pv = poseView(r.code);
     shadow(c, x, y + 1, 18);
@@ -336,34 +300,8 @@ function drawRival(c: C, r: RivalView, me: number, near: boolean, ghostClock: nu
       character: r.player.character as never, colour: r.player.colour, anim: pv.anim,
       t: pv.anim === 'skiPushOff' || pv.anim === 'fall' || pv.anim === 'cheer' ? ghostClock % 900 : ghostClock, view: 'side', facing: pv.facing, ghost: true,
     });
-    if (near && !tagOnMe(x, y, myXu)) nameTag(c, x, y - 41, r.player.name.toUpperCase().slice(0, 6), r.player.colour);
   } else if (r.kind === 'marker' || r.kind === 'mark') {
     marker(c, x, y, r.player.colour);
-    text(c, initial(r.player), x + 4, y - 3, { colour: ramp.dark, shadow: false });
-  }
-}
-
-// An edge marker: the rival's initial and how far (in seconds) ahead or behind on the course, at the top or bottom.
-function drawEdges(c: C, rivals: RivalView[]): void {
-  for (const edge of ['top', 'bottom'] as const) {
-    const list = rivals.filter((r) => r.kind === 'edge' && (edge === 'top') === (r.gapMs < 0)).sort((a, b) => a.x - b.x);
-    let nextX = 12;
-    for (const r of list) {
-      const stand = r.standMs === null ? '--' : `${r.standMs >= 0 ? '+' : '-'}${(Math.abs(r.standMs) / 1000).toFixed(1)}`;
-      const full = `${r.player.name.toUpperCase().slice(0, 3)} ${stand}`;
-      const wide = textWidth(full) + 14;
-      const cx = clamp(xPx(r.x), 14, PX_W - 18);
-      const y = edge === 'top' ? TOP + 2 : PX_H - 13;
-      const showFull = nextX + wide <= 168;
-      const label = showFull ? full : initial(r.player);
-      const w = textWidth(label) + 14;
-      const x = clamp(Math.round(cx - w / 2), Math.max(nextX, 12), 168 - w);
-      if (x < nextX || x + w > 170) continue;
-      panel(c, x, y, w, 11);
-      triangleUpDown(c, x + 5, y + 3, edge === 'top', teamRamp(r.player.colour).light);
-      text(c, label, x + 10, y + 2, { colour: teamRamp(r.player.colour).light });
-      nextX = x + w + 2;
-    }
   }
 }
 
@@ -373,13 +311,7 @@ function drawRail(c: C, v: PhoneView): void {
   const top = TOP + 12;
   const bot = PX_H - 16;
   rect(c, x0 + 2, top, 1, bot - top, PAL.slate);
-  tag(c, x0 - 4, TOP + 1, 'GO', PAL.mist);
-  tag(c, x0 - 10, PX_H - 12, 'END', PAL.yellow);
   const at = (d: number): number => Math.round(top + (bot - top) * clamp(d / FINISH_D, 0, 1));
-  if (v.par) {
-    rect(c, x0, at(parD(v.t)) - 1, 5, 3, PAL.ink);
-    rect(c, x0 + 1, at(parD(v.t)), 3, 1, PAL.silver);
-  }
   for (const r of v.rivals) {
     rect(c, x0, at(r.d) - 2, 5, 5, PAL.ink);
     rect(c, x0 + 1, at(r.d) - 1, 3, 3, teamRamp(r.player.colour).mid);
@@ -421,28 +353,27 @@ export function labelBoxes(s: SkiState, now: number, skierX = xPx(s.x), avoid: A
   return out;
 }
 
-function drawLabels(c: C, s: SkiState, now: number, rivals: RivalView[], finalUp: boolean): LabelBox[] {
+function drawLabels(c: C, s: SkiState, now: number, rivals: RivalView[]): void {
   const ghosts = rivals.filter((r) => r.kind === 'figure').map((r) => ({ x: xPx(r.x) - 14, y: yPx(r.d, s.d) - 31, w: 28, h: 33 }));
-  const boxes = labelBoxes(s, now, xPx(s.x), ghosts, finalUp);
+  const boxes = labelBoxes(s, now, xPx(s.x), ghosts);
   for (const b of boxes) {
     if (b.small) note(c, b.x + b.w / 2, b.y, b.label.text, TONE[b.label.tone]);
     else callout(c, b.x + b.w / 2, b.y, b.label.text, TONE[b.label.tone]);
   }
-  return boxes;
 }
 
 const fmt = (ms: number): string => (ms / 1000).toFixed(2);
 
 // The kit's strip, with `=1ST` when you share the lead (the kit says `1ST  TIED DAD`; everyone must not read `1ST`).
-export function stripPartsFor(rows: RivalRow[], meId: string, w: number, parText: string) {
+export function stripPartsFor(rows: RivalRow[], meId: string, w: number) {
   const maxChars = Math.floor((w - 4 + 1) / CELL_W) - 1;
-  const parts = rivalStripParts(rows, meId, { direction: 'lower-wins', par: PAR_MS, parText, gapText: (d) => `${(d / 1000).toFixed(2)}s`, maxChars }).map((p) => ({ ...p }));
+  const parts = rivalStripParts(rows, meId, { direction: 'lower-wins', gapText: (d) => `${(d / 1000).toFixed(2)}s`, maxChars }).map((p) => ({ ...p }));
   if (parts[0]?.kind === 'place' && parts[0].text === '1ST' && parts.some((p) => p.text === '  TIED ')) parts[0]!.text = '=1ST';
   return parts;
 }
 
-function drawStrip(c: C, x: number, y: number, rows: RivalRow[], meId: string, w: number, parText: string): void {
-  const parts = stripPartsFor(rows, meId, w, parText);
+function drawStrip(c: C, x: number, y: number, rows: RivalRow[], meId: string, w: number): void {
+  const parts = stripPartsFor(rows, meId, w);
   panel(c, x, y, w, STRIP_H);
   const total = parts.reduce((n, p) => n + p.text.length, 0);
   let tx = Math.round(x + (w - (total === 0 ? 0 : total * CELL_W - 1)) / 2);
@@ -456,126 +387,41 @@ function drawStrip(c: C, x: number, y: number, rows: RivalRow[], meId: string, w
 function drawHud(c: C, v: PhoneView): void {
   const { s } = v;
   rect(c, 0, 0, PX_W, TOP, PAL.night);
-  text(c, 'SLALOM', 4, 2, { colour: PAL.mist });
   const shown = s.crossed ? s.finishedAt : v.t;
   const clock = fmt(v.phase === 'ready' ? 0 : s.finished ? (s.crossed ? s.score! - s.missed * MISS_MS : s.finishedAt) : shown);
-  if (v.phase !== 'ready') { // not in the countdown: the big digit sits over it
-    text(c, clock, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
-    text(c, 'TIME', 176 - textWidth(clock) - 4, 2, { align: 'right', colour: PAL.mist });
-  }
-  drawStrip(c, 4, 10, v.rows, v.me.id, 172, v.parText);
-  const gate = `GATE ${Math.min(GATES, s.next + (s.next < GATES ? 1 : 0))}/${GATES}`;
-  text(c, gate, 4, 23, { colour: PAL.white });
-  const missed = s.missed === 0 ? 'MISSED 0' : `MISSED ${s.missed} = +${s.missed * 2}s`;
-  text(c, missed, 176, 23, { align: 'right', colour: s.missed === 0 ? PAL.mist : PAL.bad });
-}
-
-// The two halves of the touch area, until the first turn: a dotted line down the middle and an arrow on each side (the
-// hint's own zones, lower down, carry the word HOLD).
-function drawHalves(c: C, clock: number, s: SkiState): void {
-  // never over a gate: each tag takes the first row that no gate on the slope crosses
-  const rows = [160, 184, 208, 136];
-  for (const side of [-1, 1] as const) {
-    const cx = side < 0 ? 28 : 152;
-    const free = (yy: number): boolean => s.gates.every((g) => {
-      const gy = yPx(g.d, s.d);
-      const [xl, xr] = gateXs(g);
-      return !(cx - 22 < xr + 56 && cx + 22 > xl - 52 && yy < gy + 14 && yy + 15 > gy - 16); // the gate and its MISS +2s tag beside it
-    });
-    const y = rows.find(free);
-    if (y === undefined) continue; // nowhere clear of the gates: no tag rather than one over a gate
-    panel(c, cx - 22, y, 44, 15, { raised: true });
-    text(c, side < 0 ? 'LEFT' : 'RIGHT', cx + (side < 0 ? 4 : -4), y + 4, { align: 'center', colour: PAL.white });
-    const wob = Math.floor(clock / 300) % 2;
-    triangleSide(c, side < 0 ? cx - 15 - wob : cx + 15 + wob, y + 7, side < 0 ? -1 : 1, PAL.yellow, 3);
-  }
-  for (let y = 132; y < 244; y += 6) rect(c, 89, y, 2, 3, PAL.silver);
+  if (v.phase !== 'ready') text(c, clock, 176, 21, { align: 'right', colour: PAL.yellow, shadow: true });
+  drawStrip(c, 4, 6, v.rows, v.me.id, 172);
 }
 
 // ---------------------------------------------------------------- the whole phone screen
 export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
   const me = s.d;
-  const playing = v.phase === 'playing';
-  tagsDrawn.length = 0;
+  const now = v.phase === 'over' ? s.t + v.overMs : v.t;
   drawSnow(c, me, TOP, PX_H);
   drawNets(c, me, TOP, PX_H);
-  drawStartAndFinish(c, me, v.phase === 'ready');
+  drawStartAndFinish(c, me);
 
   // rivals' tracks, behind everything that stands on the snow
   for (const r of v.rivals) if (r.kind === 'figure' || r.kind === 'marker') drawTrail(c, r.trail, me, teamRamp(r.player.colour).mid);
 
-  const now = v.phase === 'over' ? s.t + v.overMs : v.t;
   drawGates(c, s, me, v.clock, now);
 
-  // par and rivals, the lowest on the screen last; then your own tracks and your skier over all of them
+  // rivals, the lowest on the screen last; then your own tracks and your skier over all of them
   const figs: Array<{ y: number; draw: () => void }> = [];
-  if (v.parGhost) {
-    const pd = parD(v.phase === 'ready' ? 0 : v.t);
-    const px = parX(s.gates, pd);
-    const y = yPx(pd, me);
-    if (y > TOP - 30 && y < PX_H + 4) {
-      figs.push({
-        y,
-        draw: () => {
-          const pv = poseView(parCode(s.gates, v.phase === 'ready' ? 0 : v.t));
-          shadow(c, xPx(px), y + 1, 18);
-          drawCharacter(c, xPx(px), y, { character: 'npc', colour: PAL.charcoal, anim: pv.anim, t: v.clock, view: 'side', facing: pv.facing, ghost: true });
-          text(c, 'PAR', xPx(px) + 9, y - 30, { colour: PAL.mist, shadow: true });
-        },
-      });
-    }
-  }
-  const nearest = [...v.rivals].filter((r) => r.kind === 'figure').sort((a, b) => a.pace - b.pace).slice(0, 3);
   for (const r of v.rivals) {
     if (r.kind === 'edge') continue;
-    figs.push({ y: yPx(r.d, me), draw: () => drawRival(c, r, me, nearest.includes(r), v.clock, s.x) });
+    figs.push({ y: yPx(r.d, me), draw: () => drawRival(c, r, me, v.clock) });
   }
   figs.sort((a, b) => a.y - b.y);
   for (const f of figs) f.draw();
   drawTrail(c, s.trail, me, PAL.mist, { x: s.x, d: s.d });
   drawMe(c, v);
-  drawEdges(c, v.rivals);
   drawRail(c, v);
   drawHud(c, v);
 
-  // teaching and warnings
-  if (v.hint) {
-    drawHalves(c, v.clock, s);
-    drawGestureHint(c, 'hold-sides', 90, 262, v.clock, 'HOLD A SIDE TO TURN');
-  }
-  // One line of 1x words at a time, over the skier's head (course already skied): never over the gates ahead or the HUD
-  if (v.phase === 'ready') {
-    note(c, 90, NOTE_Y, Math.floor(v.readyMs / 2000) % 2 === 0 ? 'TURN AS YOU PASS A GATE' : 'LET GO: YOU STILL DRIFT', PAL.yellow);
-  } else if (playing && v.finalGates) callout(c, 90, TOP + 3, 'FINAL GATES', PAL.yellow);
-  else if (playing && v.netNote) note(c, 90, NOTE_Y, 'NETS SLOW YOU', PAL.bad);
-  else if (playing && v.warn && v.warn.kind === 'nets') {
-    const w = textWidth('NETS AHEAD') + 16;
-    arrowNote(c, v.warn.side < 0 ? 12 + w / 2 : 166 - w / 2, NOTE_Y, 'NETS AHEAD', PAL.bad, v.warn.side);
-  } else if (playing && v.tuckNote) note(c, 90, NOTE_Y, 'LET GO = TUCK = FASTER', PAL.yellow);
-  // TURN: beside the skier, on the side of the turn, with the arrow pointing that way
-  if (playing && v.warn && v.warn.kind === 'turn') {
-    const w = textWidth('TURN') + 16;
-    const cx = xPx(s.x) + v.warn.side * (16 + w / 2);
-    arrowNote(c, cx, SKIER_Y - 22, 'TURN', PAL.yellow, v.warn.side);
-  }
-  const boxes = playing || v.phase === 'over' ? drawLabels(c, s, now, v.rivals, v.finalGates) : [];
-  void boxes;
-
-  // The end card: in the empty snow below the line, once the last label has had its second.
-  if (s.finished && s.score !== null) {
-    const since = now - s.finishedAt;
-    if (since >= LAST_LABEL_MS) {
-      if (s.score >= DNF_BASE) {
-        callout(c, 90, 190, 'DID NOT FINISH', PAL.bad);
-        note(c, 90, 216, `${Math.round((FINISH_D - s.d) / 10) * 10} u TO GO`, PAL.white);
-      } else {
-        callout(c, 90, 190, `${(s.score / 1000).toFixed(2)}s`, PAL.yellow, 3);
-        if (s.missed > 0) note(c, 90, 220, `INCLUDES ${s.missed} MISSED = +${s.missed * 2}s`, PAL.bad);
-      }
-    }
-  }
-  void circle;
+  // the one short message: FINISHED
+  if (v.phase !== 'ready') drawLabels(c, s, now, v.rivals);
 }
 
 export { PX_H };

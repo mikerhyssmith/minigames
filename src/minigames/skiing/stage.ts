@@ -161,7 +161,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       const g = gates[i]!;
       const y = yAt(g.d);
       if (y < y0 - 6 || y > y0 + CAM_H + 6) continue;
-      drawGate(c, g, sx(g.cx - g.gap / 2), sx(g.cx + g.gap / 2), y, i < nextIdx ? 'passed' : i === nextIdx ? 'next' : 'future', t, false);
+      drawGate(c, g, sx(g.cx - g.gap / 2), sx(g.cx + g.gap / 2), y, i < nextIdx ? 'passed' : i === nextIdx ? 'next' : 'future', t);
     }
     // tracks, then the skiers from the top of the screen down; the leader is the only one at full size
     const order = rs.slice().sort((a, b) => a.d - b.d);
