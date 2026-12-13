@@ -27,23 +27,28 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
       // The swipe being made: where the finger has been and when, for its direction and its speed at the end.
       let swipe: Sample[] | null = null;
+      let origin: { x: number; y: number } | null = null; // where the finger went down: the swipe is measured from here
+      let finger: { x: number; y: number } | null = null; // where it is
       const sample = (at: { x: number; y: number }): void => {
         swipe?.push({ x: at.x, y: at.y, ms: kit.t });
         if (swipe && swipe.length > 40) swipe.shift();
+        finger = { x: at.x, y: at.y };
       };
 
       kit.input({
         hold: (down, at, _id, t) => {
           if (down) {
             swipe = [];
+            origin = { x: at.x, y: at.y };
             sample(at);
             return;
           }
           if (!swipe) return;
           sample(at);
-          const first = swipe[0]!;
-          const shot = kick(s, t, first.x, first.y, at.x, at.y, swipeSpeed(swipe));
+          const shot = origin ? kick(s, t, origin.x, origin.y, at.x, at.y, swipeSpeed(swipe)) : null;
           swipe = null;
+          origin = null;
+          finger = null;
           if (!shot) return;
           kit.send(shotMessage(shot));
           kit.progress(s.shots.length / SHOTS);
@@ -98,6 +103,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           drawPhone(c, {
             seed: ctx.seed, shots: s.shots, t, readyAt: readyAt(s), phase: f.phase, me: ctx.me, rows: rows(),
             rivals: rivalPlayers.map((player) => ({ player, shots: shotBook.shots(player.id) })),
+            aim: origin && finger ? { dx: finger.x - origin.x, dy: finger.y - origin.y } : null,
           });
         },
         score: () => totalOf(s.shots),

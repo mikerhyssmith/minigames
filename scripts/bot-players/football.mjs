@@ -1,6 +1,7 @@
 // football (Penalty Kick): the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
 // A bot takes its eight balls on its own pace: after each ball appears it thinks for a moment, then either reads the
-// keeper's lean and aims away from it (a skilled bot, mostly) or aims anywhere in the goal. Each kick goes out as ['s', k, kt, tx, ty],
+// keeper's lean and aims away from it (a skilled bot, mostly) or aims anywhere in the goal (a bot has no finger: it
+// names the ball's target directly, the point a swipe's angle and length would give). Each kick goes out as ['s', k, kt, tx, ty, flight],
 // the message src/minigames/football/logic.ts builds; the bot's result is what those rules say. The rules are loaded
 // from logic.ts itself (Node 22.18+ strips the types) so there is no copy to drift.
 
