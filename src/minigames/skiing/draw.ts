@@ -119,33 +119,29 @@ export function drawNets(c: C, me: number, y0: number, y1: number, ox = 0, w = P
 export type GateState = 'next' | 'future' | 'passed' | 'missed';
 
 // A gate at px row y between poles at xl and xr. The next gate is the loudest thing on the slope: tall poles with big
-// yellow flags, a pulsing outline and a band between them. Gates further ahead are small and dull; a gate already
-// passed is a dithered ghost of itself. A gate just missed has grey flags for a moment. `pop` is 0..1 through a clean
+// yellow flags, a pulsing outline and a band between them. Every other gate, ahead or behind, is the same solid full-size
+// gate with white flags: it never fades, shrinks or vanishes, it just scrolls off. A gate just missed has grey flags for a moment. `pop` is 0..1 through a clean
 // pass: the gate flashes white and the flags whip.
 export function drawGate(c: C, g: Gate, xl: number, xr: number, y: number, state: GateState, clock: number, pop = 0): void {
   const pole = g.n % 2 === 1 ? PAL.bad : PAL.blue;
-  if (state === 'passed') {
-    for (const px of [xl, xr]) dither(c, px - 1, y - 10, 3, 11, PAL.snow, pole);
-    return;
-  }
   const next = state === 'next';
-  const h = next ? 18 : 8;
-  const flagCol = state === 'missed' ? PAL.silver : next ? PAL.yellow : PAL.mist;
+  const h = 18;
+  const flagCol = state === 'missed' ? PAL.silver : next ? PAL.yellow : PAL.white;
   const pulse = Math.floor(clock / 200) % 2;
   if (xr - xl > 6) {
     const w = xr - xl - 4;
     if (next) {
       dither(c, xl + 3, y - 4, w, 9, PAL.snow, PAL.yellow);
       rect(c, xl + 3, y - 1, w, 3, PAL.yellow);
-    } else if (state === 'future') dither(c, xl + 3, y - 1, w, 3, PAL.snow, PAL.waterD);
+    }
   }
-  const whip = pop > 0 ? 2 + (Math.floor(pop * 12) % 2) * 3 : next ? 3 + pulse : 2;
+  const whip = pop > 0 ? 2 + (Math.floor(pop * 12) % 2) * 3 : next ? 3 + pulse : 4;
   for (const [px, dir] of [[xl, 1], [xr, -1]] as const) {
     rect(c, px - 2, y - h - 1, 5, h + 3, PAL.ink);
-    rect(c, px - 1, y - h, 3, h + 1, next || state === 'missed' ? pole : teamDim(pole));
-    const fw = next ? whip + 2 : whip;
+    rect(c, px - 1, y - h, 3, h + 1, pole);
+    const fw = next ? whip + 2 : 4;
     const fx = dir === 1 ? px + 2 : px - 1 - fw;
-    const fh = next ? 7 : 4;
+    const fh = 7;
     rect(c, fx - 1, y - h - 1, fw + 2, fh + 2, PAL.ink);
     rect(c, fx, y - h, fw, fh, flagCol);
   }
@@ -159,7 +155,6 @@ export function drawGate(c: C, g: Gate, xl: number, xr: number, y: number, state
   }
   if (pop > 0 && pop < 0.5 && xr - xl > 6) rect(c, xl + 3, y - 3, xr - xl - 4, 7, PAL.white); // the flash
 }
-const teamDim = (col: string): string => (col === PAL.bad ? '#9c2f33' : '#2f5db0');
 
 // The snow burst from a clean gate: a few whole-pixel specks thrown up and out from the gap, a function of the age.
 function drawBurst(c: C, cx: number, y: number, age: number, n: number, seed: number): void {
@@ -273,6 +268,30 @@ export function driftDemo(readyMs: number): { dx: number; hold: boolean; release
   return { dx: dx * side, hold: t < th, release: t >= th ? xHold * side : null, side };
 }
 
+// The streak, without words: speed lines streaming up the snow past the skier and spray thrown off the skis, both
+// growing with the number of clean gates in a row. Functions of the distance and the clock only.
+function drawSpeed(c: C, s: SkiState, clock: number): void {
+  const k = s.streak;
+  if (k <= 0 || s.finished) return;
+  const x0 = xPx(s.x);
+  for (let i = 0; i < 3 + k * 2; i++) {
+    const h = Math.imul(i + 11, 2654435761) >>> 0;
+    const sx = xPx(NET_L) + 6 + (h % (xPx(NET_R) - xPx(NET_L) - 12));
+    const len = 4 + k * 2 + ((h >>> 8) % 5);
+    const span = 260;
+    const sy = TOP + 20 + ((((h >>> 14) % span) - Math.round(s.d * PX_PER_D * 2.4)) % span + span) % span;
+    rect(c, sx, sy, 1, len, i % 2 === 0 ? PAL.mist : PAL.snowShade);
+  }
+  for (let i = 0; i < k + 1; i++) {
+    const age = ((Math.floor(clock / 40) + i * 5) % 8) / 8;
+    const h = Math.imul(i + 3 + Math.floor(clock / 40 / 8) * 7, 2654435761) >>> 0;
+    const side = i % 2 === 0 ? -1 : 1;
+    const px = x0 + side * (4 + Math.round(age * (3 + k * 2)) + (h % 3));
+    const py = SKIER_Y - 1 - Math.round(age * (6 + k * 2));
+    rect(c, px, py, 2, 2, age < 0.5 ? PAL.white : PAL.steel);
+  }
+}
+
 function drawMe(c: C, v: PhoneView): void {
   const { s } = v;
   const demo = v.phase === 'ready' ? driftDemo(v.readyMs) : null;
@@ -287,7 +306,8 @@ function drawMe(c: C, v: PhoneView): void {
     rect(c, rx - 1, SKIER_Y + 8, 3, 1, PAL.yellow);
   }
   shadow(c, x, SKIER_Y + 1, 20);
-  drawCharacter(c, x, SKIER_Y, { character: v.me.character as never, colour: v.me.colour, anim, t: at, view: 'side', facing: demo ? (demo.side > 0 ? 'right' : 'left') : s.facing });
+  const crouch = demo || s.hold !== 0 ? 0 : s.streak >= 6 ? 2 : s.streak >= 3 ? 1 : 0; // the skier tucks lower at speed
+  drawCharacter(c, x, SKIER_Y + crouch, { character: v.me.character as never, colour: v.me.colour, anim, t: at, view: 'side', facing: demo ? (demo.side > 0 ? 'right' : 'left') : s.facing });
 }
 
 function drawRival(c: C, r: RivalView, me: number, ghostClock: number): void {
@@ -397,14 +417,18 @@ function drawHud(c: C, v: PhoneView): void {
 export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
   const me = s.d;
+  const lift = Math.round(s.cam);
   const now = v.phase === 'over' ? s.t + v.overMs : v.t;
-  drawSnow(c, me, TOP, PX_H);
-  drawNets(c, me, TOP, PX_H);
+  c.save();
+  c.translate(0, -lift); // the camera leads the skier at speed: the course ahead is seen a little further
+  drawSnow(c, me, TOP, PX_H + lift);
+  drawNets(c, me, TOP, PX_H + lift);
   drawStartAndFinish(c, me);
 
   // rivals' tracks, behind everything that stands on the snow
   for (const r of v.rivals) if (r.kind === 'figure' || r.kind === 'marker') drawTrail(c, r.trail, me, teamRamp(r.player.colour).mid);
 
+  drawSpeed(c, s, v.clock);
   drawGates(c, s, me, v.clock, now);
 
   // rivals, the lowest on the screen last; then your own tracks and your skier over all of them
@@ -417,6 +441,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   for (const f of figs) f.draw();
   drawTrail(c, s.trail, me, PAL.mist, { x: s.x, d: s.d });
   drawMe(c, v);
+  c.restore();
   drawRail(c, v);
   drawHud(c, v);
 

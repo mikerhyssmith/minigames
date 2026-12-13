@@ -2,7 +2,8 @@
 // 1/60 s steps from game time, so every phone and the stage see the same gates and a skier who presses at the same
 // moments gets the same time on every phone.
 //
-// One run: a 1 s push-off, 36 gates 300 u apart, a finish line. Hold the left or right half to carve (the skier's
+// One run: a 1 s push-off, 36 gates 340 u apart, a finish line. Every clean gate in a row adds STREAK_BOOST u/s to the
+// skier's speed (up to STREAK_MAX gates); a missed gate drops it back to the base speed. Hold the left or right half to carve (the skier's
 // sideways speed leans towards +-240 u/s and slows it down), let go to tuck (sideways speed bleeds off, the skier
 // speeds up). A gate is missed when the skier's centre crosses its line outside the gap: +2 s. The nets at the edges
 // stop the sideways motion and cost 40% of the speed. Nothing here reads another player's message.
@@ -13,14 +14,15 @@ import type { PlayerResult, ResultSpec } from '../kit/sports';
 
 // ---------------------------------------------------------------- the course
 export const GATES = 36;
-export const GATE_SPACING = 300;
+export const GATE_SPACING = 340;
 export const FIRST_GATE_D = 600;                          // the first gate is this far below the start
-export const FINISH_D = FIRST_GATE_D + GATE_SPACING * (GATES - 1) + 100; // 11 200
+export const FINISH_D = FIRST_GATE_D + GATE_SPACING * (GATES - 1) + 100; // 12 600
 export const START_X = 180;
 export const NET_L = 20;
 export const NET_R = 340;
 export const WIDE_GAP = 140;       // gates 1 to 6: wide (1 to 4 are also fixed and gently offset: T3, not seeded)
-export const GAP = 120;            // every later gate
+export const GAP = 120;            // gate 9 (the first narrow one)
+export const GAP_END = 104;         // the last gate: the gaps narrow from GAP to this
 export const FIXED_GATES = 4;
 export const WIDE_GATES = 8;       // gates 1 to 8 have the wide gap
 export const TEACH_GATES = 8;      // gates 5 to 8 are the teaching turns: wide, but offset TEACH_MIN to TEACH_MAX, so straight misses
@@ -32,7 +34,7 @@ export const SMOOTH_STEP = 10;
 export const GATE_TOL = 4;        // u of tolerance either side of the gap, for the skier's boots
 export const FINAL_GATE = 29;      // FINAL GATES: the leader reaching this gate (the last eight)
 export const OFFSET_MIN = 40;      // gate centre = 180 +- (OFFSET_MIN to OFFSET_MAX), alternating sides
-export const OFFSET_MAX = 84;
+export const OFFSET_MAX = 92;     // the last gates swing furthest from the centre line
 const FIXED_CENTRES = [210, 140, 225, 125]; // gates 1 to 4 (offsets 30, 40, 45, 55: they alternate)
 
 export const DURATION_MS = 45000;  // meta.durationMs (test/minigames/skiing.test.ts checks)
@@ -49,13 +51,15 @@ export const CARVE_DECEL = 70;
 export const LAT_V = 240;          // holding pushes the sideways speed towards +-LAT_V at LAT_ACCEL...
 export const LAT_ACCEL = 1200;
 export const LAT_BRAKE = 900;      // ...letting go brings it to 0 at this
+export const STREAK_BOOST = 24;    // u/s more for every clean gate in a row...
+export const STREAK_MAX = 6;       // ...up to this many (a top speed of V_MAX + 144 u/s)
 export const NET_CUT = 0.6;        // forward speed after the nets: 40% lost
 export const NET_FALL_MS = 600;    // the fall pose
 export const NET_CLEAR = 6;        // u away from the nets before they can cut again
 export const MISS_MS = 2000;       // per missed gate
 export const FACE_V = 30;          // |lateral speed| above this turns the skier to face the way it is going
 export const DNF_BASE = 200000;    // an unfinished run scores DNF_BASE + units left + MISS_MS per miss
-export const SCORE_MIN = 21000;    // meta.scoreRange (the test checks the rules stay inside it)
+export const SCORE_MIN = 19000;    // meta.scoreRange (the test checks the rules stay inside it)
 export const SCORE_MAX = DNF_BASE + FINISH_D + MISS_MS * GATES;
 
 export interface Gate {
@@ -84,7 +88,8 @@ export function buildCourse(seed: number): Gate[] {
       gates.push({ n, d, cx, gap: WIDE_GAP, side: cx > START_X ? 1 : -1 });
       continue;
     }
-    gates.push({ n, d, cx: START_X, gap: n <= WIDE_GATES ? WIDE_GAP : GAP, side: 1 }); // the centre and side come below
+    const k = n <= WIDE_GATES ? 0 : (n - WIDE_GATES - 1) / (GATES - WIDE_GATES - 1);
+    gates.push({ n, d, cx: START_X, gap: n <= WIDE_GATES ? WIDE_GAP : Math.round(GAP + (GAP_END - GAP) * k), side: 1 }); // the centre and side come below
   }
   // offsets: the teaching turns (gates 5 to 8), then growing from EASY_OFFSET to OFFSET_MAX with a seeded jitter
   const offs: number[] = [];
@@ -126,13 +131,14 @@ export interface Core {
   v: number;          // forward speed
   next: number;       // index of the next gate to cross (GATES: the finish is next)
   missed: number;
+  streak: number;     // clean gates in a row (at most STREAK_MAX): each adds STREAK_BOOST u/s
   onNet: boolean;     // in contact with the nets until it has moved NET_CLEAR away
   netAt: number;      // step of the last net hit, -1e9 for none
   finishMs: number;   // the finish time once the line is crossed, else -1
 }
 
 export function newCore(): Core {
-  return { step: 0, d: 0, x: START_X, vx: 0, v: 0, next: 0, missed: 0, onNet: false, netAt: -1e9, finishMs: -1 };
+  return { step: 0, d: 0, x: START_X, vx: 0, v: 0, next: 0, missed: 0, streak: 0, onNet: false, netAt: -1e9, finishMs: -1 };
 }
 
 export const copyCore = (c: Core): Core => ({ ...c });
@@ -156,7 +162,7 @@ export function advance(c: Core, hold: Hold, gates: Gate[], out?: StepEvent[]): 
   const x0 = c.x;
   const d0 = c.d;
   c.x += c.vx * DT;
-  c.d += c.v * DT;
+  c.d += (c.v + c.streak * STREAK_BOOST) * DT;
   // the nets
   if (c.x <= NET_L || c.x >= NET_R) {
     const side: 1 | -1 = c.x >= NET_R ? 1 : -1;
@@ -178,8 +184,12 @@ export function advance(c: Core, hold: Hold, gates: Gate[], out?: StepEvent[]): 
     const xg = x0 + (c.x - x0) * f;
     if (Math.abs(xg - g.cx) > g.gap / 2 + GATE_TOL) {
       c.missed++;
+      c.streak = 0;
       out?.push({ kind: 'miss', gate: g.n });
-    } else out?.push({ kind: 'pass', gate: g.n });
+    } else {
+      c.streak = Math.min(STREAK_MAX, c.streak + 1);
+      out?.push({ kind: 'pass', gate: g.n });
+    }
     c.next++;
   }
   if (c.finishMs < 0 && c.d >= FINISH_D) {
@@ -228,6 +238,7 @@ export interface SkiState extends Core {
   flashes: Flash[];         // the last gates' verdicts, for the short flash and the miss pop
   trail: TrackPoint[];      // the last 0.8 s
   netsSeen: boolean;        // the first net contact has been explained
+  cam: number;              // the camera's lead in px, easing towards the streak
 }
 
 export interface Flash {
@@ -236,6 +247,7 @@ export interface Flash {
   at: number;               // game time, ms
 }
 export const FLASH_MS = 600;
+export const CAM_PER_STREAK = 2;   // px the camera leads the skier per clean gate in a row
 
 export const TRAIL_MS = 800;
 export const LABEL_KEEP_MS = 800;
@@ -243,7 +255,7 @@ export const LABEL_KEEP_MS = 800;
 export function createState(seed: number): SkiState {
   return {
     ...newCore(), seed, gates: buildCourse(seed), t: 0, hold: 0, facing: 'right', finished: false, crossed: false,
-    score: null, finishedAt: 0, everTurned: false, lastPressStep: 0, gatesSincePress: 0, missedGates: [], labels: [], flashes: [], trail: [], netsSeen: false,
+    score: null, finishedAt: 0, everTurned: false, lastPressStep: 0, gatesSincePress: 0, missedGates: [], labels: [], flashes: [], trail: [], netsSeen: false, cam: 0,
   };
 }
 
@@ -281,6 +293,7 @@ export function step(s: SkiState): SkiEvent[] {
   advance(s, s.hold, s.gates, raw);
   s.t = s.step * STEP_MS;
   s.facing = faceOf(s.vx, s.facing);
+  s.cam += (s.streak * CAM_PER_STREAK - s.cam) * 0.04;
   s.trail.push({ t: s.t, x: s.x, d: s.d });
   while (s.trail.length > 0 && s.t - s.trail[0]!.t > TRAIL_MS) s.trail.shift();
   for (const e of raw) {
@@ -424,6 +437,9 @@ export function restoreFrom(s: SkiState, p: Progress, missedGates: Iterable<numb
   s.hold = 0;
   s.next = s.gates.filter((g) => g.d <= p.d).length;
   s.missed = p.missed;
+  const lastMiss = Math.max(0, ...Array.from(missedGates).filter((n) => n <= s.next));
+  s.streak = Math.min(STREAK_MAX, s.next - lastMiss);
+  s.cam = s.streak * CAM_PER_STREAK;
   s.missedGates = Array.from(new Set(missedGates)).filter((n) => n <= s.next).sort((a, b) => a - b).slice(0, p.missed);
   s.facing = faceOf(p.vx, s.facing);
   s.onNet = false;
@@ -508,7 +524,7 @@ export const resultSpec: ResultSpec = {
 // Like with like: a skier still on the course is shown as the finish time they are on for, projected from where they
 // are (the rest of the course at PROJECT_SPEED, plus 2 s for every gate they missed), against finish times. Nobody
 // whose distance is not known is projected: they show `--` and rank last.
-export const PROJECT_SPEED = 390; // u/s
+export const PROJECT_SPEED = 500; // u/s
 export function projectMs(nowMs: number, d: number, missed: number): number | null {
   if (!(nowMs > 0) || !(d > 0)) return null;
   return Math.round(nowMs + ((FINISH_D - Math.min(FINISH_D, d)) / PROJECT_SPEED) * 1000 + MISS_MS * missed);

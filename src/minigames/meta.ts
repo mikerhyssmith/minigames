@@ -209,9 +209,9 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Let go to tuck and speed up.',
+    howTo: 'Clean gates make you faster.',
     gesture: 'hold-sides',
-    scoreRange: [21000, 283200], // 11 200 u at 520 u/s is over 21 s; DNF 200000 + 11200 + 36 * 2000
+    scoreRange: [19000, 284600], // 12 600 u at 664 u/s is over 19 s; DNF 200000 + 12600 + 36 * 2000
   },
   rugby: {
     id: 'rugby',
