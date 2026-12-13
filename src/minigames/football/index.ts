@@ -5,8 +5,8 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, mountGame, type Frame, type RivalRow } from '../kit';
 import { drawPhone } from './draw';
 import {
-  FIRST_BALL_MS, SHOTS, ShotBook, createState, endMessage, goalsOf, keeperAt, kick, parseShot, readyAt, resultSpec, restoreShot, shotMessage, step, swipeFor,
-  totalOf,
+  FIRST_BALL_MS, GOAL, SHOTS, ShotBook, createState, endMessage, goalsOf, keeperAt, kick, parseShot, readyAt, resultSpec, restoreShot, shotMessage, step, swipeFor, swipeSpeed,
+  totalOf, type Sample,
 } from './logic';
 
 declare global {
@@ -25,32 +25,35 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const book = new ResultBook(ctx.players, resultSpec(ctx.seed));
       const shotBook = new ShotBook(ctx.seed);
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
-      let drag: { sx: number; sy: number; cx: number; cy: number } | null = null;
+      // The swipe being made: where the finger has been and when, for its direction and its speed at the end.
+      let swipe: Sample[] | null = null;
+      const sample = (at: { x: number; y: number }): void => {
+        swipe?.push({ x: at.x, y: at.y, ms: performance.now() });
+        if (swipe && swipe.length > 40) swipe.shift();
+      };
 
       kit.input({
         hold: (down, at, _id, t) => {
           if (down) {
-            drag = { sx: at.x, sy: at.y, cx: at.x, cy: at.y };
+            swipe = [];
+            sample(at);
             return;
           }
-          if (!drag) return;
-          const shot = kick(s, t, at.x - drag.sx, at.y - drag.sy);
-          drag = null;
+          if (!swipe) return;
+          sample(at);
+          const first = swipe[0]!;
+          const shot = kick(s, t, at.x - first.x, at.y - first.y, swipeSpeed(swipe));
+          swipe = null;
           if (!shot) return;
           kit.send(shotMessage(shot));
           kit.progress(s.shots.length / SHOTS);
           try {
-            navigator.vibrate?.(10);
+            navigator.vibrate?.(25);
           } catch {
             // not supported
           }
         },
-        drag: (_dx, _dy, at) => {
-          if (drag) {
-            drag.cx = at.x;
-            drag.cy = at.y;
-          }
-        },
+        drag: (_dx, _dy, at) => sample(at),
       });
 
       kit.onMessage((m) => {
@@ -80,6 +83,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         ready: () => kit.t >= readyAt(s),
         keeperAt: (t: number) => keeperAt(ctx.seed, t),
         swipeFor,
+        GOAL,
         FIRST_BALL_MS,
         rivals: () => rivalPlayers.map((p) => ({ id: p.id, shots: shotBook.shots(p.id).length })),
       };
@@ -91,11 +95,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         },
         draw: (c, f: Frame) => {
           const t = f.phase === 'over' ? f.t + f.overMs : f.t;
-          const hint = f.phase === 'ready' || (f.phase === 'playing' && s.shots.length === 0 && !drag);
           drawPhone(c, {
             seed: ctx.seed, shots: s.shots, t, readyAt: readyAt(s), phase: f.phase, me: ctx.me, rows: rows(),
             rivals: rivalPlayers.map((player) => ({ player, shots: shotBook.shots(player.id) })),
-            drag: f.phase === 'playing' ? drag : null, hint, readyMs: f.readyMs,
           });
         },
         score: () => totalOf(s.shots),
