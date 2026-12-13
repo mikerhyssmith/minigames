@@ -234,7 +234,10 @@ function viewTime(s: BaseballState, now: number): number {
 }
 
 // ---------------------------------------------------------------- the bat
-const COCKED = deg(-112);
+// Cocked back behind the batter (towards the catcher, down the screen), the swing goes forward through the plate with the
+// head moving UP the screen against the ball, and follows through round over the front shoulder.
+const COCKED = deg(150);
+const FOLLOW = deg(140);   // how far the bat runs on past the contact
 
 // The batter's hands on the screen (the figure's feet are at BATTER; frame 0 of the swing is the stance, frame 1 the
 // bat going through).
@@ -243,7 +246,12 @@ function pivotAt(frame: number): { x: number; y: number } {
   return { x: BATTER.x + (h[0] - 16) * BATTER_SCALE, y: BATTER.y + (h[1] - 31) * BATTER_SCALE };
 }
 const STANCE_PIVOT = pivotAt(0);
-const SWING_PIVOT = pivotAt(1);
+// The hands follow the body's own frames (batSwing: 70 ms of frame 1, 140 of frame 2, then frame 3), so the bat and the
+// hips and shoulders turn together. p is ms since the touch; the animation is drawn from 160 ms (frame 1).
+function handsAt(p: number): { x: number; y: number } {
+  if (p < 0 || p >= 560) return STANCE_PIVOT;
+  return pivotAt(p < 70 ? 1 : p < 210 ? 2 : 3);
+}
 
 // Where the ball is, on the lane, when the swing meets it: this is where the bat points at contact. A tap that is
 // early or late meets the lane ahead of or behind the box (or nothing at all, on a miss: the bat goes to the box).
@@ -262,28 +270,29 @@ function batPose(s: BaseballState, vnow: number): BatPose {
   }
   if (!last) return { a: COCKED, pivot: STANCE_PIVOT, since: -1, kind: null };
   const p = vnow - last.sw.touch!;
-  const pv = SWING_PIVOT;
+  const pv = handsAt(Math.max(p, 0) < SWING_MS ? 70 : p);
   const ac = Math.atan2(contactY(s, last.i, last.sw) - pv.y, LANE_X - pv.x);
+  // the angle only ever decreases: back, down past the batter, across the plate (up the screen), over the shoulder
   let a = COCKED;
   if (p < SWING_MS) {
     const u = p / SWING_MS;
     a = COCKED + (ac - COCKED) * u * u * (3 - 2 * u);
-  } else if (p < 260) a = ac + deg(75) * Math.min(1, (p - SWING_MS) / 140);
-  else if (p < 560) a = ac + deg(75) + (COCKED - ac - deg(75)) * ((p - 260) / 300);
-  return { a, pivot: p < 560 ? pv : STANCE_PIVOT, since: p, kind: last.sw.kind };
+  } else if (p < 260) { const u = Math.min(1, (p - SWING_MS) / 170); a = ac - FOLLOW * (1 - (1 - u) * (1 - u)); }
+  else if (p < 560) { const from = ac - FOLLOW; a = from + (COCKED - deg(360) - from) * ((p - 260) / 300); }
+  return { a, pivot: pv, since: p, kind: last.sw.kind };
 }
 
 function drawBat(c: C, a: number, pivot: { x: number; y: number }, sweep: number): void {
   const batPoint = (ang: number, d: number): { x: number; y: number } => ({ x: Math.round(pivot.x + Math.cos(ang) * d), y: Math.round(pivot.y + Math.sin(ang) * d) });
   // the sweep's smear: where the tip has just been
   for (let j = 1; j <= 4; j++) {
-    const p = batPoint(a - sweep * j * 0.09, BAT_LEN);
+    const p = batPoint(a + sweep * j * 0.16, BAT_LEN);
     rect(c, p.x, p.y, 2, 2, j < 3 ? PAL.white : PAL.mist);
   }
   for (let pass = 0; pass < 2; pass++) {
     for (let d = 0; d <= BAT_LEN; d++) {
       const p = batPoint(a, d);
-      const thick = d > BAT_LEN - 14 ? 3 : 2;   // the barrel is fatter
+      const thick = d > BAT_LEN - 14 ? 4 : 3;   // the barrel is fatter
       if (pass === 0) rect(c, p.x - 1, p.y - 1, thick + 2, thick + 2, PAL.ink);
       else rect(c, p.x, p.y, thick, thick, d > BAT_LEN - 14 ? PAL.yellow : PAL.gold);
     }
