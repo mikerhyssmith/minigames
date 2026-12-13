@@ -42,7 +42,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           for (const e of release(s, t)) {
             kit.send(resultMessage(s, e.k));
             try {
-              navigator.vibrate?.(15);
+              navigator.vibrate?.(10);
             } catch {
               // not supported
             }
@@ -85,7 +85,14 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             if (s.shots.length === 0) kit.send(startMessage());
           }
           for (const e of step(s)) {
-            if (e.kind === 'land') kit.progress(s.shots.filter((x) => x.landed).length / ARROWS);
+            if (e.kind === 'land') {
+              kit.progress(s.shots.filter((x) => x.landed).length / ARROWS);
+              try {
+                navigator.vibrate?.(25); // the thud
+              } catch {
+                // not supported
+              }
+            }
           }
           feed.drain(t);
           if (!finished && s.shots.length >= ARROWS && s.shots.every((x) => x.landed) && t >= s.shots[ARROWS - 1]!.landAt + FINISH_AFTER_MS) {

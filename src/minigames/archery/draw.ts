@@ -3,14 +3,14 @@
 // (docs/art.md); every moving thing is a function of the state and the game clock.
 //
 // Layout of the phone (px, 180 x 320): readout and rival strip y 0..22; the target y 35..115 (1 px = 2 u); your
-// archer at the bottom, y 300.
+// bow at the bottom, y 270..320.
 
 import type { MinigamePlayer } from '../types';
 import { PAL, PX_W, circle, dither, drawCharacter, drawGestureHint, line, rect, shadow, teamRamp, text } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   FACE_R, FLIGHT_MS, TARGET_Y, aimOf, arrowsLeft, ringWord, targetX,
-  type ArcherAnim, type ArcheryState, type LandedArrow, type Round,
+  type ArcherAnim, type ArcheryState, type Point, type LandedArrow, type Round,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -55,12 +55,13 @@ function arrowShaft(c: C, x0: number, y0: number, x1: number, y1: number, f: num
 }
 
 // ---------------------------------------------------------------- the phone
-const ME_X = 90;
-const FEET_Y = 300;
-const BOW_X = ME_X + 13;
-const BOW_Y = FEET_Y - 19;
+// One view, from behind your bow: the target stands down-range in the upper half (1 px = 2 u), your bow is at the
+// bottom centre, and the sight ring sits on the target plane where the arrow will land.
+const GRIP = { x: 90, y: 276 };      // the bow's grip, px
+const HORIZON = 122;
 const POP_MS = 900;
 const FLASH_MS = 300;
+const SHAKE_MS = 160;
 
 export interface RivalMarks {
   player: MinigamePlayer;
@@ -70,27 +71,68 @@ export interface RivalMarks {
 export interface PhoneView {
   s: ArcheryState;
   now: number;               // game time right now (continuous)
-  clock: number;             // a clock that runs in the countdown too, for the hand and the figure
+  clock: number;             // a clock that runs in the countdown too, for the hand
   phase: 'ready' | 'playing' | 'over';
   me: MinigamePlayer;
   rows: RivalRow[];
   marks: RivalMarks[];
 }
 
-function myAnim(v: PhoneView): { anim: ArcherAnim | 'bowDraw' | 'bowHold'; t: number } {
-  const { s, now } = v;
-  if (v.phase === 'ready') return { anim: 'idle', t: v.clock };
-  if (s.pull) {
-    const since = Math.max(0, now - s.pull.at);
-    return since < 440 ? { anim: 'bowDraw', t: since } : { anim: 'bowHold', t: since - 440 };
+// An arrow from (x, y) towards (dx, dy) (unit), `len` px long, head at the far end.
+function arrowAt(c: C, x: number, y: number, dx: number, dy: number, len: number, colour: string): void {
+  const hx = x + dx * len;
+  const hy = y + dy * len;
+  line(c, x + 1, y + 1, hx + 1, hy + 1, PAL.ink);
+  line(c, x, y, hx, hy, colour);
+  if (len >= 8) {
+    rect(c, Math.round(hx) - 1, Math.round(hy) - 1, 3, 3, PAL.snow);
+    rect(c, Math.round(x) - 1, Math.round(y) - 1, 3, 2, PAL.bad);
   }
-  const last = s.shots[s.shots.length - 1];
-  if (last) {
-    const since = now - last.at;
-    if (since < FLIGHT_MS) return { anim: 'bowRelease', t: Math.max(0, since) };
-    if (since < FLIGHT_MS + 1200 && last.ring >= 10) return { anim: 'cheer', t: since - FLIGHT_MS };
+}
+
+function drawBow(c: C, v: PhoneView, sight: Point | null): void {
+  const { s } = v;
+  const ramp = teamRamp(v.me.colour);
+  const p = s.pull;
+  const draw = p ? clamp(Math.hypot(p.x, p.y) / 90, 0, 1) : 0;
+  const fx = Math.round(GRIP.x + (p ? clamp(p.x * 0.25, -18, 18) : 0));
+  const fy = Math.round(GRIP.y + 20 + draw * 22);
+  const tipY = 298 - Math.round(draw * 3);
+  const tipL = { x: 38 + Math.round(draw * 8), y: tipY };
+  const tipR = { x: 142 - Math.round(draw * 8), y: tipY };
+  // limbs: grip to each tip, in two bent segments
+  for (const [tip, sgn] of [[tipL, -1], [tipR, 1]] as const) {
+    const mid = { x: GRIP.x + sgn * 30, y: GRIP.y + 8 };
+    for (const [o, col] of [[2, PAL.ink], [1, PAL.ink], [0, ramp.mid], [-1, ramp.light]] as const) {
+      line(c, GRIP.x + o, GRIP.y + o, mid.x + o, mid.y + o, col);
+      line(c, mid.x + o, mid.y + o, tip.x + o, tip.y + o, col);
+    }
   }
-  return { anim: 'idle', t: v.clock };
+  rect(c, GRIP.x - 3, GRIP.y - 2, 7, 8, PAL.ink);
+  rect(c, GRIP.x - 2, GRIP.y - 1, 5, 6, ramp.dark);
+  // string: tips to the finger (or straight across when at rest)
+  const rest = !p;
+  const sx = rest ? GRIP.x : fx;
+  const sy = rest ? tipY : fy;
+  line(c, tipL.x, tipL.y, sx, sy, PAL.snow);
+  line(c, tipR.x, tipR.y, sx, sy, PAL.snow);
+  line(c, tipL.x + 1, tipL.y, sx + 1, sy, PAL.mist);
+  line(c, tipR.x - 1, tipR.y, sx - 1, sy, PAL.mist);
+  // the arrow, nocked: it points at the sight when pulling, straight up at rest
+  if (arrowsLeft(s) > 0) {
+    let dx = 0;
+    let dy = -1;
+    if (sight) {
+      const d = Math.hypot(sight.x - sx, sight.y - sy) || 1;
+      dx = (sight.x - sx) / d;
+      dy = (sight.y - sy) / d;
+    }
+    arrowAt(c, sx, sy, dx, dy, rest ? 36 : 42 + draw * 8, PAL.snow);
+  }
+  if (p) {
+    rect(c, fx - 2, fy + 1, 5, 4, PAL.ink);
+    rect(c, fx - 1, fy + 1, 3, 3, ramp.light);
+  }
 }
 
 export function drawPhone(c: C, v: PhoneView): void {
@@ -100,12 +142,24 @@ export function drawPhone(c: C, v: PhoneView): void {
   const cx = Math.round(tx / 2);
   const cy = TARGET_Y / 2;
   const px = (shot: { x: number; y: number }): { x: number; y: number } => ({ x: clamp(Math.round(cx + shot.x / 2), 3, 176), y: clamp(Math.round(cy + shot.y / 2), 24, 200) });
+  const newest = s.shots[s.shots.length - 1];
+  const thud = newest && newest.landed && now - newest.landAt >= 0 && now - newest.landAt < SHAKE_MS ? (Math.floor((now - newest.landAt) / 40) % 2 === 0 ? 1 : -1) : 0;
 
-  // the range
-  rect(c, 0, 0, PX_W, 272, PAL.indigo);
+  // the range: sky, a horizon, the ground running up to it
+  rect(c, 0, 0, PX_W, HORIZON, PAL.indigo);
   dither(c, 0, 22, PX_W, 4, PAL.night, PAL.indigo);
-  rect(c, 0, 272, PX_W, 48, PAL.grassD);
-  dither(c, 0, 272, PX_W, 4, PAL.indigo, PAL.grassD);
+  dither(c, 0, HORIZON - 8, PX_W, 8, PAL.indigo, PAL.grassD);
+  rect(c, 0, HORIZON, PX_W, 320 - HORIZON, PAL.night);
+  rect(c, 0, HORIZON, PX_W, 9, PAL.grassD);
+  dither(c, 0, HORIZON + 9, PX_W, 14, PAL.grassD, PAL.night);
+  dither(c, 0, HORIZON + 23, PX_W, 14, PAL.night, PAL.grassD);
+  rect(c, 0, HORIZON, PX_W, 1, PAL.ink);
+  c.save();
+  c.translate(thud, 0);
+  // the stand, then the face
+  rect(c, cx - 1, cy + 38, 3, HORIZON - cy - 36, PAL.ink);
+  line(c, cx, cy + 40, cx - 14, HORIZON + 2, PAL.ink);
+  line(c, cx, cy + 40, cx + 14, HORIZON + 2, PAL.ink);
   drawFace(c, cx, cy, 0.5);
 
   // arrows in the face: each rival's newest two (dithered), then all of yours
@@ -121,46 +175,47 @@ export function drawPhone(c: C, v: PhoneView): void {
     stuck(c, p.x, p.y, v.me.colour, true);
   }
 
-  // your arrow in the air
-  for (const sh of s.shots) {
-    if (sh.landed || now < sh.at) continue;
-    const p = px({ x: sh.x + (targetX(s.round, sh.landAt) - tx), y: sh.y });
-    arrowShaft(c, BOW_X, BOW_Y, p.x, p.y, clamp((now - sh.at) / FLIGHT_MS, 0, 1), PAL.snow);
-  }
-
-  // the aim: a dotted line from the bow to the crosshair where the arrow would land
-  if (playing && s.pull) {
-    const a = aimOf(s.pull);
-    const ax = clamp(Math.round(a.x / 2), 4, 175);
-    const ay = clamp(Math.round(a.y / 2), 24, 200);
-    const d = Math.hypot(ax - BOW_X, ay - BOW_Y) || 1;
-    for (let r = 6; r < d - 6; r += 6) rect(c, Math.round(BOW_X + ((ax - BOW_X) * r) / d), Math.round(BOW_Y + ((ay - BOW_Y) * r) / d), 2, 2, PAL.white);
-    circle(c, ax, ay, 4, PAL.ink, false);
-    circle(c, ax, ay, 3, PAL.white, false);
-    rect(c, ax - 6, ay, 13, 1, PAL.white);
-    rect(c, ax, ay - 6, 1, 13, PAL.white);
-    rect(c, ax, ay, 1, 1, PAL.ink);
-  }
-
-  // your archer
-  const me = myAnim(v);
-  shadow(c, ME_X, FEET_Y + 1, 18);
-  drawCharacter(c, ME_X, FEET_Y, { character: v.me.character as never, colour: v.me.colour, anim: me.anim as never, t: me.t, prop: 'bow' });
-
   // the pop for the newest arrow, and a flash on a bullseye
-  const last = s.shots[s.shots.length - 1];
-  if (last && last.landed) {
-    const age = now - last.landAt;
-    const p = px(last);
-    if (last.ring >= 10 && age >= 0 && age < FLASH_MS) {
+  if (newest && newest.landed) {
+    const age = now - newest.landAt;
+    const p = px(newest);
+    if (newest.ring >= 10 && age >= 0 && age < FLASH_MS) {
       circle(c, p.x, p.y, 4 + Math.floor(age / 40), PAL.white, false);
       circle(c, p.x, p.y, 6 + Math.floor(age / 25), PAL.yellow, false);
     }
     if (age >= 0 && age < POP_MS) {
-      const colour = last.ring >= 10 ? PAL.yellow : last.ring === 0 ? PAL.bad : last.ring >= 7 ? PAL.good : PAL.white;
-      text(c, ringWord(last.ring), p.x, clamp(p.y - 16 - Math.floor(age / 60), 24, 200), { align: 'center', scale: 2, colour, shadow: true });
+      const colour = newest.ring >= 10 ? PAL.yellow : newest.ring === 0 ? PAL.bad : newest.ring >= 7 ? PAL.good : PAL.white;
+      text(c, ringWord(newest.ring), p.x, clamp(p.y - 16 - Math.floor(age / 60), 24, 200), { align: 'center', scale: 2, colour, shadow: true });
     }
   }
+  c.restore();
+
+  // your arrows in the air: out of the bow, straight to the point, shrinking as they go into the picture
+  for (const sh of s.shots) {
+    if (sh.landed || now < sh.at) continue;
+    const f = clamp((now - sh.at) / FLIGHT_MS, 0, 1);
+    const e = 1 - (1 - f) * (1 - f);
+    const end = px({ x: sh.x + (targetX(s.round, sh.landAt) - tx), y: sh.y });
+    const x0 = GRIP.x;
+    const y0 = GRIP.y;
+    const ax = x0 + (end.x - x0) * e;
+    const ay = y0 + (end.y - y0) * e;
+    const d = Math.hypot(end.x - x0, end.y - y0) || 1;
+    arrowAt(c, ax, ay, (end.x - x0) / d, (end.y - y0) / d, Math.max(2, Math.round(26 * (1 - e) + 2)), PAL.snow);
+  }
+
+  // the sight: one small ring on the target plane where the arrow will land
+  let sight: Point | null = null;
+  if (playing && s.pull) {
+    const a = aimOf(s.pull);
+    sight = { x: clamp(Math.round(a.x / 2), 4, 175), y: clamp(Math.round(a.y / 2), 24, 200) };
+    circle(c, sight.x, sight.y, 4, PAL.ink, false);
+    circle(c, sight.x, sight.y, 3, PAL.white, false);
+    rect(c, sight.x, sight.y, 1, 1, PAL.white);
+  }
+
+  // your bow, seen from behind
+  drawBow(c, v, sight);
 
   // the readout and the rival strip
   rect(c, 0, 0, PX_W, 22, PAL.night);
