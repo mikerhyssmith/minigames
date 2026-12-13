@@ -1,5 +1,5 @@
 // archery: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// Eight arrows, shot whenever the player likes: touch, pull back (down), let go. The aim point moves opposite to the
+// As many arrows as fit in the round (a short reload between), shot whenever the player likes: touch, pull back (down), let go. The aim point moves opposite to the
 // pull and the arrow lands 0.4 s later on a target that drifts. 'good' pulls to where the target will be when the
 // arrow lands (reading the game's own targetX through the debug object, with a few units of hand error); 'poor'
 // pulls to where the target is at the let-go, 20 to 30 u off, so it lands behind a moving target; 'idle' never
@@ -8,7 +8,7 @@
 export const game = {
   ms: 30000,
   dir: 'higher',
-  mid: 10000,
+  mid: 15000,
   order: [['good'], ['poor'], ['idle']],
   sports: { debug: '__archery', stage: '__archeryStage' },
 };
@@ -37,14 +37,19 @@ export async function play({ role }) {
   }
 
   const jitter = (u) => (Math.random() * 2 - 1) * u;
-  for (let k = 0; k < dbg().ARROWS && !T.gone() && Date.now() < deadline; k++) {
+  // good: an arrow about every 1.0 s; poor: about every 1.4 s. The aim reads this phone's own target (its speed
+  // steps up with its own score).
+  const gap = role === 'good' ? 1000 : 1400;
+  while (!T.gone() && Date.now() < deadline) {
     const d = dbg();
+    const began = d.t();
+    while (!T.gone() && d.t() < d.state.readyAt) await T.sleep(10);
     let fx = 180;
     let fy = 400;
     T.down(1, fx, fy);
     await T.sleep(250);
-    // where to aim: the target's centre when the arrow lands, if let go in about 0.3 s
-    const goAt = d.t() + 300;
+    // where to aim: the target's centre when the arrow lands, if let go in about 0.2 s
+    const goAt = d.t() + 200;
     const lead = role === 'good' ? d.FLIGHT_MS : 0;
     const err = role === 'good' ? 3 : 25;
     const aimX = d.targetX(goAt + lead) + jitter(err);
@@ -56,7 +61,6 @@ export async function play({ role }) {
     T.move(1, fx, fy);
     while (!T.gone() && d.t() < goAt) await T.sleep(10);
     T.up(1, fx, fy);
-    await T.sleep(400);
+    while (!T.gone() && d.t() < began + gap) await T.sleep(10);
   }
-  while (!T.gone() && Date.now() < deadline) await T.sleep(250);
 }

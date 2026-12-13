@@ -258,7 +258,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Lead the moving target.',
     gesture: 'hold-drag-release',
-    scoreRange: [0, 80000], // 8 arrows * 10 ring points * 1000
+    scoreRange: [0, 500000], // ring points * 1000, open-ended: the reload allows about 50 arrows of at most 10
   },
   baseball: {
     id: 'baseball',
