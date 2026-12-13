@@ -1,7 +1,7 @@
 // cycling (Velodrome): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // One input: a tap anywhere is a pedal stroke. 'good' reads the game's debug object (window.__cycling) and rides well
 // paced: fills the bar to the edge of the red, holds it there and bursts so the bar fills as the line arrives (about
-// 28 s); 'poor' mashes ten strokes a second the whole way and keeps blowing up (about 35 s); 'idle' never touches the
+// 28 s); 'poor' mashes ten strokes a second the whole way and keeps blowing up (about 34 s); 'idle' never touches the
 // screen and does not finish in the round's 44 s (a did-not-finish score of 44 001 and more).
 
 export const game = {
@@ -38,7 +38,7 @@ export async function play({ role }) {
     return;
   }
 
-  const RACE = 600; // mirrors logic.ts
+  const RACE = 615; // mirrors logic.ts
   const PER_TAP = 0.07;
   const DRAIN = 0.28;
   // Strokes a second now: the well-paced rider reads the bar, the speed and the distance left.

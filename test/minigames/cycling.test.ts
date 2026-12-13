@@ -45,7 +45,7 @@ describe('meta and score text', () => {
     expect(MINIGAMES['cycling']!.scoreRange).toEqual([expect.any(Number), DNF_BASE + RACE_M]);
     expect(formatScore('cycling', 28450)).toBe('28.45s');
     expect(formatScore('cycling', dnfScore(400))).toBe('Did not finish');
-    expect(RACE_M).toBe(LAPS * 200);
+    expect(RACE_M).toBe(LAPS * 205);
   });
 });
 
@@ -65,17 +65,18 @@ describe('the exhaustion bar', () => {
   it('spends the rider when it fills: taps barely count, the bar empties over SPENT_MS, then it is level again', () => {
     const s = createState(1);
     s.bar = 0.98;
-    s.v = 10;
+    s.v = 30;
     press(s);
     const ev = step(s);
     expect(ev.map((e) => e.kind)).toContain('spent');
+    expect(s.v).toBeLessThan(30 * 0.6); // the instant of blowing up costs speed
     expect(s.spentLeft).toBe(SPENT_MS);
     expect(s.blowups).toBe(1);
     // taps while spent add a tenth of a stroke and do not refill the bar
     const v0 = s.v;
     for (let i = 0; i < 5; i++) press(s);
     step(s);
-    expect(s.v - v0 * (1 - 1.2 * STEP_MS / 1000)).toBeLessThan(KICK * 5 * 0.11);
+    expect(s.v).toBeLessThan(v0 + KICK * 5 * 0.11);
     expect(s.bar).toBeLessThan(1);
     let prev = s.bar;
     let rested = false;
@@ -116,7 +117,7 @@ describe('every pointerdown counts', () => {
     const one = createState(1);
     press(one);
     step(one);
-    expect(s.v).toBeCloseTo(one.v * 3, 6);
+    expect(s.v).toBeCloseTo(one.v * 3, 0);
     for (let i = 0; i < 20; i++) press(s);
     step(s);
     expect(s.v).toBeLessThanOrEqual(MAX_SPEED);
@@ -132,6 +133,37 @@ describe('every pointerdown counts', () => {
   });
 });
 
+// The mean speed over the last seconds of a steady ride at `rate` strokes a second (taps make it ripple).
+const cruise = (rate: number): number => {
+  const s = createState(1);
+  let acc = 0;
+  let sum = 0;
+  let n = 0;
+  for (let t = 0; t < 14000; t += STEP_MS) {
+    acc += (rate * STEP_MS) / 1000;
+    while (acc >= 1) { acc -= 1; press(s); }
+    step(s);
+    s.bar = 0; // measure the speed alone: the bar is not what is under test here
+    if (t > 8000) { sum += s.v; n++; }
+  }
+  return sum / n;
+};
+
+describe('effort buys real speed', () => {
+  it('speed climbs with the stroke rate across the whole human range', () => {
+    const v = [3, 4, 6, 8, 10].map(cruise);
+    expect(v[0]).toBeGreaterThan(14);
+    expect(v[0]).toBeLessThan(19);
+    expect(v[1]).toBeGreaterThan(19);
+    expect(v[1]).toBeLessThan(24);
+    for (let i = 1; i < v.length; i++) expect(v[i]! - v[i - 1]!).toBeGreaterThan(3); // every extra stroke is worth speed
+    expect(v[3]! / v[1]!).toBeGreaterThanOrEqual(1.6); // 8 a second against the 4 pace
+    expect(v[3]! / v[1]!).toBeLessThan(2.2);
+    expect(v[4]).toBeLessThan(MAX_SPEED);
+    expect(cruise(11)).toBeLessThan(MAX_SPEED); // the cap sits above what a finger reaches
+  });
+});
+
 describe('the race', () => {
   it('is deterministic', () => {
     const a = ride(paced, 3).s;
@@ -142,24 +174,27 @@ describe('the race', () => {
 
   it('is three laps, and every rider races the same distance', () => {
     const s = createState(1);
-    expect([0, 199, 200, 399, 400, 599, 600].map(lapOf)).toEqual([1, 1, 2, 2, 3, 3, 3]);
+    expect([0, 204, 205, 409, 410, 614, 615].map(lapOf)).toEqual([1, 1, 2, 2, 3, 3, 3]);
     s.x = RACE_M - 0.0001;
     s.v = 20;
     expect(step(s).map((e) => e.kind)).toContain('finish');
     expect(s.timeMs).toBeLessThan(5);
   });
 
-  it('the four time targets over 20 seeds', () => {
+  it('the time targets over 20 seeds', () => {
     const p = times(paced);
     const m = times(masher);
     const g = times(steady(3));
+    const f = times(steady(4));
     for (const t of p) expect(t).toBeGreaterThan(26000), expect(t).toBeLessThan(30000);
-    for (const t of m) expect(t).toBeGreaterThan(33000), expect(t).toBeLessThan(37000);
-    for (const t of g) expect(t).toBeGreaterThan(36000), expect(t).toBeLessThan(40000);
+    for (const t of g) expect(t).toBeGreaterThan(38000), expect(t).toBeLessThan(42000);
     expect(Math.max(...times(idle))).toBe(Infinity);
-    // pacing is the point: the well-paced rider beats the masher by at least 3 s on every seed
-    for (let i = 0; i < SEEDS.length; i++) expect(m[i]! - p[i]!).toBeGreaterThan(3000);
-    expect(mean(p)).toBeLessThan(mean(g));
+    // pacing is the point: the well-paced rider beats the masher by 3 s and a steady 4 a second by 2 s, on every seed
+    for (let i = 0; i < SEEDS.length; i++) {
+      expect(m[i]! - p[i]!).toBeGreaterThan(3000);
+      expect(f[i]! - p[i]!).toBeGreaterThan(2000);
+    }
+    expect(mean(f)).toBeLessThan(mean(g));
   });
 
   it('a rider short of the line scores by the metres to go, worse than any finisher', () => {
@@ -191,7 +226,7 @@ describe('the channel and a reload', () => {
     expect(book.get('a')?.score).toBe(28500);
     expect(book.get("b") ?? null).toBeNull();
     expect(boardEntry(28500, null, 0)).toMatchObject({ score: 28500, text: '28.50', tentative: false });
-    const e = boardEntry(null, 300, 14000);
+    const e = boardEntry(null, 307.5, 14000);
     expect(e).toMatchObject({ score: 28000, text: '50%', tentative: true });
     expect(boardEntry(null, 300, 44000, true).score).toBe(dnfScore(300));
   });

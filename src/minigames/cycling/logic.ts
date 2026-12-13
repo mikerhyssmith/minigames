@@ -12,16 +12,20 @@ export const STEP_MS = 1000 / 60;      // the kit's fixed step (the test checks)
 export const DURATION_MS = 44000;
 export const DNF_BASE = 44001;         // the did-not-finish scores start here (formatScore in meta.ts)
 export const LAPS = 3;
-export const LAP_M = 200;              // one lap of the track, in game metres
+export const LAP_M = 205;              // one lap of the track, in game metres
 export const RACE_M = LAP_M * LAPS;
-export const KICK = 6.4;               // m/s a stroke adds to the speed
-export const DRAG = 1.2;               // 1/s: the share of the speed that bleeds off every second
-export const MAX_SPEED = 26;           // m/s
+export const KICK = 6.9;               // m/s a stroke adds to the speed
+export const DRAG = 1.2;               // 1/s: the share of the speed that bleeds off every second ...
+export const DRAG_V = 0.00563;         // ... plus this much more for every m/s already held, so speed climbs with effort but less than pro rata
+// Steady speeds this settles at (m/s): 3 strokes a second 16, 4 21, 6 30, 8 39 (1.86 x the 4), 10 47.
+export const MAX_SPEED = 54;           // m/s, above what 11 strokes a second reaches
 export const BAR_PER_TAP = 0.07;       // each stroke fills this much of the bar
 export const BAR_DRAIN = 0.28;         // the bar falls this much a second, so 4 strokes a second hold it level
 export const TAP_HOLD = BAR_DRAIN / BAR_PER_TAP;
 export const RED_AT = 0.8;             // the last fifth of the bar: it flashes
 export const SPENT_MS = 2500;
+export const SPENT_DRAG = 4;           // a spent rider slows this many times as hard
+export const BLOWUP_KEEP = 0.4;        // the share of the speed left in the instant the rider blows up
 export const SPENT_KICK = 0.1;         // the share of a stroke that still counts while spent
 export const END_HOLD_MS = 1600;       // a finished rider waits this long before handing in the time
 export const CHECK_EVERY_MS = 1000;
@@ -49,8 +53,8 @@ export function createState(seed: number): VeloState {
 }
 
 // The speed in steps for the picture and the buzz: a tick and a flash of lines at each (m/s), held a little below the step.
-export const GEAR_UP = [7, 12, 17, 22] as const;
-export const GEAR_DOWN_MARGIN = 2.5;
+export const GEAR_UP = [19, 27, 35, 43] as const;
+export const GEAR_DOWN_MARGIN = 3;
 export function gearOf(v: number, prev: number): number {
   let g = prev;
   while (g < GEAR_UP.length && v >= GEAR_UP[g]!) g++;
@@ -86,7 +90,7 @@ export function step(s: VeloState): VeloEvent[] {
   s.t += dt;
   if (s.timeMs !== null) {
     // past the line: roll to a stop
-    s.v = Math.max(0, s.v - 8 * sec);
+    s.v = Math.max(0, s.v - 16 * sec);
     s.x += s.v * sec;
     s.pending = 0;
     return out;
@@ -96,6 +100,7 @@ export function step(s: VeloState): VeloEvent[] {
   s.taps += strokes;
   if (s.spentLeft > 0) {
     s.v = Math.min(MAX_SPEED, s.v + strokes * KICK * SPENT_KICK);
+    s.v = Math.max(0, s.v * (1 - (DRAG + DRAG_V * s.v) * (SPENT_DRAG - 1) * sec));
     s.spentLeft = Math.max(0, s.spentLeft - dt);
     s.bar = s.spentLeft / SPENT_MS; // it empties over the time
     if (s.spentLeft === 0) {
@@ -109,11 +114,12 @@ export function step(s: VeloState): VeloEvent[] {
     if (s.bar >= 1) {
       s.bar = 1;
       s.spentLeft = SPENT_MS;
+      s.v *= BLOWUP_KEEP;
       s.blowups++;
       out.push({ kind: 'spent' });
     } else if (was < RED_AT && s.bar >= RED_AT) out.push({ kind: 'red' });
   }
-  s.v = Math.max(0, s.v * (1 - DRAG * sec));
+  s.v = Math.max(0, s.v * (1 - (DRAG + DRAG_V * s.v) * sec));
   const prevX = s.x;
   s.x += s.v * sec;
   if (s.x >= RACE_M) {
