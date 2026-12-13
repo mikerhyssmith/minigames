@@ -65,7 +65,7 @@ export type ClientMessage =
   | { type: 'character'; character: string }            // player, lobby only; ignored if unknown or taken
   | { type: 'sync'; t0: number }
   // host only, lobby only. playlist (1..12 game ids) is a testing aid; without it the server picks the party.
-  | { type: 'start'; playlist?: string[] }
+  | { type: 'start'; playlist?: string[]; pack?: string } // pack: which pack a random party draws from
   | { type: 'emote' }                                   // player; rate-limited by the server
   | { type: 'progress'; round: number; value: number }  // 0..1 during live
   | { type: 'result'; round: number; score: number }

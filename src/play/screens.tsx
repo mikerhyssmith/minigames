@@ -9,10 +9,10 @@ import { CharacterSprite } from '../ui/character';
 import { GestureHint } from '../ui/gesture';
 import { PixelText } from '../ui/pixel-text';
 import type { RoundController, RoundView } from './round';
-import { countdownLabel, countdownSpot, type CountdownSpot, movement, movementText, normaliseCode, ordinal, playlistFromSearch, pointsText, timeLeftFraction } from './logic';
+import { countdownLabel, countdownSpot, type CountdownSpot, movement, movementText, normaliseCode, ordinal, packFromSearch, playlistFromSearch, pointsText, timeLeftFraction } from './logic';
 import { SHELL_W, usePx } from './px';
 
-type Send = (msg: { type: 'start'; playlist?: string[] } | { type: 'emote' } | { type: 'again' }) => void;
+type Send = (msg: { type: 'start'; playlist?: string[]; pack?: string } | { type: 'emote' } | { type: 'again' }) => void;
 
 interface Ctx {
   state: RoomState;
@@ -240,6 +240,14 @@ export function JoinForm(props: {
 
 // ---- lobby --------------------------------------------------------------
 
+function startPack(): string | undefined {
+  try {
+    return packFromSearch(location.search);
+  } catch {
+    return undefined;
+  }
+}
+
 // ?playlist=a,b,c on the address is a testing aid; players never see it.
 function startPlaylist(): string[] | undefined {
   try {
@@ -325,7 +333,7 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
       <div class="actions">
         <div class="row">
           <Button label="Wave" onClick={doWave} />
-          {isHost && <Button main label="Start the game" onClick={() => send({ type: 'start', playlist: startPlaylist() })} />}
+          {isHost && <Button main label="Start the game" onClick={() => send({ type: 'start', playlist: startPlaylist(), pack: startPack() })} />}
         </div>
         {!isHost && <Lines text={`Waiting for ${host?.name ?? 'the host'} to start`} />}
         <Button small label="Leave" onClick={onLeave} />

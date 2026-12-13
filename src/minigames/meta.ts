@@ -21,7 +21,10 @@ export interface MinigameMeta {
   minPlayers: number;  // only picked when at least this many players are connected
   howTo?: string;      // second line of the intro card, at most 30 characters
   gesture?: Gesture;   // the gesture the intro card and the ready state demonstrate
-  par?: number;        // the solo target, in score units
+  // The themed set the game belongs to ('sports'); a random party draws from one pack. Games
+  // without one are in the 'classic' pack. See packOf, PACKS and DEFAULT_PACK below.
+  pack?: string;
+  par?: undefined;     // gone: no game has a par (kept so a stray `par:` is a type error)
   parked?: boolean;    // never picked at random; an explicit playlist may name it
   // The word the countdown ends on, on the phones and the stage, in place of GO!: for a game whose
   // play opens with a wait, where GO! would be a lie. Three to six characters, or '' for no word at
@@ -189,6 +192,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   curling: {
     id: 'curling',
+    pack: 'sports',
     title: 'Curling',
     instruction: 'Pull back and let go. Land on the button.',
     icon: '🥌',
@@ -202,6 +206,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   skiing: {
     id: 'skiing',
+    pack: 'sports',
     title: 'Slalom',
     instruction: 'Hold left or right to turn. Go through every gate!',
     icon: '⛷️',
@@ -215,6 +220,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   rugby: {
     id: 'rugby',
+    pack: 'sports',
     title: 'Breakaway',
     instruction: 'Drag to sidestep. Score tries; metres break ties!',
     icon: '🏉',
@@ -228,6 +234,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   football: {
     id: 'football',
+    pack: 'sports',
     title: 'Penalty Kick',
     instruction: 'Swipe the ball past the keeper.',
     icon: '⚽',
@@ -241,6 +248,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   archery: {
     id: 'archery',
+    pack: 'sports',
     title: 'Archery',
     instruction: 'Pull back, aim, let go.',
     icon: '🏹',
@@ -254,6 +262,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   baseball: {
     id: 'baseball',
+    pack: 'sports',
     title: 'Home Run Derby',
     instruction: 'Tap to swing as the ball arrives.',
     icon: '⚾',
@@ -267,6 +276,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   cycling: {
     id: 'cycling',
+    pack: 'sports',
     title: 'Bike Race',
     instruction: 'Hold to pedal. Let go for the corners.',
     icon: '🚴',
@@ -280,6 +290,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   sprint: {
     id: 'sprint',
+    pack: 'sports',
     title: '100 Metres',
     instruction: 'Wait for the gun. Then tap fast!',
     icon: '🏃',
@@ -364,3 +375,10 @@ export const GO_WORD = 'GO!';
 export function goWordOf(game: string): string {
   return MINIGAMES[game]?.goWord ?? GO_WORD;
 }
+
+// Packs: themed sets of games. A random party draws only from one pack (the host's start message may
+// name it; otherwise DEFAULT_PACK). A new pack is just a new `pack` value on its games.
+export const CLASSIC_PACK = 'classic';
+export const DEFAULT_PACK = 'sports';
+export function packOf(game: string): string { return MINIGAMES[game]?.pack ?? CLASSIC_PACK; }
+export function packs(): string[] { return [...new Set(Object.keys(MINIGAMES).map(packOf))]; }

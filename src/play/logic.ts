@@ -15,6 +15,12 @@ export function playlistFromSearch(search: string): string[] | undefined {
   return ids.length > 0 ? ids : undefined;
 }
 
+// The `?pack=name` on the address: the pack a random party draws from. The server checks it.
+export function packFromSearch(search: string): string | undefined {
+  const raw = (new URLSearchParams(search).get('pack') ?? '').trim();
+  return raw.length > 0 ? raw : undefined;
+}
+
 export function cleanName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH);
 }

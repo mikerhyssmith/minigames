@@ -33,6 +33,7 @@ function parseArgs(argv) {
     else if (a === '--start-after') opts.startAfter = Number(argv[++i]);
     else if (a === '--timeout') opts.timeout = Number(argv[++i]);
     else if (a === '--character') opts.character = argv[++i];
+    else if (a === '--pack') opts.pack = argv[++i];
     else if (a === '--playlist') opts.playlist = argv[++i].split(',').map((id) => id.trim()).filter(Boolean);
     else if (['--create', '--host', '--stage', '--stay', '--emote'].includes(a)) opts.flags.add(a.slice(2));
     else fail(`unknown argument ${a}`);
@@ -510,7 +511,7 @@ class Bot extends Conn {
       this.startScheduled = true;
       setTimeout(() => {
         const cur = this.state.players.find((p) => p.id === this.playerId);
-        if (this.state.beat.kind === 'lobby' && cur?.isHost) this.send({ type: 'start', ...(opts.playlist ? { playlist: opts.playlist } : {}) });
+        if (this.state.beat.kind === 'lobby' && cur?.isHost) this.send({ type: 'start', ...(opts.playlist ? { playlist: opts.playlist } : {}), ...(opts.pack ? { pack: opts.pack } : {}) });
         this.startScheduled = false;
       }, opts.startAfter);
     }

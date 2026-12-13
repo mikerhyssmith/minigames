@@ -14,7 +14,7 @@ import {
   STANDINGS_MS,
   revealDurationMs,
 } from '../../src/shared/constants';
-import { GAME_IDS, MINIGAMES } from '../../src/minigames/meta';
+import { DEFAULT_PACK, GAME_IDS, MINIGAMES, packOf } from '../../src/minigames/meta';
 
 let h: Harness;
 beforeEach(() => {
@@ -489,8 +489,8 @@ describe('choosing the playlist', () => {
   });
 
   it('only picks games the connected players are enough for', () => {
-    MINIGAMES.duo = { ...MINIGAMES.masher!, id: 'duo', minPlayers: 2, parked: false };
-    MINIGAMES.crowd = { ...MINIGAMES.masher!, id: 'crowd', minPlayers: 4, parked: false };
+    MINIGAMES.duo = { ...MINIGAMES.masher!, id: 'duo', minPlayers: 2, parked: false, pack: DEFAULT_PACK };
+    MINIGAMES.crowd = { ...MINIGAMES.masher!, id: 'crowd', minPlayers: 4, parked: false, pack: DEFAULT_PACK };
     try {
       const picked = (players: number) => {
         const seen = new Set<string>();
@@ -542,6 +542,25 @@ describe('choosing the playlist', () => {
     const fresh = Math.min(PARTY_LENGTH, unused.length);
     expect(list.filter((id) => unused.includes(id))).toHaveLength(fresh);
     expect(list.filter((id) => used.includes(id))).toHaveLength(PARTY_LENGTH - fresh);
+  });
+
+  it('draws a random party from one pack: the default pack, or the one the host names', () => {
+    MINIGAMES.alpha = { ...MINIGAMES.masher!, id: 'alpha', parked: false, pack: 'other' };
+    MINIGAMES.beta = { ...MINIGAMES.masher!, id: 'beta', parked: false, pack: 'other' };
+    try {
+      for (const r of [0, 0.5, 0.999999]) {
+        freshRoom(3, r);
+        h.send('p0', { type: 'start' });
+        expect(playlist().every((id) => packOf(id) === DEFAULT_PACK)).toBe(true);
+        freshRoom(3, r);
+        h.send('p0', { type: 'start', pack: 'other' });
+        expect(playlist()).toHaveLength(PARTY_LENGTH);
+        expect(playlist().every((id) => id === 'alpha' || id === 'beta')).toBe(true);
+      }
+    } finally {
+      delete MINIGAMES.alpha;
+      delete MINIGAMES.beta;
+    }
   });
 
   it('honours an explicit playlist, including repeats', () => {

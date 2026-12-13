@@ -5,6 +5,7 @@
 //
 //   npm run party:tunnel                              port 8787 (override with PORT=9000)
 //   npm run party:tunnel -- --playlist tiles,beam     the party plays these games, in this order
+//   npm run party:tunnel -- --pack sports             a random party from that pack (default: sports)
 //
 // No Cloudflare account is needed. The address changes on every run.
 // Uses `cloudflared` from PATH if it is installed, otherwise `npx cloudflared`.
@@ -14,7 +15,9 @@ const port = process.env.PORT ?? '8787';
 const local = `http://127.0.0.1:${port}`;
 const playlistAt = process.argv.indexOf('--playlist');
 const playlist = playlistAt > 0 ? (process.argv[playlistAt + 1] ?? '') : '';
-const stageQuery = playlist ? `?playlist=${playlist}` : '';
+const packAt = process.argv.indexOf('--pack');
+const pack = packAt > 0 ? (process.argv[packAt + 1] ?? '') : '';
+const stageQuery = [playlist && `playlist=${playlist}`, pack && `pack=${pack}`].filter(Boolean).join('&').replace(/^(?=.)/, '?');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit' });

@@ -31,12 +31,13 @@ describe('the eight sports games', () => {
       const m = MINIGAMES[id]!;
       expect(m, id).toBeDefined();
       expect(m.id).toBe(id);
+      expect(m.pack, id).toBe('sports');
       expect(m).toMatchObject({ live: 'custom', minPlayers: 1 });
       expect(m.parked === true, id).toBe(!UNPARKED.includes(id));
       expect(m.howTo!.length, id).toBeGreaterThan(0);
       expect(m.howTo!.length, id).toBeLessThanOrEqual(30);
       expect(GESTURES).toContain(m.gesture);
-      expect((m as { par?: number }).par, id).toBeUndefined(); // no par anywhere (owner's call, 2026-12)
+      expect(m.par, id).toBeUndefined(); // no par anywhere (owner's call, 2026-12)
       if (m.goWord) expect(m.goWord, id).toMatch(/^[A-Z!?]{3,6}$/);
     }
   });

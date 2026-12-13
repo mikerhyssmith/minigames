@@ -118,7 +118,10 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   is in at its fix-8 build, by the user's choice, with two known red unit
   tests and no critic pass. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
-  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. `start` can carry a `playlist`
+  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. A random party draws from one pack
+  (`pack` in the meta, `DEFAULT_PACK` = `sports`; `start` may carry `pack`, the
+  phone sends it from `?pack=name`, the tunnel and bots from `--pack name`).
+  `start` can carry a `playlist`
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
 - Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.
@@ -143,6 +146,29 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   `__mazeDebug`, `__vaultDebug`, `__fuse`, `__crossfire[playerId]`, `__power`;
   on the stage `__stageView`, `__fuseStage`, `__powerStage`). A new game, or a change to a game's rules,
   score text or debug object, means updating both scripts and `scripts/bots.mjs`.
+
+## Building another pack alongside this one
+
+A pack is a themed set of games: the same `pack` value on each game's meta
+entry. To build one without colliding with other work:
+
+- Work on your own branch from `main`. Own only your new games' folders
+  (`src/minigames/<id>/`), their tests (`test/minigames/<id>.test.ts`) and
+  their scripted players (`scripts/e2e-players/<id>.mjs`,
+  `scripts/bot-players/<id>.mjs`).
+- Append, never reorder, in the three shared lists: `MINIGAMES` in
+  `src/minigames/meta.ts` (with `pack: '<name>'`, and `parked: true` until the
+  owner has played the game), the loaders in `src/minigames/index.ts`, and
+  `src/minigames/stage-views.ts`.
+- Do not edit another pack's games, `test/minigames/sports-meta.test.ts`, or
+  the shared kit and pixel library (`src/minigames/kit`, `src/minigames/pixel`)
+  without agreeing it first: those are the only places two teams can collide.
+  New characters or hand gestures are such a change.
+- Play the pack with `npm run party:tunnel -- --pack <name>` (unparked games
+  only) or name games with `--playlist`.
+- The owner's standing notes on games: one input and one idea per game; almost
+  no text on the phone during play; no par; the intro card is the title, one
+  instruction and the hand; rivals visible in the game; no waiting.
 
 ## Not yet verified
 

@@ -15,7 +15,7 @@ import {
   revealDurationMs,
 } from '../shared/constants';
 import { GameRelay, itemsFor, type RelayEntry } from '../shared/gamerelay';
-import { MINIGAMES } from '../minigames/meta';
+import { DEFAULT_PACK, MINIGAMES, packOf, packs } from '../minigames/meta';
 import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
 
 export interface DirectorDeps {
@@ -202,7 +202,7 @@ export class Director {
     const player = this.playerById(conn.playerId)!;
     switch (msg.type) {
       case 'start':
-        if (this.beat.kind === 'lobby' && this.isHost(player) && player.connId === connId) this.startParty(msg.playlist);
+        if (this.beat.kind === 'lobby' && this.isHost(player) && player.connId === connId) this.startParty(msg.playlist, msg.pack);
         break;
       case 'character':
         this.handleCharacter(player, msg.character);
@@ -344,13 +344,15 @@ export class Director {
 
   // ---- show flow ---------------------------------------------------------
 
-  private startParty(playlist?: string[]): void {
+  private startParty(playlist?: string[], pack?: string): void {
     if (!this.players.some((p) => p.connId)) return;
+    const list = playlist ?? this.pickPlaylist(pack);
+    if (list.length === 0) return; // nothing these players can play
     for (const p of this.players) {
       p.score = 0;
       this.clearRemoveTimer(p); // nobody is removed once the show has started
     }
-    this.playlist = playlist ?? this.pickPlaylist();
+    this.playlist = list;
     this.winnersByRound = [];
     this.lastStandings = [];
     this.startIntro(0);
@@ -487,9 +489,14 @@ export class Director {
   // deps.random(). Games from the previous party come last, so they are used
   // only when the rest of the pool is too small; repeats within a party only
   // when the whole pool is.
-  private pickPlaylist(): string[] {
+  // Only games of one pack are drawn (the one asked for, else DEFAULT_PACK); if that pack has
+  // nothing these players can play, every unparked game is eligible.
+  private pickPlaylist(pack: string = DEFAULT_PACK): string[] {
     const connected = this.players.filter((p) => p.connId).length;
-    const eligible = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected && !g.parked).map((g) => g.id);
+    const playable = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected && !g.parked).map((g) => g.id);
+    const inPack = playable.filter((id) => packOf(id) === pack);
+    const eligible = inPack.length > 0 ? inPack : playable;
+    if (eligible.length === 0) return [];
     const fresh = eligible.filter((id) => !this.previousPlaylist.includes(id));
     const stale = eligible.filter((id) => this.previousPlaylist.includes(id));
     const picked: string[] = [];
@@ -673,8 +680,12 @@ function parseMessage(raw: string): ClientMessage {
       if (isNum(m.t0)) return { type: 'sync', t0: m.t0 };
       throw new BadMessage('Bad sync.');
     case 'start':
-      if (m.playlist === undefined) return { type: 'start' };
-      return { type: 'start', playlist: parsePlaylist(m.playlist) };
+      if (m.pack !== undefined && (typeof m.pack !== 'string' || !packs().includes(m.pack))) throw new BadMessage('Unknown pack.');
+      return {
+        type: 'start',
+        ...(m.playlist !== undefined ? { playlist: parsePlaylist(m.playlist) } : {}),
+        ...(m.pack !== undefined ? { pack: m.pack as string } : {}),
+      };
     case 'character':
       if (typeof m.character === 'string') return { type: 'character', character: m.character };
       throw new BadMessage('Bad character.');

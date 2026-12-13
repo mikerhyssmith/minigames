@@ -11,7 +11,9 @@ export const easeOutCubic = (t: number): number => 1 - Math.pow(1 - clamp01(t), 
 // (a testing aid) is passed on, so the host's phone asks for those games.
 export function joinUrl(origin: string, code: string, stageSearch = ''): string {
   const playlist = new URLSearchParams(stageSearch).get('playlist');
-  const extra = playlist ? `&playlist=${playlist.split(',').map(encodeURIComponent).join(',')}` : '';
+  const pack = new URLSearchParams(stageSearch).get('pack');
+  const extra = (playlist ? `&playlist=${playlist.split(',').map(encodeURIComponent).join(',')}` : '')
+    + (pack ? `&pack=${encodeURIComponent(pack)}` : '');
   return `${origin}/?room=${encodeURIComponent(code)}${extra}`;
 }
 
