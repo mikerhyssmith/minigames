@@ -270,17 +270,16 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   cycling: {
     id: 'cycling',
-    title: 'Keirin',
-    instruction: 'Hold when the pacer speeds up. At the bell, sprint on GO!',
+    title: 'Bike Race',
+    instruction: 'Hold to pedal. Let go for the corners.',
     icon: '🚴',
-    durationMs: 44000,
+    durationMs: 40000,
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Save your legs for the bell.',
+    howTo: 'Slow down for the red bends.',
     gesture: 'hold-modulate',
-    par: 38700,
-    scoreRange: [25000, 53600], // 480 m at the 19 m/s top speed; DNF 44000 + 20 * 480
+    scoreRange: [18000, 59001], // three laps at best about 18 s; a rider short of the line scores 44001 plus 5000 per lap to go
   },
   sprint: {
     id: 'sprint',

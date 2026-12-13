@@ -1,15 +1,13 @@
 // cycling: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
-// (Fix 6: its 'p' carries the pressed flag, 8, so the stage shows a time for it before the bell.)
-// A bot rides a race of 480 m: two laps in the pacer's wake, the bell, then a sprint to the line at its planned time.
-// It says where it is while it rides (['g', 0, decimetres, pose code], volatile) and, at the line or at time-up,
-// the result the phones fold into their board (['f', ms], the same message src/minigames/cycling/logic.ts builds).
-// Self-contained: the few constants below mirror logic.ts (RACE_M, BELL_M, DURATION_MS, LIMIT_MS, the bell time of about 26.4 s).
+// A bot rides three laps in its planned time. It says where it is while it rides (['g', 0, thousandths of a lap, pose
+// code], volatile, as the phones do: 3000 is the line) and at the line, or at time-up short of it, the result the phones
+// fold into their board (['f', score], the same message src/minigames/cycling/logic.ts builds). Self-contained: the
+// constants below mirror logic.ts (LAPS, the did-not-finish score of 44 001 plus 5000 per lap to go, the 1.2 s crash).
 
-const RACE_M = 480;
-const BELL_M = 320;
-const DURATION_MS = 44000;
-const LIMIT_MS = 44000; // the race clock stops with the round (logic.ts LIMIT_MS): a rider short of the line sends the did-not-finish score then
-const BELL_MS = 26400;
+const LAPS = 3;
+const DNF_BASE = 44001;
+const DNF_PER_LAP = 5000;
+const CRASH_MS = 1200;
 
 // A small seeded generator so the plan and the sender agree without sharing state.
 function lcg(seed) {
@@ -18,44 +16,31 @@ function lcg(seed) {
 }
 
 export function plan(durationMs, { rand, randInt }) {
-  // fix 8: everybody finishes (a rider in the pacer's wake cannot be dropped); a good ride is 35.6 to 37.8 s, a weaker one to 42 s
-  const strong = rand() < 0.55;
-  const score = strong ? randInt(35600, 37800) : randInt(37800, 42000);
-  return { at: score, score, progress: 1 };
+  const r = rand();
+  if (r < 0.1) {
+    // a crashy ride: short of the line at time-up
+    const laps = 2 + rand() * 0.8;
+    return { at: durationMs + randInt(0, 60), score: DNF_BASE + Math.round((LAPS - laps) * DNF_PER_LAP), progress: laps / LAPS, laps };
+  }
+  const strong = r < 0.45;
+  const ms = strong ? randInt(24000, 29000) : randInt(29000, 37500);
+  return { at: ms, score: ms, progress: 1, laps: LAPS };
 }
 
 export function sender({ plan: p, seed }) {
   const rand = lcg(seed);
-  const jitter = (rand() - 0.5) * 1200;
-  const bell = BELL_MS + jitter;
-  const lag = rand() * 10;
-  const dnf = p.score > DURATION_MS;
-  const end = dnf ? RACE_M - (p.score - DURATION_MS) / 20 : RACE_M;
-  const finishAt = dnf ? LIMIT_MS : p.score;
-  const dist = (t) => {
-    if (t <= 0) return 0;
-    if (t >= finishAt) return end;
-    if (t < bell) {
-      // the bunch rides in the pacer's wake: its ramp from 9 to 12.5 m/s over 9 s, then a steady pace to the bell, each
-      // bot a few metres back (0 to 10 m, closing up towards the bell)
-      const ramp = t < 9000 ? 9 * (t / 1000) + (3.5 / 18) * (t / 1000) ** 2 : 97.4 + ((BELL_M - 97.4) * (t - 9000)) / (bell - 9000);
-      return Math.max(0, ramp - lag * (1 - t / bell));
-    }
-    const u = (t - bell) / (finishAt - bell);
-    return BELL_M + (end - BELL_M) * (0.7 * u + 0.3 * u * u);
-  };
-  const pose = (t) => (t < bell ? 0 : dnf && t > bell + 6500 ? 3 : 1);
+  const dnf = p.score >= DNF_BASE;
+  // a few crashes on the way: a pause of 1.2 s each, spread over the ride
+  const crashes = dnf ? 2 : p.score > 31000 ? 1 + Math.floor(rand() * 2) : 0;
+  const at = Array.from({ length: crashes }, () => 0.15 + rand() * 0.7).sort((x, y) => x - y);
+  const total = dnf ? 40000 : p.at;
+  const laps = (t) => (t <= 0 ? 0 : t >= total ? p.laps : (p.laps * t) / total);
   let sentResult = false;
-  let lastP = -1;
   return {
     tick(elapsed, say) {
       if (sentResult || elapsed < 0) return;
-      say(['g', 0, Math.round(dist(elapsed) * 10), pose(elapsed)], true);
-      // every 2 s the same 'p' message a phone sends, with the bot's planned finish as its projection (0 if it will not finish)
-      if (Math.floor(elapsed / 2000) !== lastP) {
-        lastP = Math.floor(elapsed / 2000);
-        say(['p', Math.round(elapsed), Math.round(dist(elapsed) * 10), 120, 80, (elapsed < bell ? 0 : 2) | 8, dnf ? 0 : Math.round(p.score / 100)]);
-      }
+      const crashed = at.some((a) => Math.abs(elapsed / total - a) < CRASH_MS / total / 2) ? 1 : 0;
+      say(['g', 0, Math.round(laps(elapsed) * 1000), crashed], true);
     },
     finish(say) {
       if (sentResult) return;
@@ -63,7 +48,7 @@ export function sender({ plan: p, seed }) {
       say(['f', Math.round(p.score)]);
     },
     result() {
-      return { score: Math.round(p.score), progress: dnf ? end / RACE_M : 1 };
+      return { score: Math.round(p.score), progress: p.progress };
     },
   };
 }
