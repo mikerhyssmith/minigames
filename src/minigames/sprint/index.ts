@@ -4,9 +4,9 @@
 
 import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
-import { cycleMs, drawPhone, screenX, type Fig } from './draw';
+import { drawPhone, screenX, type Fig } from './draw';
 import {
-  CHECK_EVERY_MS, END_HOLD_MS, POSE, POSE_ANIM, TRACK_M, pxPerM, boardEntry, checkMessage, createState, finishMessage, press, restoreFrom,
+  CHECK_EVERY_MS, END_HOLD_MS, POSE, POSE_ANIM, TRACK_M, gearOfCode, packPose, poseOf, pxPerM, turn, type Turner, boardEntry, checkMessage, createState, finishMessage, press, restoreFrom,
   resultSpec, runnerView, score, step, type SprintEvent,
 } from './logic';
 
@@ -38,10 +38,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             kit.send(finishMessage(e.ms));
             kit.progress(1);
           }
-          // One buzz at the line; none per stride.
+          // A tick for each gear reached, one buzz at the line; none per stride.
           if (e.kind === 'stride') continue;
           try {
-            navigator.vibrate?.(40);
+            navigator.vibrate?.(e.kind === 'gear' ? 8 + 6 * e.gear : 40); // a short tick for each gear reached
           } catch {
             // not supported
           }
@@ -67,7 +67,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         if (t <= 0) return { d: 0, code: POSE.set };
         const g = kit.ghosts.poses().find((p) => p.player.id === id);
         if (g) {
-          const r = { d: g.y / 10, code: g.s !== undefined && POSE_ANIM[g.s] ? g.s : POSE.run };
+          const r = { d: g.y / 10, code: g.s !== undefined && POSE_ANIM[poseOf(g.s)] ? g.s : POSE.run };
           seen.set(id, r);
           return r;
         }
@@ -82,10 +82,16 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: e.score, text: e.text, ...(e.tentative ? { tentative: true } : {}) };
         });
 
+      const turners = new Map<string, Turner>();
       const figs = (t: number, myD: number): Fig[] => {
         const all = rivalPlayers.map((player, i) => {
           const r = rivalState(player.id, t);
-          return { player, lane: 1 + i, d: r.d, pose: r.code as Fig['pose'], animT: r.code === POSE.run ? cycleMs(r.d) : t, near: Math.abs(r.d - myD) };
+          const pose = poseOf(r.code);
+          const gear = gearOfCode(r.code);
+          let tn = turners.get(player.id);
+          if (!tn) turners.set(player.id, (tn = { at: r.d, cyc: 0 }));
+          const run = turn(tn, r.d, gear);
+          return { player, lane: 1 + i, d: r.d, pose: pose as Fig['pose'], gear, animT: pose === POSE.run ? run : t, near: Math.abs(r.d - myD) };
         });
         const near = new Set(
           all.filter((f) => { const x = screenX(f.d, myD, pxPerM(s.v)); return x >= 6 && x <= 174; }).sort((a, b) => a.near - b.near).slice(0, FIGURES_SHOWN).map((f) => f.player.id),
@@ -101,7 +107,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           handle(step(s));
           const v = runnerView(s);
           // Your place to the others, as often as the kit lets it: distance in decimetres, and the pose that is true now.
-          kit.ghosts.publish(lane, Math.round(v.dist * 10), v.pose);
+          kit.ghosts.publish(lane, Math.round(v.dist * 10), packPose(v.pose, v.gear));
           kit.progress(Math.min(1, s.dist / TRACK_M));
           // once a second while running: where you are, for a reload to pick up
           const sec = Math.floor(s.t / CHECK_EVERY_MS);

@@ -2,7 +2,8 @@
 // dithered ghosts in the lanes behind), the rival strip and one readout. Whole art pixels from the pixel kit's palette
 // (docs/art.md); a function of the state and the game clock. There is no word on the playfield: the countdown's GO!
 // is the start, and the race is felt in the scenery: ground marks and 10 m boards that rush past, a crowd and
-// hoardings with parallax, speed lines and dust that grow with speed, and a camera that pushes in as you speed up.
+// hoardings with parallax, speed lines and dust that grow with speed, and a camera that pushes in as you speed up; the speed comes in five gears (logic.ts) with a longer stride and a deeper
+// lean each, more lines and bigger dust, a flash of lines when a gear is reached and a streak behind you at the top.
 //
 // Layout (px, 180 x 320): the strip and the time on top (0 to 30); the stands (30 to 80); the track (80 to 262), your
 // runner at x = 54 (the left third), 6 to 7.5 px per metre by speed, the camera following you; the foreground apron
@@ -12,7 +13,7 @@ import type { MinigamePlayer } from '../types';
 import { PAL, PX_H, PX_W, drawCharacter, drawGestureHint, rect, shadow, teamRamp, text, textWidth } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import { sprintRun } from './run';
-import { CYCLE_M, CYCLE_MS, FINISH_FLASH_MS, POSE_ANIM, TRACK_M, gapText, pxPerM, type PoseCode, type RunnerView, type SprintState } from './logic';
+import { FINISH_FLASH_MS, GEARS, GEAR_FLASH_MS, POSE_ANIM, TRACK_M, gapText, pxPerM, type PoseCode, type RunnerView, type SprintState } from './logic';
 
 type C = CanvasRenderingContext2D;
 
@@ -29,9 +30,6 @@ export const screenX = (d: number, myD: number, ppm: number): number => Math.rou
 export const secs = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(2);
 const wrap = (v: number, n: number): number => ((v % n) + n) % n;
 
-// A runner's legs turn with the ground: a rival's cycle count from the metres they have covered.
-export const cycleMs = (d: number): number => (d / CYCLE_M) * CYCLE_MS;
-
 export const runAnim = sprintRun;
 
 // The lanes behind yours share the whole track; your lane stays full size.
@@ -46,6 +44,7 @@ export interface Fig {
   d: number;         // metres
   pose: PoseCode;
   animT: number;
+  gear: number;      // 0 to 4, from their pose code
   figure: boolean;   // drawn as a dithered runner (the nearest six), else as a marker
 }
 
@@ -162,18 +161,21 @@ function drawDust(c: C, s: SprintState, myD: number, ppm: number): void {
     const age = s.t - r.t;
     if (age < 0 || age > 360) continue;
     const k = Math.floor(age / 80);
-    const big = r.v > 6 ? 1 : 0;
+    const big = r.v > 9 ? 3 : r.v > 6.5 ? 2 : r.v > 4 ? 1 : 0; // a harder-running foot kicks up a bigger puff
     const x = screenX(r.d, myD, ppm) - 4;
     rect(c, x - k, FEET_Y - 1 - k, 3 + big - (k >> 1), 3 + big - (k >> 1), PAL.snow);
-    rect(c, x - 2 - k * 2, FEET_Y - k * 2, 2, 2, PAL.slate);
-    if (k < 3) rect(c, x + 1, FEET_Y - 3 - k * 2, 2 + big, 2, PAL.snow);
+    rect(c, x - 2 - k * 2, FEET_Y - k * 2, 2 + (big >> 1), 2 + (big >> 1), PAL.slate);
+    if (k < 3) rect(c, x + 1, FEET_Y - 3 - k * 2 - (big >> 1), 2 + big, 2 + (big >> 1), PAL.snow);
+    if (big >= 2 && k < 2) rect(c, x - 5 - k * 3, FEET_Y - 2 - k, 2, 2, PAL.snow);
   }
 }
 
-// Speed lines over the track: more of them and longer the faster, streaming back faster than the ground.
-function drawStreaks(c: C, v: number, myD: number, ppm: number): void {
-  if (v < 2.5) return;
-  const n = Math.min(18, Math.round(v * 1.9));
+// Speed lines over the track: none in the first gear, then more of them and longer with every gear, streaming back
+// faster than the ground.
+const STREAKS = [0, 3, 7, 12, 18] as const;
+function drawStreaks(c: C, v: number, gear: number, myD: number, ppm: number): void {
+  const n = STREAKS[gear]!;
+  if (n === 0) return;
   const len = Math.round(6 + v * 3);
   const span = BOTTOM - TRACK_TOP - 14;
   for (let i = 0; i < n; i++) {
@@ -181,6 +183,25 @@ function drawStreaks(c: C, v: number, myD: number, ppm: number): void {
     const y = TRACK_TOP + 6 + ((i * 37) % span);
     rect(c, x, y, len, 1, i % 2 === 0 ? PAL.white : PAL.lavender);
   }
+}
+
+// The streak behind you at the top gear: seven bands in your colour, long and ragged, flickering with the clock.
+function drawTrail(c: C, colour: string, t: number): void {
+  const ramp = teamRamp(colour);
+  const flick = Math.floor(t / 50) % 3;
+  const bands: [number, number, string][] = [[FEET_Y - 26, 44, ramp.light], [FEET_Y - 22, 70, PAL.white], [FEET_Y - 18, 96, ramp.light], [FEET_Y - 14, 120, PAL.white], [FEET_Y - 10, 96, ramp.light], [FEET_Y - 6, 70, PAL.white], [FEET_Y - 2, 44, ramp.light]];
+  bands.forEach(([y, len, col], i) => {
+    const l = len - ((i + flick) % 3) * 6;
+    for (let x = 0; x < l; x += 2) if ((x / 2 + i + flick) % 5 !== 0 || x < l / 2) rect(c, ME_X - 8 - x - 2, y, 2, 3, x > l * 0.65 ? PAL.white : col);
+  });
+}
+
+// A gear reached: three white lines flash through the track at your height, shortening away over GEAR_FLASH_MS.
+function drawGearFlash(c: C, s: SprintState): void {
+  const age = s.t - s.gearAt;
+  if (age < 0 || age >= GEAR_FLASH_MS || s.gear === 0) return;
+  const k = Math.floor((age / GEAR_FLASH_MS) * 4);
+  for (let i = 0; i < 3; i++) rect(c, 0, FEET_Y - 10 - i * 12, PX_W - k * 36, 1, PAL.white);
 }
 
 export interface PhoneView {
@@ -220,15 +241,17 @@ export function drawPhone(c: C, v: PhoneView): void {
       continue;
     }
     shadow(c, x, feet + 1, 8);
-    const anim = f.pose === 3 ? runAnim(1) : POSE_ANIM[f.pose] ?? 'idle';
+    const anim = f.pose === 3 ? runAnim(f.gear) : POSE_ANIM[f.pose] ?? 'idle';
     drawCharacter(c, x, feet, { character: f.player.character as never, colour: f.player.colour, anim, t: f.animT, view: 'side', size: 'far', ghost: true });
   }
   if (!ready) {
-    drawStreaks(c, s.v, myD, ppm);
+    drawStreaks(c, s.v, s.gear, myD, ppm);
     drawDust(c, s, myD, ppm);
+    drawGearFlash(c, s);
+    if (s.gear === GEARS - 1 && s.timeMs === null) drawTrail(c, v.me.colour, s.t);
   }
   shadow(c, ME_X, FEET_Y + 1, 14);
-  const mine = ready ? 'sprintSet' : v.mePose.pose === 3 ? runAnim(v.mePose.lean) : POSE_ANIM[v.mePose.pose] ?? 'idle';
+  const mine = ready ? 'sprintSet' : v.mePose.pose === 3 ? runAnim(v.mePose.gear) : POSE_ANIM[v.mePose.pose] ?? 'idle';
   drawCharacter(c, ME_X, FEET_Y, { character: v.me.character as never, colour: v.me.colour, anim: mine, t: ready ? 0 : v.mePose.animT, view: 'side' });
 
   if (v.hint) drawGestureHint(c, 'tap-rhythm', 90, 282, v.clock, undefined, 1);

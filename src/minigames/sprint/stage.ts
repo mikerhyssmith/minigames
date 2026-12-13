@@ -7,8 +7,8 @@ import type { MinigamePlayer, StageContext, StageViewInstance } from '../types';
 import { GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { PAL, drawCharacter, drawHead, panel, rect, shadow, teamRamp, text } from '../pixel';
 import { isCharacterId } from '../../shared/characters';
-import { DURATION_MS, POSE, POSE_ANIM, TRACK_M, boardEntry, resultSpec, type PoseCode } from './logic';
-import { cycleMs, runAnim } from './draw';
+import { DURATION_MS, GEARS, POSE, POSE_ANIM, TRACK_M, boardEntry, gearOfCode, poseOf, resultSpec, turn, type PoseCode, type Turner } from './logic';
+import { runAnim } from './draw';
 
 declare global {
   interface Window {
@@ -31,7 +31,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const book = new ResultBook(ctx.players, resultSpec);
   const ghosts = new GhostBook();
   const seen = new Map<string, { code: PoseCode; d: number }>();
-  const speed = new Map<string, { t: number; d: number; v: number }>(); // a runner's speed from their places, for the lean and the lines
+  const turners = new Map<string, Turner>();
 
   ctx.onMessage((m) => {
     const d = m.data;
@@ -44,7 +44,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const runner = (p: MinigamePlayer, t: number): { d: number; code: PoseCode } => {
     if (t <= 0) return { d: 0, code: POSE.set };
     const g = ghosts.pose(p.id, t);
-    const r = g ? { d: g.x / 10, code: (g.s !== undefined && POSE_ANIM[g.s] ? g.s : POSE.run) as PoseCode } : seen.get(p.id) ?? { d: 0, code: POSE.set as PoseCode };
+    const r = g ? { d: g.x / 10, code: (g.s !== undefined && POSE_ANIM[poseOf(g.s)] ? g.s : POSE.run) as PoseCode } : seen.get(p.id) ?? { d: 0, code: POSE.set as PoseCode };
     seen.set(p.id, r);
     return r;
   };
@@ -95,22 +95,21 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     ctx.players.forEach((p, i) => {
       const r = runner(p, t);
       const x = xOf(Math.min(r.d, TRACK_M + 12));
-      // speed from their places: the last second's worth, smoothed
-      const prev = speed.get(p.id);
-      let v = prev?.v ?? 0;
-      if (!prev || t - prev.t >= 120) {
-        if (prev && t > prev.t) v = v * 0.5 + 0.5 * Math.max(0, (r.d - prev.d) / ((t - prev.t) / 1000));
-        speed.set(p.id, { t, d: r.d, v });
+      // the gear comes with the pose code: the stride, the lean and the lines follow it
+      const pose = poseOf(r.code);
+      const gear = gearOfCode(r.code);
+      let tn = turners.get(p.id);
+      if (!tn) turners.set(p.id, (tn = { at: r.d, cyc: 0 }));
+      const run = turn(tn, r.d, gear);
+      if (pose === POSE.run && gear > 0) {
+        const n = gear + 1;
+        const len = 4 + gear * 4;
+        for (let k = 0; k < n; k++) rect(c, x - 8 - len - ((k * 7 + Math.floor(t / 40) * 3) % 9), feetOf(i) - 4 - k * 3, len, 1, k % 2 ? PAL.lavender : PAL.white);
+        if (gear === GEARS - 1) rect(c, x - 10 - 18, feetOf(i) - 7, 18, 2, teamRamp(p.colour).mid);
       }
-      if (r.code === POSE.run && v > 3) {
-        const n = Math.min(4, Math.floor(v / 2.5));
-        const len = Math.round(3 + v * 1.2);
-        for (let k = 0; k < n; k++) rect(c, x - 8 - len - ((k * 7 + Math.floor(t / 40) * 3) % 9), feetOf(i) - 4 - k * 4, len, 1, k % 2 ? PAL.lavender : PAL.white);
-      }
-      const lean = v >= 8 ? 2 : v >= 4.5 ? 1 : 0;
-      const anim = r.code === POSE.run ? runAnim(lean) : POSE_ANIM[r.code] ?? 'idle';
+      const anim = pose === POSE.run ? runAnim(gear) : POSE_ANIM[pose] ?? 'idle';
       shadow(c, x, feetOf(i) + 1, big ? 14 : 8);
-      drawCharacter(c, x, feetOf(i), { character: p.character as never, colour: p.colour, anim, t: r.code === POSE.run ? cycleMs(r.d) : t, view: 'side', size: big ? 'normal' : 'far' });
+      drawCharacter(c, x, feetOf(i), { character: p.character as never, colour: p.colour, anim, t: pose === POSE.run ? run : t, view: 'side', size: big ? 'normal' : 'far' });
     });
   }
 

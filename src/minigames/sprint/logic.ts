@@ -1,18 +1,26 @@
 // 100 Metres rules: pure, seeded, no DOM and no kit. One race. The platform's 3-2-1 countdown ends on GO!, and that
 // instant is game time 0: the race clock starts there and the first tap at or after it is the first stride (the kit
 // delivers no input before go). EVERY tap is a stride, whichever finger and wherever on the screen, however close to
-// the last one: each adds KICK to the speed, the speed decays between taps, and the speed is capped at TOP_SPEED, so
-// very fast tapping just holds top speed. The score is the time from GO to the line, in ms; a runner who has not
-// finished when the round ends scores worse than any finisher, by distance.
+// the last one. The score is the time from GO to the line, in ms; a runner who has not finished when the round ends
+// scores worse than any finisher, by distance.
 //
-// Speed is exact between events: v decays as e^(-t/TAU), so the distance covered is v * TAU * (1 - e^(-dt/TAU)) and the
-// moment the line is crossed is solved, not sampled: a press is judged at its own time, whichever frame saw it.
-// Finish times with a steady tapper (about 0.15 s to react): 5 taps a second 14.8 s, 7 a second 10.9 s, 10 a second
-// 10.2 s, mashing 9.4 s.
+// Momentum is the heart of it. A tap adds to the speed (KICK, a little more when you are slow, none above TOP_SPEED),
+// and drag takes speed away all the time: DRAG_LIN * v + DRAG_SQ * v^2 per second, so the faster you go the more taps
+// it takes just to hold it. A steady tapper therefore winds up over most of the race (8 taps a second: about 4.6 m/s
+// after 1 s, 9 after 3 s, 10.5 at 60 m), settles where the tap rate balances the drag (4 a second about 7 m/s, 10 a
+// second 11.7, only mashing gets near TOP_SPEED) and bleeds speed steadily, not at once, when the taps stop.
+// Between taps the speed is exact (closed form), so the moment the line is crossed is solved, not sampled.
+// Finish times for a steady tapper (0.15 s to react): 4 taps a second 15.7 s, 6 a second 12.5 s, 8 a second 10.8 s,
+// 10 a second 9.8 s, mashing 8.2 s.
+//
+// GEARS: the speed is shown in five stages (0 to 4: GEAR_UP). Each has its own stride and lean (run.ts), the camera
+// pushes in, the lines and dust grow, and reaching a stage buzzes. A stage is held with a little hysteresis, so a
+// stage is dropped only once the speed is clearly below it. The gear travels with the ghost's pose code
+// (pose + 8 * gear) so the rivals show the same wind-up.
 //
 // The legs turn by distance, never by time: `cyc` counts run cycles (two steps) and grows by the ground covered in
-// screen pixels over the pixels one run cycle takes (CYCLE_PX, run.ts), so a foot on the ground stays put on
-// the ground at any speed.
+// screen pixels over the pixels one run cycle takes in the current gear (CYCLE_PX), so a foot on the ground stays put
+// on the ground at any speed.
 
 import type { GameMessage } from '../types';
 import type { AnimName } from '../pixel/rig/types';
@@ -22,15 +30,22 @@ export const STEP_MS = 1000 / 60;      // the kit's fixed step (the test checks)
 export const DURATION_MS = 20000;
 export const TRACK_M = 100;
 export const OVERRUN_M = 12;            // the track goes on past the line, for the slowing down
-export const TAU_MS = 900;              // speed decays by e every 0.9 s without taps
-export const KICK = 1.6;                // m/s added by one stride
-export const TOP_SPEED = 10.6;          // m/s: the cap, so mashing only holds top speed
+export const KICK = 0.42;               // m/s added by one stride at the top, ...
+export const KICK_BOOST = 1;            // ... and up to twice that from a standstill: KICK * (1 + KICK_BOOST * (1 - v / TOP_SPEED))
+export const DRAG_LIN = 0.26;           // 1/s: speed lost per second is DRAG_LIN * v + DRAG_SQ * v * v
+export const DRAG_SQ = 0.0095;          // 1/m
+export const TOP_SPEED = 12.5;          // m/s: the cap, so mashing only holds top speed
+export const GEAR_UP = [2.6, 5.2, 7.8, 10.2] as const; // m/s that enters gears 1 to 4
+export const GEAR_DOWN_MARGIN = 0.6;    // m/s below its entry a gear is held before it is dropped
+export const GEARS = GEAR_UP.length + 1;
 export const DIP_MS = 450;              // the lunge at the line
 export const FINISH_FLASH_MS = 300;     // the white flash at the line
-export const CYCLE_PX = 24;             // screen px the ground moves under one run cycle (two steps): run.ts plants the foot for 45% of it
+export const CYCLE_PX = [18, 21, 24, 28, 32] as const; // screen px the ground moves under one run cycle (two steps), by gear: the stride grows. run.ts plants the foot for 45% of it
+export const LEAN_PX = [0, 1, 2, 3, 4] as const;       // forward lean in art px, by gear
 export const PX_PER_M_SLOW = 6;         // the camera's scale at a standstill ...
-export const PX_PER_M_FAST = 7.5;       // ... and at top speed: the push-in
-export const CYCLE_M = CYCLE_PX / ((PX_PER_M_SLOW + PX_PER_M_FAST) / 2); // metres per run cycle at the mid scale: for runners whose scale is not ours (rivals, the stage)
+export const PX_PER_M_FAST = 8;         // ... and at top speed: the push-in
+export const PX_PER_M_MID = (PX_PER_M_SLOW + PX_PER_M_FAST) / 2; // for runners whose scale is not ours (rivals, the stage)
+export const GEAR_FLASH_MS = 220;       // the lines that mark a gear reached stay this long
 export const RECENT = 8;                // strides remembered for the dust puffs
 export const END_HOLD_MS = 1500;        // a finished runner waits this long before handing in the time
 
@@ -43,6 +58,30 @@ export const pxPerM = (v: number): number => PX_PER_M_SLOW + (PX_PER_M_FAST - PX
 export const POSE = { set: 1, start: 2, run: 3, dip: 4, idle: 6, cheer: 7 } as const;
 export type PoseCode = (typeof POSE)[keyof typeof POSE];
 export const POSE_ANIM: Record<number, AnimName> = { 1: 'sprintSet', 2: 'sprintStart', 3: 'run', 4: 'dip', 6: 'idle', 7: 'cheer' };
+// What a ghost sends as its pose: the pose code and the gear (0 to 4) above it.
+export const packPose = (pose: number, gear: number): number => pose + 8 * Math.max(0, Math.min(GEARS - 1, Math.round(gear)));
+export const poseOf = (code: number): number => code & 7;
+export const gearOfCode = (code: number): number => Math.min(GEARS - 1, code >> 3);
+
+// The gear for a speed, given the one held now: up as soon as the speed reaches a stage, down only below it by the margin.
+export function gearFor(v: number, held: number): number {
+  let g = held;
+  while (g < GEARS - 1 && v >= GEAR_UP[g]!) g++;
+  while (g > 0 && v < GEAR_UP[g - 1]! - GEAR_DOWN_MARGIN) g--;
+  return g;
+}
+
+// The legs of someone seen from afar (a rival, the stage): their cycle count follows the metres covered, at the
+// stride of the gear they are in. `at` is the last distance counted.
+export interface Turner {
+  at: number;
+  cyc: number;
+}
+export function turn(r: Turner, d: number, gear: number): number {
+  if (d > r.at) r.cyc += ((d - r.at) * PX_PER_M_MID) / CYCLE_PX[Math.max(0, Math.min(GEARS - 1, gear))]!;
+  r.at = d;
+  return r.cyc * CYCLE_MS;
+}
 export const CYCLE_MS = 480;             // the ms of animation time one run cycle takes (run.ts: eight frames of 60 ms)
 
 // ---------------------------------------------------------------- the state
@@ -52,6 +91,8 @@ export interface SprintState {
   steps: number;
   dist: number;                 // metres (past the line too)
   v: number;                    // m/s
+  gear: number;                 // 0 to 4, from the speed (gearFor)
+  gearAt: number;               // game time the gear was last raised (the lines that mark it)
   cyc: number;                  // run cycles turned: grows with the ground covered, so the feet never skate
   taps: number;                 // strides counted
   recent: { t: number; d: number; v: number }[]; // the last foot-falls (game time, metres, speed), for the dust
@@ -60,10 +101,10 @@ export interface SprintState {
   cp: { t: number; dist: number; v: number } | null; // a checkpoint heard after a reload, applied as the clock passes it
 }
 
-export type SprintEvent = { kind: 'stride' } | { kind: 'finish'; ms: number };
+export type SprintEvent = { kind: 'stride' } | { kind: 'gear'; gear: number } | { kind: 'finish'; ms: number };
 
 export function createState(seed: number): SprintState {
-  return { seed, t: 0, steps: 0, dist: 0, v: 0, cyc: 0, taps: 0, recent: [], timeMs: null, finishAt: null, cp: null };
+  return { seed, t: 0, steps: 0, dist: 0, v: 0, gear: 0, gearAt: -1e9, cyc: 0, taps: 0, recent: [], timeMs: null, finishAt: null, cp: null };
 }
 
 function advanceTo(s: SprintState, to: number, out: SprintEvent[]): void {
@@ -73,25 +114,31 @@ function advanceTo(s: SprintState, to: number, out: SprintEvent[]): void {
     advanceTo(s, cp.t, out);
     s.dist = Math.max(s.dist, cp.dist);
     s.v = cp.v;
-    s.cyc = Math.max(s.cyc, (s.dist * pxPerM(s.v)) / CYCLE_PX);
+    s.gear = gearFor(s.v, 0);
+    s.cyc = Math.max(s.cyc, (s.dist * pxPerM(s.v)) / CYCLE_PX[s.gear]!);
   }
   const dt = to - s.t;
   if (dt <= 0) return;
   const v0 = s.v;
-  const reach = v0 * TAU_MS / 1000;
-  const gain = reach * (1 - Math.exp(-dt / TAU_MS));
+  const sec = dt / 1000;
+  // v' = -(DRAG_LIN v + DRAG_SQ v^2): solved, so the result does not depend on how the time is cut into steps
+  const e = Math.exp(-DRAG_LIN * sec);
+  const k = (DRAG_SQ * v0 * (1 - e)) / DRAG_LIN;
+  const gain = v0 > 0 ? Math.log(1 + k) / DRAG_SQ : 0;
   if (s.timeMs === null && s.dist < TRACK_M && s.dist + gain >= TRACK_M) {
-    const x = -TAU_MS * Math.log(1 - (TRACK_M - s.dist) / reach);
-    s.finishAt = s.t + x;
+    const need = Math.exp(DRAG_SQ * (TRACK_M - s.dist)) - 1; // = DRAG_SQ * v0 * (1 - e(x)) / DRAG_LIN
+    const x = -Math.log(Math.max(1e-9, 1 - (need * DRAG_LIN) / (DRAG_SQ * v0))) / DRAG_LIN;
+    s.finishAt = s.t + x * 1000;
     s.timeMs = Math.max(1, Math.round(s.finishAt));
     out.push({ kind: 'finish', ms: s.timeMs });
   }
-  const v1 = v0 * Math.exp(-dt / TAU_MS);
+  const v1 = v0 > 0 ? (v0 * e) / (1 + k) : 0;
   const before = Math.floor(s.cyc * 2);
-  s.cyc += (gain * pxPerM((v0 + v1) / 2)) / CYCLE_PX;
+  s.cyc += (gain * pxPerM((v0 + v1) / 2)) / CYCLE_PX[s.gear]!;
   s.dist += gain;
   s.v = v1 < 0.05 ? 0 : v1;
   s.t = to;
+  s.gear = gearFor(s.v, s.gear);
   if (Math.floor(s.cyc * 2) > before && s.v > 1.5) {
     s.recent.push({ t: to, d: s.dist, v: s.v });
     if (s.recent.length > RECENT) s.recent.shift();
@@ -110,9 +157,15 @@ export function press(s: SprintState, at: number): SprintEvent[] {
   const out: SprintEvent[] = [];
   advanceTo(s, at, out);
   if (s.timeMs !== null) return out;
-  s.v = Math.min(TOP_SPEED, s.v + KICK);
+  s.v = Math.min(TOP_SPEED, s.v + KICK * (1 + KICK_BOOST * Math.max(0, 1 - s.v / TOP_SPEED)));
   s.taps++;
   out.push({ kind: 'stride' });
+  const g = gearFor(s.v, s.gear);
+  if (g > s.gear) {
+    s.gearAt = at;
+    out.push({ kind: 'gear', gear: g });
+  }
+  s.gear = g;
   return out;
 }
 
@@ -126,22 +179,21 @@ export interface RunnerView {
   dist: number;
   pose: PoseCode;
   animT: number;
-  lean: 0 | 1 | 2;     // forward lean in art px, from the speed
+  gear: number;        // 0 to 4: the stride and the lean
 }
 
-export const leanOf = (v: number): 0 | 1 | 2 => (v >= 8 ? 2 : v >= 4.5 ? 1 : 0);
 // The run cycle's own time for a cycle count: a pure function of the ground covered.
 export const cycleTime = (cyc: number): number => cyc * CYCLE_MS;
 
 export function runnerView(s: SprintState): RunnerView {
-  const lean = leanOf(s.v);
+  const gear = s.gear;
   if (s.timeMs !== null) {
     const since = Math.max(0, s.t - (s.finishAt ?? s.t));
-    if (since < DIP_MS) return { dist: s.dist, pose: POSE.dip, animT: since, lean: 0 };
-    return { dist: s.dist, pose: s.v > 0.5 ? POSE.run : POSE.cheer, animT: s.v > 0.5 ? cycleTime(s.cyc) : since, lean };
+    if (since < DIP_MS) return { dist: s.dist, pose: POSE.dip, animT: since, gear: 0 };
+    return { dist: s.dist, pose: s.v > 0.5 ? POSE.run : POSE.cheer, animT: s.v > 0.5 ? cycleTime(s.cyc) : since, gear };
   }
-  if (s.taps === 0) return { dist: s.dist, pose: POSE.start, animT: s.t, lean: 0 };  // springs up at go
-  return { dist: s.dist, pose: s.v > 0.8 ? POSE.run : POSE.idle, animT: cycleTime(s.cyc), lean };
+  if (s.taps === 0) return { dist: s.dist, pose: POSE.start, animT: s.t, gear: 0 };  // springs up at go
+  return { dist: s.dist, pose: s.v > 0.8 ? POSE.run : POSE.idle, animT: cycleTime(s.cyc), gear };
 }
 
 // ---------------------------------------------------------------- the channel
