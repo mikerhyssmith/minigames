@@ -1,6 +1,6 @@
 // football (Penalty Kick): the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
 // A bot takes its eight balls on its own pace: after each ball appears it thinks for a moment, then either reads the
-// keeper's lean and flicks away from it at a drive's pace (a skilled bot, mostly) or flicks blind. Each kick goes out as ['s', k, kt, tx, ty],
+// keeper's lean and aims away from it (a skilled bot, mostly) or aims anywhere in the goal. Each kick goes out as ['s', k, kt, tx, ty],
 // the message src/minigames/football/logic.ts builds; the bot's result is what those rules say. The rules are loaded
 // from logic.ts itself (Node 22.18+ strips the types) so there is no copy to drift.
 
@@ -43,11 +43,11 @@ export function sender({ plan: p, seed }) {
     const kt = Math.round(ready + 500 + rand() * 1200);
     const lean = L.keeperAt(seed, kt).dir;
     const clever = rand() < skill;
-    const side = clever ? -lean : rand() < 0.5 ? -1 : 1;
-    const tx = Math.round(180 + side * (clever ? 40 + rand() * 30 : 5 + rand() * 75));
-    const power = clever ? 0.35 + rand() * 0.35 : 0.1 + rand() * 1.1; // a flick's speed: the careless are soft or wild
-    const ty = Math.round(L.GOAL.line - power * (L.GOAL.line - L.GOAL.top));
-    const shot = L.resolveShot(seed, k, kt, tx, ty);
+    // clever: the corner away from his lean, at a mid height; careless: anywhere in the goal, at any height
+    const tx = Math.round(clever ? 180 - lean * (78 + rand() * 22) : 180 + (rand() * 2 - 1) * 120);
+    const ty = Math.round(L.GOAL.line - (clever ? 0.3 + rand() * 0.3 : rand()) * (L.GOAL.line - L.GOAL.top));
+    const flight = L.flightOfSpeed(600 + rand() * 1000);
+    const shot = L.resolveShot(seed, k, kt, tx, ty, flight);
     shots.push(shot);
     ready = shot.crossAt + L.NEXT_BALL_MS;
   }
