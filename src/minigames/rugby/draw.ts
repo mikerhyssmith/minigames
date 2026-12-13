@@ -6,14 +6,14 @@
 
 import type { MinigamePlayer } from '../types';
 import {
-  PAL, PX_W, circle, drawCharacter, drawGestureHint, drawHead, panel, rect, shadow, teamRamp, text,
+  PAL, PX_W, circle, drawCharacter, drawGestureHint, drawHead, drawProp, panel, rect, shadow, teamRamp, text,
   textWidth,
 } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, LANE_LEN, rivalRise, START_X,
   nearTouch, totalGround, pickedOut, poseName, triesWord, viewBack, metresOf,
-  GETUP_AT_MS, DIVE_MS, type Defender, type Label, type PoseName, type RugbyState,
+  GETUP_AT_MS, DIVE_MS, BUMP_MS, BUMP_LATE_MS, RECYCLE_MS, TRY_PAUSE_MS, STEP_MS, type Defender, type Label, type PoseName, type RugbyState,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -99,6 +99,7 @@ export interface PhoneView {
   hint: boolean;           // the hand and DRAG ACROSS (until the first sidestep)
   solo: boolean;
   readyMs: number;         // wall ms since the countdown began (0 from go): the demo loops and the two lines take turns
+  untilGo: number;         // in the countdown: ms to go on the synced clock (0 when unknown or after go): the kick lands then
 }
 
 interface Item {
@@ -109,6 +110,11 @@ interface Item {
 function figure(c: C, x: number, y: number, o: Parameters<typeof drawCharacter>[3]): void {
   shadow(c, x, y + 1, 14);
   drawCharacter(c, x, y, o);
+}
+
+// The opponents: plain charcoal kit, bare heads.
+function foeFigure(c: C, x: number, y: number, o: Omit<Parameters<typeof drawCharacter>[3], 'character' | 'colour' | 'bare'>): void {
+  figure(c, x, y, { ...o, character: 'npc', colour: FOE, bare: true });
 }
 
 const marker = (c: C, x: number, y: number, colour: string): void => {
@@ -150,18 +156,18 @@ function drawLane(c: C, d: Defender, cam: number): void {
   }
 }
 
-function drawDefender(c: C, d: Defender, cam: number, v: PhoneView, running: boolean): void {
-  const x = wx(d.x);
-  const y = wy(d.y, cam);
+function drawDefender(c: C, d: Defender, cam: number, v: PhoneView, running: boolean, off = { x: 0, y: 0 }): void {
+  const x = wx(d.x) + off.x;
+  const y = wy(d.y, cam) + off.y;
   const forming = v.s.t - d.born < FORM_MS && v.phase !== 'ready';
   const go = running && !d.fixed && !d.passed;
   // committed: he crouches into the start of his tackle (held until he arrives)
   if (d.committed && !d.passed && v.phase !== 'ready') {
-    figure(c, x, y, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: Math.min(100, Math.max(0, v.s.t - (d.commitAt ?? v.s.t))), view: 'front' });
+    foeFigure(c, x, y, { anim: 'tackleLunge', t: Math.min(100, Math.max(0, v.s.t - (d.commitAt ?? v.s.t))), view: 'front' });
     return;
   }
-  figure(c, x, y, {
-    character: 'npc', colour: FOE, anim: go || d.passed ? 'run' : 'defendSet', t: v.clock + d.id * 53, view: 'front',
+  foeFigure(c, x, y, {
+    anim: go || d.passed ? 'run' : 'defendSet', t: v.clock + d.id * 53, view: 'front',
     ...(forming ? { ghost: true as const } : {}),
   });
 }
@@ -178,6 +184,149 @@ export function runnerAnim(s: RugbyState, now: number, phase: 'ready' | 'playing
       if (s.vxs < -140) return { anim: 'sidestepLeft', t: now };
       return { anim: 'carryRun', t: now };
     }
+  }
+}
+
+
+// ---------------------------------------------------------------- the kick to the runner (every restart)
+// The ball comes in from behind him (the bottom of the picture) in an arc with its shadow, and he catches it as the pause
+// ends. All of it is a function of the state and the clock; no pause is lengthened.
+const KICK_FLIGHT_MS = 480;
+const KICK_CATCH_MS = 120;
+const RECYCLE_KICK_AT = RECYCLE_MS - KICK_CATCH_MS - 560; // the flight takes 560 ms here: the tackled man is up by then
+const TRY_CUT_MS = TRY_PAUSE_MS - KICK_CATCH_MS - 380;     // the picture cuts to the restart; the flight takes 380 ms
+
+interface Kick {
+  p: number;     // 0..1 in flight, -1 otherwise
+  has: boolean;  // the ball is in his arms
+  hop: number;   // 0..1 across the catch, else -1
+  cut: boolean;  // after a try: the picture is already at the restart
+}
+
+const HELD: Kick = { p: -1, has: true, hop: -1, cut: false };
+
+function kickOf(v: PhoneView, now: number): Kick {
+  const s = v.s;
+  const fly = (e: number, start: number, flight: number): Kick => {
+    if (e < start) return { p: -1, has: false, hop: -1, cut: false };
+    if (e < start + flight) return { p: (e - start) / flight, has: false, hop: -1, cut: false };
+    return { p: -1, has: true, hop: Math.min(1, (e - start - flight) / KICK_CATCH_MS), cut: false };
+  };
+  if (v.phase === 'ready') {
+    const u = v.untilGo;
+    if (u <= 0) return HELD;
+    return fly(KICK_FLIGHT_MS + KICK_CATCH_MS - u, 0, KICK_FLIGHT_MS);
+  }
+  if (v.phase !== 'playing') return HELD;
+  const e = now - s.modeAt;
+  if (s.mode === 'recycle') return fly(e, RECYCLE_KICK_AT, RECYCLE_MS - KICK_CATCH_MS - RECYCLE_KICK_AT);
+  if (s.mode === 'try') {
+    if (e < TRY_CUT_MS) return HELD;
+    const k = fly(e, TRY_CUT_MS, TRY_PAUSE_MS - KICK_CATCH_MS - TRY_CUT_MS);
+    return { ...k, cut: true };
+  }
+  return HELD;
+}
+
+// The ball in the air: its shadow runs along the grass, the ball rises over it and spins end over end.
+function drawKick(c: C, rx: number, p: number): void {
+  const x = Math.round(rx - 36 * (1 - p));
+  const ground = Math.round(326 + (RUNNER_FEET - 1 - 326) * p);
+  const h = Math.round(64 * 4 * p * (1 - p) + 17 * p);
+  shadow(c, x, ground, h > 40 ? 4 : h > 16 ? 6 : 8);
+  drawProp(c, x, ground - h - 3, { kind: 'rugbyBall', dir: Math.floor(p * 18) % 16, size: 7 });
+}
+
+// ---------------------------------------------------------------- the bump
+// BUMPED has no word on the phone any more: the picture says it. A white burst where they meet, the runner white for a
+// moment, the screen shaking, the defender knocked away, and for as long as the slow lasts a staggering runner with
+// dizzy specks and a dull, short trail.
+const SHAKE: ReadonlyArray<readonly [number, number]> = [[2, 0], [-2, 1], [2, -1], [-1, 1], [1, 0], [-1, 0], [1, 0]];
+const SPOKES: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+const BURST_MS = 200;
+const FLASH_MS = 2.4 * STEP_MS; // two frames
+const BOUNCE_MS = 280;
+
+interface Bump {
+  age: number;               // ms since the bump frame
+  slowed: boolean;
+  by: Defender | null;       // the defender who bumped him (nearest of those who have)
+}
+
+function bumpOf(s: RugbyState, now: number, active: boolean): Bump | null {
+  if (!active || s.mode !== 'run' || now >= s.bumpUntil) return null;
+  const age = now - (s.bumpUntil - (s.attack >= 3 ? BUMP_LATE_MS : BUMP_MS));
+  let by: Defender | null = null;
+  let best = Infinity;
+  for (const d of s.defenders) {
+    const dist = Math.hypot(d.x - s.x, d.y - s.y);
+    if (d.bumped && dist < best) { best = dist; by = d; }
+  }
+  return { age, slowed: true, by };
+}
+
+let flashCv: HTMLCanvasElement | null = null;
+// The figure as one flat white shape (the flash on the bump frame).
+function whiteFigure(c: C, x: number, y: number, o: Parameters<typeof drawCharacter>[3]): void {
+  if (typeof document === 'undefined') { drawCharacter(c, x, y, o); return; }
+  if (!flashCv) {
+    flashCv = document.createElement('canvas');
+    flashCv.width = 64;
+    flashCv.height = 64;
+  }
+  const g = flashCv.getContext('2d');
+  if (!g) { drawCharacter(c, x, y, o); return; }
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, 64, 64);
+  drawCharacter(g, 32, 47, o);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = PAL.white;
+  g.fillRect(0, 0, 64, 64);
+  const smooth = c.imageSmoothingEnabled;
+  c.imageSmoothingEnabled = false;
+  c.drawImage(flashCv, Math.round(x) - 32, Math.round(y) - 47);
+  c.imageSmoothingEnabled = smooth;
+}
+
+function drawBurst(c: C, cx: number, cy: number, age: number): void {
+  if (age < 0 || age >= BURST_MS) return;
+  const k = age / BURST_MS;
+  if (age < 70) {
+    const r = 3 + Math.round(k * 6);
+    rect(c, cx - r - 1, cy - r - 1, 2 * r + 3, 2 * r + 3, PAL.ink);
+    rect(c, cx - r, cy - r, 2 * r + 1, 2 * r + 1, PAL.white);
+  }
+  const r0 = 4 + Math.round(k * 9);
+  for (const [dx, dy] of SPOKES) {
+    const f = dx !== 0 && dy !== 0 ? 0.75 : 1;
+    for (let r = r0; r < r0 + 4; r++) {
+      const px = cx + Math.round(dx * r * f);
+      const py = cy + Math.round(dy * r * f);
+      rect(c, px - 1, py - 1, 3, 3, PAL.ink);
+    }
+    for (let r = r0; r < r0 + 4; r++) rect(c, cx + Math.round(dx * r * f), cy + Math.round(dy * r * f), 2, 2, PAL.white);
+  }
+}
+
+// Specks circling the head and a dull puff trail behind his feet, for as long as he is slowed.
+function drawSlowed(c: C, rx: number, now: number): void {
+  const head = RUNNER_FEET - 33;
+  for (let k = 0; k < 3; k++) {
+    const a = now / 130 + (k * 2 * Math.PI) / 3;
+    const px = rx + Math.round(Math.cos(a) * 9);
+    const py = head + Math.round(Math.sin(a) * 3);
+    rect(c, px - 1, py - 1, 4, 4, PAL.ink);
+    rect(c, px, py, 2, 2, k === 0 ? PAL.yellow : PAL.white);
+  }
+  for (let k = 0; k < 2; k++) { // sweat flung off him
+    const ph = ((now / 90 + k * 4) % 8);
+    const px = rx + (k === 0 ? -9 : 9) + (k === 0 ? -1 : 1) * Math.round(ph / 3);
+    rect(c, px, head + 6 + Math.round(ph), 1, 2, PAL.water);
+  }
+  for (let k = 0; k < 3; k++) { // a dull trail, not the quick puffs of a run
+    const ph = (now / 120 + k * 1.3) % 3;
+    const sz = 3 - Math.floor(ph);
+    rect(c, rx - 4 + k * 4 - Math.floor(sz / 2), RUNNER_FEET + 3 + Math.round(ph * 4), sz, sz, PAL.slate);
   }
 }
 
@@ -209,25 +358,37 @@ export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
   const playing = v.phase === 'playing';
   const now = v.phase === 'over' ? s.t + v.overMs : v.t;
-  const cam = s.mode === 'try' ? ATTACK_LEN : s.y + viewBack(s, now);
-  const myD = ATTACK_LEN - cam;
+  const kick = kickOf(v, now);
+  const cut = kick.cut; // after a try: the restart is on screen already (the ball is kicked to him there)
+  const cam = cut ? 0 : s.mode === 'try' ? ATTACK_LEN : s.y + viewBack(s, now);
   const warn = playing && nearTouch(s) ? (s.x - FIELD_L < FIELD_R - s.x ? -1 : 1) : 0;
+  const bump = bumpOf(s, now, playing);
+  rect(c, 0, 0, PX_W, 320, PAL.night);
+  c.save();
+  if (bump && bump.age < SHAKE.length * STEP_MS * 2) { // a short shake of the whole picture, settling
+    const [sx, sy] = SHAKE[clamp(Math.floor(bump.age / (2 * STEP_MS)), 0, SHAKE.length - 1)]!;
+    c.translate(sx, sy);
+  }
   drawPitch(c, cam, warn, now);
 
   // ---- the red lanes of the defenders who have committed, on the grass under everyone
-  if (v.phase !== 'ready') for (const dd of s.defenders) if (dd.committed && !dd.passed) drawLane(c, dd, cam);
+  if (v.phase !== 'ready' && !cut) for (const dd of s.defenders) if (dd.committed && !dd.passed) drawLane(c, dd, cam);
 
   // ---- every figure, far to near; the runner is drawn last, over everyone
   const items: Item[] = [];
   const picked = playing && s.mode === 'run' ? pickedOut(s) : null;
   const running = v.phase !== 'ready' && s.mode === 'run';
-  for (const d of s.defenders) {
+  for (const d of cut ? [] : s.defenders) {
+    // the one who bumped him is knocked away from the runner, in an arc, for a moment
+    const k = bump && bump.by === d && bump.age < BOUNCE_MS ? bump.age / BOUNCE_MS : -1;
+    const dir = d.x >= s.x ? 1 : -1;
+    const off = k < 0 ? { x: 0, y: 0 } : { x: Math.round(dir * 14 * (1 - (1 - k) * (1 - k))), y: -Math.round(6 * 4 * k * (1 - k)) };
     items.push({ y: wy(d.y, cam), draw: () => {
-      drawDefender(c, d, cam, v, running);
+      drawDefender(c, d, cam, v, running, off);
       if (d === picked) chevron(c, wx(d.x), wy(d.y, cam) - 37, d.committed);
     } });
   }
-  for (const d of s.gone) items.push({ y: wy(d.y, cam), draw: () => drawDefender(c, d, cam, v, true) });
+  for (const d of cut ? [] : s.gone) items.push({ y: wy(d.y, cam), draw: () => drawDefender(c, d, cam, v, true) });
 
   const myTotal = s.tries * ATTACK_LEN + (s.mode === 'try' ? 0 : cam);
   // rivals ahead of you stand above you, behind you below: one rule for figures, markers and edges
@@ -263,7 +424,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   // the countdown's demonstration, looping every 2 s: the defender stands set, then crouches and his lane goes red, and the
   // runner steps away from it (the hand swipes then)
   const demoP = v.readyMs % DEMO_MS;
-  const demoStep = v.phase === 'ready' ? clamp((demoP - 700) / 300, 0, 1) : 0;
+  const demoStep = v.phase === 'ready' && !(v.untilGo > 0 && v.untilGo <= KICK_FLIGHT_MS + KICK_CATCH_MS) ? clamp((demoP - 700) / 300, 0, 1) : 0;
   if (v.phase === 'ready') {
     const red = demoP >= 500;
     const dy = RUNNER_FEET - 76;
@@ -273,8 +434,8 @@ export function drawPhone(c: C, v: PhoneView): void {
         // the lane, straight at where he was going
         for (let k = 0; k <= 30; k++) rect(c, dx - 4, dy + k - 1, 9, 3, PAL.ink);
         for (let k = 0; k <= 30; k++) rect(c, dx - 3, dy + k, 7, 1, PAL.bad);
-        figure(c, dx, dy, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: Math.min(100, demoP - 500), view: 'front' });
-      } else figure(c, dx, dy, { character: 'npc', colour: FOE, anim: 'defendSet', t: v.clock, view: 'front' });
+        foeFigure(c, dx, dy, { anim: 'tackleLunge', t: Math.min(100, demoP - 500), view: 'front' });
+      } else foeFigure(c, dx, dy, { anim: 'defendSet', t: v.clock, view: 'front' });
       chevron(c, dx, dy - 37, red);
     } });
   }
@@ -283,18 +444,36 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // ---- the runner, then the tackler lunging over him
   const { anim, t: at } = runnerAnim(s, now, v.phase);
-  const rx = wx(v.phase === 'ready' ? START_X + 44 * demoStep : s.x);
+  const rx0 = wx(v.phase === 'ready' ? START_X + 44 * demoStep : cut ? START_X : s.x);
+  const stagger = bump ? (Math.floor(now / 66) % 2 === 0 ? -1 : 1) * (bump.age < 250 ? 2 : 1) : 0;
+  const rx = rx0 + stagger;
+  const hop = kick.hop >= 0 && kick.hop < 1 ? Math.round(3 * Math.sin(Math.PI * kick.hop)) : 0;
+  const feetY = RUNNER_FEET + (bump && stagger > 0 ? 1 : 0) - hop;
   // a tackle: the tackler lunges in from his side, 6 px off the runner, and the runner falls away from him; the picture
   // holds for the first 0.4 s of the recycle (the drive-back steps start then)
   const hit = s.mode === 'recycle' && s.tackler !== null;
   const side = s.tackleSide;
-  figure(c, rx + (hit ? -3 * side : 0), RUNNER_FEET, {
-    character: v.me.character as never, colour: v.me.colour, anim, t: at, view: 'back', prop: 'rugbyBall',
-  });
+  const runnerOpts: Parameters<typeof drawCharacter>[3] = {
+    character: v.me.character as never, colour: v.me.colour,
+    anim: cut ? 'carryIdle' : bump ? (bump.age < 260 ? 'stumble' : 'carryRun') : anim,
+    t: cut ? now : bump ? (bump.age < 260 ? bump.age : now / 2) : at, // slowed: his legs go at half pace
+    view: 'back', prop: kick.has ? 'rugbyBall' : 'none',
+  };
+  if (bump) drawSlowed(c, rx, now);
+  if (bump && bump.age < FLASH_MS) {
+    shadow(c, rx + (hit ? -3 * side : 0), feetY + 1, 14);
+    whiteFigure(c, rx + (hit ? -3 * side : 0), feetY, runnerOpts);
+  } else figure(c, rx + (hit ? -3 * side : 0), feetY, runnerOpts);
+  if (kick.p >= 0) drawKick(c, rx, kick.p);
+  if (bump?.by && bump.age < BURST_MS) {
+    const cy0 = Math.round((feetY + wy(bump.by.y, cam)) / 2) - 14;
+    drawBurst(c, Math.round((rx + wx(bump.by.x)) / 2), cy0, bump.age);
+  }
   if (s.tackler && s.mode === 'recycle') {
     const lt = Math.max(0, now - (s.tackler.lungeAt ?? s.modeAt));
-    drawCharacter(c, rx + 6 * side, RUNNER_FEET + 1, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: lt, view: 'front' });
+    drawCharacter(c, rx + 6 * side, RUNNER_FEET + 1, { character: 'npc', colour: FOE, anim: 'tackleLunge', t: lt, view: 'front', bare: true });
   }
+  c.restore();
   // ---- the one readout and the rival strip
   rect(c, 0, 0, PX_W, PITCH_TOP, PAL.night);
   text(c, `TRIES ${s.tries}  ${metresOf(s)} m`, 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });

@@ -5,7 +5,7 @@ import { ANIMS } from '../../src/minigames/pixel/rig/poses';
 import { WAVES } from '../../src/minigames/pixel/rig/waves';
 import { solve, pedalFeet } from '../../src/minigames/pixel/rig/geometry';
 import {
-  alongColour, animLength, applyTall, cacheKey, frameAt, makeColourer, rasterise, resolveAnim, stripPixels, BUF,
+  alongColour, animLength, applyTall, bareHead, cacheKey, frameAt, makeColourer, rasterise, resolveAnim, stripPixels, BUF,
 } from '../../src/minigames/pixel/rig/render';
 import { teamRamp } from '../../src/minigames/pixel/palette';
 import type { Anim, AnimName } from '../../src/minigames/pixel/rig/types';
@@ -284,5 +284,21 @@ describe('back-view ski set', () => {
     expect(l.px.join()).not.toBe(px('skier', 'skiTuck').px.join());
     // the head differs between characters
     expect(px('hockey', 'skiTuck').px.join()).not.toBe(px('tennis', 'skiTuck').px.join());
+  });
+});
+
+describe('bare head option (Breakaway opponents)', () => {
+  it('swaps the headgear for plain hair, in every view, and leaves the body alone', () => {
+    const npc = getCharacterDef('npc');
+    const bare = bareHead(npc);
+    for (const view of ['side', 'back', 'front'] as const) {
+      const f = resolveAnim('run', 'npc', view).frames[0]!;
+      const a = rasterise(npc, f, '#ff5a5f', { view });
+      const b = rasterise(bare, f, '#ff5a5f', { view });
+      expect(b.px.join()).not.toBe(a.px.join());
+      expect(b.px.filter(Boolean).length).toBeGreaterThan(40);
+    }
+    expect(bare.torso).toBe(npc.torso);
+    expect(npc.head.rows[2]).toBe('.hhhhhhhhh'); // the default is untouched
   });
 });

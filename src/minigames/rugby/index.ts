@@ -193,7 +193,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const hint = f.phase === 'ready' || (f.phase === 'playing' && s.mode === 'run' && !s.everDragged);
           drawPhone(c, {
             s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(f.phase === 'over' ? f.t + f.overMs : f.t),
-            hint, solo: rivalPlayers.length === 0, readyMs: f.readyMs,
+            hint, solo: rivalPlayers.length === 0, readyMs: f.readyMs, untilGo: f.phase === 'ready' ? Math.max(0, -ctx.now()) : 0,
           });
         },
 
