@@ -1,59 +1,93 @@
-// cycling (BMX): the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
-// A bot rides the course in its planned time. It says where it is while it rides (['g', jump height, px along the
-// course, pose code], volatile, as the phones do: 0 riding, 1 tumbling, 2 done) and at the line the result the phones
-// fold into their strips (['f', ms]). A strong bot rides 23 to 26 s, a weaker one 29 to 37 s and tumbles now and then;
-// one in ten does not reach the line before the round's 40 s. Self-contained: the constants mirror
-// src/minigames/cycling/logic.ts (COURSE_PX, the 64 px jump, the 800 ms tumble).
+// cycling (Velodrome): the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
+// A bot rides the same physics as the phones (a copy of src/minigames/cycling/logic.ts's step, self-contained) with a
+// scripted tapper: a well-paced rider (about 28 s), a steady one (4 strokes a second, 30 s), a masher (10 a second,
+// blows up now and then, about 35 s) or a gentle one (3 a second, about 39 s); one in ten barely pedals and does not
+// reach the line in the round's 44 s. It says where it is while it rides (['g', bar, metres, pose code], volatile; 0
+// riding, 1 spent, 2 done) and at the line the result the phones fold into their strips (['f', ms]).
 
-const COURSE = 1720;
-const JUMP_H = 64;
+const RACE = 600;
+const KICK = 6.4;
+const DRAG = 1.2;
+const MAX_V = 26;
+const PER_TAP = 0.07;
+const DRAIN = 0.28;
+const SPENT_MS = 2500;
 const DNF_BASE = 44001;
-const DURATION = 40000;
-const HOP_EVERY = 2300; // a hop this often, 1500 ms in the air
-const HOP_MS = 1500;
-const TUMBLE_MS = 800;
+const DURATION = 44000;
+const DT = 1000 / 60;
 
-export function plan(durationMs, { rand, randInt }) {
-  const r = rand();
-  if (r < 0.1) {
-    const frac = 0.8 + rand() * 0.15;
-    return { at: durationMs + randInt(0, 60), score: DNF_BASE + Math.round(COURSE * (1 - frac)), progress: frac };
+const rules = {
+  paced: (s, k) => {
+    const burstS = (1 - s.bar) / (10 * PER_TAP - DRAIN);
+    if (RACE - s.x <= Math.max(1, s.v) * burstS) return 10;
+    return s.bar < 0.72 ? 4.8 * k : 4 * 0.97 * k;
+  },
+  steady: (s, k) => 4.1 * k,
+  masher: (s, k) => 10 * k,
+  gentle: (s, k) => 3 * k,
+  slow: (s, k) => 2.2 * k,
+};
+
+function newSim() {
+  return { t: 0, x: 0, v: 0, bar: 0, spent: 0, acc: 0, ms: null };
+}
+function advance(s, to, rule, k) {
+  while (s.t + DT <= to && s.ms === null) {
+    s.t += DT;
+    s.acc += (rule(s, k) * DT) / 1000;
+    const strokes = Math.floor(s.acc);
+    s.acc -= strokes;
+    if (s.spent > 0) {
+      s.v = Math.min(MAX_V, s.v + strokes * KICK * 0.1);
+      s.spent = Math.max(0, s.spent - DT);
+      s.bar = s.spent / SPENT_MS;
+    } else {
+      s.v = Math.min(MAX_V, s.v + strokes * KICK);
+      s.bar = Math.max(0, s.bar + strokes * PER_TAP - (DRAIN * DT) / 1000);
+      if (s.bar >= 1) {
+        s.bar = 1;
+        s.spent = SPENT_MS;
+      }
+    }
+    s.v = Math.max(0, s.v * (1 - (DRAG * DT) / 1000));
+    const px = s.x;
+    s.x += (s.v * DT) / 1000;
+    if (s.x >= RACE) s.ms = Math.round(s.t - DT + ((RACE - px) / (s.x - px)) * DT);
   }
-  const strong = r < 0.5;
-  const ms = strong ? randInt(23000, 26000) : randInt(29000, 37000);
-  return { at: ms, score: ms, progress: 1 };
+}
+
+export function plan(durationMs, { rand }) {
+  const r = rand();
+  const kind = r < 0.1 ? 'slow' : r < 0.4 ? 'paced' : r < 0.65 ? 'steady' : r < 0.85 ? 'masher' : 'gentle';
+  const k = 0.95 + rand() * 0.1;
+  const s = newSim();
+  advance(s, DURATION, rules[kind], k);
+  const done = s.ms !== null;
+  return { at: done ? s.ms : durationMs, score: done ? s.ms : DNF_BASE + Math.round(RACE - s.x), progress: done ? 1 : s.x / RACE, kind, k };
 }
 
 export function sender({ plan: p }) {
-  const dnf = p.score >= DNF_BASE;
-  const total = dnf ? DURATION : p.at;
-  const reach = dnf ? p.progress * COURSE : COURSE;
-  const weak = !dnf && p.score > 27500;
+  const sim = newSim();
+  const done = p.score < DNF_BASE;
   let sent = false;
   return {
     tick(elapsed, say) {
       if (elapsed < 0) return;
-      const f = Math.min(1, elapsed / total);
-      const x = reach * f;
-      const k = Math.floor(elapsed / HOP_EVERY);
-      const into = elapsed - k * HOP_EVERY;
-      const crash = (weak || dnf) && k % 3 === 2 && into < TUMBLE_MS;
-      const u = into / HOP_MS;
-      const h = !crash && u < 1 && !sent ? JUMP_H * 4 * u * (1 - u) : 0;
-      if (!sent) say(['g', Math.round(h), Math.round(x), crash ? 1 : 0], true);
-      if (!dnf && !sent && elapsed >= total) {
+      advance(sim, Math.min(elapsed, DURATION), rules[p.kind], p.k);
+      if (!sent) say(['g', Math.round(sim.bar * 100) / 100, Math.round(Math.min(sim.x, RACE) * 10) / 10, sim.ms !== null ? 2 : sim.spent > 0 ? 1 : 0], true);
+      if (done && !sent && sim.ms !== null) {
         sent = true;
-        say(['f', Math.round(p.score)]);
+        say(['f', p.score]);
       }
     },
     finish(say) {
-      if (!dnf && !sent) {
+      if (done && !sent) {
         sent = true;
-        say(['f', Math.round(p.score)]);
+        say(['f', p.score]);
       }
     },
     result() {
-      return { score: Math.round(p.score), progress: dnf ? p.progress : 1 };
+      return { score: p.score, progress: p.progress };
     },
   };
 }

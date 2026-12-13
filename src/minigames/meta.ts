@@ -277,16 +277,16 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   cycling: {
     id: 'cycling',
     pack: 'sports',
-    title: 'BMX',
-    instruction: 'Tap to jump.',
+    title: 'Velodrome',
+    instruction: "Tap to pedal. Don't burn out.",
     icon: '🚴',
-    durationMs: 40000,
+    durationMs: 44000,
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Jump the dirt.',
+    howTo: 'Tap. Mind the bar.',
     gesture: 'tap-spot',
-    scoreRange: [18000, 45721], // a clean ride about 23 s; a rider short of the line scores 44001 plus the pixels to go
+    scoreRange: [24000, 44601], // a well-paced race about 28 s; a rider short of the line scores 44001 plus the metres to go
   },
   sprint: {
     id: 'sprint',

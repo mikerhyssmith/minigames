@@ -1,4 +1,4 @@
-// BMX on the stage: the whole course as one long strip of track, a banner at the finish, and every rider as their head
+// Velodrome on the stage: the race as one long strip of track with a chequered line at each lap, and every rider as their head
 // on it at the place their phone says (from the ghost messages), the leader ringed. The order is on the board from the
 // same ResultBook as the phones. All of it comes from the seed, ctx.now() and the stream, so a stage that reloads in the
 // middle of a round draws the same picture.
@@ -6,7 +6,7 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { PAL, drawHead, rect } from '../pixel';
-import { COURSE_PX, DNF_BASE, DURATION_MS, boardEntry, buildCourse, resultSpec } from './logic';
+import { DNF_BASE, DURATION_MS, LAPS, RACE_M, boardEntry, resultSpec } from './logic';
 
 declare global {
   interface Window {
@@ -22,7 +22,6 @@ const BOT = 130;
 const LANES = 4;
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
-  const course = buildCourse(ctx.seed);
   const book = new ResultBook(ctx.players, resultSpec);
   const ghosts = new GhostBook();
   const dropAt = new Map<string, number>();
@@ -52,9 +51,9 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: e.score, text: e.text, tentative: e.tentative };
     });
   };
-  const status = (): string => 'BMX';
+  const status = (): string => 'VELODROME';
 
-  const px = (d: number): number => X0 + (Math.min(d, COURSE_PX) / COURSE_PX) * (X1 - X0);
+  const px = (d: number): number => X0 + (Math.min(d, RACE_M) / RACE_M) * (X1 - X0);
 
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
@@ -71,18 +70,16 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
         }
       }
       rect(c, 0, 34, STAGE_WORLD.w, TOP - 34, PAL.sky);
-      rect(c, 0, TOP - 3, STAGE_WORLD.w, 3, PAL.grassD);
-      rect(c, X0, TOP, X1 - X0, BOT - TOP, PAL.dirtD);
-      rect(c, X0, TOP, X1 - X0, 2, PAL.dirt);
-      // the obstacles, as little marks on the strip
-      for (const o of course) {
-        const x = Math.round(px(o.x));
-        const w = Math.max(2, Math.round((o.w / COURSE_PX) * (X1 - X0)));
-        if (o.kind === 'gap') rect(c, x, TOP + 2, w, BOT - TOP - 2, PAL.waterD);
-        else rect(c, x, TOP - 4, w, 4, o.kind === 'mound' ? PAL.wood : PAL.leather);
+      rect(c, 0, TOP - 3, STAGE_WORLD.w, 3, PAL.navy);
+      rect(c, X0, TOP, X1 - X0, BOT - TOP, PAL.woodD);
+      rect(c, X0, TOP, X1 - X0, 2, PAL.wood);
+      // a chequered line at every lap (the last one is the finish, with its banner)
+      for (let k = 0; k < LAPS; k++) {
+        const lx = Math.round(px((k * RACE_M) / LAPS));
+        for (let y = TOP; y < BOT; y += 2) rect(c, lx, y, 2, 2, (y / 2) % 2 === 0 ? PAL.ink : PAL.snow);
       }
       // the finish
-      const fx = Math.round(px(COURSE_PX));
+      const fx = Math.round(px(RACE_M));
       for (let y = TOP; y < BOT; y += 2) rect(c, fx, y, 2, 2, (y / 2) % 2 === 0 ? PAL.ink : PAL.snow);
       rect(c, fx, 40, 2, TOP - 40, PAL.snow);
       rect(c, fx + 2, 40, 9, 6, PAL.yellow);
@@ -92,13 +89,12 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
           const r = book.get(p.id);
           const done = !!r && r.score < DNF_BASE;
           const pl = place(p.id, t);
-          return { p, x: px(done ? COURSE_PX : pl.x), crashed: pl.crashed };
+          return { p, x: px(done ? RACE_M : pl.x) };
         })
         .sort((a, b) => b.x - a.x);
       for (let i = rs.length - 1; i >= 0; i--) {
-        const { p, x, crashed } = rs[i]!;
+        const { p, x } = rs[i]!;
         const y = TOP + 6 + (i % LANES) * 14;
-        if (crashed && Math.floor(t / 90) % 2 === 1) continue;
         if (i === 0 && rs.length > 1 && x > X0 + 2) rect(c, Math.round(x) - 6, y - 1, 12, 12, PAL.yellow);
         drawHead(c, Math.round(x) - 5, y, { character: p.character as never, colour: p.colour });
       }
