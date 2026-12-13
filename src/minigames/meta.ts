@@ -282,17 +282,16 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   sprint: {
     id: 'sprint',
     title: '100 Metres',
-    instruction: 'Tap on the gun, then on the beat. Lowest total over three races wins.',
+    instruction: 'Wait for the gun. Then tap fast!',
     icon: '🏃',
-    durationMs: 46000,
+    durationMs: 20000,
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'On the beat, not faster.',
+    howTo: 'Faster taps, faster legs.',
     gesture: 'tap-rhythm',
-    par: 31000,
-    goWord: '', // the game draws its own ON YOUR MARKS, SET and the gun: a word from the kit would say it twice
-    scoreRange: [21000, 83000], // three races of at least 7 s; at most 12000 + 150 * 100 (+500) each
+    goWord: '', // the gun is the only GO: a word from the kit would say it before the gun
+    scoreRange: [8000, 35100], // 100 m at 9 taps a second takes at least about 9 s; DNF is 20000 + 150 * metres short
   },
 };
 
