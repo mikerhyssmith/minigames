@@ -40,7 +40,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
       kit.input({
         // Judged at the touch: the tap carries its own game time. Known limit: a reload between a tap and the bat
-        // meeting the ball (50 ms) loses that swing.
+        // meeting the ball (33 ms) loses that swing.
         hold: (down, _at, _id, t) => {
           if (down) pressDown(s, t);
         },
@@ -67,7 +67,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const pitch = (): { k: number; flight: number; windupEnd: number; arrival: number; swung: boolean } | null => {
         for (let k = 0; k < PITCHES; k++) {
           if (kit.t < swingCloseAt(s.round, k)) {
-            return { k, flight: s.round.pitches[k]!.flight, windupEnd: releaseAt(k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
+            return { k, flight: s.round.pitches[k]!.flight, windupEnd: releaseAt(s.round, k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
           }
         }
         return null;

@@ -7,58 +7,64 @@ import type { GameMessage } from '../types';
 import type { PlayerResult, ResultSpec } from '../kit/sports';
 
 // ---------------------------------------------------------------- the schedule (game time, ms)
+// Every pitch has the same beats: SET (the pitcher stands still), WIND-UP (WINDUP_MS, the same every time), RELEASE, the
+// flight. The next wind-up starts GAP_MS after the ball is dealt with, so the round has a steady groove.
 export const PITCHES = 10;
 export const FIRST_WINDUP_MS = 800;
-export const PITCH_GAP_MS = 3200;   // pitch k's windup starts at 800 + k * 3200, on every phone at once
-export const WINDUP_MS = 900;       // the same for every pitch: the ball is released when it ends
-export const SWING_MS = 50;         // from the touch to the bat meeting the ball
+export const WINDUP_MS = 1000;      // from the start of the wind-up to the release: the same for every pitch
+export const GAP_MS = 1200;         // from the ball being dealt with to the next wind-up
+export const SWING_MS = 33;         // from the touch to the bat across the plate: two frames, and it is drawn there
 export const HR_WINDOW_MS = 60;     // |e| up to this: a home run
 export const HIT_WINDOW_MS = 120;   // up to this: a hit
 export const FOUL_WINDOW_MS = 180;  // up to this: a foul; beyond it a miss
 export const CATCH_MS = 70;         // a pitch nobody swung at is decided this long after it arrives
 export const WORD_MS = 1000;        // the last word stays up this long before the round is reported finished
-export const HIT_FLIGHT_MS = 700;   // a struck ball's flight
 export const STEP_MS = 1000 / 60;   // the kit's fixed step (the test checks)
 export const EPS = 1e-6;
 
 export type Speed = 'slow' | 'medium' | 'fast';
-const BASE_FLIGHT: Record<Speed, number> = { slow: 720, medium: 560, fast: 430 };
-export const SPEEDUP = 0.015;       // each pitch is 1.5% quicker than the one before (same speed class)
-
-export const windupStart = (k: number): number => FIRST_WINDUP_MS + k * PITCH_GAP_MS;
-export const flightOf = (speed: Speed, k: number): number => Math.round(BASE_FLIGHT[speed] * (1 - SPEEDUP * k));
+export const FLIGHT: Record<Speed, number> = { slow: 900, medium: 750, fast: 620 };
 
 export interface PitchSpec {
   speed: Speed;
   flight: number;
+  start: number;   // when this pitch's wind-up starts
 }
 export interface Round {
   pitches: PitchSpec[];
 }
 
-// The first pitch is slow; the others are drawn from the seed, a third each.
+// The first two pitches are slow; the others are drawn from the seed, a third each. No pitch is quicker for being late.
 export function buildRound(seed: number): Round {
   const rng = createRng(seed);
   const pitches: PitchSpec[] = [];
+  let start = FIRST_WINDUP_MS;
   for (let k = 0; k < PITCHES; k++) {
     const u = rng.next();
-    const speed: Speed = k === 0 ? 'slow' : u < 1 / 3 ? 'slow' : u < 2 / 3 ? 'medium' : 'fast';
-    pitches.push({ speed, flight: flightOf(speed, k) });
+    const speed: Speed = k < 2 ? 'slow' : u < 1 / 3 ? 'slow' : u < 2 / 3 ? 'medium' : 'fast';
+    const flight = FLIGHT[speed];
+    pitches.push({ speed, flight, start });
+    start += WINDUP_MS + flight + CATCH_MS + GAP_MS;
   }
   return { pitches };
 }
 
-export const releaseAt = (k: number): number => windupStart(k) + WINDUP_MS;
-export const arrivalAt = (round: Round, k: number): number => releaseAt(k) + round.pitches[k]!.flight;
+export const windupStart = (round: Round, k: number): number => round.pitches[k]!.start;
+export const releaseAt = (round: Round, k: number): number => windupStart(round, k) + WINDUP_MS;
+export const arrivalAt = (round: Round, k: number): number => releaseAt(round, k) + round.pitches[k]!.flight;
 // A tap counts from the release until the ball is in the catcher's mitt.
 export const swingCloseAt = (round: Round, k: number): number => arrivalAt(round, k) + CATCH_MS;
 
-// The last pitch whose windup has started (-1 before the first).
-export const pitchAt = (t: number): number => Math.min(PITCHES - 1, Math.floor((t - FIRST_WINDUP_MS + EPS) / PITCH_GAP_MS));
+// The last pitch whose wind-up has started (-1 before the first).
+export function pitchAt(round: Round, t: number): number {
+  let k = -1;
+  for (let i = 0; i < PITCHES; i++) if (t + EPS >= windupStart(round, i)) k = i;
+  return k;
+}
 
 // The ball's fraction of its flight at game time t (0 at the pitcher's hand, 1 at the plate), null while not flying.
 export function flightFraction(round: Round, k: number, t: number): number | null {
-  const r = releaseAt(k);
+  const r = releaseAt(round, k);
   if (t < r) return null;
   const f = (t - r) / round.pitches[k]!.flight;
   return f > 1 ? null : f;
@@ -76,8 +82,9 @@ export interface Judged {
 
 export const angleOf = (e: number): number => Math.sign(e) * Math.min(45, Math.round((Math.abs(e) / FOUL_WINDOW_MS) * 45)) + 0;
 
-// e = touch + 50 ms (the swing) - arrival. Home run: |e| up to 40 ms, 470 ft at e = 0 falling to 400 ft at its edge.
-// Hit: up to 80 ms, 380 ft falling to 200 ft. Foul: up to 120 ms, no distance. Beyond that a miss.
+// e = touch + the swing - arrival: the bat is across the plate at touch + SWING_MS, and e is how far from the ball's
+// arrival that is. Home run: |e| up to 60 ms, 470 ft at e = 0 falling to 400 ft at its edge.
+// Hit: up to 120 ms, 380 ft falling to 200 ft. Foul: up to 180 ms, no distance. Beyond that a miss.
 export function judge(touch: number, arrival: number): Judged {
   const e = touch + SWING_MS - arrival;
   const a = Math.abs(e);
@@ -147,7 +154,7 @@ export const allDecided = (s: BaseballState): boolean => decided(s) === PITCHES;
 export function pressDown(s: BaseballState, t: number): void {
   if (t < 0) return;
   for (let k = 0; k < PITCHES; k++) {
-    if (t + EPS < releaseAt(k)) return; // in this pitch's windup (or before the first): nothing counts
+    if (t + EPS < releaseAt(s.round, k)) return; // in this pitch's windup (or before the first): nothing counts
     if (t + EPS >= swingCloseAt(s.round, k)) continue;
     if (s.swings[k]) return; // already swung
     const j = judge(t, arrivalAt(s.round, k));

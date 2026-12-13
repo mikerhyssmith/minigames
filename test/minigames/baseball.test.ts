@@ -4,10 +4,11 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
+import { approach } from '../../src/minigames/baseball/draw';
 import {
-  CATCH_MS, FOUL_WINDOW_MS, HIT_WINDOW_MS, HR_WINDOW_MS, HitBook, PITCHES, STEP_MS, SWING_MS, WORD_MS, adoptOwn, allDecided,
+  CATCH_MS, FLIGHT, FOUL_WINDOW_MS, GAP_MS, HIT_WINDOW_MS, HR_WINDOW_MS, HitBook, PITCHES, STEP_MS, SWING_MS, WINDUP_MS, WORD_MS, adoptOwn, allDecided,
   arrivalAt, buildRound, createState, finishAt, hrOf, judge, parseResult, pitchAt, pressDown, releaseAt, resultMessage,
-  resultSpec, scoreOf, step, windupStart, wordsOf, type BaseballState,
+  resultSpec, scoreOf, step, swingCloseAt, windupStart, wordsOf, type BaseballState,
 } from '../../src/minigames/baseball/logic';
 
 // Runs the real state machine to `ms`, tapping at the given times (game time, ascending) as the kit would.
@@ -52,34 +53,60 @@ describe('baseball the schedule', () => {
     expect(MINIGAMES['baseball']!.par).toBeUndefined();
   });
 
-  it('is the same for the same seed, pitch k winds up from 800 + k * 3200, and every flight is 0.3 to 0.75 s', () => {
+  it('is the same for the same seed; flights are 900 / 750 / 620 ms, the first two slow, none quicker for being late', () => {
     expect(buildRound(5)).toEqual(buildRound(5));
-    expect(windupStart(0)).toBe(800);
-    expect(windupStart(9)).toBe(800 + 9 * 3200);
+    expect(FLIGHT).toEqual({ slow: 900, medium: 750, fast: 620 });
     const speeds = new Set<string>();
     for (let seed = 0; seed < 200; seed++) {
       const r = buildRound(seed);
       expect(r.pitches[0]!.speed).toBe('slow');
+      expect(r.pitches[1]!.speed).toBe('slow');
       for (const p of r.pitches) {
         speeds.add(p.speed);
-        expect(p.flight).toBeGreaterThan(300);
-        expect(p.flight).toBeLessThan(750);
+        expect(p.flight).toBe(FLIGHT[p.speed]);
       }
-      expect(r.pitches[9]!.flight).toBeLessThan(r.pitches[9]!.speed === 'slow' ? 720 : 560);
     }
     expect([...speeds].sort()).toEqual(['fast', 'medium', 'slow']);
   });
 
+  it('every wind-up is the same length, and the next one starts 1.2 s after the ball is dealt with', () => {
+    const r = buildRound(11);
+    expect(windupStart(r, 0)).toBe(800);
+    for (let k = 0; k < PITCHES; k++) expect(releaseAt(r, k) - windupStart(r, k)).toBe(WINDUP_MS);
+    for (let k = 1; k < PITCHES; k++) expect(windupStart(r, k) - swingCloseAt(r, k - 1)).toBe(GAP_MS);
+    expect(GAP_MS).toBe(1200);
+    expect(SWING_MS).toBeLessThanOrEqual(50);
+  });
+
   it('pitchAt follows the windups', () => {
-    expect(pitchAt(0)).toBe(-1);
-    expect(pitchAt(800)).toBe(0);
-    expect(pitchAt(800 + 3200)).toBe(1);
-    expect(pitchAt(100000)).toBe(PITCHES - 1);
+    const r = buildRound(11);
+    expect(pitchAt(r, 0)).toBe(-1);
+    expect(pitchAt(r, 800)).toBe(0);
+    expect(pitchAt(r, windupStart(r, 1))).toBe(1);
+    expect(pitchAt(r, 100000)).toBe(PITCHES - 1);
+  });
+});
+
+describe('baseball the ball in the air', () => {
+  it('grows slowly then fast, and ball and shadow meet at the plate when the flight ends', () => {
+    const sizes = [0, 0.25, 0.5, 0.75, 1].map((f) => approach(f).size);
+    expect(sizes[0]).toBeLessThanOrEqual(3);
+    expect(sizes[4]).toBeGreaterThanOrEqual(7);
+    expect(sizes[4]! - sizes[3]!).toBeGreaterThan(sizes[1]! - sizes[0]!);
+    const end = approach(1);
+    expect(end.gy).toBe(294);          // the shadow is on the plate
+    expect(end.x).toBe(106);           // and the ball is straight above it, at the bat
+    let lastY = -1;
+    for (let f = 0; f <= 1; f += 0.05) {
+      const b = approach(f);
+      expect(b.gy).toBeGreaterThanOrEqual(lastY);
+      lastY = b.gy;
+    }
   });
 });
 
 describe('baseball judging and scoring', () => {
-  it('a home run inside 40 ms, a hit to 80, a foul to 120, then a miss', () => {
+  it('a home run inside 60 ms, a hit to 120, a foul to 180, then a miss', () => {
     const a = 5000;
     const at = (e: number): ReturnType<typeof judge> => judge(a + e - SWING_MS, a);
     expect(at(0)).toMatchObject({ kind: 'hr', feet: 470, angle: 0 });
@@ -114,7 +141,7 @@ describe('baseball judging and scoring', () => {
 describe('baseball input and the round', () => {
   it('a tap in the windup does nothing; the first tap after the release is the swing; one swing a pitch', () => {
     const s = createState(3);
-    pressDown(s, releaseAt(0) - 100);
+    pressDown(s, releaseAt(s.round, 0) - 100);
     expect(s.swings[0]).toBeNull();
     pressDown(s, arrivalAt(s.round, 0) - SWING_MS);
     expect(s.swings[0]!.kind).toBe('hr');

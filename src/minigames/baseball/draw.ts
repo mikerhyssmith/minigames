@@ -6,11 +6,14 @@
 // y 25..54; the crowd and the fence y 58..86; the pitcher at y 168; the batter, seen from behind, at the bottom.
 
 import type { MinigamePlayer } from '../types';
-import { PAL, PX_W, circle, dither, drawCharacter, line, panel, rect, shadow, teamRamp, text, textWidth } from '../pixel';
+import { PAL, PX_W, circle, handAt, dither, drawCharacter, line, panel, rect, shadow, teamRamp, text, textWidth } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
+import { GROUND_ANKLE } from '../pixel/rig/geometry';
+import { fp } from '../pixel/rig/poses-extra';
+import type { Anim } from '../pixel/rig/types';
 import {
-  PITCHES, WINDUP_MS, hrOf, isHr, pitchAt, releaseAt, windupStart, wordsOf,
-  type BaseballState, type Hit, type Outcome, type Swing,
+  PITCHES, SWING_MS, WINDUP_MS, arrivalAt, hrOf, isHr, pitchAt, releaseAt, windupStart, wordsOf,
+  type BaseballState, type Hit, type Outcome, type Speed, type Swing,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -55,13 +58,17 @@ function drawFan(c: C, m: MapXf, top: number): void {
 
 // ---------------------------------------------------------------- the phone's view
 // From behind the batter, low, looking out at the field. Nothing slides: only the pitcher, the ball, the batter and the
-// bat move. The ball starts tiny at the pitcher's hand and grows as it comes to the plate.
+// bat move. The ball is on a straight line from the pitcher's hand to the plate in true perspective: its size and its
+// pace across the screen follow 1 / depth, so it is slow and tiny at first and fast and big at the end, and its shadow
+// runs along the dirt and reaches the plate at the very moment the ball reaches the bat.
 const PLATE = { x: 104, y: 296 };
 const BATTER = { x: 76, y: 304 };
 const PITCHER = { x: 94, y: 168 };
-const HAND = { x: 97, y: 143 };
-const ARR = { x: 106, y: 250 };      // the ball where the bat meets it (at the plate)
-const GROUND_FAR = 166;              // the ground under the ball at the pitcher's hand
+const PITCHER_SCALE = 2;
+const ARR = { x: 106, y: 250 };      // the ball where the bat meets it (over the plate)
+const GROUND_PLATE = 294;            // the ground under the ball at the plate: the shadow's end
+const HORIZON = 86;                  // the fence line: where the ground meets the sky
+const S0 = 0.38;                     // the scale at the pitcher's hand against the scale at the plate
 const FENCE_Y = 80;
 const CROWD_Y = 58;
 
@@ -126,24 +133,116 @@ function drawScene(c: C): void {
   rect(c, PLATE.x - 3, PLATE.y + 4, 7, 1, PAL.snow);
 }
 
+// ---------------------------------------------------------------- the pitcher's beats
+// SET: standing still. WIND-UP (WINDUP_MS, the same every pitch): the hands come up, the leg kicks high and holds, the
+// arm goes back. RELEASE: the arm snaps forward on one frame, with a pop at the hand. Then the follow-through.
+const G = GROUND_ANKLE;
+// Five distinct frames, authored for the figure facing right (the front view mirrors them), bigger than the rig's own.
+const PITCH_ANIM: Anim = {
+  frames: [
+    // 0 set: standing, hands together at the belt
+    fp({ chest: [16, 12], hip: [16, 20], rh: [17, 16], lh: [15, 16], rf: [19, G], lf: [13, G] }),
+    // 1 hands up, the back knee comes up
+    fp({ chest: [16, 11], hip: [16, 19], rh: [17, 8], lh: [15, 8], rf: [19, G], lf: [14, 22], kneeL: [-1.5, -0.5] }),
+    // 2 the leg kick: knee high, hands over the head, leaning back
+    fp({ chest: [15, 11], hip: [16, 19], head: [14, 6], rh: [16, 3], lh: [13, 3], rf: [19, G], lf: [20, 16], kneeL: [1.5, -1] }),
+    // 3 the arm goes back, the foot comes down in the stride
+    fp({ chest: [16, 13], hip: [16, 20], head: [17, 8], rh: [7, 10], lh: [21, 12], rf: [24, G], lf: [10, G], elbowR: [-1, 0.2], elbowL: [1, 0.4] }),
+    // 4 release: the arm snaps forward and up, the glove arm tucks in
+    fp({ chest: [18, 13], hip: [16, 21], head: [19, 8], rh: [23, 4], lh: [11, 16], rf: [24, G], lf: [11, G], elbowR: [1, -0.4], elbowL: [-1, 1] }),
+    // 5 follow-through: the arm comes down across the body
+    fp({ chest: [19, 15], hip: [16, 21], head: [20, 10], rh: [19, 22], lh: [11, 17], rf: [24, G], lf: [11, G], elbowR: [0.5, 1], elbowL: [-1, 1] }),
+  ],
+  ms: [1000, 1000, 1000, 1000, 1000, 1000],
+  loop: false,
+};
+// frame indexes: 0 set, 1 hands up, 2 leg kick, 3 arm back, 4 release, 5 follow-through
+const UP_AT = 200;        // ms into the wind-up: the hands come up
+const KICK_AT = 400;      // the leg kick, held
+const BACK_AT = 760;      // the arm goes back, the foot comes down
+const RELEASE_FRAME_MS = 100;
+const FOLLOW_MS = 500;    // after the ball arrives, the pitcher stays in the follow-through, then he is set again
+
+function pitcherFrame(v: PhoneView): number {
+  const beat = (w: number, rel: number): number =>
+    w < UP_AT ? 0 : w < KICK_AT ? 1 : w < BACK_AT ? 2 : w < WINDUP_MS ? 3 : rel < RELEASE_FRAME_MS ? 4 : 5;
+  if (v.phase === 'ready') {
+    const p = (v.clock + 500) % DEMO_LOOP;
+    return p >= WINDUP_MS + 700 ? 0 : beat(p, p - WINDUP_MS);
+  }
+  const k = pitchAt(v.s.round, v.t);
+  if (k < 0) return 0;
+  if (v.t >= arrivalAt(v.s.round, k) + FOLLOW_MS) return 0;
+  const w = v.t - windupStart(v.s.round, k);
+  return beat(w, w - WINDUP_MS);
+}
+
+const pitcherHand = (frame: number): { x: number; y: number } => {
+  const h = mirrorHand(frame);
+  return { x: PITCHER.x - 16 * PITCHER_SCALE + h.x * PITCHER_SCALE, y: PITCHER.y - 32 * PITCHER_SCALE + h.y * PITCHER_SCALE };
+};
+function mirrorHand(frame: number): { x: number; y: number } {
+  const p = handAt(PITCH_ANIM, frame, 'front', 'npc').front;
+  return { x: p[0], y: p[1] };
+}
+const HAND = pitcherHand(4);
+
 // ---------------------------------------------------------------- the ball
 interface Ball { x: number; y: number; size: number; gy: number }
 
-// The pitch coming in, f the fraction of its flight: tiny at the hand, growing as it nears. Past 1 it keeps coming.
+const VX = (HAND.x - S0 * ARR.x) / (1 - S0);
+const H1 = GROUND_PLATE - ARR.y;
+const GY0 = HORIZON + (GROUND_PLATE - HORIZON) * S0;
+const H0 = (GY0 - HAND.y) / S0;
+// The true-perspective scale at the fraction f of the flight: S0 at the hand, 1 at the plate, growing on past it.
+const scaleAt = (f: number): number => (f <= 1 ? 1 / (1 / S0 - (1 / S0 - 1) * Math.max(0, f)) : 1 + (f - 1) * (1 / S0 - 1));
+
+// The pitch coming in, f the fraction of its flight: on a straight line from the hand to the plate, its height above the
+// ground falling a little, its shadow straight beneath it.
 export function approach(f: number): Ball {
-  const p = Math.pow(Math.max(0, f), 1.6);
+  const sc = scaleAt(f);
+  const gy = HORIZON + (GROUND_PLATE - HORIZON) * sc;
+  const h = H0 + (H1 - H0) * Math.max(0, f);
   return {
-    x: Math.round(HAND.x + (ARR.x - HAND.x) * f),
-    y: Math.round(HAND.y + (ARR.y - HAND.y) * p),
-    size: 2 + Math.round(5 * p),
-    gy: Math.round(GROUND_FAR + (PLATE.y - 2 - GROUND_FAR) * p),
+    x: Math.round(VX + (ARR.x - VX) * sc),
+    y: Math.round(gy - h * sc),
+    size: Math.max(3, Math.round(8 * sc)),
+    gy: Math.round(gy),
   };
+}
+
+// The ball's shadow on the dirt: flat ink, two rows, so it reads on the dirt and on the white plate.
+function drawShadow(c: C, b: Ball): void {
+  const w = b.size + 4;
+  rect(c, b.x - Math.floor(w / 2), b.gy, w, 2, PAL.ink);
+  rect(c, b.x - Math.floor(w / 2) + 1, b.gy - 1, w - 2, 1, PAL.dirtD);
 }
 
 function drawBall(c: C, b: { x: number; y: number; size: number }): void {
   const r = Math.floor(b.size / 2);
   rect(c, b.x - r - 1, b.y - r - 1, b.size + 2, b.size + 2, PAL.ink);
   rect(c, b.x - r, b.y - r, b.size, b.size, PAL.white);
+}
+
+// How long a speed's streak is: the fast ball leaves a short one, the medium ball a hint of one, the slow ball none.
+const STREAK: Record<Speed, number> = { slow: 0, medium: 1, fast: 3 };
+function drawStreak(c: C, f: number, flight: number, speed: Speed): void {
+  const n = STREAK[speed];
+  for (let j = n; j >= 1; j--) {
+    const b = approach(f - (j * 26) / flight);
+    const r = Math.floor(b.size / 2);
+    rect(c, b.x - r, b.y - r, b.size, b.size, j === 1 ? PAL.mist : PAL.night);
+    if (j === 1 && n === 3) rect(c, b.x - r + 1, b.y - r + 1, Math.max(1, b.size - 2), Math.max(1, b.size - 2), PAL.snow);
+  }
+}
+
+// The pop at the hand on the release frame: a small white burst.
+function drawPop(c: C, age: number): void {
+  if (age < 0 || age >= 60) return;
+  const g = age < 30 ? 2 : 3;
+  rect(c, HAND.x - g, HAND.y, g * 2 + 1, 1, PAL.white);
+  rect(c, HAND.x, HAND.y - g, 1, g * 2 + 1, PAL.white);
+  rect(c, HAND.x - 1, HAND.y - 1, 3, 3, PAL.white);
 }
 
 // A ball struck from the point s: flies away into the field, shrinking. A home run rises over the fence into the crowd;
@@ -175,22 +274,11 @@ function drawGhostBall(c: C, b: { x: number; y: number }, colour: string): void 
 
 // ---------------------------------------------------------------- the pitcher and the batter
 const DEMO_LOOP = 2200;   // the ready state's ghost pitch: a windup, then a ball
-const DEMO_FLIGHT = 560;
+const DEMO_FLIGHT = 750;
 
-function pitcherAnim(v: PhoneView): { anim: 'idle' | 'pitchWindup' | 'pitch'; t: number } {
-  if (v.phase === 'ready') {
-    const p = (v.clock + 500) % DEMO_LOOP;
-    return p < WINDUP_MS ? { anim: 'pitchWindup', t: p } : p < WINDUP_MS + 700 ? { anim: 'pitch', t: p - WINDUP_MS } : { anim: 'idle', t: p };
-  }
-  const k = pitchAt(v.t);
-  if (k < 0) return { anim: 'idle', t: v.clock };
-  if (v.t < releaseAt(k)) return { anim: 'pitchWindup', t: v.t - windupStart(k) };
-  if (v.t < releaseAt(k) + 700) return { anim: 'pitch', t: v.t - releaseAt(k) };
-  return { anim: 'idle', t: v.clock };
-}
-
-const HIT_STOP_MS = 50;     // three frames
-const SWING_ANIM_AT = 160;  // the swing's own clock: its first frame is the cocked bat, frame 1 starts at the touch
+// The freeze on contact: a home run a blink, anything else long enough to read where the ball was against the bat.
+const hitStop = (sw: Swing): number => (sw.kind === 'hr' ? 50 : 110);
+const SWING_ANIM_AT = 160;  // the swing's own clock: its first frame is the cocked bat, frame 1 (the bat across) starts at 160
 const SHAKE_MS = 240;
 const SHAKE: Record<Outcome, number> = { hr: 3, hit: 2, foul: 1, miss: 1 };
 const contact = (sw: Swing): boolean => sw.kind === 'hr' || sw.kind === 'hit' || sw.kind === 'foul';
@@ -200,7 +288,8 @@ function viewTime(s: BaseballState, now: number): number {
   let best: Swing | null = null;
   for (const sw of s.swings) if (sw && contact(sw) && sw.touch !== null && now >= sw.resolveAt && (!best || sw.resolveAt > best.resolveAt)) best = sw;
   if (!best || now - best.resolveAt > 1500) return now;
-  return now - best.resolveAt < HIT_STOP_MS ? best.resolveAt : now - HIT_STOP_MS;
+  const stop = hitStop(best);
+  return now - best.resolveAt < stop ? best.resolveAt : now - stop;
 }
 
 function batterAnim(v: PhoneView, vnow: number): { anim: 'batStance' | 'batSwing' | 'cheer' | 'slump'; t: number } {
@@ -209,7 +298,8 @@ function batterAnim(v: PhoneView, vnow: number): { anim: 'batStance' | 'batSwing
   for (const sw of v.s.swings) if (sw && sw.touch !== null && vnow >= sw.touch && (!last || sw.touch > last.touch!)) last = sw;
   if (last) {
     const since = vnow - last.touch!;
-    if (since < 700) return { anim: 'batSwing', t: SWING_ANIM_AT + since };
+    // The bat stays cocked until the judging frame, and on that very frame it is across the plate.
+    if (since < 700) return { anim: 'batSwing', t: since < SWING_MS - 8 ? 0 : SWING_ANIM_AT + (since - (SWING_MS - 8)) };
     if (since < 1900 && last.resolved) {
       if (last.kind === 'hr') return { anim: 'cheer', t: since - 700 };
       if (last.kind === 'miss') return { anim: 'slump', t: since - 700 };
@@ -253,7 +343,7 @@ function shakeOf(s: BaseballState, now: number): { dx: number; dy: number } {
   let dy = 0;
   for (const sw of s.swings) {
     if (!sw || !sw.resolved) continue;
-    const age = now - sw.resolveAt - (contact(sw) ? HIT_STOP_MS : 0);
+    const age = now - sw.resolveAt - (contact(sw) ? hitStop(sw) : 0);
     if (age < 0 || age > SHAKE_MS) continue;
     const a = Math.round(SHAKE[sw.kind] * (1 - age / SHAKE_MS));
     const n = Math.floor(age / 33);
@@ -267,7 +357,7 @@ function shakeOf(s: BaseballState, now: number): { dx: number; dy: number } {
 export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
   const playing = v.phase === 'playing';
-  const k = v.phase === 'ready' ? -1 : pitchAt(v.t);
+  const k = v.phase === 'ready' ? -1 : pitchAt(s.round, v.t);
   const vnow = playing || v.phase === 'over' ? viewTime(s, v.now) : v.now;
   const shake = playing ? shakeOf(s, v.now) : { dx: 0, dy: 0 };
 
@@ -275,29 +365,34 @@ export function drawPhone(c: C, v: PhoneView): void {
   c.translate(shake.dx, shake.dy);
   drawScene(c);
 
-  const pa = pitcherAnim(v);
-  shadow(c, PITCHER.x, PITCHER.y + 1, 14);
-  drawCharacter(c, PITCHER.x, PITCHER.y, { character: 'npc', colour: PAL.charcoal, anim: pa.anim, t: pa.t, view: 'front', size: 'normal' });
+  shadow(c, PITCHER.x, PITCHER.y + 1, 28);
+  drawCharacter(c, PITCHER.x, PITCHER.y, { character: 'npc', colour: PAL.charcoal, anim: PITCH_ANIM, t: pitcherFrame(v) * 1000, view: 'front', size: 'normal', scale: PITCHER_SCALE });
 
   // the ball coming in (the ghost pitch in the ready state), with its shadow on the ground
   let incoming: Ball | null = null;
+  let past = false;
   if (v.phase === 'ready') {
     const f = ((v.clock + 500) % DEMO_LOOP - WINDUP_MS) / DEMO_FLIGHT;
-    if (f >= 0 && f <= 1.3) incoming = approach(f);
+    if (f >= 0 && f <= 1.2) incoming = approach(f);
+    past = f > 1;
   } else if (k >= 0) {
     const sw = s.swings[k];
-    const f = (v.now - releaseAt(k)) / s.round.pitches[k]!.flight;
-    const struck = sw && contact(sw) && v.now >= sw.resolveAt;
-    if (f >= 0 && f <= 1.35 && !struck) incoming = approach(f);
+    const f = (v.now - releaseAt(s.round, k)) / s.round.pitches[k]!.flight;
+    const struck = sw && contact(sw) && sw.resolved && v.now >= sw.resolveAt;
+    if (f >= 0 && f <= 1.2 && !struck) {
+      incoming = approach(f);
+      drawStreak(c, f, s.round.pitches[k]!.flight, s.round.pitches[k]!.speed);
+    }
+    past = f > 1;
+    if (f >= 0 && f < 0.1) drawPop(c, v.now - releaseAt(s.round, k));
   }
-  if (incoming) {
-    shadow(c, incoming.x, incoming.gy, incoming.size + 3);
-    drawBall(c, incoming);
-  }
+  if (incoming) drawShadow(c, incoming);
+  if (incoming && !past) drawBall(c, incoming);
 
   const ba = batterAnim(v, vnow);
   shadow(c, BATTER.x, BATTER.y + 1, 34);
   drawCharacter(c, BATTER.x, BATTER.y, { character: v.me.character as never, colour: v.me.colour, anim: ba.anim, t: ba.t, view: 'back', prop: 'bat', scale: 3 });
+  if (incoming && past) drawBall(c, incoming); // a ball that is past the bat is nearer the camera than the batter
 
   if (playing || v.phase === 'over') {
     // my balls: struck ones fly away, a miss gets a swish
@@ -308,12 +403,13 @@ export function drawPhone(c: C, v: PhoneView): void {
         const age = vnow - sw.resolveAt;
         const kind = sw.kind as Flight;
         const dir = sw.e !== null && sw.e < 0 ? -1 : 1;
-        const fc = (sw.resolveAt - releaseAt(i)) / s.round.pitches[i]!.flight;
-        const st = approach(Math.min(1.25, Math.max(0.7, fc)));
+        const fc = (sw.resolveAt - releaseAt(s.round, i)) / s.round.pitches[i]!.flight;
+        const st = approach(Math.min(1.25, Math.max(0.6, fc)));
         const dur = kind === 'foul' ? FOUL_MS : ARC_MS;
         if (age < 0 || age > dur + 450) continue;
         const g = Math.min(1, age / dur);
         if (age <= 0) {
+          drawShadow(c, st); // where the ball and its shadow were at the moment of contact
           drawStar(c, st.x, st.y, kind === 'hr' ? 7 : kind === 'hit' ? 5 : 3);
           drawBall(c, st);
           continue;

@@ -6,11 +6,11 @@
 
 const PITCHES = 10;
 const FIRST = 800;
-const GAP = 3200;
-const WINDUP = 900;
-const SWING = 50;
+const GAP = 1200;      // from a ball being dealt with (arrival + CATCH) to the next wind-up
+const WINDUP = 1000;
+const SWING = 33;
 const CATCH = 70;
-const BASE = { slow: 720, medium: 560, fast: 430 };
+const BASE = { slow: 900, medium: 750, fast: 620 };
 
 // mulberry32, as src/shared/rng.ts
 function rng(seed) {
@@ -29,14 +29,16 @@ function hash(seed) {
   return a || 1;
 }
 
-// Mirrors buildRound in logic.ts: one draw a pitch, the first pitch slow.
-function flights(seed) {
+// Mirrors buildRound in logic.ts: one draw a pitch, the first two pitches slow. Returns each pitch's arrival time.
+function arrivals(seed) {
   const r = rng(Number(seed) >>> 0);
   const out = [];
+  let start = FIRST;
   for (let k = 0; k < PITCHES; k++) {
     const u = r();
-    const speed = k === 0 ? 'slow' : u < 1 / 3 ? 'slow' : u < 2 / 3 ? 'medium' : 'fast';
-    out.push(Math.round(BASE[speed] * (1 - 0.015 * k)));
+    const speed = k < 2 ? 'slow' : u < 1 / 3 ? 'slow' : u < 2 / 3 ? 'medium' : 'fast';
+    out.push(start + WINDUP + BASE[speed]);
+    start += WINDUP + BASE[speed] + CATCH + GAP;
   }
   return out;
 }
@@ -53,7 +55,7 @@ function judge(e) {
 export function plan(durationMs, { rand, randInt }) {
   const skill = rand(0, 1);
   const hr = Math.round(1 + skill * 7);
-  const at = Math.min(durationMs - 300, FIRST + 9 * GAP + WINDUP + 720 + 600 + randInt(0, 400));
+  const at = Math.min(durationMs - 300, FIRST + 9 * (WINDUP + 900 + CATCH + GAP) + WINDUP + 900 + CATCH + 600 + randInt(0, 400));
   return { at, score: hr * 10000 + hr * 430 + randInt(0, 600), progress: 1 };
 }
 
@@ -61,12 +63,12 @@ function makeResults(seed, score) {
   const skill = Math.min(1, Math.max(0, (score / 10000 - 1) / 7));
   const r = rng(hash(seed));
   const gauss = (sd) => sd * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
-  const fl = flights(seed.split(':')[0]);
+  const arr = arrivals(seed.split(':')[0]);
   const sd = 70 - 45 * skill;
   const out = [];
   let total = 0;
   for (let k = 0; k < PITCHES; k++) {
-    const arrival = FIRST + k * GAP + WINDUP + fl[k];
+    const arrival = arr[k];
     const e = gauss(sd);
     const swung = r() > 0.04 * (1 - skill);
     const j = swung ? judge(e) : { feet: 0, angle: 0 };
