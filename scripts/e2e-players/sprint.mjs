@@ -1,6 +1,7 @@
 // sprint: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// One 100 m race, the gun 1.5 to 3.5 s in. 'good' reads the game's debug object (window.__sprint), waits for the gun
-// and taps eight times a second; 'poor' taps six times a second from a slower start; 'idle' never touches the screen.
+// One 100 m race, the gun 1.0 to 2.5 s in. 'good' reads the game's debug object (window.__sprint), waits for the gun
+// and taps eight times a second with two thumbs that overlap (the second is down before the first lifts); 'poor' taps
+// five times a second with one thumb that slides a few pixels, after one tap too soon; 'idle' never touches the screen.
 
 export const game = {
   ms: 20000,
@@ -35,13 +36,27 @@ export async function play({ role }) {
     return;
   }
 
+  let n = 0;
   const tap = async () => {
-    T.down(1, 180, 520);
-    await T.sleep(12);
-    T.up(1, 180, 520);
+    if (role === 'good') {
+      const id = 1 + (n++ % 2); // two thumbs: 140 ms down at a 125 ms beat, so each one is still down when the other lands
+      T.down(id, id === 1 ? 120 : 240, 520);
+      await T.sleep(140);
+      T.up(id, id === 1 ? 120 : 240, 520);
+    } else {
+      T.down(1, 180, 520);
+      await T.sleep(5);
+      T.move(1, 184, 523);
+      await T.sleep(7);
+      T.up(1, 184, 523);
+    }
   };
-  const gap = role === 'good' ? 125 : 165;
+  const gap = role === 'good' ? 125 : 200;
   const start = dbg().state.gun + (role === 'good' ? 150 : 350);
+  if (role === 'poor') {
+    T.down(1, 180, 520); // too soon: costs a little, blocks nothing
+    T.up(1, 180, 520);
+  }
   while (!T.gone() && dbg().t() < start) await T.sleep(5);
   // Tap on a steady beat of the real clock; a reload mid-round starts the loop again from wherever the run is.
   let next = Date.now();
@@ -49,7 +64,8 @@ export async function play({ role }) {
     const s = dbg().state;
     if (s.timeMs !== null) break;
     if (Date.now() >= next) {
-      await tap();
+      if (role === 'good') tap();
+      else await tap();
       next += gap;
       if (next < Date.now()) next = Date.now() + gap;
     }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MINIGAMES } from '../../src/minigames/meta';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit';
 import {
-  DURATION_MS, GUN_MIN_MS, GUN_SPAN_MS, HOLD_MS, MIN_GAP_MS, STEP_MS, TRACK_M, boardEntry, checkMessage, createState, dnfTime, finishMessage,
+  DURATION_MS, GUN_MIN_MS, KICK, GUN_SPAN_MS, SOON_MS, STEP_MS, TOP_SPEED, TRACK_M, boardEntry, checkMessage, createState, dnfTime, finishMessage,
   gunTime, press, resultSpec, restoreFrom, sayAt, score, step, type SprintState,
 } from '../../src/minigames/sprint/logic';
 
@@ -19,20 +19,21 @@ const every = (from: number, gap: number): number[] => {
   return out;
 };
 const seeds = Array.from({ length: 20 }, (_, i) => i + 1);
-// Fast: nine taps a second from 150 ms after the gun. Steady: six a second. Clumsy: three a second. Idle: none.
-const fast = (seed: number) => play(seed, every(gunTime(seed) + 150, 1000 / 9 + 1));
-const steady = (seed: number) => play(seed, every(gunTime(seed) + 250, 1000 / 6));
-const clumsy = (seed: number) => play(seed, every(gunTime(seed) + 400, 1000 / 3));
+// Fast: nine taps a second from 150 ms after the gun. Clumsy: three a second. Idle: none.
+const rate = (seed: number, perS: number, react = 150) => play(seed, every(gunTime(seed) + react, 1000 / perS));
+const fast = (seed: number) => rate(seed, 9);
+const clumsy = (seed: number) => rate(seed, 3, 400);
 
 describe('100 Metres rules', () => {
   it('matches the kit step and the meta', () => {
     expect(STEP_MS).toBeCloseTo(KIT_STEP_MS, 6);
     const m = MINIGAMES['sprint']!;
-    expect(m).toMatchObject({ title: '100 Metres', instruction: 'Wait for the gun. Then tap fast!', durationMs: DURATION_MS, scoring: 'lower-wins', goWord: '' });
+    expect(m).toMatchObject({ title: '100 Metres', instruction: 'Wait for the gun. Then tap fast!', durationMs: DURATION_MS, scoring: 'lower-wins', goWord: 'READY' });
+    expect(m.goWord).toMatch(/^[A-Z!?]{3,6}$/);
     expect(m).not.toHaveProperty('par');
   });
 
-  it('fires the gun 1.5 to 3.5 s in, from the seed alone', () => {
+  it('fires the gun 1.0 to 2.5 s in, from the seed alone', () => {
     const guns = seeds.map(gunTime);
     for (const g of guns) {
       expect(g).toBeGreaterThanOrEqual(GUN_MIN_MS);
@@ -43,18 +44,29 @@ describe('100 Metres rules', () => {
     expect(createState(7).gun).toBe(gunTime(7));
   });
 
-  it('a fast tapper runs it in about 10 to 12 s, a steady one in about 15, and no taps never finish', () => {
+  it('5, 7 and 10 taps a second finish in about 15, 11.5 and 10 s; no taps never finish', () => {
     for (const seed of seeds) {
-      const f = fast(seed);
-      expect(f.timeMs!, `fast ${seed}`).toBeGreaterThan(9000);
-      expect(f.timeMs!, `fast ${seed}`).toBeLessThan(12000);
-      const st = steady(seed);
-      expect(st.timeMs!, `steady ${seed}`).toBeGreaterThan(13500);
-      expect(st.timeMs!, `steady ${seed}`).toBeLessThan(16500);
+      const five = rate(seed, 5).timeMs!;
+      const seven = rate(seed, 7).timeMs!;
+      const ten = rate(seed, 10).timeMs!;
+      expect(five, `5/s ${seed}`).toBeGreaterThan(14000);
+      expect(five, `5/s ${seed}`).toBeLessThan(15500);
+      expect(seven, `7/s ${seed}`).toBeGreaterThan(10500);
+      expect(seven, `7/s ${seed}`).toBeLessThan(12000);
+      expect(ten, `10/s ${seed}`).toBeGreaterThan(9700);
+      expect(ten, `10/s ${seed}`).toBeLessThan(10600);
       const idle = play(seed, []);
       expect(idle.timeMs).toBeNull();
       expect(score(idle)).toBe(dnfTime(0));
     }
+  });
+
+  it('stopping tapping slows the runner within about a second', () => {
+    const s = createState(1);
+    for (let t = s.gun + 100; t < s.gun + 4000; t += 110) press(s, t);
+    const fastV = s.v;
+    while (s.t < s.gun + 5000) step(s);
+    expect(s.v).toBeLessThan(fastV * 0.4);
   });
 
   it('a good player beats a clumsy one, who beats idle, on every seed', () => {
@@ -69,41 +81,63 @@ describe('100 Metres rules', () => {
     }
   });
 
-  it('caps the benefit at nine taps a second', () => {
+  it('every tap counts however close, and mashing only holds top speed', () => {
     const seed = 3;
     const gun = gunTime(seed);
-    const nine = play(seed, every(gun + 150, MIN_GAP_MS + 1));
-    const mash = play(seed, every(gun + 150, 20)); // fifty a second
-    expect(mash.taps).toBeLessThanOrEqual(Math.ceil(DURATION_MS / MIN_GAP_MS));
-    expect(mash.timeMs!).toBeGreaterThan(nine.timeMs! - 150);
+    const s = createState(seed);
+    const taps = every(gun + 150, 20); // fifty a second
+    for (const at of taps) { if (at > gun + 1000) break; press(s, at); }
+    expect(s.taps).toBe(Math.floor(850 / 20) + 1);
+    expect(s.v).toBeLessThanOrEqual(TOP_SPEED + 1e-9);
+    const mash = play(seed, taps);
+    expect(mash.timeMs!).toBeGreaterThan(9000);
+    expect(mash.timeMs!).toBeLessThan(rate(seed, 10).timeMs!);
   });
 
-  it('a tap before the gun is a false start: held 0.8 s after the gun, once', () => {
+  it('two overlapping fingers all count (a press never looks at what else is down)', () => {
+    const seed = 6;
+    const gun = gunTime(seed);
+    const alternate = every(gun + 150, 125); // thumb A lands, thumb B lands 125 ms later with A still down: one press each
+    const a = play(seed, alternate);
+    const b = createState(seed);
+    for (const at of alternate.slice(0, 40)) press(b, at);
+    expect(b.taps).toBe(40);
+    expect(a.timeMs).toBe(rate(seed, 8).timeMs);
+  });
+
+  it('taps before the gun do nothing but mark TOO SOON, and block nothing', () => {
     const seed = 5;
     const gun = gunTime(seed);
     const s = createState(seed);
-    expect(sayAt(s, 100)).toBe('SET');
-    expect(press(s, gun - 300).map((e) => e.kind)).toEqual(['false']);
-    expect(press(s, gun - 100)).toEqual([]); // not a second penalty
-    expect(sayAt(s, gun + 10)).toBe('FALSE START');
-    expect(press(s, gun + HOLD_MS - 10)).toEqual([]);
-    expect(s.taps).toBe(0);
-    expect(sayAt(s, gun + HOLD_MS + 1)).toBeNull();
-    expect(press(s, gun + HOLD_MS + 5).map((e) => e.kind)).toEqual(['stride']);
-    // it costs about 0.8 s against the same player who waited
-    const clean = fast(seed);
-    const held = play(seed, [gun - 200, ...every(gun + 150, 1000 / 9 + 1)]);
-    expect(held.timeMs!).toBeGreaterThan(clean.timeMs! + 500);
-    expect(held.timeMs!).toBeLessThan(clean.timeMs! + 1100);
+    expect(sayAt(s, 100)).toBe('WAIT...');
+    expect(press(s, 300).map((e) => e.kind)).toEqual(['soon']);
+    for (let t = 320; t < gun; t += 15) expect(press(s, t)).toEqual([]);
+    expect([s.dist, s.v, s.taps]).toEqual([0, 0, 0]);
+    expect(sayAt(s, 330)).toBe('TOO SOON!');
+    expect(sayAt(s, gun)).toBe('GO!');
+    // the first press after the gun is a stride at once, at half push for the first 0.4 s
+    const first = press(s, gun + 10);
+    expect(first.map((e) => e.kind)).toEqual(['gun', 'stride']);
+    expect(s.v).toBeCloseTo(KICK / 2, 6);
+    press(s, gun + SOON_MS + 10);
+    expect(s.v).toBeGreaterThan(KICK);
+    // spamming early never beats waiting; it costs only a little (about a tenth of a second)
+    const clean = rate(seed, 9);
+    const spam = createState(seed);
+    for (let t = 100; t < gun; t += 10) press(spam, t);
+    for (const at of every(gun + 150, 1000 / 9)) press(spam, at);
+    while (spam.t < DURATION_MS) step(spam);
+    expect(spam.timeMs!).toBeGreaterThan(clean.timeMs!);
+    expect(spam.timeMs!).toBeLessThan(clean.timeMs! + 400);
   });
 
   it('says one thing at a time', () => {
     const s = createState(9);
     const gun = s.gun;
-    expect(sayAt(s, 0)).toBe('SET');
-    expect(sayAt(s, gun - 1)).toBe('SET');
+    expect(sayAt(s, 0)).toBe('WAIT...');
+    expect(sayAt(s, gun - 1)).toBe('WAIT...');
     expect(sayAt(s, gun)).toBe('GO!');
-    expect(sayAt(s, gun + 2000)).toBeNull();
+    expect(sayAt(s, gun + 1000)).toBeNull();
     const f = fast(9);
     expect(sayAt(f, DURATION_MS)).toBe('FINISHED');
   });
@@ -122,7 +156,7 @@ describe('100 Metres rules', () => {
   it('an unfinished runner scores worse than any finisher, ordered by distance', () => {
     expect(dnfTime(99)).toBeGreaterThan(DURATION_MS);
     expect(dnfTime(40)).toBeGreaterThan(dnfTime(60));
-    const slow = play(2, every(gunTime(2) + 200, 1000 / 3));
+    const slow = rate(2, 3, 200);
     expect(slow.timeMs).toBeNull();
     expect(score(slow)).toBe(dnfTime(slow.dist));
     expect(score(slow)).toBeGreaterThan(score(fast(2)));

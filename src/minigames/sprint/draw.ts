@@ -7,7 +7,7 @@
 // until you have taken a few strides.
 
 import type { MinigamePlayer } from '../types';
-import { PAL, PX_W, drawCharacter, drawGestureHint, panel, rect, shadow, teamRamp, text, textWidth } from '../pixel';
+import { PAL, PX_H, PX_W, drawCharacter, drawGestureHint, rect, shadow, teamRamp, text, textHeight, textWidth } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import { POSE_ANIM, TRACK_M, gapText, sayAt, type PoseCode, type RunnerView, type SprintState } from './logic';
 
@@ -91,12 +91,48 @@ function marker(c: C, x: number, y: number, colour: string): void {
   rect(c, x - 1, y - 1, 3, 3, teamRamp(colour).mid);
 }
 
-function callout(c: C, cx: number, top: number, str: string, colour: string): void {
-  const scale = 2;
-  const w = textWidth(str, scale) + 8;
-  const x = clamp(Math.round(cx - w / 2), 1, PX_W - w - 1);
-  panel(c, x, top, w, 7 * scale + 7, { raised: true });
-  text(c, str, x + 4, top + 3, { scale, colour });
+// The one message, big and in the middle, with an ink outline so it reads over any lane.
+function bigMessage(c: C, str: string, colour: string, scale: number): void {
+  const w = textWidth(str, scale);
+  const x = Math.round((PX_W - w) / 2);
+  const y = Math.round(150 - textHeight(scale) / 2);
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1], [0, 2], [1, 2]]) text(c, str, x + dx, y + dy, { scale, colour: PAL.ink });
+  text(c, str, x, y, { scale, colour });
+}
+
+// The gun's flash over the whole screen: solid white, then thinning out in rows (no alpha in pixel art).
+function gunFlash(c: C, sinceGun: number): void {
+  if (sinceGun < 0 || sinceGun >= 300) return;
+  if (sinceGun < 120) {
+    rect(c, 0, 0, PX_W, PX_H, PAL.white);
+    return;
+  }
+  const every = sinceGun < 200 ? 2 : 4; // every other row, then every fourth
+  for (let y = 0; y < PX_H; y += every) rect(c, 0, y, PX_W, 1, PAL.white);
+}
+
+// A puff of dust where a foot came down: three specks that spread and rise over a third of a second.
+function drawDust(c: C, s: SprintState, myD: number): void {
+  for (const r of s.recent) {
+    const age = s.t - r.t;
+    if (age < 0 || age > 320) continue;
+    const k = Math.floor(age / 80);
+    const x = screenX(r.d, myD) - 3;
+    rect(c, x - k * 2, FEET_Y - 1 - k, 3 - (k >> 1), 3 - (k >> 1), PAL.snow);
+    rect(c, x - 2 - k * 3, FEET_Y - k * 2, 2, 2, PAL.slate);
+    if (k < 3) rect(c, x + 1 - k, FEET_Y - 3 - k * 2, 2, 2, PAL.snow);
+  }
+}
+
+// Speed lines behind the runner: more and longer the faster, sliding back with the ground.
+function drawStreaks(c: C, v: number, myD: number): void {
+  if (v < 3) return;
+  const n = Math.min(5, Math.floor(v / 2));
+  const len = Math.round(4 + v * 2);
+  for (let i = 0; i < n; i++) {
+    const slide = Math.floor(myD * PX_PER_M * 1.6 + i * 23) % 36;
+    rect(c, ME_X - 16 - slide - len, FEET_Y - 8 - i * 9, len, 1, PAL.white);
+  }
 }
 
 export interface PhoneView {
@@ -122,12 +158,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   const bx = screenX(0, myD);
   for (let k = v.figs.length; k >= 0; k--) rect(c, bx - 6, laneFeet(spacing, k) - 1, 5, 2, PAL.slate);
 
-  // the gun: a flash in the stands, brief
   const sinceGun = s.t - s.gun;
-  if (v.phase === 'playing' && sinceGun >= 0 && sinceGun < 240) {
-    const r = Math.floor(sinceGun / 60);
-    rect(c, 0, STANDS_TOP, PX_W, TRACK_TOP - WALL_H - STANDS_TOP, r % 2 === 0 ? PAL.white : PAL.yellow);
-  }
 
   // rivals, the furthest lane first, then you
   for (const f of [...v.figs].sort((a, b) => b.lane - a.lane)) {
@@ -141,20 +172,22 @@ export function drawPhone(c: C, v: PhoneView): void {
     shadow(c, x, feet + 1, 8);
     drawCharacter(c, x, feet, { character: f.player.character as never, colour: f.player.colour, anim: POSE_ANIM[f.pose] ?? 'idle', t: f.animT, view: 'side', size: 'far', ghost: true });
   }
+  drawStreaks(c, s.v, myD);
+  drawDust(c, s, myD);
   shadow(c, ME_X, FEET_Y + 1, 14);
   drawCharacter(c, ME_X, FEET_Y, { character: v.me.character as never, colour: v.me.colour, anim: POSE_ANIM[v.mePose.pose] ?? 'idle', t: v.mePose.animT, view: 'side' });
 
   if (v.hint) drawGestureHint(c, 'tap-rhythm', 90, 282, v.clock, undefined, 1);
 
-  // the one message
-  const say = v.phase === 'playing' ? sayAt(s, v.t) : v.phase === 'ready' ? 'SET' : null;
-  if (say) callout(c, 90, 38, say, say === 'GO!' ? PAL.good : say === 'FALSE START' ? PAL.bad : say === 'FINISHED' ? PAL.yellow : PAL.white);
-
-  // the strip and the time, over everything
+  // the strip and the time, over everything but the message
   rect(c, 0, 0, PX_W, STANDS_TOP, PAL.night);
   drawRivalStrip(c, 4, 3, v.rows, v.me.id, { direction: 'lower-wins', gapText, w: 172, tieWithin: 'text' });
   if (v.phase !== 'ready' && sinceGun >= 0) {
     const shown = s.timeMs !== null ? s.timeMs : Math.min(sinceGun, 99999);
     text(c, secs(shown), 176, 19, { align: 'right', colour: s.timeMs !== null ? PAL.yellow : PAL.white });
   }
+  // the gun: the whole screen flashes, then the one message
+  if (v.phase === 'playing') gunFlash(c, sinceGun);
+  const say = v.phase === 'playing' ? sayAt(s, v.t) : v.phase === 'ready' ? 'WAIT...' : null;
+  if (say) bigMessage(c, say, say === 'GO!' ? PAL.good : say === 'WAIT...' || say === 'TOO SOON!' ? PAL.bad : PAL.yellow, say === 'GO!' ? 6 : say === 'FINISHED' ? 3 : 4);
 }

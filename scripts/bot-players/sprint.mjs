@@ -1,12 +1,12 @@
 // sprint: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
-// A bot runs the one race on the shared gun (src/minigames/sprint/logic.ts: 1500 + 0..2000 ms in, from the seed). It
+// A bot runs the one race on the shared gun (src/minigames/sprint/logic.ts: 1000 + 0..1500 ms in, from the seed). It
 // says where it is while it runs (['g', lane, decimetres, pose], volatile) and, at the line, ['f', ms], the message
 // the phones fold into their strips. A strong bot runs 10 to 11.5 s, a weak one 13.5 to 17 s; one in ten does not
 // finish (the round's 20 s, scored by distance as logic.ts does). Self-contained: the constants mirror logic.ts.
 
 const DURATION = 20000;
-const GUN_MIN = 1500;
-const GUN_SPAN = 2000;
+const GUN_MIN = 1000;
+const GUN_SPAN = 1500;
 const POSE = { set: 1, run: 3, idle: 6, cheer: 7 };
 
 // mulberry32, as src/shared/rng.ts, so the gun falls where every phone says.

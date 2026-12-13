@@ -75,8 +75,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     const clock = since < 0 ? '--' : secs(Math.min(since, 99000));
     text(c, clock, 62, 7, { align: 'right', colour: PAL.white });
     const say = sayAt(createState(ctx.seed), t);
-    const word = done ? '' : say === 'SET' ? 'SET' : say === 'GO!' ? 'GO!' : '';
-    if (word) text(c, word, 72, 7, { colour: word === 'GO!' ? PAL.good : PAL.yellow, scale: 2 });
+    const word = done ? '' : say === 'WAIT...' || say === 'GO!' ? say : '';
+    if (word) text(c, word, 72, 7, { colour: word === 'GO!' ? PAL.good : PAL.bad, scale: 2 });
     // the track
     rect(c, 0, laneTop - 1, STAGE_WORLD.w, laneBottom - laneTop + 2, PAL.track);
     for (let l = 0; l <= n; l++) rect(c, 0, laneTop + pitch * l, STAGE_WORLD.w, 1, PAL.snow);

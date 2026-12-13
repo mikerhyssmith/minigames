@@ -289,8 +289,8 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Faster taps, faster legs.',
     gesture: 'tap-rhythm',
-    goWord: '', // the gun is the only GO: a word from the kit would say it before the gun
-    scoreRange: [8000, 35100], // 100 m at 9 taps a second takes at least about 9 s; DNF is 20000 + 150 * metres short
+    goWord: 'READY', // the countdown ends on READY, not GO!: the gun is the only GO
+    scoreRange: [8000, 35100], // 100 m takes at least about 9.4 s even mashing (top speed is capped); DNF is 20000 + 150 * metres short
   },
 };
 
