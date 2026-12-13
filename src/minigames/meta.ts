@@ -192,13 +192,13 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     title: 'Curling',
     instruction: 'Pull back and let go. Land on the button.',
     icon: '🥌',
-    durationMs: 45000,
+    durationMs: 35000,
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
     howTo: 'Closer to the button wins.',
     gesture: 'pull-release',
-    scoreRange: [0, 400], // four stones, 0 to 100 each
+    scoreRange: [0, 500], // five stones, 0 to 100 each
   },
   skiing: {
     id: 'skiing',

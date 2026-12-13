@@ -1,12 +1,12 @@
 // curling: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// Four stones on a shared 11 s schedule. 'good' throws each stone at the pull that the game's own `predict` says
+// Five stones, thrown whenever the player likes (the next is ready 0.8 s after the last stops). 'good' throws each stone at the pull that the game's own `predict` says
 // is best; 'poor' throws straight at the button but short (a stone that stops in the house,
-// not at the button); 'idle' never touches the screen (and the phone still sends one result per stone).
+// not at the button); 'idle' never touches the screen (and sends nothing: its score is 0).
 
 export const game = {
-  ms: 45000,
+  ms: 35000,
   dir: 'higher',
-  mid: 14000,
+  mid: 10000,
   order: [['good'], ['poor'], ['idle']],
   sports: { debug: '__curling', stage: '__curlingStage' },
 };
@@ -46,7 +46,7 @@ export async function play({ role }) {
       };
       const steady = (len, deg) =>
         [[0, 0], [2, 0], [-2, 0], [0, 0.04], [0, -0.04]].reduce((n, [da, dp]) => n + total(len * (1 + dp), deg + da), 0) / 5;
-      // (a coarse sweep first, then the steady score only near the best few: a throw must be ready within the window)
+      // (a coarse sweep first, then the steady score only near the best few, to keep each throw quick)
       const coarse = [];
       for (let len = 50; len <= 130; len += 4) {
         for (let deg = -40; deg <= 40; deg += 4) coarse.push({ len, deg, v: total(len, deg) });

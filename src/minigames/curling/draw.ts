@@ -1,16 +1,16 @@
-// Curling drawing: the sheet (shared by the phone and the stage at different scales), the phone's HUD, aiming
-// display, teaching text and delivery cam, and the stage's world. Everything is in whole art pixels from the
+// Curling drawing: the sheet (shared by the phone and the stage at different scales), the phone's HUD, the aiming
+// display and the stage's world. Everything is in whole art pixels from the
 // pixel kit's palette (docs/art.md); every moving thing is a function of the state and the game clock.
 //
 // The sheet is drawn through a transform (`Xf`): a logical unit u lands on pixel round(origin + u * k). The phone
 // uses 1 px = 2 u (k 0.5); the stage draws the house larger (k 0.75).
 
 import type { MinigamePlayer } from '../types';
-import { PAL, PX_H, PX_W, bar, circle, drawGestureHint, drawProp, line, panel, rect, teamRamp, text, textWidth } from '../pixel';
+import { PAL, PX_H, PX_W, circle, drawGestureHint, drawProp, line, panel, rect, teamRamp, text, textWidth } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  AIM_LINE, AIM_MS, BACK_Y, BUTTON, BUTTON_R, HACK, HOG_Y, LABEL_MS, MIN_PULL, RING_INNER, RING_MID, RING_OUTER, SHEET_L,
-  SHEET_R, STONES, STONE_R, aimDirection, curlSide, isGuard, pullLength, pullPower, windowStart,
+  AIM_LINE, BACK_Y, BUTTON, BUTTON_R, HACK, HOG_Y, LABEL_MS, MIN_PULL, RING_INNER, RING_MID, RING_OUTER, SHEET_L,
+  SHEET_R, STONES, STONE_R, aimDirection, isGuard, pullLength, pullPower,
   type CurlingState, type Label, type Point, type Round,
 } from './logic';
 
@@ -61,7 +61,7 @@ export function drawSheet(c: C, xf: Xf, x0: number, y0: number, x1: number, y1: 
   circle(c, cx, cy, Math.max(2, R(xf, BUTTON_R)), PAL.snow);
   // the hog line
   const hog = Y(xf, HOG_Y);
-  if (hog >= y0 && hog < y1) rect(c, left, hog, right - left, 2, PAL.bad);
+  if (hog >= y0 && hog < y1) rect(c, left, hog, right - left, 2, PAL.steel);
 }
 
 // The hack: two small dark blocks with an ink outline, one each side of the centre line.
@@ -154,28 +154,22 @@ function drawArc(c: C, cx: number, cy: number, r: number, frac: number, colour: 
   }
 }
 
-function powerColour(power: number): string {
-  return power >= 0.995 ? PAL.bad : power >= 0.85 ? PAL.orange : PAL.yellow;
-}
-
-// Slide's slingshot display: a short dotted direction line, the power ring and its percentage. It shows the
-// way the stone will go and how hard, never where it will stop: judging that is the skill.
+// Slide's slingshot display, one plain colour (white): a short dotted direction line, the power ring and the band
+// back to the finger. It shows the way the stone will go and how hard, never where it will stop.
 function drawAim(c: C, s: CurlingState): void {
   const sx = X(PHONE_XF, HACK.x);
   const sy = Y(PHONE_XF, HACK.y);
   const len = pullLength(s.pull);
   const power = pullPower(s.pull);
-  const armed = len >= MIN_PULL;
   circle(c, sx, sy, 10, PAL.slate, false);
-  if (!armed) return;
-  const col = powerColour(power);
+  if (len < MIN_PULL) return;
   const dir = aimDirection(s.pull)!;
-  // the band back to the finger's handle (at 0.3 of the pull, so it stays above the delivery cam)
+  // the band back to the finger's handle (at 0.25 of the pull)
   const hx = Math.round(sx + s.pull.x * 0.25);
   const hy = Math.round(sy + s.pull.y * 0.25);
-  line(c, sx, sy, hx, hy, PAL.mist);
+  line(c, sx, sy, hx, hy, PAL.white);
   circle(c, hx, hy, 2, PAL.ink);
-  circle(c, hx, hy, 1, PAL.snow);
+  circle(c, hx, hy, 1, PAL.white);
   // the direction line: dots from the stone out to 90 u, an arrowhead at the end
   const reach = (AIM_LINE * PHONE_XF.k) | 0;
   for (let d = 11; d <= reach; d += 4) {
@@ -186,7 +180,7 @@ function drawAim(c: C, s: CurlingState): void {
   for (let d = 11; d <= reach; d += 4) {
     const px = Math.round(sx + dir.x * d);
     const py = Math.round(sy + dir.y * d);
-    rect(c, px, py, 2, 2, PAL.yellow);
+    rect(c, px, py, 2, 2, PAL.white);
   }
   const tx = sx + dir.x * (reach + 3);
   const ty = sy + dir.y * (reach + 3);
@@ -198,30 +192,10 @@ function drawAim(c: C, s: CurlingState): void {
   for (const side of [-1, 1]) {
     const bx = tx - dir.x * 5 - dir.y * 4 * side;
     const by = ty - dir.y * 5 + dir.x * 4 * side;
-    line(c, tx, ty, bx, by, PAL.yellow);
+    line(c, tx, ty, bx, by, PAL.white);
   }
   // the power ring
-  drawArc(c, sx, sy, 10, power, col);
-}
-
-// The curl: a curved arrow by the stone.
-function drawCurl(c: C, s: CurlingState): void {
-  const sx = X(PHONE_XF, HACK.x);
-  const sy = Y(PHONE_XF, HACK.y);
-  const side = curlSide(s) === 'right' ? 1 : -1;
-  const pts: Array<[number, number]> = [[9, 3], [10, -2], [11, -7], [13, -11], [16, -14], [20, -16]];
-  const at = (p: [number, number]): [number, number] => [sx + p[0] * side, sy + p[1]];
-  // an ink outline first (the arrow is two pixels thick), then the arrow in orange
-  for (const [shadowX, shadowY, colour] of [[-1, 0, PAL.ink], [2, 0, PAL.ink], [0, -1, PAL.ink], [0, 1, PAL.ink], [0, 0, PAL.orange], [1, 0, PAL.orange]] as const) {
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const [ax, ay] = at(pts[i]!);
-      const [bx, by] = at(pts[i + 1]!);
-      line(c, ax + shadowX, ay + shadowY, bx + shadowX, by + shadowY, colour);
-    }
-    const [tx, ty] = at(pts[pts.length - 1]!);
-    line(c, tx + shadowX, ty + shadowY, tx - 4 * side + shadowX, ty - 3 + shadowY, colour);
-    line(c, tx + shadowX, ty + shadowY, tx - 4 * side + shadowX, ty + 4 + shadowY, colour);
-  }
+  drawArc(c, sx, sy, 10, power, PAL.white);
 }
 
 function drawPips(c: C, s: CurlingState, t: number): void {
@@ -233,7 +207,7 @@ function drawPips(c: C, s: CurlingState, t: number): void {
     rect(c, x, y, 10, 6, PAL.ink);
     const fill =
       v === null && s.outcomes[i] !== null && s.outcomes[i] !== undefined ? PAL.mist
-      : v !== null ? (v >= 50 ? PAL.good : v > 0 ? PAL.orange : PAL.bad)
+      : v !== null ? (v >= 50 ? PAL.good : v > 0 ? PAL.yellow : PAL.bad)
       : current ? (Math.floor(t / 400) % 2 === 0 ? PAL.yellow : PAL.white)
       : PAL.slate;
     rect(c, x + 1, y + 1, 8, 4, fill);
@@ -259,7 +233,6 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (s.thrown && s.bodies.includes(s.thrown)) drawStone(c, PHONE_XF, s.thrown.x, s.thrown.y, v.me.colour);
 
   if (aiming && (playing || v.phase === 'ready')) {
-    drawCurl(c, s);
     if (playing && s.pulling) drawAim(c, s);
   }
 
@@ -268,22 +241,12 @@ export function drawPhone(c: C, v: PhoneView): void {
   text(c, String(s.total), 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
   drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'higher-wins', w: 172 });
   drawPips(c, s, v.t);
-  if (playing && s.phase === 'aim') drawShotClock(c, s, v);
 
   // the gesture hint: the hand's press starts on the stone at the hack and pulls back from it
   if (v.hint) drawGestureHint(c, 'pull-release', X(PHONE_XF, HACK.x), Y(PHONE_XF, HACK.y), v.clock);
 
   // the one pop for what just happened (after stone 4 the kit's clock stops and only the wall time since (overMs) runs)
   if (playing || v.phase === 'over') drawLabels(c, s, v.phase === 'over' ? s.t + v.overMs : v.t);
-}
-
-// The shot clock: a bar that flashes in the last three seconds (2 Hz).
-function drawShotClock(c: C, s: CurlingState, v: PhoneView): void {
-  const leftMs = windowStart(s.k) + AIM_MS - s.t;
-  const left = Math.max(0, Math.min(1, leftMs / AIM_MS));
-  const urgent = leftMs <= 3000;
-  const flash = urgent && Math.floor(s.t / 250) % 2 === 0;
-  bar(c, 92, 22, 84, 6, left, urgent ? (flash ? PAL.white : PAL.bad) : v.me.colour);
 }
 
 // ---------------------------------------------------------------- the stage
@@ -304,8 +267,7 @@ export interface StageView {
   t: number;
   round: Round;
   players: StageStones[];
-  guard: boolean;          // draw the first guard from the seed
-  guard2: Point | null;    // the second guard, once stone 3 has opened
+  guard: boolean;          // draw the guard from the seed
 }
 
 const STAGE_STONE = 12;    // px of a stone
@@ -319,9 +281,8 @@ export function drawStageWorld(c: C, v: StageView): void {
   drawSheet(c, xf, 0, 0, w, h);
   const put = (p: Point, colour: string, px: number): void =>
     drawProp(c, X(xf, p.x), Y(xf, p.y), { kind: 'curlingStone', view: 'top', size: px, colour });
-  // the guards are pictures at their seeded places (a phone may have moved its own)
+  // the guard is a picture at its seeded place (a phone may have moved its own)
   if (v.guard) put(v.round.guard, PAL.steel, STAGE_STONE);
-  if (v.guard2) put(v.guard2, PAL.steel, STAGE_STONE);
   // the stones at rest: the least recent first, the leader's last and on top
   const all: Array<{ who: MinigamePlayer; p: Point; at: number; d: number; leader: boolean; small: boolean }> = [];
   for (const pl of v.players) for (const p of pl.stones) all.push({ who: pl.player, p, at: pl.at, d: Math.hypot(p.x - BUTTON.x, p.y - BUTTON.y), leader: pl.leader, small: false });

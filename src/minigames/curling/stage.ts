@@ -1,20 +1,17 @@
 // Curling on the stage: the house large and top-down, every player's stones from their latest result in their
-// colours with their initials, stones on their way from the ghost messages, the guard from the seed until stone 3
-// opens, and the leaderboard from the same ResultBook as the phones. All of it comes from the seed, ctx.now() and
+// colours with their initials, stones on their way from the ghost messages, the guard from the seed, and the leaderboard from the same ResultBook as the phones. All of it comes from the seed, ctx.now() and
 // the stream, so a stage that reloads in the middle of a round draws the same picture.
 
 import type { StageContext, StageViewInstance } from '../types';
-import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
+import { ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld } from './draw';
-import { BUTTON, HOUSE_REACH, HouseBook, STONES, buildRound, resultSpec, stoneAt, windowStart, type Point } from './logic';
+import { BUTTON, HOUSE_REACH, HouseBook, buildRound, parseThrow, resultSpec, trajectory, trajectoryAt, type Point } from './logic';
 
 declare global {
   interface Window {
     __curlingStage?: { standings(): Array<{ id: string; score: number | null }>; status(): string };
   }
 }
-
-const BANNER_MS = 2000;
 
 // The stone closest to the button that touches the house (at most one).
 function bestOf(stones: Point[]): Point[] {
@@ -34,57 +31,45 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const round = buildRound(ctx.seed);
   const book = new ResultBook(ctx.players, resultSpec);
   const houses = new HouseBook();
-  const ghosts = new GhostBook();
-  const movingSince = new Map<string, number>();
-  const dropAt = new Map<string, number>();
+  const replays = new Map<string, { path: Point[]; at: number }>();
 
   ctx.onMessage((m) => {
     const d = m.data;
     if (!Array.isArray(d)) return;
-    if (d[0] === 'g' && typeof d[1] === 'number' && typeof d[2] === 'number') {
-      ghosts.push(m.from, m.at, d[1], d[2]);
-      if (!movingSince.has(m.from)) movingSince.set(m.from, m.at);
+    if (d[0] === 't') {
+      const pull = parseThrow(d);
+      if (pull) replays.set(m.from, { path: trajectory(round, pull), at: m.at });
     } else if (d[0] === 'r') {
       book.push(m);
       houses.push(m);
-      movingSince.delete(m.from);
-      dropAt.set(m.from, m.at + GHOST_DELAY_MS + 60);
     }
   });
 
   const rows = (): RivalRow[] =>
     book.standings().map((r) => ({
       id: r.player.id, name: r.player.name, colour: r.player.colour, character: r.player.character,
-      score: r.result?.score ?? null, text: r.result?.text ?? '',
+      score: r.result?.score ?? 0, text: r.result?.text ?? '0', // a player who has not thrown yet is on 0
     }));
-  const status = (): string => `Stone ${stoneAt(ctx.now()) + 1} of ${STONES}`;
+
+  // Stones in the house so far, over every player.
+  const status = (): string => `${ctx.players.reduce((n, p) => n + houses.stones(p.id).length, 0)} stones in play`;
 
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
     direction: resultSpec.direction,
     rows,
     status,
-    banner: () => {
-      const since = ctx.now() - windowStart(STONES - 1);
-      return since >= 0 && since < BANNER_MS ? 'FINAL STONE' : null;
-    },
     drawWorld(c, t) {
-      for (const [id, at] of dropAt) {
-        if (t >= at) {
-          ghosts.drop(id);
-          dropAt.delete(id);
-        }
-      }
       // The leader's every stone, and the best stone of everyone else: twelve players stay readable.
-      const leader = rows().reduce<RivalRow | null>((a, r) => (r.score !== null && (!a || r.score > (a.score ?? -1)) ? r : a), null);
+      const leader = rows().reduce<RivalRow | null>((a, r) => (r.score !== null && r.score > 0 && (!a || r.score > (a.score ?? -1)) ? r : a), null);
       const players = ctx.players.map((player) => {
-        const pose = movingSince.has(player.id) ? ghosts.pose(player.id, t) : null;
+        const r = replays.get(player.id);
+        const pose = r ? trajectoryAt(r.path, t - r.at) : null;
         const all = houses.stones(player.id);
         const stones = leader && leader.id === player.id ? all : bestOf(all);
         return { player, stones, leader: !!leader && leader.id === player.id, at: houses.updatedAt(player.id), moving: pose ? { x: pose.x, y: pose.y } : null };
       });
-      // Both guards are pictures at their seeded places (a phone may have moved its own); the second joins with stone 3.
-      drawStageWorld(c, { t, round, players, guard: true, guard2: t >= windowStart(2) ? round.guard2 : null });
+      drawStageWorld(c, { t, round, players, guard: true });
     },
   });
 
