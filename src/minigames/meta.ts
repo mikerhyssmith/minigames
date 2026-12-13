@@ -292,7 +292,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     id: 'sprint',
     pack: 'sports',
     title: '100 Metres',
-    instruction: 'Wait for the gun. Then tap fast!',
+    instruction: 'Tap as fast as you can!',
     icon: '🏃',
     durationMs: 20000,
     scoring: 'lower-wins',
@@ -300,7 +300,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Faster taps, faster legs.',
     gesture: 'tap-rhythm',
-    goWord: 'READY', // the countdown ends on READY, not GO!: the gun is the only GO
     scoreRange: [8000, 35100], // 100 m takes at least about 9.4 s even mashing (top speed is capped); DNF is 20000 + 150 * metres short
   },
 };

@@ -1,7 +1,7 @@
 // sprint: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// One 100 m race, the gun 1.0 to 2.5 s in. 'good' reads the game's debug object (window.__sprint), waits for the gun
-// and taps eight times a second with two thumbs that overlap (the second is down before the first lifts); 'poor' taps
-// five times a second with one thumb that slides a few pixels, after one tap too soon; 'idle' never touches the screen.
+// One 100 m race that starts at the countdown's GO! (game time 0). 'good' reads the game's debug object (window.__sprint),
+// waits for GO and taps eight times a second with two thumbs that overlap (the second is down before the first lifts);
+// 'poor' taps five times a second with one thumb that slides a few pixels; 'idle' never touches the screen.
 
 export const game = {
   ms: 20000,
@@ -52,11 +52,7 @@ export async function play({ role }) {
     }
   };
   const gap = role === 'good' ? 125 : 200;
-  const start = dbg().state.gun + (role === 'good' ? 150 : 350);
-  if (role === 'poor') {
-    T.down(1, 180, 520); // too soon: costs a little, blocks nothing
-    T.up(1, 180, 520);
-  }
+  const start = role === 'good' ? 150 : 350; // game ms after GO
   while (!T.gone() && dbg().t() < start) await T.sleep(5);
   // Tap on a steady beat of the real clock; a reload mid-round starts the loop again from wherever the run is.
   let next = Date.now();
