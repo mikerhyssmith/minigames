@@ -1,13 +1,12 @@
-// football (Penalty Save): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// Twelve shots on a shared schedule. 'good' is the skill test's strong player and 'poor' its weak one: they read the game's
-// debug object (`shot()`: the true crossing point, the kick time, the run-up's hint) and dive with the test's
-// reaction times and aim errors; 'idle' never touches the screen (and the phone still sends one
-// result per shot).
+// football (Penalty Kick): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
+// Eight balls, each one swipe. 'good' reads the keeper's lean through the debug object (where he will be going as the
+// swipe lets go) and swipes high into the far side, with a little hand error; 'poor' swipes at the middle of the goal,
+// to alternate sides, ignoring the keeper; 'idle' never touches the screen.
 
 export const game = {
-  ms: 40000,
+  ms: 30000,
   dir: 'higher',
-  mid: 14000,
+  mid: 8000,
   order: [['good'], ['poor'], ['idle']],
   sports: { debug: '__football', stage: '__footballStage' },
 };
@@ -15,7 +14,7 @@ export const game = {
 // Mirrors formatScore in src/minigames/meta.ts.
 export function scoreText(score) {
   const n = Math.floor(score / 10000);
-  return `${n} ${n === 1 ? 'save' : 'saves'}`;
+  return `${n} ${n === 1 ? 'goal' : 'goals'}`;
 }
 
 // Runs INSIDE the phone page (serialised by Playwright: self-contained, no imports). role is
@@ -25,8 +24,7 @@ export async function play({ role }) {
   const T = window.__e2eTouch;
   const dbg = () => window.__football;
   const deadline = Date.now() + 60000;
-  const rnd = () => Math.random();
-  const gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.7320508;
+  const gauss = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 1.7320508;
 
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
@@ -38,41 +36,31 @@ export async function play({ role }) {
     return;
   }
 
-  // The skill test's two players (test/minigames/football.test.ts), timed from the game clock:
-  //   good (strong): 180 +- 40 ms after the kick, error sd 12 u; on a fast shot (flight under 560 ms) it reads the
-  //     run-up instead: commits at 80 +- 30 ms to the side the run-up leans, and is wrong when the run-up lies.
-  //   poor (weak): 250 +- 80 ms after the kick, error sd 30 u.
-  const KEEPER_X = 180;
-  let handled = -1;
-  let at = -1;
-  let aim = null;
-  while (!T.gone() && Date.now() < deadline) {
-    const d = dbg();
-    if (!d) break;
-    const s = d.shot();
-    if (!s) break; // the last shot has crossed
-    if (s.k !== handled) {
-      if (at < 0 || aim === null || aim.k !== s.k) {
-        let dt = role === 'good' ? 180 + gauss() * 40 : 250 + gauss() * 80;
-        let ax = s.x;
-        if (role === 'good' && s.flight < 560) {
-          dt = 80 + gauss() * 30;
-          if (s.hint !== (s.x < KEEPER_X ? -1 : 1)) ax = 2 * KEEPER_X - s.x;
-        }
-        const sd = role === 'good' ? 12 : 30;
-        aim = { k: s.k, x: ax + gauss() * sd, y: s.y + gauss() * sd, at: s.kickAt + Math.max(20, dt) };
-        at = aim.at;
-      }
-      if (d.t() >= aim.at) {
-        handled = s.k;
-        if (d.t() < s.crossAt - 20) {
-          T.down(1, aim.x, aim.y);
-          await T.sleep(30);
-          T.up(1, aim.x, aim.y);
-        }
-      }
+  for (let k = 0; k < 8 && !T.gone() && Date.now() < deadline; k++) {
+    while (!T.gone() && !dbg().ready()) await T.sleep(15);
+    if (T.gone()) break;
+    await T.sleep(250); // thinks a moment
+    const t = dbg().t();
+    const lean = dbg().keeperAt(t + 150).dir;
+    let tx;
+    let ty;
+    if (role === 'good') {
+      tx = 180 - lean * 85 + gauss() * 8;
+      ty = 235 + gauss() * 10;
+    } else {
+      tx = 180 + (k % 2 === 0 ? 1 : -1) * 22 + gauss() * 15;
+      ty = 270 + gauss() * 15;
     }
-    await T.sleep(8);
+    const { dx, dy } = dbg().swipeFor(tx, ty);
+    const x0 = 180;
+    const y0 = 580;
+    T.down(1, x0, y0);
+    await T.sleep(30);
+    T.move(1, x0 + dx / 2, y0 + dy / 2);
+    await T.sleep(30);
+    T.move(1, x0 + dx, y0 + dy);
+    await T.sleep(30);
+    T.up(1, x0 + dx, y0 + dy);
   }
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);
 }

@@ -1,11 +1,11 @@
-// Penalty Save on the stage: the goal face-on, every player's keeper in front view diving where and when they
-// dived (from the stream), the ball, and the shootout board from the same books as the phones. All of it comes
-// from the seed, ctx.now() and the stream, so a stage that reloads mid-round draws the same picture.
+// Penalty Kick on the stage: the goal face-on with the keeper swaying, everyone's balls in the air, and each player's
+// row of eight pips with their goals. All of it comes from the seed, ctx.now() and the stream, so a stage that
+// reloads mid-round draws the same picture.
 
 import type { StageContext, StageViewInstance } from '../types';
 import { ResultBook, mountSportsStage, type RivalRow } from '../kit';
-import { STAGE_WORLD, drawStageWorld, initialsFor, windowOf, type StageKeeper, type StageRow } from './draw';
-import { KEEPER, SHOTS, ShootoutBook, buildRound, resultSpec, shotNumberAt } from './logic';
+import { STAGE_WORLD, drawStageWorld, initialsFor, type StageRow } from './draw';
+import { SHOTS, ShotBook, resultSpec } from './logic';
 
 declare global {
   interface Window {
@@ -14,12 +14,11 @@ declare global {
 }
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
-  const plans = buildRound(ctx.seed);
-  const book = new ResultBook(ctx.players, resultSpec);
-  const shoot = new ShootoutBook();
+  const book = new ResultBook(ctx.players, resultSpec(ctx.seed));
+  const shotBook = new ShotBook(ctx.seed);
   ctx.onMessage((m) => {
     book.push(m);
-    shoot.push(m);
+    shotBook.push(m);
   });
 
   const rows = (): RivalRow[] =>
@@ -28,40 +27,20 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       score: r.result?.score ?? null, text: r.result?.text ?? '',
     }));
   const tags = initialsFor(ctx.players);
-  const status = (): string => `Shot ${shotNumberAt(ctx.now())} of ${SHOTS}`;
-
-  // Where each keeper stands: spread along the line, in player order, so twelve of them can all be seen.
-  const homes = ctx.players.map((_, i) => ({
-    x: ctx.players.length === 1 ? KEEPER.x : Math.round(84 + (i * (276 - 84)) / (ctx.players.length - 1)),
-    y: KEEPER.y,
-  }));
+  const status = (): string => `Ball ${Math.min(SHOTS, Math.max(...ctx.players.map((p) => shotBook.shots(p.id).length), 0) + 1)} of ${SHOTS}`;
 
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
-    direction: resultSpec.direction,
+    direction: 'higher-wins',
+    tieWithin: 'text',
     rows,
     status,
     drawWorld(c, t) {
-      const k = windowOf(t);
-      const standings = book.standings();
-      const leader = standings[0]?.result && standings[0].place === 1 ? standings[0].player.id : null;
-      const keepers: StageKeeper[] = ctx.players.map((player, i) => {
-        const d = shoot.dive(player.id, k);
-        const r = shoot.result(player.id, k);
-        return {
-          player, dive: d && d.ms <= t + 50 ? d : null, result: r ? { saved: r.saved, quality: r.quality, at: r.at } : null,
-          leader: player.id === leader, home: homes[i]!,
-        };
-      });
       const board: StageRow[] = ctx.players.map((player) => {
-        const pips = Array.from({ length: SHOTS }, (_, j) => {
-          const r = shoot.result(player.id, j);
-          return r ? r.saved : null;
-        });
-        const res = book.get(player.id);
-        return { player, pips, leader: player.id === leader, text: res ? `${res.text}` : '--', tag: tags.get(player.id) ?? '?' };
+        const shots = shotBook.shots(player.id);
+        return { player, shots, goals: shots.filter((s) => s.outcome === 'goal' && t >= s.crossAt).length, tag: tags.get(player.id) ?? '?' };
       });
-      drawStageWorld(c, { t, plans, keepers, board });
+      drawStageWorld(c, { seed: ctx.seed, t, board });
     },
   });
 

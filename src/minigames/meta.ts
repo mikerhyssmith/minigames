@@ -231,17 +231,16 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   },
   football: {
     id: 'football',
-    title: 'Penalty Save',
-    instruction: 'Tap where the ball is going. Your keeper dives there!',
-    icon: '🧤',
-    durationMs: 40000,
+    title: 'Penalty Kick',
+    instruction: 'Swipe the ball past the keeper.',
+    icon: '⚽',
+    durationMs: 30000,
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Dive as it leaves the boot.',
-    gesture: 'tap-spot',
-    par: 60000,
-    scoreRange: [0, 121188], // 12 saves * 10000 + 12 * 99 quality
+    howTo: 'Aim away from the keeper.',
+    gesture: 'hold-drag-release',
+    scoreRange: [0, 80792], // 8 goals * 10000 + 8 * 99 corner bonus
   },
   archery: {
     id: 'archery',
@@ -352,7 +351,7 @@ export function formatScore(gameId: string, score: number): string {
     }
     case 'football': {
       const n = Math.floor(score / 10000);
-      return `${n} ${n === 1 ? 'save' : 'saves'}`;
+      return `${n} ${n === 1 ? 'goal' : 'goals'}`;
     }
     case 'archery':
       return `${Math.floor(score / 1000)} pts`;
