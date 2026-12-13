@@ -41,9 +41,9 @@ export const DIP_MS = 450;              // the lunge at the line
 export const FINISH_FLASH_MS = 300;     // the white flash at the line
 export const CYCLE_PX = [12, 18, 24, 29, 32] as const; // for runners seen from afar (rivals, the stage): screen px of ground per run cycle (two steps) in a gear, their legs turn by distance
 export const LEAN_PX = [0, 1, 3, 4, 6] as const;       // forward lean in art px, by gear (your runner is drawn 3x: obvious by gear 2)
-export const PX_PER_M_SLOW = 7;         // the camera's scale at a standstill ...
-export const PX_PER_M_FAST = 11;         // ... and at top speed: the push-in
-export const PX_PER_M_MID = (PX_PER_M_SLOW + PX_PER_M_FAST) / 2; // for runners whose scale is not ours (rivals, the stage)
+export const GROUND_PX_PER_M = 26;      // the track under your feet: fixed, so how fast it passes is your real speed and nothing else
+export const RIVAL_PX_PER_M = 9;        // rivals' gaps to you are drawn closer than the ground's scale, so they stay in the picture
+export const PX_PER_M_MID = 9;          // for runners whose scale is not ours (rivals, the stage)
 export const GEAR_FLASH_MS = 220;       // the lines that mark a gear reached stay this long
 export const RECENT = 8;                // strides remembered for the dust puffs
 export const END_HOLD_MS = 1500;        // a finished runner waits this long before handing in the time
@@ -55,7 +55,7 @@ export const dnfTime = (dist: number): number => Math.round(DURATION_MS + 150 * 
 // look quick at every gear and the foot slides a little on the ground at low speed. Dead still: no turning.
 export const strideRate = (v: number): number => (v < 0.05 ? 0 : Math.min(5, 2 + (2.9 * v) / 11));
 
-export const pxPerM = (v: number): number => PX_PER_M_SLOW + (PX_PER_M_FAST - PX_PER_M_SLOW) * Math.min(1, Math.max(0, v / TOP_SPEED));
+export const pxPerM = (_v: number): number => GROUND_PX_PER_M;
 
 // ---------------------------------------------------------------- pose codes (on the wire, in ghosts)
 export const POSE = { set: 1, start: 2, run: 3, dip: 4, idle: 6, cheer: 7 } as const;

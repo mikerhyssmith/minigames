@@ -4,7 +4,7 @@
 
 import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
-import { drawPhone, screenX, type Fig } from './draw';
+import { drawPhone, rivalX, type Fig } from './draw';
 import {
   CHECK_EVERY_MS, END_HOLD_MS, POSE, POSE_ANIM, TRACK_M, gearOfCode, packPose, poseOf, pxPerM, turn, type Turner, boardEntry, checkMessage, createState, finishMessage, press, restoreFrom,
   resultSpec, runnerView, score, step, type SprintEvent,
@@ -94,7 +94,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           return { player, lane: 1 + i, d: r.d, pose: pose as Fig['pose'], gear, animT: pose === POSE.run ? run : t, near: Math.abs(r.d - myD) };
         });
         const near = new Set(
-          all.filter((f) => { const x = screenX(f.d, myD, pxPerM(s.v)); return x >= 6 && x <= 174; }).sort((a, b) => a.near - b.near).slice(0, FIGURES_SHOWN).map((f) => f.player.id),
+          all.filter((f) => { const x = rivalX(f.d, myD); return x >= 6 && x <= 174; }).sort((a, b) => a.near - b.near).slice(0, FIGURES_SHOWN).map((f) => f.player.id),
         );
         return all.map(({ near: _n, ...f }) => ({ ...f, figure: near.has(f.player.id) }));
       };

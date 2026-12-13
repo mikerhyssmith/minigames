@@ -13,11 +13,14 @@ import type { MinigamePlayer } from '../types';
 import { PAL, PX_H, PX_W, drawCharacter, drawGestureHint, rect, shadow, teamRamp, text, textWidth } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import { isKeyed, sprintRun } from './run';
-import { CYCLE_MS, FINISH_FLASH_MS, GEARS, GEAR_UP, GEAR_FLASH_MS, POSE_ANIM, TRACK_M, gapText, pxPerM, type PoseCode, type RunnerView, type SprintState } from './logic';
+import { CYCLE_MS, FINISH_FLASH_MS, GEARS, GEAR_UP, GEAR_FLASH_MS, POSE_ANIM, TRACK_M, TOP_SPEED, RIVAL_PX_PER_M, gapText, pxPerM, type PoseCode, type RunnerView, type SprintState } from './logic';
 
 type C = CanvasRenderingContext2D;
 
-export const ME_X = 62;
+// Where your runner stands across the picture: further forward the faster they really go (setMeX, every frame).
+export let ME_X = 44;
+export const setMeX = (v: number): void => { ME_X = 44 + Math.round(56 * Math.min(1, Math.max(0, v / TOP_SPEED))); };
+export const rivalX = (d: number, myD: number): number => Math.round(ME_X + (d - myD) * RIVAL_PX_PER_M);
 export const ME_SCALE = 3;          // your runner is drawn three times the size of the rivals
 const RIVAL_GAP = 56;               // the rivals' lanes start this far above your feet: clear of your head
 export const FEET_Y = 250;          // your lane: the runner's feet
@@ -268,27 +271,6 @@ function drawRunner(c: C, v: PhoneView, t: number, ready: boolean): void {
   const anim = ready ? 'sprintSet' : running ? sprintRun(gear, drive) : POSE_ANIM[v.mePose.pose] ?? 'idle';
   const animT = ready ? 0 : v.mePose.animT;
   const opts = { character: v.me.character as never, colour: v.me.colour, view: 'side' as const, scale: ME_SCALE };
-  if (running && gear >= 2) {
-    const quarter = CYCLE_MS / (isKeyed(gear) ? 4 : 8);
-    // after-images: the poses a moment ago, further behind, dithered
-    const lag = quarter * (isKeyed(gear) ? 1 : 2);
-    if (gear >= 3) drawCharacter(c, ME_X - 24, FEET_Y, { ...opts, anim, t: Math.max(1, animT - lag), ghost: true });
-    if (gear === 4) drawCharacter(c, ME_X - 51, FEET_Y, { ...opts, anim, t: Math.max(1, animT - 2 * lag), ghost: 'crowd' });
-    // smears behind the feet
-    const fr2 = sprintRun(gear).frames;
-    const f2 = fr2[Math.floor((animT % CYCLE_MS) / (CYCLE_MS / fr2.length)) % fr2.length]!;
-    for (const foot of [f2.legFront[1], f2.legBack[1]]) {
-      const [x, y] = art(foot[0], foot[1]);
-      const len = 6 + gear * 5;
-      rect(c, x - len - 6, y - 1, len, 2, PAL.white);
-      rect(c, x - Math.round(len * 0.6) - 6, y + 2, Math.round(len * 0.6), 2, PAL.yellow);
-    }
-    if (gear === GEARS - 1) {
-      const fr = sprintRun(gear).frames;
-      const f = fr[Math.floor((animT % CYCLE_MS) / (CYCLE_MS / fr.length)) % fr.length]!;
-      drawLegBlur(c, art(f.hip[0], f.hip[1]), v.me.colour, t);
-    }
-  }
   drawCharacter(c, ME_X, FEET_Y, { ...opts, anim, t: animT });
 }
 
@@ -308,7 +290,8 @@ export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
   const ready = v.phase === 'ready';
   const myD = ready ? 0 : v.mePose.dist;
-  const ppm = ready ? pxPerM(0) : pxPerM(s.v);
+  setMeX(ready ? 0 : s.v);
+  const ppm = pxPerM(s.v);
   const spacing = laneSpacing(v.figs.length);
   drawStands(c, myD, ppm, ready ? 0 : s.gear, v.t);
   drawWall(c, myD, ppm);
@@ -322,7 +305,7 @@ export function drawPhone(c: C, v: PhoneView): void {
   // rivals, the furthest lane first, then you
   for (const f of [...v.figs].sort((a, b) => b.lane - a.lane)) {
     const feet = laneFeet(spacing, f.lane);
-    const x = screenX(f.d, myD, ppm);
+    const x = rivalX(f.d, myD);
     if (x < -8 || x > PX_W + 8) continue;
     if (!f.figure) {
       marker(c, x, feet - 4, f.player.colour);
