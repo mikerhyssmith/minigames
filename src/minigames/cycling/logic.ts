@@ -48,6 +48,16 @@ export function createState(seed: number): VeloState {
   return { seed, t: 0, steps: 0, x: 0, v: 0, bar: 0, spentLeft: 0, pending: 0, taps: 0, blowups: 0, timeMs: null, finishAt: null, cp: null };
 }
 
+// The speed in steps for the picture and the buzz: a tick and a flash of lines at each (m/s), held a little below the step.
+export const GEAR_UP = [7, 12, 17, 22] as const;
+export const GEAR_DOWN_MARGIN = 2.5;
+export function gearOf(v: number, prev: number): number {
+  let g = prev;
+  while (g < GEAR_UP.length && v >= GEAR_UP[g]!) g++;
+  while (g > 0 && v < GEAR_UP[g - 1]! - GEAR_DOWN_MARGIN) g--;
+  return g;
+}
+
 export const lapOf = (x: number): number => Math.min(LAPS, Math.floor(Math.max(0, x) / LAP_M) + 1);
 export const isSpent = (s: VeloState): boolean => s.spentLeft > 0;
 export const inRed = (s: VeloState): boolean => s.bar >= RED_AT && s.spentLeft <= 0;
