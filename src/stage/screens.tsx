@@ -6,7 +6,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { GameChannel } from '../client/gamechannel';
 import { GO_WORD, MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
-import { GESTURE_CAPTIONS, PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
+import { PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
 import type { StageViewInstance } from '../minigames/types';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import { isCharacterId, type CharacterId } from '../shared/characters';
@@ -219,12 +219,11 @@ export function Intro({ beat }: { beat: BeatOf<'intro'> }) {
         <div class="pill"><PixelText text={`Round ${beat.round + 1} of ${beat.totalRounds}`} colour={PAL.yellow} /></div>
         <Lines class="game-title" text={meta?.title ?? beat.game} max={gesture ? 11 : 24} scale={2} colour={PAL.yellow} />
         <Lines class="instruction" text={meta?.instruction ?? ''} max={gesture ? 22 : 46} colour={PAL.white} />
-        {meta?.howTo && <Lines class="howto" text={meta.howTo} max={gesture ? 22 : 46} colour={PAL.teal} />}
         <div class="bar-track slim"><div class="bar-fill" style={`width:${px(Math.round(left * 100))}`} /></div>
       </div>
       {gesture && (
         <div class="intro-hint">
-          <GestureHint gesture={gesture} caption={GESTURE_CAPTIONS[gesture]} now={serverTime} scale={2} />
+          <GestureHint gesture={gesture} now={serverTime} scale={2} />
         </div>
       )}
     </div>

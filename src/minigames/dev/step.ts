@@ -13,7 +13,7 @@
 
 import { COUNTDOWN_MS, INTRO_MS } from '../../shared/constants';
 import { setKitClock } from '../kit';
-import { GESTURE_CAPTIONS, PAL, PX_H, PX_W, createPixelCanvas, drawGestureHint, text, textWidth, type PixelCanvas } from '../pixel';
+import { PAL, PX_H, PX_W, createPixelCanvas, drawGestureHint, text, textWidth, type PixelCanvas } from '../pixel';
 import type { MinigameInstance, MinigameModule, MinigamePlayer } from '../types';
 import type { MinigameMeta } from '../meta';
 import { countdownSpot } from '../../play/logic';
@@ -106,11 +106,7 @@ export function drawIntroCard(c: CanvasRenderingContext2D, meta: MinigameMeta, t
     y += 12;
   }
   y += 6;
-  for (const line of wrapPixelText(meta.howTo ?? '', PX_W - 16)) {
-    text(c, line, PX_W / 2, y, { align: 'center', colour: PAL.mist });
-    y += 12;
-  }
-  if (meta.gesture) drawGestureHint(c, meta.gesture, PX_W / 2, 214, t, GESTURE_CAPTIONS[meta.gesture]);
+  if (meta.gesture) drawGestureHint(c, meta.gesture, PX_W / 2, 214, t);
   else text(c, 'NO GESTURE', PX_W / 2, 214, { align: 'center', colour: PAL.slate });
 }
 
