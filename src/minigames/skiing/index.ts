@@ -6,9 +6,9 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { PX_H, TOP, drawPhone, yPx, type RivalView } from './draw';
 import {
-  FINAL_GATE, FINISH_D, GATES, PAR_MS, PROGRESS_EVERY_MS, PROJECT_SPEED, STRONG, WEAK_PERSON, STRONG_PERSON, applyOwnResult, catchUp, createState,
-  dnfScore, missMessage, netsAhead, parseMiss, parseProgress, parseResult, personPolicy, poseCode, progressMessage, projectMs, restoreFrom,
-  resultMessage, resultSpec, resultText, setHold, sideOfPress, snapTies, step, strongPolicy, turnPrompt, type Hold, type PersonOpts, type Progress,
+  FINISH_D, GATES, PROGRESS_EVERY_MS, PROJECT_SPEED, STRONG, WEAK_PERSON, STRONG_PERSON, applyOwnResult, catchUp, createState,
+  dnfScore, missMessage, parseMiss, parseProgress, parseResult, personPolicy, poseCode, progressMessage, projectMs, restoreFrom,
+  resultMessage, resultSpec, resultText, setHold, sideOfPress, snapTies, step, strongPolicy, type Hold, type PersonOpts, type Progress,
   type StrongOpts,
 } from './logic';
 
@@ -18,14 +18,10 @@ declare global {
   }
 }
 
-const FIGURES = 5;             // rival figures at once (and the par skier makes the art bible's six)
+const FIGURES = 5;             // rival figures at once
 const TRAIL_MS = 800;
-const NOTE_MS = 3000;          // LET GO = TUCK = FASTER
-const FINAL_MS = 2000;
 const OWN_RING_MS = 600;       // own (t, d) kept this long: the phone ranks you from where you were GHOST_DELAY_MS ago, as the stage does
 const TIE_MS = 50;             // projected or real finish times this close are a tie (the strip says =1ST)
-const HINT_MS = 2000;
-const HINT_GATE_U = 200;
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
@@ -43,16 +39,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const ownMisses = new Set<number>();               // from the replay after a reload
       let ownResult: number | null = null;
       let sent = false;
-      let warn: { kind: 'turn' | 'nets'; side: 1 | -1 } | null = null;
       let latestP: Progress | null = null;              // my newest own 'p', for a reload
       let restoring: boolean | null = null;             // null: not decided yet (first update)
       let lastProgressAt = 0;
       const ring: Array<{ t: number; d: number }> = [];
-      let warnAt = -1e9;
-      let tuckAt = -1;
-      let finalAt = -1;
-      let lastNext = 0;
-      let netsAt = -1;
 
       kit.input({
         // The side is decided where the press started; letting go (or the browser cancelling) tucks.
@@ -168,7 +158,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         // reaction and aim). Call the policy once per game step.
         makeWeak: (o?: Partial<PersonOpts>): ((c: unknown, g: unknown) => Hold) => personPolicy(ctx.seed, { ...WEAK_PERSON, ...o }) as never,
         makeStrong: (): ((c: unknown, g: unknown) => Hold) => personPolicy(ctx.seed, STRONG_PERSON) as never,
-        PAR_MS,
       };
       window.__skiing = debug;
 
@@ -208,14 +197,13 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           for (const e of events) {
             if (e.kind === 'miss') {
               if (!ownMisses.has(e.gate)) kit.send(missMessage(e.gate));
-              ownMisses.add(e.gate);
+              ownMisses.add(e.gate); // quiet: no buzz
+            } else if (e.kind === 'pass') {
               try {
-                navigator.vibrate?.(30);
+                navigator.vibrate?.(15);
               } catch {
                 // not supported
               }
-            } else if (e.kind === 'net') {
-              if (netsAt < 0) netsAt = t;
             } else if (e.kind === 'finish' || e.kind === 'timeup') {
               kit.progress(Math.min(1, s.d / FINISH_D));
               if (!sent) {
@@ -231,17 +219,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             lastProgressAt = slot;
             kit.send(progressMessage(s));
           }
-          if (s.next !== lastNext) {
-            if (s.next === 1 && tuckAt < 0) tuckAt = t;
-            if (s.next === FINAL_GATE - 1 && finalAt < 0) finalAt = t;
-            lastNext = s.next;
-          }
-          if (!s.finished && t - warnAt >= 120) {
-            warnAt = t;
-            const net = netsAhead(s, s.gates, s.hold);
-            const turn = net === 0 ? turnPrompt(s, s.gates, s.hold) : 0;
-            warn = net !== 0 ? { kind: 'nets', side: net } : turn !== 0 ? { kind: 'turn', side: turn } : null;
-          }
           if (!s.finished && Math.floor(t / 250) !== Math.floor((t - 1000 / 60) / 250)) kit.progress(Math.min(1, s.d / FINISH_D));
           for (const [id, at] of dropAt) {
             if (kit.t >= at) {
@@ -253,17 +230,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
         draw(c, f) {
           const clock = ctx.now() + 10000; // runs in the countdown too
-          const playing = f.phase === 'playing' && !s.finished;
-          const nextGate = s.gates[s.next];
-          // The HOLD boxes and LEFT/RIGHT: the countdown, then until 2 s after go or the next gate is within 200 u.
-          const hint = f.phase === 'ready' || (playing && f.t < HINT_MS && (!nextGate || nextGate.d - s.d >= HINT_GATE_U));
           drawPhone(c, {
-            s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(), hint,
-            warn: playing ? warn : null,
-            tuckNote: playing && tuckAt >= 0 && f.t - tuckAt < NOTE_MS,
-            netNote: playing && netsAt >= 0 && f.t - netsAt < NOTE_MS,
-            finalGates: finalAt >= 0 && f.t - finalAt < FINAL_MS,
-            par: true, parGhost: ctx.players.length <= 1, readyMs: f.readyMs, parText: (PAR_MS / 1000).toFixed(1),
+            s, t: f.t, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalViews(), readyMs: f.readyMs,
           });
         },
 

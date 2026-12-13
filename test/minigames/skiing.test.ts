@@ -16,10 +16,10 @@ import type { RivalRow } from '../../src/minigames/kit/sports';
 import { DEMO_MS, HEAD_TOP, NOTE_Y, driftDemo, TOP, SKIER_Y, labelBoxes, skierBox, stripPartsFor, xPx, yPx } from '../../src/minigames/skiing/draw';
 import {
   CARVE_DECEL, DNF_BASE, DURATION_MS, FINISH_D, FIRST_GATE_D, FIXED_GATES, GAP, GATES, GATE_SPACING, LAT_ACCEL, LAT_BRAKE, LAT_V, MISS_MS,
-  NET_CUT, NET_FALL_MS, NET_L, NET_R, OFFSET_MAX, OFFSET_MIN, PAR_MS, PUSH_MS, SCORE_MAX, SCORE_MIN, START_X, STEP_MS, STRONG, TUCK_ACCEL,
+  NET_CUT, NET_FALL_MS, NET_L, NET_R, OFFSET_MAX, OFFSET_MIN, PUSH_MS, SCORE_MAX, SCORE_MIN, START_X, STEP_MS, STRONG, TUCK_ACCEL,
   V_MAX, V_MIN, WIDE_GAP, advance, applyOwnResult, buildCourse, createState, dnfScore, faceOf, finishScore, gapText, lineX, missMessage, netsAhead,
-  newCore, parCode, parD, parseMiss, parseResult, poseCode, poseView, projectMs, resultMessage, resultSpec, resultText, runPolicy, setHold,
-  sideOfPress, step, strongPolicy, turnNow, parX, PAR_LANE, personPolicy, boardText, FLASH_MS, GATE_TOL, WIDE_GATES, WEAK_PERSON, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, restoreFrom, snapTies, clockBox, turnPrompt, STRONG_PERSON, xAtGate, type Core, type Gate, type Hold, type SkiState,
+  newCore, parseMiss, parseResult, poseCode, poseView, projectMs, resultMessage, resultSpec, resultText, runPolicy, setHold,
+  sideOfPress, step, strongPolicy, turnNow, personPolicy, boardText, FLASH_MS, GATE_TOL, WIDE_GATES, WEAK_PERSON, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, restoreFrom, snapTies, clockBox, turnPrompt, STRONG_PERSON, xAtGate, type Core, type Gate, type Hold, type SkiState,
 } from '../../src/minigames/skiing/logic';
 
 const core = (over: Partial<Core> = {}): Core => ({ ...newCore(), step: 61, v: 400, ...over });
@@ -29,10 +29,9 @@ const run = (c: Core, hold: Hold, gates: Gate[], n: number): void => {
 const GATES7 = buildCourse(7);
 
 describe('slalom and the rest of the build', () => {
-  it('uses the kit step, the meta duration, par and score range', () => {
+  it('uses the kit step, the meta duration and score range', () => {
     expect(STEP_MS).toBeCloseTo(KIT_STEP_MS, 9);
     expect(DURATION_MS).toBe(MINIGAMES['skiing']!.durationMs);
-    expect(PAR_MS).toBe(MINIGAMES['skiing']!.par);
     expect(MINIGAMES['skiing']!.scoreRange).toEqual([SCORE_MIN, SCORE_MAX]);
     expect(formatScore('skiing', 31420)).toBe('31.42s');
     expect(formatScore('skiing', DNF_BASE + 4000)).toBe('Did not finish');
@@ -660,7 +659,7 @@ describe('the skill test (40 seeds)', () => {
       `weak ${median(wk)} (${median(play('weak', weakPlay).map((s) => s.missed))} missed), idle ${median(id)}, hold one side ${median(scores('holdOne'))}, ` +
       `one-gate rhythm ${median(scores('rhythm'))}, taps 3/s ${median(scores('tap3'))}, 5/s ${median(scores('tap5'))}, 6.7/s ${median(scores('tap6_7'))}, ` +
       `10/s ${median(scores('tap10'))}, flips 3/s ${median(scores('flip3'))}, 5/s ${median(scores('flip5'))}, 6.7/s ${median(scores('flip6_7'))}, ` +
-      `10/s ${median(scores('flip10'))}; slowest weak skiing ${Math.max(...play('weak', weakPlay).map((x) => x.finishMs))}; par ${PAR_MS}`,
+      `10/s ${median(scores('flip10'))}; slowest weak skiing ${Math.max(...play('weak', weakPlay).map((x) => x.finishMs))}`,
     );
   }, 240000);
 
@@ -680,7 +679,7 @@ describe('the skill test (40 seeds)', () => {
     for (const s of play('perfect', perfectPlay)) expect(s.score!).toBeGreaterThanOrEqual(SCORE_MIN);
   }, 240000);
 
-  it('has a newcomer who finishes comfortably: 40 to 45 s with 3 to 7 misses, and par is that median', () => {
+  it('has a newcomer who finishes comfortably: 40 to 45 s with 3 to 7 misses, ', () => {
     const wk = play('weak', weakPlay);
     const total = median(wk.map((x) => x.score!));
     expect(total).toBeGreaterThanOrEqual(40000);
@@ -689,10 +688,9 @@ describe('the skill test (40 seeds)', () => {
     expect(misses).toBeGreaterThanOrEqual(3);
     expect(misses).toBeLessThanOrEqual(7);
     for (const x of wk) expect(x.crossed).toBe(true);
-    expect(PAR_MS).toBe(Math.round(total / 1000) * 1000);
-    // the strong skier is well inside par, and at least 1 s off perfect
+    // the strong skier is well inside the newcomer's time, and at least 1 s off perfect
     const st = median(scores('strong'));
-    expect(st).toBeLessThan(PAR_MS - 5000);
+    expect(st).toBeLessThan(total - 5000);
     expect(st).toBeGreaterThanOrEqual(median(scores('perfect')) + 1000);
   }, 240000);
 
@@ -750,23 +748,6 @@ describe('the skill test (40 seeds)', () => {
   }, 240000);
 });
 
-describe('the par skier', () => {
-  it('skis an even pace, finishes at the par time, and its pose follows its line', () => {
-    expect(parD(0)).toBe(0);
-    expect(parD(PAR_MS / 2)).toBeCloseTo(FINISH_D / 2, 3);
-    expect(parD(PAR_MS)).toBe(FINISH_D);
-    expect(parD(PAR_MS + 5000)).toBe(FINISH_D);
-    const g = buildCourse(4);
-    expect(lineX(g, 0)).toBe(START_X);
-    expect(lineX(g, g[10]!.d)).toBeCloseTo(g[10]!.cx, 6);
-    expect(parCode(g, 100)).toBe(4);
-    expect(parCode(g, PAR_MS)).toBe(6);
-    for (let t = 2000; t < PAR_MS; t += 250) expect([0, 1, 2, 3]).toContain(parCode(g, t));
-    // the par line passes through every gap
-    for (const gate of g) expect(Math.abs(lineX(g, gate.d) - gate.cx)).toBeLessThan(gate.gap / 2);
-  });
-});
-
 describe('ties on the board and the strip (item 14)', () => {
   it('four identical idle runs are all =1ST on the phone strip and tied on the board', () => {
     const rowsOf = (): RivalRow[] => players.concat([{ ...players[0]!, id: 'd', name: 'D' }]).map((pl) => {
@@ -777,7 +758,7 @@ describe('ties on the board and the strip (item 14)', () => {
     });
     const snapped = snapTies(rowsOf().map((r, i) => ({ ...r, score: r.score! + i * 10 })), 50); // jitter of a few ms
     expect(new Set(snapped.map((r) => r.score)).size).toBe(1);
-    for (const pl of ['a', 'b', 'c', 'd']) expect(stripPartsFor(snapped, pl, 172, '43.0')[0]!.text).toBe('=1ST');
+    for (const pl of ['a', 'b', 'c', 'd']) expect(stripPartsFor(snapped, pl, 172)[0]!.text).toBe('=1ST');
     expect(snapTies([{ score: 1000 }, { score: 1040 }, { score: 1200 }, { score: null }], 50).map((r) => r.score)).toEqual([1000, 1000, 1200, null]);
   });
 
@@ -796,24 +777,24 @@ describe('ties on the board and the strip (item 14)', () => {
 
   const row = (id: string, score: number | null): RivalRow => ({ id, name: id.toUpperCase(), colour: '#ff5a5f', score, text: score === null ? '' : (score / 1000).toFixed(1) });
   it('says =1ST when you share the lead and never 1ST for everyone', () => {
-    const tied = stripPartsFor([row('a', 39010), row('b', 39010), row('c', 39010), row('d', 39010)], 'a', 172, '40.0');
+    const tied = stripPartsFor([row('a', 39010), row('b', 39010), row('c', 39010), row('d', 39010)], 'a', 172);
     expect(tied[0]!.text).toBe('=1ST');
-    const alone = stripPartsFor([row('a', 30000), row('b', 39010)], 'a', 172, '40.0');
+    const alone = stripPartsFor([row('a', 30000), row('b', 39010)], 'a', 172);
     expect(alone[0]!.text).toBe('1ST');
-    const behind = stripPartsFor([row('a', 41000), row('b', 39010)], 'a', 172, '40.0');
+    const behind = stripPartsFor([row('a', 41000), row('b', 39010)], 'a', 172);
     expect(behind[0]!.text).toBe('2ND');
   });
 
   it('reads PROJ for a solo player and -- while the distance is unknown', () => {
-    const solo = stripPartsFor([{ ...row('a', 29200), text: 'PROJ 29.2' }], 'a', 172, '40.0').map((p) => p.text).join('');
+    const solo = stripPartsFor([{ ...row('a', 29200), text: 'PROJ 29.2' }], 'a', 172).map((p) => p.text).join('');
     expect(solo).toContain('PROJ 29.2');
-    expect(solo).toContain('PAR 40.0');
-    expect(stripPartsFor([row('a', null)], 'a', 172, '40.0').map((p) => p.text).join('')).toContain('--');
+    expect(solo).not.toContain('PAR');
+    expect(stripPartsFor([row('a', null)], 'a', 172).map((p) => p.text).join('')).toContain('--');
   });
 });
 
-describe('the verdict shows at the crossing (item 12) and the par skier starts in its own lane (item 4)', () => {
-  it('flashes the gap green for a made gate and red for a missed one, for 0.4 s', () => {
+describe('the verdict shows at the crossing (item 12) ', () => {
+  it('flashes the gap green for a made gate and red for a missed one, ', () => {
     const s = createState(7);
     s.x = s.gates[0]!.cx;
     s.v = 500;
@@ -827,21 +808,12 @@ describe('the verdict shows at the crossing (item 12) and the par skier starts i
     void seen;
   });
 
-  it('keeps one word at a time: a new miss replaces the old, and it goes after 0.8 s', () => {
+  it('a miss says nothing: no label, only the flash', () => {
     const s = createState(7);
-    s.labels = [{ text: 'MISSED +2s', tone: 'bad', at: 1000, gate: 3 }];
-    s.t = 1000;
     s.x = 20; // heading nowhere: just run the clock
-    for (let i = 0; i < 40; i++) step(s);
-    expect(s.labels.length).toBeLessThanOrEqual(1);
-  });
-
-  it('puts the par skier a lane to the side at the start and on the line by gate 1', () => {
-    const g = buildCourse(7);
-    expect(Math.abs(parX(g, 0) - START_X)).toBe(PAR_LANE);
-    expect(Math.sign(parX(g, 0) - START_X)).toBe(-Math.sign(g[0]!.cx - START_X));
-    expect(parX(g, g[0]!.d)).toBeCloseTo(lineX(g, g[0]!.d), 6);
-    expect(parX(g, 3000)).toBeCloseTo(lineX(g, 3000), 6);
+    for (let i = 0; i < 400; i++) step(s);
+    expect(s.missedGates.length).toBeGreaterThan(0);
+    expect(s.labels).toEqual([]);
   });
 
   it('keeps the newcomer and the skilled skier as the named numbers', () => {
