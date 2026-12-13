@@ -19,7 +19,8 @@ npm run party:tunnel
 ```
 
 It builds, serves on this machine and opens a Cloudflare quick tunnel (no
-account needed). Open the printed `https://….trycloudflare.com/stage` address
+account needed). It opens the stage in this machine's browser once the address
+is live (`--no-open` to skip; untested on a real laptop). Otherwise open the printed `https://….trycloudflare.com/stage` address
 on the laptop connected to the TV; phones scan the QR code it shows. The
 address changes on every run.
 

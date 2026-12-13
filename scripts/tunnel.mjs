@@ -6,6 +6,7 @@
 //   npm run party:tunnel                              port 8787 (override with PORT=9000)
 //   npm run party:tunnel -- --playlist tiles,beam     the party plays these games, in this order
 //   npm run party:tunnel -- --pack sports             a random party from that pack (default: sports)
+//   npm run party:tunnel -- --no-open                 do not open the stage in the browser
 //
 // No Cloudflare account is needed. The address changes on every run.
 // Uses `cloudflared` from PATH if it is installed, otherwise `npx cloudflared`.
@@ -66,6 +67,31 @@ const tunnel = spawn(command, [...prefix, 'tunnel', '--url', `http://localhost:$
 });
 children.push(tunnel);
 
+// Opens the stage in this machine's default browser once the new address answers (it takes a few
+// seconds to go live). `--no-open` skips it; a machine with no browser just keeps the printed line.
+async function openWhenLive(url) {
+  for (let i = 0; i < 40 && !stopping; i++) {
+    try {
+      if ((await fetch(url)).ok) break;
+    } catch {
+      // not live yet
+    }
+    await sleep(500);
+  }
+  if (stopping) return;
+  const [cmd, args] =
+    process.platform === 'darwin' ? ['open', [url]]
+    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
+    : ['xdg-open', [url]];
+  try {
+    const opener = spawn(cmd, args, { stdio: 'ignore', detached: true });
+    opener.on('error', () => console.log('Could not open a browser here: open the address above yourself.'));
+    opener.unref();
+  } catch {
+    console.log('Could not open a browser here: open the address above yourself.');
+  }
+}
+
 // cloudflared logs the address among many other lines; keep them back unless it fails.
 let output = '';
 let announced = false;
@@ -78,6 +104,7 @@ function onOutput(chunk) {
   console.log(`Open on the laptop connected to the TV:  ${match[0]}/stage${stageQuery}`);
   console.log('Phones scan the QR code it shows. If the page does not load at once,');
   console.log('wait a few seconds and refresh: a new address takes a moment to go live.');
+  if (!process.argv.includes('--no-open')) void openWhenLive(`${match[0]}/stage${stageQuery}`);
   console.log('Press Ctrl+C to stop.\n');
 }
 tunnel.stdout.setEncoding('utf8').on('data', onOutput);
