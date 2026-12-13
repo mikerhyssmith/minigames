@@ -1098,15 +1098,30 @@ function toCanvas(r: Raster): SpriteCanvas {
   return cv;
 }
 
+// The same character with a plain bare head (short brown hair, no headgear): for the opponents in Breakaway.
+const BARE_ROWS = {
+  side: ['..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhh.', '.hhhsssss.', '.hdssssss.', '.dsssskss.', '.dssssssss', '..ssssmss.', '..dsssss..', '...dddd...'],
+  back: ['..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhh.', '.hhhhhhhh.', '.hhhhhhhh.', '..hhhhhh..', '..ssssss..', '..ssssss..', '..dddddd..', '...dddd...'],
+  front: ['..hhhhhh..', '.hhhhhhhh.', '.hhhhhhhh.', '.hhsssshh.', '.ssssssss.', '.ssksskss.', '.ssssssss.', '..ssssss..', '..dssssd..', '...dddd...'],
+};
+export function bareHead(def: CharacterDef): CharacterDef {
+  const keys = { h: 'hairBrown', s: def.skin, d: `${def.skin}d`, m: `${def.skin}d`, k: 'ink' };
+  return {
+    ...def, head: { rows: BARE_ROWS.side, keys }, headBack: { rows: BARE_ROWS.back, keys }, headFront: { rows: BARE_ROWS.front, keys },
+    headExtra: undefined, headExtraBack: undefined, headExtraFront: undefined,
+  } as CharacterDef;
+}
+
 export function spriteFor(
   character: CharacterId | 'npc', pose: Pose, colour: string, facing: 'right' | 'left', prop?: PropKind, silhouette = false,
-  view: View = 'side', size: 'far' | 'normal' = 'normal', ghost?: true | 'crowd',
+  view: View = 'side', size: 'far' | 'normal' = 'normal', ghost?: true | 'crowd', bare = false,
 ): SpriteCanvas {
-  const key = cacheKey(character, pose, colour, facing, prop, silhouette, view, size, ghost);
+  const key = cacheKey(character, pose, colour, facing, prop, silhouette, view, size, ghost) + (bare ? '|bare' : '');
   let cv = cache.get(key);
   if (!cv) {
     if (cache.size >= MAX_CACHE) cache.clear();
-    const def = getCharacterDef(character);
+    const def0 = getCharacterDef(character);
+    const def = bare ? bareHead(def0) : def0;
     let r = (size === 'far' ? rasteriseFar : rasterise)(def, pose, colour, { prop, silhouette, view });
     if (facing === 'left') r = r.mirror();
     if (ghost) r = r.dithered(ghost);
@@ -1131,6 +1146,7 @@ export interface DrawCharacterOptions {
   size?: 'far' | 'normal'; // far: a 16 x 16 frame
   scale?: number;          // whole numbers only
   silhouette?: boolean;    // ink only, for checking shapes
+  bare?: boolean;          // a plain bare head (short hair) in place of the character's own headgear; default off
 }
 
 type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -1153,7 +1169,7 @@ export function drawCharacter(c: Ctx2D, x: number, y: number, o: DrawCharacterOp
   const facing = o.facing ?? 'right';
   const scale = Math.max(1, Math.round(o.scale ?? 1));
   const size = o.size ?? 'normal';
-  const sprite = spriteFor(o.character, pose, o.colour, facing, o.prop, o.silhouette, view, size, o.ghost);
+  const sprite = spriteFor(o.character, pose, o.colour, facing, o.prop, o.silhouette, view, size, o.ghost, o.bare);
   if (size === 'far') {
     blit(c, sprite, Math.round(x) - (FAR_BUF / 2) * scale, Math.round(y) - (FAR_PAD + 16) * scale, FAR_BUF * scale, FAR_BUF * scale, o.alpha);
     return;
