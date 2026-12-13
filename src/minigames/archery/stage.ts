@@ -1,20 +1,18 @@
-// Archery on the stage: a giant face with every arrow in its shooter's colour and initial (the current end bright,
-// earlier ends checkered), arrows flying in for half a second after each result, and below it the shooting line with
-// every archer drawing and releasing, and the leaderboard from the same ResultBook as the phones. All of it comes
-// from the seed, ctx.now() and the stream, so a stage that reloads in the middle of a round draws the same picture.
+// Archery on the stage: one big drifting target with every arrow stuck in it in its shooter's colour, arrows flying
+// in for 0.4 s after each result, and below it the shooting line with every archer, and the leaderboard from the same
+// ResultBook as the phones. All of it comes from the seed, ctx.now() and the stream, so a stage that reloads in the
+// middle of a round draws the same picture.
 
 import type { StageContext, StageViewInstance } from '../types';
 import { ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld } from './draw';
-import { ARROWS, ArrowBook, LandingFeed, arrowAt, buildRound, resultSpec, windowStart } from './logic';
+import { ARROWS, ArrowBook, LandingFeed, buildRound, resultSpec } from './logic';
 
 declare global {
   interface Window {
     __archeryStage?: { standings(): Array<{ id: string; score: number | null }>; status(): string };
   }
 }
-
-const BANNER_MS = 2000;
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
   const round = buildRound(ctx.seed);
@@ -34,11 +32,10 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       score: r.result?.score ?? null, text: r.result?.text ?? '',
     }));
   };
-  // The last arrow is announced in the header, not over the face: the face is what the room is watching.
+  // How many arrows are in the target so far.
   const status = (): string => {
-    const k = arrowAt(Math.max(0, ctx.now()));
-    const since = ctx.now() - windowStart(ARROWS - 1);
-    return since >= 0 && since < BANNER_MS ? `LAST ARROW (${ARROWS} of ${ARROWS})` : `Arrow ${k + 1} of ${ARROWS}`;
+    const shot = ctx.players.reduce((n, p) => n + arrows.landed(p.id, ctx.now()).length, 0);
+    return `${shot} of ${ctx.players.length * ARROWS} arrows`;
   };
 
   const view = mountSportsStage(container, ctx, {
