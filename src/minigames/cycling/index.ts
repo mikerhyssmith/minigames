@@ -6,7 +6,7 @@ import { GHOST_DELAY_MS, ResultBook, mountGame, type RivalRow } from '../kit';
 import { PAL } from '../pixel';
 import { drawPhone, type Message, type RivalView } from './draw';
 import {
-  DURATION_MS, LAPS, PROGRESS_EVERY_MS, STEP_MS, createState, dnfScore, ghostY, lapsRidden, parseProgress, parseResult, poseCode, POSE_CRASH,
+  DURATION_MS, PROGRESS_EVERY_MS, STEP_MS, createState, dnfScore, ghostY, progressOf, parseProgress, parseResult, poseCode, POSE_CRASH,
   progressMessage, resultMessage, resultSpec, restoreFrom, riderRow, setHolding, step, timeText, type CyclingState, type Progress,
 } from './logic';
 
@@ -16,7 +16,7 @@ declare global {
   }
 }
 
-const MESSAGE_MS = { crash: 1200, lap: 1500 };
+const CRASH_MESSAGE_MS = 1200;
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
@@ -29,7 +29,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       const book = new ResultBook(ctx.players, resultSpec);
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
       const dropAt = new Map<string, number>();
-      const lastD = new Map<string, number>(); // px along the race: where each rival was last seen
+      const lastD = new Map<string, number>(); // px along the road: where each rival was last seen
       let ownResult: number | null = null;     // from the replay after a reload
       let restore: Progress | null = null;     // this rider's own latest 'p' from the replay after a reload
       let sent = false;
@@ -57,12 +57,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
       const rivalViews = (): RivalView[] => {
         const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
-        return rivalPlayers.map((player, i) => {
+        return rivalPlayers.map((player) => {
           const g = poses.get(player.id);
           if (g) lastD.set(player.id, (g.y / 1000) * len);
           const r = book.get(player.id);
           const done = !!r && r.score <= DURATION_MS;
-          return { player, d: done ? LAPS * len : lastD.get(player.id) ?? 0, crashed: (g?.s ?? 0) === POSE_CRASH, finished: done, row: i % 3 };
+          return { player, d: done ? len : lastD.get(player.id) ?? 0, lat: done ? 0 : g?.x ?? 0, crashed: (g?.s ?? 0) === POSE_CRASH, finished: done };
         });
       };
 
@@ -71,13 +71,13 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         ctx.players.map((player) => {
           const mine = player.id === ctx.me.id;
           const r = mine ? (s.score !== null ? { score: s.score, text: timeText(s.score) } : null) : book.get(player.id);
-          const row = riderRow(r, mine ? lapsRidden(s) : (lastD.get(player.id) ?? 0) / len);
+          const row = riderRow(r, mine ? progressOf(s) : (lastD.get(player.id) ?? 0) / len);
           return { id: player.id, name: player.name, colour: player.colour, character: player.character, score: row.score, text: row.text, tentative: row.tentative };
         });
 
       debug = {
         state: s,
-        track: { len, bends: s.track.bends },
+        track: { len },
         t: () => kit.t,
         rivals: () => rivalViews().map((r) => ({ id: r.player.id })),
         message: () => message?.text ?? null,
@@ -95,7 +95,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             // A reload after the finish: the result is already out; show it and send nothing more.
             s.finished = true;
             s.score = ownResult;
-            if (ownResult <= DURATION_MS) s.dist = LAPS * len;
+            if (ownResult <= DURATION_MS) s.dist = len;
             sent = true;
             kit.progress(1);
             kit.finish(ownResult);
@@ -110,28 +110,27 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           }
           for (const e of step(s)) {
             if (e.kind === 'crash') {
-              say('CRASH!', PAL.bad, MESSAGE_MS.crash, t);
+              say('CRASH!', PAL.bad, CRASH_MESSAGE_MS, t);
               try {
                 navigator.vibrate?.(80);
               } catch {
                 // no haptics here
               }
-            } else if (e.kind === 'lap') say(e.lap >= LAPS ? 'FINAL LAP' : `LAP ${e.lap}`, PAL.yellow, MESSAGE_MS.lap, t);
-            else if (e.kind === 'finish') {
+            } else if (e.kind === 'finish') {
               say('FINISHED', PAL.good, 0, t);
               kit.progress(1);
               kit.finish(e.ms);
             } else if (e.kind === 'timeup') {
-              kit.progress(lapsRidden(s) / LAPS);
+              kit.progress(progressOf(s));
               kit.finish(e.score);
             }
           }
-          if (!s.finished) kit.ghosts.publish(0, ghostY(s), poseCode(s));
+          if (!s.finished) kit.ghosts.publish(Math.round(s.lat), ghostY(s), poseCode(s));
           if (!s.finished && s.t >= nextProgress) {
             kit.send(progressMessage(s));
             nextProgress += PROGRESS_EVERY_MS;
           }
-          if (!s.finished && Math.floor(t / 250) !== Math.floor((t - dt) / 250)) kit.progress(lapsRidden(s) / LAPS);
+          if (!s.finished && Math.floor(t / 250) !== Math.floor((t - dt) / 250)) kit.progress(progressOf(s));
           for (const [id, at] of dropAt) {
             if (kit.t >= at) {
               kit.ghosts.drop(id);
@@ -153,7 +152,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         },
 
         // At time-up (if the last step has not already said): the did-not-finish score.
-        score: () => s.score ?? dnfScore(lapsRidden(s)),
+        score: () => s.score ?? dnfScore(progressOf(s)),
       };
     },
     { pixel: true },

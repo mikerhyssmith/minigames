@@ -1,13 +1,12 @@
 // cycling: the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
-// A bot rides three laps in its planned time. It says where it is while it rides (['g', 0, thousandths of a lap, pose
-// code], volatile, as the phones do: 3000 is the line) and at the line, or at time-up short of it, the result the phones
+// A bot rides the road in its planned time. It says where it is while it rides (['g', lateral px, thousandths of the road,
+// pose code], volatile, as the phones do: 1000 is the line) and at the line, or at time-up short of it, the result the phones
 // fold into their board (['f', score], the same message src/minigames/cycling/logic.ts builds). Self-contained: the
-// constants below mirror logic.ts (LAPS, the did-not-finish score of 44 001 plus 5000 per lap to go, the 1.2 s crash).
+// constants below mirror logic.ts (the did-not-finish score of 44 001 plus up to 15000 for the road still to ride, the 1.0 s crash).
 
-const LAPS = 3;
 const DNF_BASE = 44001;
-const DNF_PER_LAP = 5000;
-const CRASH_MS = 1200;
+const DNF_SPAN = 15000;
+const CRASH_MS = 1000;
 
 // A small seeded generator so the plan and the sender agree without sharing state.
 function lcg(seed) {
@@ -19,12 +18,12 @@ export function plan(durationMs, { rand, randInt }) {
   const r = rand();
   if (r < 0.1) {
     // a crashy ride: short of the line at time-up
-    const laps = 2 + rand() * 0.8;
-    return { at: durationMs + randInt(0, 60), score: DNF_BASE + Math.round((LAPS - laps) * DNF_PER_LAP), progress: laps / LAPS, laps };
+    const frac = 0.6 + rand() * 0.3;
+    return { at: durationMs + randInt(0, 60), score: DNF_BASE + Math.round((1 - frac) * DNF_SPAN), progress: frac, laps: frac };
   }
   const strong = r < 0.45;
   const ms = strong ? randInt(23000, 28000) : randInt(28000, 37500);
-  return { at: ms, score: ms, progress: 1, laps: LAPS };
+  return { at: ms, score: ms, progress: 1, laps: 1 };
 }
 
 export function sender({ plan: p, seed }) {
