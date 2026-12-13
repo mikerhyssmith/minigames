@@ -1,233 +1,277 @@
-// Bike Race drawing: the road seen from above on the 180 x 320 buffer, scrolling down towards you as you ride (one px of
-// road is one art px, rows nearer the bottom are behind you). The rider sits in the lower third and follows the road by
-// himself. Verges, kerbs, hay bales on the outside of bends and a chevron board at each sharp bend say where the road is
-// going; the rider's own sideways drift, tyre marks and lean say what your speed is doing. Rivals are dithered ghost
-// riders on the same road. Everything is a function of the state and the game clock, whole art pixels from the palette.
+// BMX drawing: the side-on view on the 180 x 320 buffer (whole art pixels, the pixel kit's palette). The rider is at
+// RIDER_X at twice the character scale, the dirt track scrolls under them, and every obstacle is drawn from the same
+// `surface` height profile the rules test the wheels against, so a crash is where the picture touches. Speed shows in
+// the scroll, the pedalling, speed lines and dust, more of each at every streak step. The screen carries the rival
+// strip, the time, a thin progress line and at most one short word.
 
 import type { MinigamePlayer } from '../types';
-import { PAL, PX_W, rect, shadow, text } from '../pixel';
+import { PAL, PX_W, drawCharacter, rect, shadow, text, textHeight, textWidth, teamRamp } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
-import { CRASH_MS, EDGE, ROAD_HALF, V_MAX, WIDE_PX, gapText, kappaAt, headingAt, roadX, type CyclingState, type Track } from './logic';
+import { COURSE_PX, CRASH_MS, HUB_Y, RIDER_X, SPEEDS, WHEEL_DX, WHEEL_R, jumpHeight, surface, gapText, type BmxState, type Obstacle } from './logic';
 
 type C = CanvasRenderingContext2D;
 
-export interface RivalView {
+export const GY = 262;           // the ground line: the wheels' lowest point
+const BAND = 30;                 // the top band: strip, time, progress line
+const SCALE = 2;                 // the rider, at twice the pixel kit's character
+const mod = (a: number, n: number): number => ((a % n) + n) % n;
+const hash = (n: number): number => (Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0) >>> 8;
+
+export interface GhostRider {
   player: MinigamePlayer;
-  d: number;          // px of road ridden
-  lat: number;        // px off the middle
+  x: number;        // course px
+  h: number;        // jump height, px
   crashed: boolean;
-  finished: boolean;
+  done: boolean;
 }
 
-export interface Message {
+export interface Word {
   text: string;
   colour: string;
 }
 
 export interface PhoneView {
-  s: CyclingState;
+  s: BmxState;
+  t: number;              // game ms
+  clock: number;          // a clock that runs in the countdown too
+  phase: 'ready' | 'playing' | 'over';
   me: MinigamePlayer;
   rows: RivalRow[];
-  rivals: RivalView[];
-  message: Message | null;
-  t: number;          // game ms (what the crash shake and the flicker run on)
+  ghosts: GhostRider[];
+  word: Word | null;
+  landAt: number;         // game ms of the latest landing, for its puff
+  landX: number;
 }
 
-export const YME = 252;        // the screen y of the rider's wheels
-const MID = PX_W / 2;
-const SHEAR = 0.45;            // how much of the road's sideways run the screen shows (a steep bend still fits)
-const BALE_K = 0.0022;         // a bend sharper than this has bales on its outside
-const KERB = 3;
+const sx = (x: number, myX: number): number => Math.round(RIDER_X + (x - myX));
 
-const mod = (a: number, n: number): number => ((a % n) + n) % n;
-const hash = (n: number): number => (Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0) >>> 8;
-
-// The screen angle of the road at d, for leaning the riders along it.
-const roadAngle = (tr: Track, d: number): number => Math.atan(SHEAR * Math.tan(headingAt(tr, d)));
-
-// The middle of the road on screen at distance d, with the camera on the road under the rider at `dist`.
-const centre = (tr: Track, d: number, dist: number): number => MID + SHEAR * (roadX(tr, d) - roadX(tr, dist));
-
-function chevron(c: C, x: number, y: number, dir: number, j: number): void {
-  // one row (j = 0..13) of a board 12 wide: dark with two yellow arrows pointing the way the road turns
-  rect(c, x, y, 12, 1, PAL.ink);
-  const half = Math.round(Math.abs(j - 6.5) * 0.75);
-  for (let k = 0; k < 2; k++) {
-    const col = dir > 0 ? 7 - half - k * 3 : 3 + half + k * 3;
-    rect(c, x + col, y, 2, 1, PAL.yellow);
+// ---------------------------------------------------------------- the world behind and under
+function drawSky(c: C, myX: number): void {
+  rect(c, 0, BAND, PX_W, GY - BAND, PAL.sky);
+  rect(c, 138, 52, 14, 14, PAL.yellow);
+  rect(c, 140, 50, 10, 18, PAL.yellow);
+  rect(c, 136, 54, 18, 10, PAL.yellow);
+  // two ridges of hills, far and near, scrolling slower than the track
+  for (const [k, base, amp, col, par] of [[0, 0, 70, PAL.teal, 0.12], [1, 0, 46, PAL.grass, 0.3]] as const) {
+    for (let x = 0; x < PX_W; x++) {
+      const w = Math.floor(x + myX * par);
+      const hgt = base + Math.round(amp * 0.35 + Math.sin(w / (24 + 9 * k)) * amp * 0.28 + Math.sin(w / (11 + 4 * k) + k) * 4 + (k === 0 ? 8 : 0));
+      rect(c, x, GY - hgt, 1, hgt, col);
+    }
+  }
+  // clouds: dithered white blocks in the near sky
+  for (let i = 0; i < 4; i++) {
+    const cx = mod(i * 71 - Math.floor(myX * 0.08), PX_W + 40) - 20;
+    const cy = 46 + (i * 23) % 46;
+    rect(c, cx, cy, 22, 5, PAL.white);
+    rect(c, cx + 5, cy - 3, 12, 3, PAL.white);
   }
 }
 
-function drawRoad(c: C, tr: Track, dist: number): void {
-  for (let y = 0; y < 320; y++) {
-    const d = dist + (YME - y);
-    const cx = centre(tr, d, dist);
-    const k = kappaAt(tr, Math.max(0, d));
-    const outside = k > 0 ? -1 : 1; // the side the road bends away from
-    const band = Math.floor(d / 6);
-    // grass with mowing stripes
-    rect(c, 0, y, PX_W, 1, Math.floor(d / 20) % 2 === 0 ? PAL.grass : PAL.grassD);
-    // verge details whipping past: tufts and flowers, a white post every 48 px
-    for (let side = -1; side <= 1; side += 2) {
-      const h = hash(band * 2 + (side > 0 ? 1 : 0));
-      const edge = cx + side * (ROAD_HALF + KERB);
-      if (h % 3 === 0) rect(c, edge + side * (5 + (h % 40)) - (side > 0 ? 0 : 2), y, 2, 1, h % 9 === 0 ? PAL.yellow : PAL.grassD);
-      if (mod(Math.floor(d), 48) < 4) rect(c, edge + side * 7 - 1, y, 2, 1, mod(Math.floor(d), 48) < 1 ? PAL.bad : PAL.snow);
-    }
-    // the road, kerbs, the dashed middle
-    rect(c, cx - ROAD_HALF, y, ROAD_HALF * 2, 1, hash(Math.floor(d / 3)) % 11 === 0 ? PAL.roadD : PAL.road);
-    const red = band % 2 === 0;
-    rect(c, cx - ROAD_HALF - KERB, y, KERB, 1, red ? PAL.bad : PAL.snow);
-    rect(c, cx + ROAD_HALF, y, KERB, 1, red ? PAL.bad : PAL.snow);
-    if (mod(Math.floor(d), 20) < 10) rect(c, cx - 1, y, 2, 1, PAL.mist);
-    // start and finish lines
-    for (const line of [0, tr.len]) {
-      const dy = d - line;
-      if (dy >= 0 && dy < 4) for (let i = 0; i < ROAD_HALF; i++) rect(c, cx - ROAD_HALF + i * 2, y, 2, 1, (i + Math.floor(dy / 2)) % 2 === 0 ? PAL.ink : PAL.snow);
-    }
-    if (d < 0) continue;
-    // hay bales along the outside of a bend, a chevron board at each sharp one
-    if (Math.abs(k) > BALE_K) {
-      const bx = outside < 0 ? cx - ROAD_HALF - KERB - 7 : cx + ROAD_HALF + KERB + 1;
-      if (mod(Math.floor(d), 8) < 6) {
-        rect(c, bx, y, 6, 1, PAL.gold);
-        rect(c, bx + 1, y, 4, 1, mod(Math.floor(d), 8) < 1 ? PAL.dirtD : PAL.yellow);
-      }
-    }
-    for (const sh of tr.sharp) {
-      const j = Math.floor(d - (sh.at - 120));
-      if (j >= 0 && j < 14) {
-        const side = -sh.dir; // the outside of the turn
-        chevron(c, side < 0 ? cx - ROAD_HALF - KERB - 22 : cx + ROAD_HALF + KERB + 10, y, sh.dir, j);
-      }
+function drawGround(c: C, myX: number): void {
+  rect(c, 0, GY, PX_W, 320 - GY, PAL.dirtD);
+  rect(c, 0, GY, PX_W, 3, PAL.dirt);
+  rect(c, 0, GY + 3, PX_W, 1, PAL.woodD);
+  // stones and ruts at three depths, so the near ones race by faster
+  for (const [row, off, par] of [[10, 0, 1], [24, 7, 1.25], [44, 3, 1.6], [66, 11, 2]] as const) {
+    for (let k = -2; k < 14; k++) {
+      const wx = Math.floor(k * 22 + off - mod(myX * par, 22));
+      const hs = hash(k + Math.floor(myX * par / 22) * 13 + row);
+      if (hs % 3 === 0) continue;
+      rect(c, wx, GY + row, 5 + (hs % 6), 1 + (row > 20 ? 1 : 0), hs % 2 === 0 ? PAL.woodD : PAL.leather);
     }
   }
 }
 
-// Speed lines: pale streaks rushing down the screen, more and longer the faster you go.
-function drawSpeedLines(c: C, s: CyclingState): void {
-  const f = s.v / V_MAX;
-  const n = Math.round(f * f * 16);
-  for (let i = 0; i < n; i++) {
-    const len = 4 + Math.round(f * 14);
-    const y = mod(i * 73 + Math.floor(s.dist * 1.7), 360) - 20;
-    const x = (hash(i) % 170) + 4;
-    rect(c, x, y, 1, len, i % 3 === 0 ? PAL.white : PAL.mist);
+// ---------------------------------------------------------------- obstacles
+const squash = (o: Obstacle, hit: boolean): Obstacle => (hit ? { ...o, h: Math.round(o.h * 0.4) } : o);
+
+function drawObstacle(c: C, o0: Obstacle, myX: number, hit: boolean): void {
+  const o = squash(o0, hit);
+  const x0 = sx(o.x, myX);
+  if (x0 > PX_W + 2 || x0 + o.w < -2) return;
+  if (o.kind === 'gap') {
+    // a trench cut across the dirt with water at the bottom
+    rect(c, x0 - 1, GY, o.w + 2, 14, PAL.ink);
+    rect(c, x0, GY + 4, o.w, 10, PAL.waterD);
+    rect(c, x0, GY + 4, o.w, 3, PAL.water);
+    for (let i = 0; i < o.w; i += 6) rect(c, x0 + i + (Math.floor(myX / 5) % 2) * 2, GY + 8, 3, 1, PAL.white);
+    rect(c, x0 - 1, GY, 1, 3, PAL.dirt);
+    rect(c, x0 + o.w, GY, 1, 3, PAL.dirt);
+    return;
+  }
+  const mound = o.kind === 'mound';
+  for (let dx = -1; dx <= o.w; dx++) {
+    const top = surface(o, dx);
+    const l = surface(o, dx - 1);
+    const r = surface(o, dx + 1);
+    const x = x0 + dx;
+    if (dx < 0 || dx >= o.w) {
+      // the outline's side pixels
+      const edge = dx < 0 ? r : l;
+      if (edge > 0) rect(c, x, GY - edge, 1, edge, PAL.ink);
+      continue;
+    }
+    if (top <= 0) continue;
+    const body = mound ? PAL.wood : PAL.leather;
+    rect(c, x, GY - top, 1, top, body);
+    // the lit crest and the shaded foot
+    rect(c, x, GY - top, 1, mound ? 3 : 2, mound ? PAL.yellow : PAL.wood);
+    if (mound && top > 5) rect(c, x, GY - 2, 1, 2, PAL.woodD);
+    if (!mound) {
+      if (top > 6) rect(c, x, GY - Math.round(top * 0.45), 1, 1, PAL.woodD);
+      if (top > 9) rect(c, x, GY - Math.round(top * 0.2) - 1, 1, 1, PAL.woodD);
+    }
+    // ink above (and beside, where the profile steps up or down)
+    rect(c, x, GY - top - 1, 1, 1, PAL.ink);
+    if (l < top - 1) rect(c, x, GY - top, 1, top - l, PAL.ink);
+    if (r < top - 1) rect(c, x, GY - top, 1, top - r, PAL.ink);
+  }
+  if (!mound) {
+    // the sawn end of the log: a lighter disc with a ring
+    const ex = x0 + 2;
+    const ey = GY - Math.round(o.h / 2);
+    rect(c, ex, ey - 2, 4, 5, PAL.wood);
+    rect(c, ex + 1, ey - 1, 2, 3, PAL.yellow);
+    rect(c, ex + 1, ey, 1, 1, PAL.leather);
   }
 }
 
-function drawMarks(c: C, s: CyclingState): void {
-  for (const m of s.marks) {
-    const y = YME - (m.d - s.dist);
-    if (y < -2 || y > 322) continue;
-    const x = centre(s.track, m.d, s.dist) + m.lat;
-    rect(c, x - 2, y, 1, 2, PAL.ink);
-    rect(c, x + 1, y, 1, 2, PAL.ink);
-  }
+// ---------------------------------------------------------------- riders
+
+function animOf(crashed: boolean, done: boolean, air: boolean, step: number): 'bikeSlump' | 'bikeArmsUp' | 'pedal' | 'pedalSprint' {
+  return crashed ? 'bikeSlump' : done ? 'bikeArmsUp' : air || step < 2 ? 'pedal' : 'pedalSprint';
 }
 
-// A cyclist seen from behind and above, about 24 px long, drawn from rects with the wheels' ground contact at (x, y): the
-// wheels, the legs pedalling, the back in the player's colour, a helmet, the arms out to the bars. A ghost is the same
-// picture in a checker pattern (dithered, never alpha) with a solid outline.
-function drawRider(c: C, x: number, y: number, ang: number, o: { player: MinigamePlayer; ghost: boolean; phase: number }): void {
-  c.save();
-  c.translate(Math.round(x), Math.round(y) - 10);
-  c.rotate(ang);
-  const g = o.ghost;
-  const fill = (rx: number, ry: number, w: number, h: number, col: string): void => {
-    if (!g) return rect(c, rx, ry, w, h, col);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if ((i + j + rx + ry) % 2 === 0) rect(c, rx + i, ry + j, 1, 1, col);
-  };
-  const col = o.player.colour;
-  rect(c, -2, -3, 5, 13, PAL.ink);          // rear wheel
-  rect(c, 0, -2, 1, 11, PAL.silver);
-  rect(c, -2, -14, 5, 10, PAL.ink);         // front wheel, ahead of the rider
-  rect(c, 0, -13, 1, 8, PAL.silver);
-  const up = o.phase === 0;                 // the legs: one knee up, one down
-  rect(c, -5, up ? -5 : -1, 3, 6, PAL.ink);
-  rect(c, 3, up ? -1 : -5, 3, 6, PAL.ink);
-  fill(-4, up ? -4 : 0, 1, 4, PAL.charcoal);
-  fill(4, up ? 0 : -4, 1, 4, PAL.charcoal);
-  rect(c, -5, -8, 11, 10, PAL.ink);         // the back
-  fill(-4, -7, 9, 8, col);
-  rect(c, -7, -9, 15, 3, PAL.ink);          // arms out to the bars
-  fill(-6, -8, 13, 1, col);
-  rect(c, -4, -13, 9, 7, PAL.ink);          // the helmet
-  fill(-3, -12, 7, 5, PAL.snow);
-  fill(0, -12, 1, 5, col);
-  c.restore();
-}
-
-function drawRivals(c: C, v: PhoneView): void {
+function drawGhosts(c: C, v: PhoneView): void {
   const { s } = v;
-  for (const r of v.rivals.slice().sort((a, b) => b.d - a.d)) {
-    const y = YME - (r.d - s.dist);
-    if (y < -20 || y > 350) continue;
-    if (r.crashed && Math.floor(v.t / 90) % 2 === 1) continue;
-    const x = centre(s.track, r.d, s.dist) + r.lat;
-    drawRider(c, x, y, roadAngle(s.track, r.d) + (r.crashed ? (v.t / 1000) * 6 : 0), { player: r.player, ghost: true, phase: Math.floor(r.d / 7) % 2 });
+  const near = v.ghosts
+    .filter((g) => { const x = sx(g.x, s.x); return x > -30 && x < PX_W + 30; })
+    .sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x))
+    .slice(0, 4);
+  for (const g of near.sort((a, b) => a.x - b.x)) {
+    const x = sx(g.x, s.x);
+    const hop = g.crashed ? Math.round(10 * Math.sin(Math.PI * ((v.t % CRASH_MS) / CRASH_MS))) : 0;
+    shadow(c, x, GY + 1, 30);
+    drawCharacter(c, x, GY - g.h - hop, {
+      character: g.player.character as never, colour: g.player.colour, ghost: true, view: 'side', scale: SCALE,
+      anim: animOf(g.crashed, g.done, g.h > 0, 0), t: g.crashed ? v.t % CRASH_MS : g.h > 0 ? 0 : g.x * 9,
+    });
+  }
+}
+
+function drawEffects(c: C, v: PhoneView): void {
+  const { s } = v;
+  const air = s.jumpT >= 0;
+  // speed lines in the sky and over the dirt, more and longer at each step
+  const lines = [0, 3, 5, 8][s.stepIx]!;
+  for (let i = 0; i < lines; i++) {
+    const y = BAND + 40 + ((hash(i * 7 + 3) % 150) | 0);
+    const len = 10 + s.stepIx * 8 + (i % 3) * 4;
+    const x = mod(i * 53 - Math.floor(s.x * (1.5 + (i % 3) * 0.3)), PX_W + 60) - 30;
+    if (x > RIDER_X - 30 && x < RIDER_X + 36 && y > GY - 62 - jumpHeight(s)) continue; // never across the rider
+    rect(c, x, y, len, 1, PAL.white);
+  }
+  // dust behind the rear wheel, more at each step
+  if (!air && s.crashLeft <= 0) {
+    const every = [30, 22, 16, 11][s.stepIx]!;
+    for (let k = Math.floor((s.x - 90) / every); k * every <= s.x; k++) {
+      const age = (s.x - k * every) / SPEEDS[s.stepIx]!; // seconds
+      if (age < 0 || age > 0.8) continue;
+      const px = RIDER_X - WHEEL_DX - 8 - Math.round(s.x - k * every);
+      const size = Math.max(1, 4 - Math.floor(age * 6));
+      rect(c, px, GY - 2 - Math.round(age * 14), size, size, hash(k) % 2 === 0 ? PAL.dirt : PAL.wood);
+    }
+  }
+  // the landing puff
+  const since = v.t - v.landAt;
+  if (since >= 0 && since < 360) {
+    const k = Math.floor(since / 90);
+    const lx = sx(v.landX, s.x);
+    rect(c, lx - 22 - k * 3, GY - 3 - k, 5 - k, 3 - (k >> 1), PAL.wood);
+    rect(c, lx + 18 + k * 3, GY - 3 - k, 5 - k, 3 - (k >> 1), PAL.wood);
   }
 }
 
 function drawMe(c: C, v: PhoneView): void {
   const { s } = v;
-  const crashT = s.crashLeft > 0 ? CRASH_MS - s.crashLeft : -1;
-  let x = MID + s.lat;
-  let ang = roadAngle(s.track, s.dist) + (s.lat / EDGE) * 0.3; // lean: the wider he runs, the more the bike skews
-  let y = YME;
-  if (crashT >= 0) {
-    const u = crashT / CRASH_MS;
-    x = MID + s.crashSide * (EDGE + 4 * Math.sin(Math.PI * Math.min(1, u * 2)));
-    y = YME - 6 * Math.sin(Math.PI * u);
-    ang += u * Math.PI * 3 * s.crashSide;
-    // hay flying off the bales
-    for (let k = 0; k < 8; k++) {
-      const a = k * 0.8 + 0.4;
-      const r = Math.min(1, u * 2.2) * (10 + (k % 3) * 8);
-      rect(c, x + s.crashSide * 6 + Math.cos(a + 1.2) * r * 0.7 * s.crashSide, y - 8 - Math.sin(a) * r, 2, 2, k % 2 === 0 ? PAL.yellow : PAL.gold);
-    }
-  } else {
-    // dust off the tyres when running wide
-    if (Math.abs(s.lat) >= WIDE_PX && Math.floor(v.t / 60) % 2 === 0) rect(c, x - Math.sign(s.lat) * 5, y + 2, 2, 2, PAL.snow);
+  const h = jumpHeight(s);
+  const crashed = s.crashLeft > 0;
+  const done = s.timeMs !== null;
+  const ct = crashed ? CRASH_MS - s.crashLeft : 0;
+  const tumble = crashed ? Math.round(24 * Math.sin(Math.PI * Math.min(1, ct / CRASH_MS))) : 0;
+  const flick = crashed && ct > CRASH_MS * 0.55 && Math.floor(ct / 80) % 2 === 1;
+  shadow(c, RIDER_X, GY + 1, Math.max(14, 34 - Math.round((h + tumble) / 3)));
+  if (!flick) {
+    drawCharacter(c, RIDER_X, GY - Math.round(h) - tumble, {
+      character: v.me.character as never, colour: v.me.colour, view: 'side', scale: SCALE,
+      anim: animOf(crashed, done, h > 0, s.stepIx), t: crashed ? ct : done ? Math.max(0, v.t - (s.finishAt ?? v.t)) : h > 0 ? 0 : s.x * 9,
+    });
   }
-  const hidden = crashT >= CRASH_MS * 0.7 && Math.floor(crashT / 80) % 2 === 1;
-  shadow(c, x, y + 1, 14);
-  if (!hidden) {
-    drawRider(c, x, y, ang, { player: v.me, ghost: false, phase: Math.floor(s.dist / 7) % 2 });
+  if (crashed) {
+    // sparks and dirt thrown off at the point of the crash
+    for (let k = 0; k < 5; k++) {
+      const an = (ct / 1000) * 11 + (k * Math.PI * 2) / 5;
+      const rr = 10 + Math.min(ct, 400) / 20;
+      rect(c, RIDER_X + WHEEL_DX + 4 + Math.cos(an) * rr, GY - 14 - tumble / 2 + Math.sin(an) * rr * 0.7, 2, 2, k % 2 === 0 ? PAL.yellow : PAL.white);
+    }
   }
 }
 
-// A thin line down the right edge, the finish at the top, with a dot for every rider.
-function drawProgress(c: C, v: PhoneView): void {
-  const x = 174;
-  const y0 = 30;
-  const y1 = 300;
-  rect(c, x - 1, y0 - 2, 4, y1 - y0 + 4, PAL.ink);
-  rect(c, x, y0, 2, y1 - y0, PAL.mist);
-  for (let i = 0; i < 2; i++) rect(c, x - 1 + i * 2, y0 - 2, 2, 2, i === 0 ? PAL.snow : PAL.ink);
-  const at = (p: number): number => y1 - Math.min(1, Math.max(0, p)) * (y1 - y0);
-  for (const r of v.rivals) {
-    const y = at(r.finished ? 1 : r.d / v.s.track.len);
-    rect(c, x - 1, y - 2, 4, 4, PAL.ink);
-    rect(c, x, y - 1, 2, 2, r.player.colour);
-  }
-  const y = at(v.s.dist / v.s.track.len);
-  rect(c, x - 3, y - 3, 8, 6, PAL.ink);
-  rect(c, x - 2, y - 2, 6, 4, v.me.colour);
+// ---------------------------------------------------------------- the finish
+function drawFinish(c: C, myX: number): void {
+  const fx = sx(COURSE_PX, myX);
+  if (fx < -20 || fx > PX_W + 20) return;
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) rect(c, fx - 3 + j * 2, GY + i * 2, 2, 2, (i + j) % 2 === 0 ? PAL.white : PAL.ink); // chequered strip on the dirt
+  rect(c, fx - 4, GY - 96, 3, 96, PAL.snow);
+  rect(c, fx + 5, GY - 96, 3, 96, PAL.snow);
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) rect(c, fx - 1 + i * 1, GY - 98 + j * 3, 1, 3, (i + j) % 2 === 0 ? PAL.ink : PAL.white);
+  rect(c, fx - 6, GY - 100, 16, 4, PAL.yellow);
+  rect(c, fx - 6, GY - 100, 16, 1, PAL.white);
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) rect(c, fx - 5 + i * 2, GY - 99 + j * 1, 2, 1, (i + j) % 2 === 0 ? PAL.ink : PAL.white);
+}
+
+// ---------------------------------------------------------------- top band
+export const secs = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(2);
+
+function drawBand(c: C, v: PhoneView): void {
+  const { s } = v;
+  rect(c, 0, 0, PX_W, BAND, PAL.night);
+  drawRivalStrip(c, 4, 3, v.rows, v.me.id, { direction: 'lower-wins', gapText, w: 172, tieWithin: 'text' });
+  // the time, once the round runs
+  if (v.phase !== 'ready') text(c, secs(s.timeMs ?? v.t), 176, 15, { align: 'right', colour: s.timeMs !== null ? PAL.yellow : PAL.white });
+  // the thin progress line: you, and the others as ticks
+  rect(c, 4, 25, 172, 1, PAL.slate);
+  for (const g of v.ghosts) rect(c, 4 + Math.round(Math.min(1, g.x / COURSE_PX) * 171), 24, 1, 3, teamRamp(g.player.colour).mid);
+  rect(c, 4, 25, Math.round(Math.min(1, s.x / COURSE_PX) * 172), 1, PAL.yellow);
+  rect(c, 4 + Math.round(Math.min(1, s.x / COURSE_PX) * 171), 23, 2, 5, PAL.white);
+}
+
+function drawWord(c: C, w: Word): void {
+  const scale = 2;
+  const x = Math.round((PX_W - textWidth(w.text, scale)) / 2);
+  const y = 56 - Math.round(textHeight(scale) / 2);
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1], [0, 2], [1, 2]]) text(c, w.text, x + dx, y + dy, { scale, colour: PAL.ink });
+  text(c, w.text, x, y, { scale, colour: w.colour });
 }
 
 export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
-  const shake = s.crashLeft > CRASH_MS - 160 ? (Math.floor(v.t / 40) % 2 === 0 ? 1 : -1) : 0;
+  const shake = s.crashLeft > CRASH_MS - 160 ? (Math.floor(v.t / 40) % 2 === 0 ? 2 : -2) : 0;
   c.save();
   c.translate(shake, 0);
-  drawRoad(c, s.track, s.dist);
-  drawMarks(c, s);
-  drawRivals(c, v);
+  drawSky(c, s.x);
+  drawGround(c, s.x);
+  // a hit mound or log stays whole while the rider tumbles against it, then is flattened as the bike rolls on
+  for (let i = 0; i < s.course.length; i++) drawObstacle(c, s.course[i]!, s.x, s.state[i] === 2 && s.crashLeft <= 0);
+  drawFinish(c, s.x);
+  drawGhosts(c, v);
+  drawEffects(c, v);
   drawMe(c, v);
-  drawSpeedLines(c, s);
   c.restore();
-  drawProgress(c, v);
-  drawRivalStrip(c, 4, 4, v.rows, v.me.id, { direction: 'lower-wins', gapText });
-  if (v.message) text(c, v.message.text, PX_W / 2, 36, { align: 'center', scale: 2, colour: v.message.colour, shadow: true });
+  drawBand(c, v);
+  if (v.word && v.phase === 'playing') drawWord(c, v.word);
 }
+
+// The geometry the picture and the rules share, for the tests and the dev checks.
+export const DRAWN = { wheelDx: WHEEL_DX, wheelR: WHEEL_R, hubY: HUB_Y };

@@ -1,275 +1,317 @@
-// Bike Race, the rules: one winding road seen from above, the same for everyone (from the seed), and a rider with one
-// input: hold to pedal, let go to ease off. The rider follows the road by himself. In a bend there is a comfortable speed
-// (bend sharpness decides it); above it he drifts towards the outside edge in proportion to how far over he is, and
-// below it he holds the middle. Reach the outside edge and he hits the bales: a 1.0 s tumble, then back on the road at a
-// walking pace. The score is the finish time in ms (lower wins). No I/O, no DOM: the phone, the stage, the bots and the
-// tests all run this.
+// BMX rules: pure, seeded, no DOM and no kit. A side-on dirt track: the bike pedals by itself and the player has one
+// input, a tap anywhere, which jumps if the bike is on the ground (one fixed arc, no charge, no double jump). The course
+// is built from the seed (the same on every phone): mounds, logs and gaps, spaced so there is always time for a jump and
+// a beat after it. Jump so the wheels pass over an obstacle and it is a clean clear: a small speed boost and one more on
+// the streak, and every two clears the cruising speed steps up (four steps). Touch one and the rider tumbles for
+// CRASH_MS, the streak is gone and the speed starts again from the base. A crash is decided by geometry only: each
+// wheel is a circle at the height the sprite draws it, and the obstacle is the same height profile (`surface`) the
+// drawing uses, so what hits is what is drawn. The score is the time to the finish line in ms (lower wins); a rider
+// still short of it when the round ends scores DNF_BASE plus the pixels to go.
+//
+// World units are art pixels of the 180 x 320 buffer: the rider stays at RIDER_X and the course scrolls past.
 
 import { createRng } from '../../shared/rng';
 import type { GameMessage } from '../types';
 import type { PlayerResult, ResultSpec } from '../kit/sports';
 
-export const STEP_MS = 1000 / 60;         // the kit's fixed step (the test checks)
+export const STEP_MS = 1000 / 60;      // the kit's fixed step (the test checks)
 export const DURATION_MS = 40000;
-export const V_MAX = 140;                 // px/s flat out (one px of road is one art px on the phone)
-export const ACCEL = 117;                 // px/s^2 while held: rest to top speed in 1.2 s
-export const DRAG = 117;                  // px/s^2 when let go: half the speed gone in 0.6 s
-export const WALK = 12;                   // px/s: the speed back on the road after a crash
-export const CRASH_MS = 1000;
-export const ROAD_HALF = 30;              // half the road width, px
-export const EDGE = 26;                   // the rider's offset from the middle at which he reaches the bales
-export const WIDE_PX = 3;                 // from this far out the drift is plainly visible (tyre marks, lean)
-const DRIFT_K = 60;                       // px of drift aimed at per unit of "how far over the comfortable speed"
-const DRIFT_TAU = 0.25;                   // s: how quickly the rider goes where the drift aims
-const DRIFT_SLEW = 55;                    // px/s: the most he can slide sideways, so a crash is always seen coming
-const LAT_ACCEL = 32;                     // comfortable speed in a bend of curvature k is sqrt(LAT_ACCEL / k)
-const DT = 1 / 60;
+export const DNF_BASE = 44001;         // the did-not-finish scores start here (formatScore in meta.ts)
+export const COURSE_PX = 1720;         // the finish line, in px from the start
+export const RIDER_X = 44;             // the screen x of the rider (the bike's centre)
+export const WHEEL_DX = 18;            // each hub is this far from the centre, at the sprite's scale of 2
+export const WHEEL_R = 11;             // the drawn wheel's radius
+export const HUB_Y = 11;               // the hub's height above the ground when the bike is on it
+export const SPEEDS = [64, 70, 77, 84] as const; // px/s: the cruising speed of each streak step
+export const STEP_AT = [0, 1, 3, 5] as const;    // the streak that reaches each step
+export const BOOST = 3;                // a clean clear: this much extra speed, which then settles to the cruise
+export const ACCEL = 27;               // px/s^2 towards the cruising speed (and from a standstill after a crash)
+export const MAX_SPEED = SPEEDS[3] + BOOST;
+export const JUMP_PX = 100;             // one fixed arc, as long as this on the ground it flies over, whatever the speed
+export const JUMP_H = 72;              // its height at the top, px
+export const AIR_FACTOR = 0.92;        // in the air the bike is a little slower
+export const CRASH_MS = 800;
+export const CRAWL = 6;                // px/s during the tumble
+export const OVERLAP = 1;              // px a wheel must sink into an obstacle to hit it
+export const GAP_DIP = 5;              // a wheel over a gap at or below this height falls in
+export const START_X = 0;
+export const FIRST_AT = 190;           // where the first obstacle starts
+export const END_HOLD_MS = 1600;       // a finished rider waits this long before handing in the time
+export const CHECK_EVERY_MS = 1000;
 
-// ---------------------------------------------------------------- the road
-export interface Track {
-  len: number;          // the race, px of road from the line to the line
-  kappa: Float32Array;  // signed bend (heading change per px, + is to the right), one entry per px, past the end too
-  heading: Float32Array;// radians from straight up the screen
-  x: Float32Array;      // the middle of the road, px sideways from where it starts
-  vs: Float32Array;     // the comfortable speed there, px/s (more than V_MAX on a gentle curve or straight)
-  sharp: Array<{ at: number; dir: 1 | -1 }>; // the middle of each sharp bend, for its chevron board
+// ---------------------------------------------------------------- obstacles
+export type Kind = 'mound' | 'log' | 'gap';
+export interface Obstacle {
+  kind: Kind;
+  x: number;       // the first px, along the course
+  w: number;
+  h: number;       // height above the ground (0 for a gap)
 }
 
-const PAD = 400; // road tabulated this far past the line (a straight run-out)
-const smooth = (u: number): number => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
+const SIZE: Record<Kind, { w: [number, number]; h: [number, number] }> = {
+  mound: { w: [28, 32], h: [22, 25] },
+  log: { w: [15, 17], h: [20, 23] },
+  gap: { w: [26, 30], h: [0, 0] },
+};
+const GAP_MIN = 116;     // between the end of one obstacle and the start of the next, at the least
+const GAP_EASY = 162;    // the first three are spread this far
+const GAP_MAX = 156;
+const EASY = 3;
 
-type Kind = 'sharp' | 'medium' | 'gentle' | 'sbend';
-
-export function buildTrack(seed: number): Track {
-  const rng = createRng((Math.imul(seed, 2654435761) + 11) >>> 0).next;
-  const between = (a: number, b: number): number => a + rng() * (b - a);
-  const pool: Kind[] = ['sharp', 'sharp', 'sharp', 'sharp', 'sharp', 'sharp', 'medium', 'medium', 'medium', 'gentle', 'gentle', 'sbend'];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+export function buildCourse(seed: number): Obstacle[] {
+  const rng = createRng(seed ^ 0x6b1c);
+  const out: Obstacle[] = [];
+  let x = FIRST_AT + rng.int(30);
+  let last: Kind | null = null;
+  while (x < COURSE_PX - 130) {
+    const kinds: Kind[] = out.length < EASY ? ['mound', 'log'] : ['mound', 'log', 'gap'];
+    let kind = kinds[rng.int(kinds.length)]!;
+    if (kind === last && rng.int(2) === 0) kind = kinds[(kinds.indexOf(kind) + 1) % kinds.length]!; // not too many of one kind in a row
+    const z = SIZE[kind];
+    const w = z.w[0] + rng.int(z.w[1] - z.w[0] + 1);
+    const h = z.h[0] + rng.int(z.h[1] - z.h[0] + 1);
+    out.push({ kind, x: Math.round(x), w, h });
+    last = kind;
+    x += w + (out.length <= EASY ? GAP_EASY + rng.int(24) : GAP_MIN + rng.int(GAP_MAX - GAP_MIN + 1));
   }
-  // a segment is [from, to, peak curvature]; a bend swells in and out so the road never kinks
-  const segs: Array<{ a: number; b: number; k: number }> = [];
-  const sharp: Array<{ at: number; dir: 1 | -1 }> = [];
-  let at = Math.round(between(90, 120)); // the run-in from the line
-  let theta = 0;
-  const bend = (len: number, peak: number, want: 1 | -1): 1 | -1 => {
-    let dir = Math.abs(theta) > 0.15 ? (theta > 0 ? -1 : 1) : want;
-    if (Math.abs(theta + dir * peak * len * 0.78) > 0.8) dir = dir === 1 ? -1 : 1;
-    segs.push({ a: at, b: at + len, k: dir * peak });
-    theta += dir * peak * len * 0.78;
-    at += len;
-    return dir as 1 | -1;
-  };
-  for (const kind of pool) {
-    const want: 1 | -1 = rng() < 0.5 ? -1 : 1;
-    if (kind === 'sharp') {
-      const len = Math.round(between(90, 110));
-      const dir = bend(len, between(0.0080, 0.0095), want);
-      sharp.push({ at: at - len / 2, dir });
-    } else if (kind === 'medium') bend(Math.round(between(100, 130)), between(0.0042, 0.0050), want);
-    else if (kind === 'gentle') bend(Math.round(between(140, 200)), between(0.0012, 0.0016), want);
-    else {
-      const d1 = bend(Math.round(between(75, 90)), between(0.0044, 0.0052), want);
-      bend(Math.round(between(75, 90)), between(0.0044, 0.0052), d1 === 1 ? -1 : 1);
-    }
-    at += Math.round(between(35, 65)); // road between features
-  }
-  const len = at + Math.round(between(50, 70)); // the finish
-  const n = len + PAD;
-  const kappa = new Float32Array(n);
-  for (const s of segs) {
-    for (let d = s.a; d < s.b; d++) {
-      const u = (d - s.a + 0.5) / (s.b - s.a);
-      kappa[d] = s.k * smooth(Math.min(u, 1 - u) / 0.3);
-    }
-  }
-  const heading = new Float32Array(n);
-  const x = new Float32Array(n);
-  const vs = new Float32Array(n);
-  for (let d = 0; d < n; d++) {
-    if (d > 0) {
-      heading[d] = heading[d - 1]! + kappa[d - 1]!;
-      x[d] = x[d - 1]! + Math.tan(heading[d - 1]!);
-    }
-    vs[d] = Math.min(400, Math.sqrt(LAT_ACCEL / Math.max(1e-9, Math.abs(kappa[d]!))));
-  }
-  return { len, kappa, heading, x, vs, sharp };
+  return out;
 }
 
-const at1 = (a: Float32Array, d: number): number => a[Math.min(a.length - 1, Math.max(0, Math.floor(d)))]!;
-export const kappaAt = (t: Track, d: number): number => at1(t.kappa, d);
-export const headingAt = (t: Track, d: number): number => at1(t.heading, d);
-export const vsAt = (t: Track, d: number): number => at1(t.vs, d);
-export function roadX(t: Track, d: number): number {
-  const i = Math.min(t.x.length - 2, Math.max(0, Math.floor(d)));
-  return t.x[i]! + (t.x[i + 1]! - t.x[i]!) * Math.min(1, Math.max(0, d - i));
+// The height of an obstacle's top at `dx` px from its start (0 outside it): one function for the drawing and the
+// collision, so a crash is exactly where the picture touches.
+export function surface(o: Obstacle, dx: number): number {
+  if (dx < 0 || dx >= o.w || o.kind === 'gap') return 0;
+  const u = (dx + 0.5) / o.w;
+  if (o.kind === 'mound') return Math.round(o.h * Math.min(1, 2.4 * Math.min(u, 1 - u)));
+  const r = 2 * u - 1; // a log is a rounded block
+  return Math.round(o.h * Math.min(1, Math.sqrt(Math.max(0, 1 - r * r * r * r)) * 1.5));
 }
 
-// ---------------------------------------------------------------- the rider
-export interface CyclingState {
-  track: Track;
-  t: number;          // game ms, a whole number of steps
-  dist: number;       // px ridden since the start line
-  v: number;          // px/s
-  lat: number;        // px off the middle of the road, + is to the right; the outside of a bend is where he drifts
-  holding: boolean;
-  everPressed: boolean;
-  crashLeft: number;  // ms of tumble still to run, 0 when riding
-  crashSide: number;  // -1 left bales, +1 right bales (the way he went off)
+// Does a wheel with its centre at (cx, h above the ground) touch this obstacle? cx is in course px.
+export function wheelHits(o: Obstacle, cx: number, h: number): boolean {
+  if (o.kind === 'gap') return cx > o.x + 4 && cx < o.x + o.w - 4 && h < GAP_DIP;
+  const cy = HUB_Y + h;
+  for (let px = Math.floor(cx - WHEEL_R); px <= Math.ceil(cx + WHEEL_R); px++) {
+    const top = surface(o, px - o.x);
+    if (top <= 0) continue;
+    const dx = px + 0.5 - cx;
+    if (Math.abs(dx) >= WHEEL_R) continue;
+    const bottom = cy - Math.sqrt(WHEEL_R * WHEEL_R - dx * dx); // the wheel's lowest point over this column
+    if (top > bottom + OVERLAP) return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- the state
+export interface BmxState {
+  seed: number;
+  course: Obstacle[];
+  t: number;                  // game time reached, ms
+  steps: number;
+  x: number;                  // the rider's place along the course, px
+  v: number;                  // px/s
+  jumpT: number;              // ms since take-off; -1 on the ground
+  jumpD: number;              // px flown since take-off
+  crashLeft: number;          // ms of tumble to go
   crashes: number;
-  wideMs: number;     // how long he has been plainly wide (|lat| >= WIDE_PX) without a break
-  lastCrashWideMs: number; // wideMs at the last crash: how long the warning lasted
-  marks: Array<{ d: number; lat: number }>; // tyre marks laid while wide
-  finished: boolean;
-  score: number | null;
+  streak: number;
+  stepIx: number;             // the streak step, 0 to 3
+  state: Uint8Array;          // per obstacle: 0 ahead, 1 cleared, 2 hit
+  cleared: number;
+  clearedInJump: number;      // clears since this take-off, for the landing tick
+  want: boolean;              // a tap waiting for the next step
+  jumps: number;
+  timeMs: number | null;
+  finishAt: number | null;
+  cp: { t: number; x: number; v: number; streak: number; air: number } | null; // a checkpoint heard after a reload
 }
 
-export function createState(seed: number): CyclingState {
+export type BmxEvent =
+  | { kind: 'jump' }
+  | { kind: 'land'; clean: boolean }
+  | { kind: 'clear'; streak: number; stepUp: boolean }
+  | { kind: 'crash' }
+  | { kind: 'finish'; ms: number };
+
+export function createState(seed: number): BmxState {
+  const course = buildCourse(seed);
   return {
-    track: buildTrack(seed), t: 0, dist: 0, v: 0, lat: 0, holding: false, everPressed: false, crashLeft: 0, crashSide: 0, crashes: 0,
-    wideMs: 0, lastCrashWideMs: 0, marks: [], finished: false, score: null,
+    seed, course, t: 0, steps: 0, x: START_X, v: SPEEDS[0], jumpT: -1, jumpD: 0, crashLeft: 0, crashes: 0, streak: 0, stepIx: 0,
+    state: new Uint8Array(course.length), cleared: 0, clearedInJump: 0, want: false, jumps: 0, timeMs: null, finishAt: null, cp: null,
   };
 }
 
-export function setHolding(s: CyclingState, down: boolean): void {
-  s.holding = down;
-  if (down) s.everPressed = true;
+export const stepOf = (streak: number): number => (streak >= STEP_AT[3] ? 3 : streak >= STEP_AT[2] ? 2 : streak >= STEP_AT[1] ? 1 : 0);
+export const jumpHeight = (s: BmxState): number => {
+  if (s.jumpT < 0) return 0;
+  const u = Math.min(1, s.jumpD / JUMP_PX);
+  return JUMP_H * 4 * u * (1 - u);
+};
+export const inAir = (s: BmxState): boolean => s.jumpT >= 0;
+
+// A tap: a jump at the next step if the bike is on the ground and not tumbling.
+export function press(s: BmxState): void {
+  if (s.timeMs === null) s.want = true;
 }
 
-export type CyclingEvent = { kind: 'crash' } | { kind: 'finish'; ms: number } | { kind: 'timeup'; score: number };
+function applyCheckpoint(s: BmxState): void {
+  const cp = s.cp!;
+  s.cp = null;
+  s.x = Math.max(s.x, cp.x);
+  s.v = cp.v;
+  s.streak = cp.streak;
+  s.stepIx = stepOf(cp.streak);
+  s.crashLeft = 0;
+  s.jumpT = cp.air >= 0 ? 0 : -1; // a ride in the air carries on in the air
+  s.jumpD = Math.max(0, cp.air);
+  s.want = false;
+  for (let i = 0; i < s.course.length; i++) s.state[i] = s.course[i]!.x + s.course[i]!.w + WHEEL_DX + WHEEL_R < s.x ? 1 : 0;
+}
 
-export const progressOf = (s: CyclingState): number => Math.min(1, s.dist / s.track.len);
-
-// One 1/60 s step.
-export function step(s: CyclingState): CyclingEvent[] {
-  if (s.finished) return [];
-  s.t += STEP_MS;
-  if (s.t > DURATION_MS) {
-    s.finished = true;
-    s.score = dnfScore(progressOf(s));
-    return [{ kind: 'timeup', score: s.score }];
+export function step(s: BmxState): BmxEvent[] {
+  const out: BmxEvent[] = [];
+  const dt = STEP_MS;
+  const sec = dt / 1000;
+  s.steps++;
+  if (s.cp && s.t + dt >= s.cp.t) applyCheckpoint(s);
+  s.t += dt;
+  if (s.timeMs !== null) {
+    // past the line: roll to a stop
+    s.v = Math.max(0, s.v - 40 * sec);
+    s.x += s.v * sec;
+    return out;
   }
-  if (s.crashLeft > 0) {
-    s.crashLeft -= STEP_MS;
-    if (s.crashLeft <= 1e-6) {
-      s.crashLeft = 0;
-      s.v = WALK;
-      s.lat = 0;
-      s.wideMs = 0;
+  // take-off
+  if (s.want) {
+    s.want = false;
+    if (s.jumpT < 0 && s.crashLeft <= 0) {
+      s.jumpT = 0;
+      s.jumpD = 0;
+      s.clearedInJump = 0;
+      s.jumps++;
+      out.push({ kind: 'jump' });
     }
-    return [];
   }
-  s.v = Math.max(0, Math.min(V_MAX, s.v + (s.holding ? ACCEL : -DRAG) * DT));
-  const before = s.dist;
-  s.dist += s.v * DT;
-  if (s.dist >= s.track.len) {
-    s.finished = true;
-    s.score = Math.round(s.t - STEP_MS + (STEP_MS * (s.track.len - before)) / (s.v * DT));
-    s.dist = s.track.len;
-    return [{ kind: 'finish', ms: s.score }];
-  }
-  // the bend: over the comfortable speed he aims for the outside, in proportion; at or under it, the middle
-  const k = kappaAt(s.track, s.dist);
-  const over = Math.max(0, s.v / vsAt(s.track, s.dist) - 1);
-  const aim = k === 0 ? 0 : -Math.sign(k) * DRIFT_K * over;
-  s.lat += Math.max(-DRIFT_SLEW * DT, Math.min(DRIFT_SLEW * DT, ((aim - s.lat) / DRIFT_TAU) * DT));
-  if (Math.abs(s.lat) >= WIDE_PX) {
-    s.wideMs += STEP_MS;
-    const last = s.marks[s.marks.length - 1];
-    if (!last || s.dist - last.d >= 3) {
-      s.marks.push({ d: s.dist, lat: s.lat });
-      if (s.marks.length > 60) s.marks.shift();
+  // speed
+  const tumbling = s.crashLeft > 0;
+  const target = tumbling ? CRAWL : SPEEDS[s.stepIx]!;
+  if (s.v < target) s.v = Math.min(target, s.v + ACCEL * sec);
+  else if (s.v > target) s.v = Math.max(target, s.v - ACCEL * 0.6 * sec);
+  const prevX = s.x;
+  const move = s.v * (s.jumpT >= 0 ? AIR_FACTOR : 1) * sec;
+  s.x += move;
+  if (s.jumpT >= 0) {
+    s.jumpT += dt;
+    s.jumpD += move;
+    if (s.jumpD >= JUMP_PX) {
+      s.jumpT = -1;
+      out.push({ kind: 'land', clean: s.clearedInJump > 0 });
     }
-  } else s.wideMs = 0;
-  if (Math.abs(s.lat) >= EDGE) {
-    s.crashSide = Math.sign(s.lat);
-    s.lat = s.crashSide * EDGE;
-    s.v = 0;
-    s.crashLeft = CRASH_MS;
-    s.crashes++;
-    s.lastCrashWideMs = s.wideMs;
-    return [{ kind: 'crash' }];
   }
-  return [];
+  if (tumbling) s.crashLeft = Math.max(0, s.crashLeft - dt);
+  // the line: solved inside the step
+  if (s.x >= COURSE_PX) {
+    s.finishAt = s.t - dt + ((COURSE_PX - prevX) / Math.max(1e-9, s.x - prevX)) * dt;
+    s.timeMs = Math.max(1, Math.round(s.finishAt));
+    out.push({ kind: 'finish', ms: s.timeMs });
+    return out;
+  }
+  // the obstacles
+  const h = jumpHeight(s);
+  for (let i = 0; i < s.course.length; i++) {
+    const o = s.course[i]!;
+    if (s.state[i] !== 0) continue;
+    const front = s.x + WHEEL_DX;
+    const rear = s.x - WHEEL_DX;
+    if (front + WHEEL_R < o.x) break; // the rest are further on
+    if (s.crashLeft <= 0 && (wheelHits(o, front, h) || wheelHits(o, rear, h))) {
+      s.state[i] = 2;
+      s.crashes++;
+      s.streak = 0;
+      s.stepIx = 0;
+      s.crashLeft = CRASH_MS;
+      s.jumpT = -1;
+      s.v = CRAWL;
+      out.push({ kind: 'crash' });
+      continue;
+    }
+    if (rear - WHEEL_R > o.x + o.w) {
+      s.state[i] = 1;
+      s.cleared++;
+      s.clearedInJump++;
+      s.streak++;
+      const next = stepOf(s.streak);
+      const stepUp = next > s.stepIx;
+      s.stepIx = next;
+      s.v = Math.min(MAX_SPEED, s.v + BOOST);
+      out.push({ kind: 'clear', streak: s.streak, stepUp });
+    }
+  }
+  return out;
 }
 
-// ---------------------------------------------------------------- scores
-// A finisher's score is their time (at most DURATION_MS). A rider short of the line when the round ends gets a score
-// above 44 000, the less road still to ride the lower, so the order of the unfinished is the order on the road.
-export const DNF_BASE = 44001;
-export const DNF_SPAN = 15000;
-export const SCORE_MIN = 18000;
-export const SCORE_MAX = DNF_BASE + DNF_SPAN;
-export const dnfScore = (progress: number): number => DNF_BASE + Math.round((1 - Math.min(1, Math.max(0, progress))) * DNF_SPAN);
-export const timeText = (ms: number): string => (ms > 44000 ? 'DNF' : `${(ms / 1000).toFixed(2)}s`);
+// What the round is worth if it ended now.
+export const dnfScore = (x: number): number => DNF_BASE + Math.round(Math.max(0, COURSE_PX - x));
+export const score = (s: BmxState): number => s.timeMs ?? dnfScore(s.x);
 
-// A rider on the road for the strip and the board: ranked by distance below every finisher (a score a million
-// far up, so a gap between two of them is never read as seconds), text the percentage ridden. Distance counts in
-// whole percent, so riders level on the road are level on the board.
-export const RUNNING_BASE = 1e9;
-export function riderRow(result: PlayerResult | null | undefined, progress: number): { score: number; text: string; tentative: boolean } {
-  if (result) return { score: result.score, text: result.text, tentative: false };
-  const pct = Math.min(99, Math.max(0, Math.round(progress * 100)));
-  return { score: RUNNING_BASE + (100 - pct) * 1e5, text: `${pct}%`, tentative: true };
-}
-export const gapText = (d: number): string => (d < 40000 ? (d / 1000).toFixed(2) + 's' : d < 1e8 ? `${Math.round(d / 1e5)}%` : 'FAR');
+// ---------------------------------------------------------------- pose codes (in ghosts)
+export const POSE = { ride: 0, crash: 1, done: 2 } as const;
+export const poseCode = (s: BmxState): number => (s.timeMs !== null ? POSE.done : s.crashLeft > 0 ? POSE.crash : POSE.ride);
 
 // ---------------------------------------------------------------- the channel
-export const RESULT_TAG = 'f';
-export const PROGRESS_TAG = 'p';
-export const PROGRESS_EVERY_MS = 1000;
-export const resultMessage = (score: number): unknown[] => [RESULT_TAG, Math.round(score)];
+// ['f', ms] at the line; ['c', t, x, v, streak, px flown in a jump or -1] once a second while riding, so a reload picks the ride up.
+export const FINISH_TAG = 'f';
+export const CHECK_TAG = 'c';
 
-export function parseResult(data: unknown): number | null {
-  if (!Array.isArray(data) || data[0] !== RESULT_TAG) return null;
-  const ms = data[1];
-  return typeof ms === 'number' && Number.isFinite(ms) ? Math.round(ms) : null;
+export const finishMessage = (ms: number): unknown[] => [FINISH_TAG, ms];
+export const checkMessage = (s: BmxState): unknown[] => [CHECK_TAG, Math.round(s.t), Math.round(s.x), Math.round(s.v), s.streak, s.jumpT >= 0 ? Math.round(s.jumpD) : -1];
+
+export function parseFinish(data: unknown): number | null {
+  if (!Array.isArray(data) || data[0] !== FINISH_TAG || typeof data[1] !== 'number' || !Number.isFinite(data[1]) || data[1] <= 0) return null;
+  return Math.round(data[1]);
+}
+
+// Your own messages, heard again after a reload (or as the echo): rebuilt, never sent twice.
+export function restoreFrom(s: BmxState, data: unknown): void {
+  const ms = parseFinish(data);
+  if (ms !== null) {
+    if (s.timeMs === null) {
+      s.timeMs = ms;
+      s.finishAt = ms;
+      s.x = Math.max(s.x, COURSE_PX);
+      s.v = 0;
+    }
+    return;
+  }
+  if (!Array.isArray(data) || data[0] !== CHECK_TAG) return;
+  const [, t, x, v, streak, air] = data;
+  if (typeof t !== 'number' || typeof x !== 'number' || typeof v !== 'number' || typeof streak !== 'number' || typeof air !== 'number') return;
+  if (s.steps > 0 || (s.cp && s.cp.t >= t)) return;
+  s.cp = { t, x, v, streak, air };
 }
 
 export const resultSpec: ResultSpec = {
   direction: 'lower-wins',
-  fold(prev, m: GameMessage): PlayerResult | undefined {
-    const score = parseResult(m.data);
-    if (score === null || prev) return prev; // the first result stands
-    return { score, text: timeText(score), done: true };
+  fold(prev: PlayerResult | undefined, m: GameMessage): PlayerResult | undefined {
+    const ms = parseFinish(m.data);
+    return ms === null || prev ? undefined : { score: ms, text: ms >= DNF_BASE ? 'DNF' : (ms / 1000).toFixed(2), done: ms < DNF_BASE };
   },
 };
 
-// The rider's own state once a second, reliable, so a phone that reloads picks up where it was.
-export interface Progress { t: number; dist: number; v: number; lat: number; crashLeft: number; crashSide: number; crashes: number }
-export const progressMessage = (s: CyclingState): unknown[] => [
-  PROGRESS_TAG, Math.round(s.t), Math.round(s.dist * 10), Math.round(s.v), Math.round(s.lat * 10), Math.round(s.crashLeft), s.crashSide, s.crashes,
-];
-export function parseProgress(d: unknown): Progress | null {
-  if (!Array.isArray(d) || d[0] !== PROGRESS_TAG || d.length < 8 || !d.slice(1, 8).every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
-  return { t: d[1] as number, dist: (d[2] as number) / 10, v: d[3] as number, lat: (d[4] as number) / 10, crashLeft: d[5] as number, crashSide: d[6] as number, crashes: d[7] as number };
+// A rider as one row of the strip or the stage board: the finish time, or while riding the time they are on course for
+// at their average pace so far (a projection, `tentative`), so the order on the board is the order on the track.
+export interface BoardEntry {
+  score: number | null;
+  text: string;
+  tentative: boolean;
 }
-export function restoreFrom(s: CyclingState, p: Progress): void {
-  s.dist = Math.min(p.dist, s.track.len - 1);
-  s.v = p.v;
-  s.lat = p.lat;
-  s.crashLeft = p.crashLeft;
-  s.crashSide = p.crashSide;
-  s.crashes = p.crashes;
-  s.everPressed = true;
+export function boardEntry(done: number | null, x: number | null, sinceMs: number, over = false): BoardEntry {
+  if (done !== null) return { score: done, text: done >= DNF_BASE ? 'DNF' : (done / 1000).toFixed(2), tentative: false };
+  const d = Math.min(COURSE_PX, Math.max(0, x ?? 0));
+  if (over) return { score: dnfScore(d), text: `${Math.floor((d / COURSE_PX) * 100)}%`, tentative: false };
+  if (d < 20 || sinceMs <= 0) return { score: null, text: '', tentative: false };
+  return { score: Math.round((sinceMs * COURSE_PX) / d), text: `${Math.floor((d / COURSE_PX) * 100)}%`, tentative: true };
 }
 
-// The ghost message carries the lateral offset (x) and the fraction of the race in thousandths (y), plus a pose code, so
-// riders are drawn at the same place on the road on every phone and the stage.
-export const POSE_RIDE = 0;
-export const POSE_CRASH = 1;
-export const poseCode = (s: CyclingState): number => (s.crashLeft > 0 ? POSE_CRASH : POSE_RIDE);
-export const ghostY = (s: CyclingState): number => Math.round((s.dist / s.track.len) * 1000);
-
-// A reference rider for the tests, the e2e and tuning: holds only if, after this step's push, it could still brake in time
-// for every stretch of the next 320 px down to `margin` of the comfortable speed there (plus `lead` px to spare).
-export function carefulHold(s: CyclingState, margin = 0.97, lead = 0): boolean {
-  const v = Math.min(V_MAX, s.v + ACCEL * DT);
-  for (let ahead = 0; ahead < 320; ahead += 2) {
-    const limit = vsAt(s.track, s.dist + ahead) * margin;
-    if (v <= limit) continue;
-    if (ahead === 0 || (v * v - limit * limit) / (2 * DRAG) + lead + v * DT > ahead) return false;
-  }
-  return true;
-}
+// A gap between two board scores, as the strip says it: `1.2s`.
+export const gapText = (diffMs: number): string => `${(Math.abs(diffMs) / 1000).toFixed(1)}s`;
