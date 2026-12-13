@@ -128,7 +128,10 @@ export function resolveShot(seed: number, k: number, kt: number, tx: number, ty:
     const px = Math.max(GOAL.l, Math.min(GOAL.r, tx));
     const py = Math.min(GOAL.line, Math.max(GOAL.top, ty));
     const rx = 32 + 20 * e;
-    if (((px - xEnd) / rx) ** 2 + ((py - KEEPER_Y) / REACH_Y) ** 2 <= 1) outcome = 'saved';
+    // He covers everything from where he stood to where his dive ends, so a ball at the keeper is saved:
+    // the only way past him is the side he is not going.
+    const near = Math.max(Math.min(keeper.x, xEnd), Math.min(Math.max(keeper.x, xEnd), px));
+    if (((px - near) / rx) ** 2 + ((py - KEEPER_Y) / REACH_Y) ** 2 <= 1) outcome = 'saved';
   }
   let bonus = 0;
   if (outcome === 'goal') {

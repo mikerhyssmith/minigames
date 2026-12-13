@@ -1,5 +1,14 @@
 # Sports collection
 
+> **Superseded in part (2026-12-13).** After the owner played all eight games on a phone, five were
+> rebuilt simpler and three trimmed. What follows describes the first version. Now: Penalty Kick
+> (`football`: swipe the ball past the keeper), Bike Race (`cycling`: hold to pedal, let go for the
+> corners), Archery (pull back, aim, let go; 8 arrows, no waiting), Home Run Derby (one tap per
+> pitch), 100 Metres (wait for the gun, then tap fast); Curling has no sweeping, Slalom a quiet
+> miss and a bright next gate, Breakaway less text. No game has a par, and the intro card is the
+> title, one instruction and the hand. The code and each game's test file are the reference.
+
+
 The design and build plan for the next pool: eight sports minigames that
 replace the current fourteen. Written by the game director on 2026-12-05,
 before the pixel-art kit lands. `docs/minigames.md` remains the contract every
