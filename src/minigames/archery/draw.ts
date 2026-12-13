@@ -79,13 +79,23 @@ function demoPull(clock: number): { draw: number; hand: boolean; burst: number }
   return { draw: 0, hand: false, burst: u < 1900 ? u - 1650 : -1 };
 }
 
-// A glove, its fingertip at (x, y), pointing up.
-function glove(c: C, x: number, y: number): void {
-  rect(c, x - 2, y - 1, 5, 7, PAL.ink);
-  rect(c, x - 1, y, 3, 6, PAL.white);
-  rect(c, x - 5, y + 3, 11, 9, PAL.ink);
-  rect(c, x - 4, y + 4, 9, 7, PAL.white);
-  rect(c, x - 4, y + 9, 9, 1, PAL.silver);
+// A big glove pinching the nock at (x, y) from the right, so the bottom of the picture never cuts it off, with
+// chevrons under the nock that march down: pull this way.
+function glove(c: C, x: number, y: number, clock: number): void {
+  rect(c, x + 1, y - 3, 9, 7, PAL.ink);       // finger and thumb on the nock
+  rect(c, x + 2, y - 2, 8, 2, PAL.white);
+  rect(c, x + 2, y + 1, 8, 2, PAL.white);
+  rect(c, x + 8, y - 8, 16, 17, PAL.ink);     // the hand
+  rect(c, x + 9, y - 7, 14, 15, PAL.white);
+  rect(c, x + 9, y + 6, 14, 2, PAL.silver);
+  rect(c, x + 22, y - 5, 6, 11, PAL.ink);     // the cuff
+  rect(c, x + 23, y - 4, 4, 9, PAL.yellow);
+  const step = Math.floor(clock / 150) % 3;
+  for (let i = 0; i < 2; i++) {
+    const cy = y + 8 + i * 6 + step * 2;
+    line(c, x - 4, cy, x, cy + 3, PAL.yellow);
+    line(c, x, cy + 3, x + 4, cy, PAL.yellow);
+  }
 }
 
 export interface RivalMarks {
@@ -163,7 +173,7 @@ function drawBow(c: C, v: PhoneView, sight: Point | null): void {
     // the hand on the nock and string, and a little burst along the arrow when it lets go
     if (demo.hand) {
       circle(c, fx, fy, 6 + (Math.floor(v.clock / 250) % 2), PAL.yellow, false);
-      glove(c, fx, fy - 2);
+      glove(c, fx, fy, v.clock);
     }
     else if (demo.burst < 0) circle(c, GRIP.x, tipY, 5 + (Math.floor(v.clock / 300) % 2), PAL.yellow, false);
     if (demo.burst >= 0) for (const ox of [-5, 0, 5]) line(c, GRIP.x + ox, tipY - 8 - Math.floor(demo.burst / 25) * 3, GRIP.x + ox, tipY - 2 - Math.floor(demo.burst / 25) * 3, PAL.yellow);
