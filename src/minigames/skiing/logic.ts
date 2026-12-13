@@ -2,7 +2,7 @@
 // 1/60 s steps from game time, so every phone and the stage see the same gates and a skier who presses at the same
 // moments gets the same time on every phone.
 //
-// One run: a 1 s push-off, 36 gates 340 u apart, a finish line. Every clean gate in a row adds STREAK_BOOST u/s to the
+// One run: a 1 s push-off, 36 gates 240 to 460 u apart (340 u on average), a finish line. Every clean gate in a row adds STREAK_BOOST u/s to the
 // skier's speed (up to STREAK_MAX gates); a missed gate drops it back to the base speed. Hold the left or right half to carve (the skier's
 // sideways speed leans towards +-240 u/s and slows it down), let go to tuck (sideways speed bleeds off, the skier
 // speeds up). A gate is missed when the skier's centre crosses its line outside the gap: +2 s. The nets at the edges
@@ -14,15 +14,26 @@ import type { PlayerResult, ResultSpec } from '../kit/sports';
 
 // ---------------------------------------------------------------- the course
 export const GATES = 36;
-export const GATE_SPACING = 340;
+export const GATE_SPACING = 340;                          // the mean gap down the slope (from gate 5 it varies)
+export const GAP_UNITS: number[][] = [[240, 460], [340], [320]]; // a double-gate block: these units in a seeded order, 1360 u (4 x 340); the short gap is followed by the long one
+export const GAP_UNITS_EASY: number[][] = [[310, 350], [335], [335]]; // the other blocks: 1330 u, no double gate
+export const GAP_BLOCK_LEN = 4;
+export const SHORT_GAP = 240;                             // the shortest gap: the gate after it stays near the one before
+export const SHORT_SHIFT = 10;                            // u of sideways change allowed after the shortest gap
+export const LONG_GAP = 460;                              // the longest gap
+export const AFTER_LONG_OFFSET = 40;                      // the largest offset of the gate after a long gap (the skier is fast there)
+export const TEACH_SPACING = [360, 360, 360, 370];         // the gaps into gates 5 to 8: room for the first turns (+90 u, paid back by the 3 easy blocks)
+export const VARY_FROM = 9;                               // the gaps and widths vary from this gate
 export const FIRST_GATE_D = 600;                          // the first gate is this far below the start
 export const FINISH_D = FIRST_GATE_D + GATE_SPACING * (GATES - 1) + 100; // 12 600
 export const START_X = 180;
 export const NET_L = 20;
 export const NET_R = 340;
-export const WIDE_GAP = 140;       // gates 1 to 6: wide (1 to 4 are also fixed and gently offset: T3, not seeded)
-export const GAP = 120;            // gate 9 (the first narrow one)
-export const GAP_END = 104;         // the last gate: the gaps narrow from GAP to this
+export const WIDE_GAP = 140;       // wide (gates 1 to 4 are also fixed and gently offset: T3, not seeded)
+export const NORMAL_GAP = 116;
+export const NARROW_GAP = 96;
+export const NARROW_GATES = 4;     // of gates 9 to 36: 4 narrow, 16 wide, 8 normal
+export const WIDE_COUNT = 16;
 export const FIXED_GATES = 4;
 export const WIDE_GATES = 8;       // gates 1 to 8 have the wide gap
 export const TEACH_GATES = 8;      // gates 5 to 8 are the teaching turns: wide, but offset TEACH_MIN to TEACH_MAX, so straight misses
@@ -34,7 +45,7 @@ export const SMOOTH_STEP = 10;
 export const GATE_TOL = 4;        // u of tolerance either side of the gap, for the skier's boots
 export const FINAL_GATE = 29;      // FINAL GATES: the leader reaching this gate (the last eight)
 export const OFFSET_MIN = 40;      // gate centre = 180 +- (OFFSET_MIN to OFFSET_MAX), alternating sides
-export const OFFSET_MAX = 92;     // the last gates swing furthest from the centre line
+export const OFFSET_MAX = 88;     // the last gates swing furthest from the centre line
 const FIXED_CENTRES = [210, 140, 225, 125]; // gates 1 to 4 (offsets 30, 40, 45, 55: they alternate)
 
 export const DURATION_MS = 45000;  // meta.durationMs (test/minigames/skiing.test.ts checks)
@@ -72,27 +83,57 @@ export interface Gate {
 
 const cache = new Map<number, Gate[]>();
 
-// The 36 gates for a seed. Gates 1 to 4 do not depend on it. Gates 5 to 8 are wide too but offset 65 to 75 u
-// (they teach the turn), then the offsets grow to 84 with a seeded jitter (at most 10 u a gate from gate 26), alternating sides
-// from a seeded first side; the last eight are the widest swings.
+// The 36 gates for a seed. Gates 1 to 4 do not depend on it. Gates 5 to 8 are wide too but offset 85 to 89 u
+// (they teach the turn). From gate 9 the spacing runs in blocks of four gaps (a short and a long one together, and two medium ones, in a
+// seeded order: GAP_UNITS, the same total as 4 x 340 u), the widths are a seeded mix (WIDTH_PLAN) and the
+// offsets grow to 88 with a seeded jitter (at most 10 u a gate from gate 26). The slalom alternates sides from a seeded first
+// side, except after the shortest gap: that gate stays on the same side within SHORT_SHIFT u (a quick double gate).
 export function buildCourse(seed: number): Gate[] {
   const hit = cache.get(seed);
   if (hit) return hit;
   const rng = createRng(seed);
+  const shuffle = <T>(a: T[]): T[] => {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      [a[i], a[j]] = [a[j]!, a[i]!];
+    }
+    return a;
+  };
+  // the gap down the slope before each gate (index n - 1): even to gate 8, then the blocks
+  const before: number[] = [0];
+  for (let n = 2; n <= GATES; n++) before.push(n >= TEACH_GATES - 3 && n <= TEACH_GATES ? TEACH_SPACING[n - TEACH_GATES + 3]! : GATE_SPACING);
+  for (let n = VARY_FROM; n <= GATES; n += GAP_BLOCK_LEN) {
+    const units = ((n - VARY_FROM) / GAP_BLOCK_LEN) % 2 === 0 ? GAP_UNITS : GAP_UNITS_EASY;
+    const blk = shuffle(units.map((u) => u)).flat();
+    for (let k = 0; k < blk.length && n + k <= GATES; k++) before[n + k - 1] = blk[k]!;
+  }
+  // the widths: gates 1 to 8 wide; after that NARROW_GATES narrow ones, one in each stretch (never right after the shortest
+  // gap), the rest WIDE_COUNT wide and the others normal, shuffled
+  const widths: number[] = new Array(GATES).fill(WIDE_GAP);
+  const varied = GATES - VARY_FROM + 1;
+  const isNarrowOk = (n: number): boolean => before[n - 1]! > SHORT_GAP && before[n - 2]! < LONG_GAP; // never right after the shortest gap, nor the gate after a long one
+  const narrow = new Set<number>();
+  for (let k = 0; k < NARROW_GATES; k++) {
+    const lo = VARY_FROM + Math.floor((k * varied) / NARROW_GATES);
+    const hi = VARY_FROM + Math.floor(((k + 1) * varied) / NARROW_GATES) - 1;
+    const ok: number[] = [];
+    for (let n = lo; n <= hi; n++) if (isNarrowOk(n) && !narrow.has(n - 1)) ok.push(n);
+    narrow.add(ok[Math.floor(rng.next() * ok.length)]!);
+  }
+  const rest = shuffle(Array.from({ length: varied - NARROW_GATES }, (_, i) => (i < WIDE_COUNT ? WIDE_GAP : NORMAL_GAP)));
+  for (let n = VARY_FROM; n <= GATES; n++) widths[n - 1] = narrow.has(n) ? NARROW_GAP : rest.pop()!;
   const gates: Gate[] = [];
+  let d = FIRST_GATE_D;
   for (let i = 0; i < GATES; i++) {
     const n = i + 1;
-    const d = FIRST_GATE_D + GATE_SPACING * i;
-    if (n <= FIXED_GATES) {
-      const cx = FIXED_CENTRES[i]!;
-      gates.push({ n, d, cx, gap: WIDE_GAP, side: cx > START_X ? 1 : -1 });
-      continue;
-    }
-    const k = n <= WIDE_GATES ? 0 : (n - WIDE_GATES - 1) / (GATES - WIDE_GATES - 1);
-    gates.push({ n, d, cx: START_X, gap: n <= WIDE_GATES ? WIDE_GAP : Math.round(GAP + (GAP_END - GAP) * k), side: 1 }); // the centre and side come below
+    d += i === 0 ? 0 : before[i]!;
+    const cx = n <= FIXED_GATES ? FIXED_CENTRES[i]! : START_X;
+    gates.push({ n, d, cx, gap: widths[i]!, side: cx > START_X ? 1 : -1 });
   }
-  // offsets: the teaching turns (gates 5 to 8), then growing from EASY_OFFSET to OFFSET_MAX with a seeded jitter
-  const offs: number[] = [];
+  // offsets and sides: the teaching turns (gates 5 to 8), then growing from EASY_OFFSET to OFFSET_MAX with a seeded jitter
+  const firstSide: 1 | -1 = rng.next() < 0.5 ? 1 : -1;
+  let prevOff = Math.abs(FIXED_CENTRES[FIXED_GATES - 1]! - START_X);
+  let prevSide = gates[FIXED_GATES - 1]!.side;
   for (let n = FIXED_GATES + 1; n <= GATES; n++) {
     let off: number;
     if (n <= TEACH_GATES) off = TEACH_MIN + Math.round(rng.next() * (TEACH_MAX - TEACH_MIN));
@@ -102,18 +143,17 @@ export function buildCourse(seed: number): Gate[] {
       const jitter = (rng.next() - 0.5) * 2 * 14 * (1 - 0.5 * k);
       off = Math.round(Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, base + jitter)));
     }
-    if (n >= SMOOTH_FROM) {
-      const prev = offs[offs.length - 1]!;
-      off = Math.max(prev - SMOOTH_STEP, Math.min(prev + SMOOTH_STEP, off));
-    }
-    offs.push(off);
-  }
-  // the side of the first seeded gate is seeded; then the slalom alternates
-  const firstSide: 1 | -1 = rng.next() < 0.5 ? 1 : -1;
-  for (let n = FIXED_GATES + 1; n <= GATES; n++) {
+    if (n > VARY_FROM && before[n - 2]! >= LONG_GAP) off = Math.max(OFFSET_MIN, Math.min(AFTER_LONG_OFFSET, off));
+    if (n >= SMOOTH_FROM) off = Math.max(prevOff - SMOOTH_STEP, Math.min(prevOff + SMOOTH_STEP, off));
     const g = gates[n - 1]!;
-    g.side = (n - FIXED_GATES) % 2 === 1 ? firstSide : (-firstSide as 1 | -1);
-    g.cx = START_X + g.side * offs[n - FIXED_GATES - 1]!;
+    if (n === FIXED_GATES + 1) g.side = firstSide;
+    else if (n >= VARY_FROM && before[n - 1]! <= SHORT_GAP) {
+      g.side = prevSide; // the quick double gate: no big sideways change
+      off = Math.max(OFFSET_MIN, Math.max(prevOff - SHORT_SHIFT, Math.min(prevOff + SHORT_SHIFT, off)));
+    } else g.side = (-prevSide) as 1 | -1;
+    g.cx = START_X + g.side * off;
+    prevOff = off;
+    prevSide = g.side;
   }
   cache.set(seed, gates);
   return gates;
@@ -578,10 +618,11 @@ export function lineX(gates: Gate[], d: number): number {
   if (d <= first.d) return START_X + (first.cx - START_X) * (1 - Math.cos((Math.PI * d) / first.d)) / 2;
   const last = gates[GATES - 1]!;
   if (d >= last.d) return last.cx;
-  const i = Math.min(GATES - 2, Math.floor((d - FIRST_GATE_D) / GATE_SPACING));
+  let i = 0;
+  while (i < GATES - 2 && gates[i + 1]!.d <= d) i++;
   const a = gates[i]!;
   const b = gates[i + 1]!;
-  const u = (d - a.d) / GATE_SPACING;
+  const u = (d - a.d) / (b.d - a.d);
   return a.cx + (b.cx - a.cx) * (1 - Math.cos(Math.PI * u)) / 2;
 }
 // ---------------------------------------------------------------- controllers (the skill test, the e2e player)

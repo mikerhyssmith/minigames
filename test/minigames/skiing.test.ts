@@ -15,9 +15,9 @@ import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import type { RivalRow } from '../../src/minigames/kit/sports';
 import { DEMO_MS, HEAD_TOP, NOTE_Y, driftDemo, TOP, SKIER_Y, labelBoxes, skierBox, stripPartsFor, xPx, yPx } from '../../src/minigames/skiing/draw';
 import {
-  CARVE_DECEL, DNF_BASE, DURATION_MS, FINISH_D, FIRST_GATE_D, FIXED_GATES, GAP, GATES, GATE_SPACING, LAT_ACCEL, LAT_BRAKE, LAT_V, MISS_MS,
+  CARVE_DECEL, DNF_BASE, DURATION_MS, FINISH_D, FIRST_GATE_D, FIXED_GATES, NORMAL_GAP, NARROW_GAP, SHORT_GAP, LONG_GAP, GATES, GATE_SPACING, LAT_ACCEL, LAT_BRAKE, LAT_V, MISS_MS,
   NET_CUT, NET_FALL_MS, NET_L, NET_R, OFFSET_MAX, OFFSET_MIN, PUSH_MS, SCORE_MAX, SCORE_MIN, START_X, STEP_MS, STRONG, TUCK_ACCEL,
-  V_MAX, V_MIN, GAP_END, STREAK_MAX, STREAK_BOOST, WIDE_GAP, advance, applyOwnResult, buildCourse, createState, dnfScore, faceOf, finishScore, gapText, lineX, missMessage, netsAhead,
+  V_MAX, V_MIN, STREAK_MAX, STREAK_BOOST, WIDE_GAP, advance, applyOwnResult, buildCourse, createState, dnfScore, faceOf, finishScore, gapText, lineX, missMessage, netsAhead,
   newCore, parseMiss, parseResult, poseCode, poseView, projectMs, resultMessage, resultSpec, resultText, runPolicy, setHold,
   sideOfPress, step, strongPolicy, turnNow, personPolicy, boardText, FLASH_MS, GATE_TOL, WIDE_GATES, WEAK_PERSON, PROGRESS_EVERY_MS, catchUp, parseProgress, progressMessage, restoreFrom, snapTies, clockBox, turnPrompt, STRONG_PERSON, xAtGate, type Core, type Gate, type Hold, type SkiState,
 } from '../../src/minigames/skiing/logic';
@@ -67,17 +67,71 @@ describe('slalom and the rest of the build', () => {
 });
 
 describe('the course', () => {
-  it('is the same for the same seed, and 36 gates 340 u apart ending 12 600 u down', () => {
+  it('is the same for the same seed, and 36 gates 240 to 460 u apart (340 u on average) ending 12 600 u down', () => {
     expect(buildCourse(5)).toEqual(buildCourse(5));
     const g = buildCourse(5);
     expect(g).toHaveLength(GATES);
     expect(g[0]!.d).toBe(FIRST_GATE_D);
-    for (let i = 1; i < GATES; i++) expect(g[i]!.d - g[i - 1]!.d).toBe(GATE_SPACING);
+    for (let i = 1; i < GATES; i++) expect(g[i]!.d - g[i - 1]!.d).toBeGreaterThanOrEqual(SHORT_GAP);
+    for (let i = 1; i < GATES; i++) expect(g[i]!.d - g[i - 1]!.d).toBeLessThanOrEqual(LONG_GAP);
+    expect(g[GATES - 1]!.d).toBe(FIRST_GATE_D + GATE_SPACING * (GATES - 1)); // the same length as 340 u apart
     expect(FINISH_D).toBe(12600);
     expect(g[GATES - 1]!.d).toBeLessThan(FINISH_D);
   });
 
-  it('has the same wide gates 1 to 4 on every seed (T3), gates 5 to 8 wide and offset 85 to 89 (the teaching turns), then gaps that narrow from 120 u and alternate sides', () => {
+  it('varies the gaps and widths from the seed: the first three gates are wide and 340 u apart, the gaps run short/medium/long, a narrow gate never follows the shortest gap, wide ones outnumber narrow', () => {
+    const shapes = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = buildCourse(seed);
+      for (let i = 0; i < 3; i++) expect(g[i]!.gap).toBe(WIDE_GAP);
+      for (let i = 1; i < 3; i++) expect(g[i]!.d - g[i - 1]!.d).toBe(GATE_SPACING);
+      const gaps = g.slice(1).map((x, i) => x.d - g[i]!.d);
+      expect(Math.min(...gaps)).toBe(SHORT_GAP);
+      expect(Math.max(...gaps)).toBe(LONG_GAP);
+      expect(gaps.filter((x) => x === SHORT_GAP).length).toBeGreaterThanOrEqual(4);
+      expect(gaps.filter((x) => x >= 300 && x <= 360).length).toBeGreaterThanOrEqual(15);
+      shapes.add(gaps.join(','));
+      const widths = g.map((x) => x.gap);
+      expect(new Set(widths)).toEqual(new Set([WIDE_GAP, NORMAL_GAP, NARROW_GAP]));
+      const count = (w: number): number => widths.filter((x) => x === w).length;
+      expect(count(NARROW_GAP)).toBeGreaterThanOrEqual(3);
+      expect(count(WIDE_GAP)).toBeGreaterThan(count(NARROW_GAP) * 2);
+      expect(count(NORMAL_GAP)).toBeGreaterThanOrEqual(5);
+      // narrow ones through the whole course, not just the end
+      expect(widths.findIndex((w) => w === NARROW_GAP)).toBeLessThan(18);
+      expect(widths.lastIndexOf(NARROW_GAP)).toBeGreaterThan(26);
+      for (let i = 1; i < GATES; i++) if (g[i]!.d - g[i - 1]!.d === SHORT_GAP) expect(g[i]!.gap).toBeGreaterThanOrEqual(NORMAL_GAP);
+    }
+    expect(shapes.size).toBeGreaterThan(30);
+  });
+
+  it('keeps the pair after the shortest gap reachable at top streak speed by a player who reacts in 250 ms (20 seeds)', () => {
+    let pairs = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = buildCourse(seed);
+      for (let i = 1; i < GATES; i++) {
+        if (g[i]!.d - g[i - 1]!.d !== SHORT_GAP) continue;
+        pairs++;
+        const a = g[i - 1]!;
+        const b = g[i]!;
+        // the skier crosses the first gate 25 u to either side of its centre at top speed with a full streak, does
+        // nothing for 250 ms, then steers for the second gate's centre
+        for (const edge of [-1, 1]) {
+          const c = { ...newCore(), step: 600, d: a.d, x: a.cx + edge * 25, v: V_MAX, streak: STREAK_MAX, next: i };
+          for (let k = 0; k < 300 && c.next < i + 1; k++) {
+            const react = k < Math.ceil(250 / STEP_MS);
+            advance(c, react ? 0 : (c.x < b.cx - 2 ? 1 : c.x > b.cx + 2 ? -1 : 0), g);
+          }
+          expect(c.missed, `seed ${seed} gates ${a.n} to ${b.n}, from ${edge > 0 ? 'right' : 'left'} of the centre`).toBe(0);
+        }
+        expect(Math.abs(b.cx - a.cx)).toBeLessThanOrEqual(10);
+        expect(a.side).toBe(b.side);
+      }
+    }
+    expect(pairs).toBe(80); // four doubles a course
+  });
+
+  it('has the same wide gates 1 to 4 on every seed (T3), gates 5 to 8 wide and offset 85 to 89 (the teaching turns), then wide, normal and narrow gates that alternate sides except after the shortest gap', () => {
     const base = buildCourse(1);
     for (let seed = 1; seed <= 60; seed++) {
       const g = buildCourse(seed);
@@ -88,8 +142,7 @@ describe('the course', () => {
       }
       for (let i = FIXED_GATES; i < GATES; i++) {
         if (i < WIDE_GATES) expect(g[i]!.gap).toBe(WIDE_GAP); // gates 1 to 8: 140 u
-        else expect(g[i]!.gap).toBeLessThanOrEqual(GAP);
-        if (i === GATES - 1) expect(g[i]!.gap).toBe(GAP_END);
+        else expect([WIDE_GAP, NORMAL_GAP, NARROW_GAP]).toContain(g[i]!.gap);
         const off = g[i]!.cx - START_X;
         if (i < WIDE_GATES) {
           expect(Math.abs(off)).toBeGreaterThanOrEqual(85); // skiing straight misses them (70 u half-gap + 4 u tolerance)
@@ -98,13 +151,10 @@ describe('the course', () => {
           expect(Math.abs(off)).toBeGreaterThanOrEqual(OFFSET_MIN);
           expect(Math.abs(off)).toBeLessThanOrEqual(OFFSET_MAX);
         }
-        if (i > FIXED_GATES) expect(Math.sign(off)).toBe(-Math.sign(g[i - 1]!.cx - START_X)); // alternates (the first seeded gate picks its side)
+        const quick = i >= WIDE_GATES && g[i]!.d - g[i - 1]!.d === SHORT_GAP;
+        if (i > FIXED_GATES) expect(Math.sign(off)).toBe((quick ? 1 : -1) * Math.sign(g[i - 1]!.cx - START_X)); // alternates (the first seeded gate picks its side), but stays after the shortest gap
       }
     }
-    // later gates are narrower and sit further out sideways than the early ones
-    const c = buildCourse(3);
-    expect(c[GATES - 1]!.gap).toBeLessThan(c[WIDE_GATES]!.gap);
-    expect(Math.abs(c[GATES - 1]!.cx - START_X)).toBeGreaterThan(Math.abs(c[WIDE_GATES]!.cx - START_X) + 20);
     // the seed matters after gate 4
     expect(buildCourse(1)[10]!.cx === buildCourse(2)[10]!.cx && buildCourse(1)[20]!.cx === buildCourse(2)[20]!.cx).toBe(false);
   });
@@ -130,11 +180,10 @@ describe('the course', () => {
     expect(new Set(idle).size).toBeGreaterThanOrEqual(2);
   });
 
-  it('smooths the offsets into the last eight: at most 10 u a gate from gate 26 to 30, spacing 300 u', () => {
+  it('smooths the offsets into the last eight: at most 10 u a gate from gate 26 to 30', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const g = buildCourse(seed);
       for (let i = 25; i < 30; i++) expect(Math.abs(Math.abs(g[i]!.cx - START_X) - Math.abs(g[i - 1]!.cx - START_X))).toBeLessThanOrEqual(10.0001);
-      for (let i = 1; i < GATES; i++) expect(g[i]!.d - g[i - 1]!.d).toBe(GATE_SPACING);
     }
   });
 
@@ -204,19 +253,19 @@ describe('the skier model', () => {
   });
 
   it('passes a gate whose gap the centre crosses in, and misses one it crosses outside (+2 s)', () => {
-    const gates: Gate[] = [{ n: 1, d: 100, cx: 200, gap: GAP, side: 1 }, ...GATES7.slice(1)];
+    const gates: Gate[] = [{ n: 1, d: 100, cx: 200, gap: NORMAL_GAP, side: 1 }, ...GATES7.slice(1)];
     const events: string[] = [];
-    const inside = core({ x: 200 + GAP / 2 - 3, d: 90, v: 300 });
+    const inside = core({ x: 200 + NORMAL_GAP / 2 - 3, d: 90, v: 300 });
     const out: Parameters<typeof advance>[3] = [];
     run(inside, 0, gates, 20);
     advance(core(), 0, gates, out);
     expect(inside.missed).toBe(0);
     expect(inside.next).toBe(1);
-    const edge = core({ x: 200 + GAP / 2 + GATE_TOL + 0.5, d: 90, v: 300 });
+    const edge = core({ x: 200 + NORMAL_GAP / 2 + GATE_TOL + 0.5, d: 90, v: 300 });
     run(edge, 0, gates, 20);
     expect(edge.missed).toBe(1); // outside the half gap and the 4 u of tolerance
     // the skier's boots 3 u inside a pole (or just outside it, within the tolerance): made
-    for (const dx of [GAP / 2 - 3, GAP / 2 + 3, -(GAP / 2 + 3)]) {
+    for (const dx of [NORMAL_GAP / 2 - 3, NORMAL_GAP / 2 + 3, -(NORMAL_GAP / 2 + 3)]) {
       const boots = core({ x: 200 + dx, d: 90, v: 300 });
       run(boots, 0, gates, 20);
       expect(boots.missed, `boots ${dx} u from the centre`).toBe(0);
@@ -713,14 +762,14 @@ describe('the skill test (40 seeds)', () => {
     for (const s of play('perfect', perfectPlay)) expect(s.score!).toBeGreaterThanOrEqual(SCORE_MIN);
   }, 240000);
 
-  it('has a newcomer who finishes comfortably: 45 to 55 s with 4 to 10 misses, ', () => {
+  it('has a newcomer who finishes comfortably: 45 to 50 s with 5 to 9 misses', () => {
     const wk = play('weak', weakPlay);
     const total = median(wk.map((x) => x.score!));
     expect(total).toBeGreaterThanOrEqual(45000);
-    expect(total).toBeLessThanOrEqual(55000);
+    expect(total).toBeLessThanOrEqual(50000);
     const misses = median(wk.map((x) => x.missed));
-    expect(misses).toBeGreaterThanOrEqual(4);
-    expect(misses).toBeLessThanOrEqual(10);
+    expect(misses).toBeGreaterThanOrEqual(5);
+    expect(misses).toBeLessThanOrEqual(9);
     for (const x of wk) expect(x.crossed).toBe(true);
     // the strong skier is well inside the newcomer's time, and at least 1 s off perfect
     const st = median(scores('strong'));

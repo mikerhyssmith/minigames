@@ -3,11 +3,13 @@
 // the way the gates do. It says where it is while it skis (['g', x, d, pose code], volatile, as the phones do), says
 // ['x', gate] for the gates it misses, and at the line (or at time-up, short of it) the result the phones fold into their
 // board (['f', score], the same message src/minigames/skiing/logic.ts builds). Self-contained: the few constants below
-// mirror logic.ts (FINISH_D, the gate spacing, the 2 s a miss, the did-not-finish score and its 45 s).
+// mirror logic.ts (FINISH_D, the gate spacing (a fixed rhythm here, not the seeded one), the 2 s a miss, the did-not-finish score and its 45 s).
 
 const FINISH_D = 12600;
 const FIRST_GATE = 600;
-const SPACING = 340;
+// the gaps down the slope before gates 2 to 36, as logic.ts has them in shape (240 to 460 u, 340 u on average, the same total)
+const GAPS = [340, 340, 340, 360, 360, 360, 370, 340, 240, 460, 320, 335, 335, 310, 350, 240, 460, 340, 320, 335, 310, 350, 335, 340, 240, 460, 320, 335, 310, 350, 335, 240, 460, 320, 340];
+const GATE_D = GAPS.reduce((a, g) => (a.push(a[a.length - 1] + g), a), [FIRST_GATE]);
 const GATES = 36;
 const MISS_MS = 2000;
 const DNF_BASE = 200000;
@@ -54,8 +56,9 @@ export function sender({ plan: p, seed }) {
   // across the slope: a cosine weave through gate-like offsets that grow down the course
   const xAt = (d) => {
     if (d < FIRST_GATE) return START_X + (d / FIRST_GATE) * 30;
-    const k = (d - FIRST_GATE) / SPACING;
-    const i = Math.floor(k);
+    let i = 0;
+    while (i < GATES - 1 && GATE_D[i + 1] <= d) i++;
+    const k = i + (d - GATE_D[i]) / ((GATE_D[i + 1] ?? GATE_D[i] + 340) - GATE_D[i]);
     const off = (n) => (n < 4 ? 30 + n * 8 : 40 + (52 * (n - 4)) / 31) * (n % 2 === 0 ? 1 : -1) + Math.sin(n * 1.7 + phase) * 6;
     const a = off(i);
     const b = off(i + 1);
@@ -76,7 +79,7 @@ export function sender({ plan: p, seed }) {
       if (sentResult || elapsed < 0) return;
       const d = dist(elapsed);
       say(['g', Math.round(xAt(d)), Math.round(d), pose(elapsed, d)], true);
-      while (gateSent < GATES && FIRST_GATE + SPACING * gateSent <= d) {
+      while (gateSent < GATES && GATE_D[gateSent] <= d) {
         gateSent++;
         if (missGates.has(gateSent)) say(['x', gateSent]);
       }
