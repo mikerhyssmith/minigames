@@ -1,12 +1,11 @@
-// Home Run Derby on the stage: the stadium from above, every ball in play flying out in its batter's colour from the
-// stream, home-run callouts (at most three), earlier pitches' marks dithered, and the leaderboard from the same
-// ResultBook as the phones. All of it comes from the seed, ctx.now() and the stream, so a stage that reloads in the
-// middle of a round draws the same picture.
+// Home Run Derby on the stage: the stadium from above with every ball flying out in its batter's colour, and the
+// leaderboard (home runs, pitches left) from the same ResultBook as the phones. All of it comes from ctx.now() and the
+// stream, so a stage that reloads in the middle of a round draws the same picture.
 
 import type { StageContext, StageViewInstance } from '../types';
 import { ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld, type StageHit } from './draw';
-import { HitBook, PITCHES, pitchNumber, boardText, hrOf, buildRound, resultSpec, windupStart } from './logic';
+import { HitBook, PITCHES, hrOf, pitchAt, resultSpec } from './logic';
 
 declare global {
   interface Window {
@@ -14,10 +13,10 @@ declare global {
   }
 }
 
-const BANNER_MS = 2000;
+// Home runs under HR, pitches left under LEFT.
+export const boardText = (hr: number, left: number): string => `${String(hr).padStart(2)}${String(left).padStart(6)}`;
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
-  const round = buildRound(ctx.seed);
   const book = new ResultBook(ctx.players, resultSpec);
   const hits = new HitBook();
 
@@ -29,27 +28,21 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const rows = (): RivalRow[] =>
     book.standings().map((r) => ({
       id: r.player.id, name: r.player.name, colour: r.player.colour, character: r.player.character,
-      score: r.result?.score ?? null, text: r.result ? boardText(r.result.score) : '',
+      score: r.result?.score ?? null,
+      text: r.result ? boardText(hrOf(r.result.score), PITCHES - (r.result.attempts ?? 0)) : boardText(0, PITCHES),
     }));
-  const status = (): string => `Pitch ${pitchNumber(ctx.now())} of ${PITCHES}`;
+  const status = (): string => `Pitch ${Math.max(0, pitchAt(ctx.now())) + 1} of ${PITCHES}`;
 
   const view = mountSportsStage(container, ctx, {
     world: STAGE_WORLD,
     direction: resultSpec.direction,
-    header: 'HR  FT',
-    tieWithin: 'text',
+    header: 'HR  LEFT',
     rows,
     status,
-    banner: () => {
-      const since = ctx.now() - windupStart(PITCHES - 1);
-      return since >= 0 && since < BANNER_MS ? 'LAST PITCH' : null;
-    },
     drawWorld(c, t) {
       const all: StageHit[] = [];
       for (const player of ctx.players) for (const h of hits.of(player.id)) if (h.feet > 0) all.push({ ...h, player });
-      const results: StageHit[] = [];
-      for (const player of ctx.players) for (const h of hits.of(player.id)) results.push({ ...h, player });
-      drawStageWorld(c, { t, round, hits: all, players: ctx.players, results });
+      drawStageWorld(c, t, all);
     },
   });
 

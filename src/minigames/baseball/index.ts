@@ -1,13 +1,13 @@
 // Home Run Derby on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the drawing
-// in draw.ts. Twelve pitches on a shared schedule; rivals are pictures only (their balls landing on your field map),
-// nothing here reads them into the rules.
+// in draw.ts. Ten pitches on a shared schedule; rivals are pictures only (their balls flying out), nothing here reads
+// them into the rules.
 
 import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, mountGame, type RivalRow } from '../kit';
-import { drawPhone, type RivalMarks } from './draw';
+import { drawPhone } from './draw';
 import {
-  HitBook, PITCHES, STEP_MS, adoptOwn, allDecided, arrivalAt, createState, decided, finishAt, parseResult, pitchAt, pitchNumber, pressDown,
-  releaseAt, resultMessage, resultSpec, step, swingCloseAt, teachPitches, windupStart,
+  HitBook, PITCHES, STEP_MS, adoptOwn, allDecided, arrivalAt, createState, decided, finishAt, parseResult, pressDown,
+  releaseAt, resultMessage, resultSpec, step, swingCloseAt,
 } from './logic';
 
 declare global {
@@ -23,16 +23,14 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     ctx,
     (kit) => {
       const s = createState(ctx.seed);
-      const teach = teachPitches(s.round);
       const book = new ResultBook(ctx.players, resultSpec);
       const hits = new HitBook();
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
       let finished = false;
 
       kit.input({
-        // Judged at the touch: the press carries its own game time. Only the press counts; there is nothing to hold.
-        // Known limit: a reload between a tap and touch + 120 ms loses that swing (the result for it goes out only when
-        // the bat meets the ball), so the catch-up counts the pitch as a strike. A reload at any other time is replayed.
+        // Judged at the touch: the tap carries its own game time. Known limit: a reload between a tap and the bat
+        // meeting the ball (50 ms) loses that swing.
         hold: (down, _at, _id, t) => {
           if (!down) return;
           const before = s.swings.filter(Boolean).length;
@@ -64,47 +62,27 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           score: r.result?.score ?? null, text: r.result?.text ?? '',
         }));
 
-      // What the phone shows of every rival: their ball on this pitch and on the one before (a rival with no ball
-      // down yet still has a chip on the rail), so every rival is always listed.
-      const rivalMarks = (now: number): RivalMarks[] => {
-        const pk = pitchNumber(now);
-        return rivalPlayers.map((player) => ({
-          player, cur: hits.hitOn(player.id, pk), prev: pk > 1 ? hits.hitOn(player.id, pk - 1) : null,
-          struck: hits.of(player.id).some((h) => h.pitch === pk),
-          miss: hits.of(player.id).find((h) => h.pitch === pk && h.feet <= 0) ?? null,
-        }));
-      };
-
       // The pitch the player is on: the first whose swing window has not closed.
-      const pitch = (): { k: number; number: number; shown: number; type: string; flight: number; windupEnd: number; arrival: number; swung: boolean } | null => {
+      const pitch = (): { k: number; flight: number; windupEnd: number; arrival: number; swung: boolean } | null => {
         for (let k = 0; k < PITCHES; k++) {
           if (kit.t < swingCloseAt(s.round, k)) {
-            const p = s.round.pitches[k]!;
-            return { k, number: k + 1, shown: pitchNumber(kit.t), type: p.type, flight: p.flight, windupEnd: releaseAt(s.round, k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
+            return { k, flight: s.round.pitches[k]!.flight, windupEnd: releaseAt(k), arrival: arrivalAt(s.round, k), swung: !!s.swings[k] };
           }
         }
         return null;
       };
 
       // For scripted players (the e2e test, the skill test); the drawing never uses pitch().
-      debug = {
-        state: s,
-        t: () => kit.t,
-        rivals: () => rivalMarks(kit.t).map((r) => ({ id: r.player.id, kind: r.cur ? ('mark' as const) : ('rail' as const) })),
-        pitch,
-        STEP_MS,
-      };
+      debug = { state: s, t: () => kit.t, pitch, rivals: () => rivalPlayers.map((p) => ({ id: p.id })), STEP_MS };
       window.__baseball = debug;
 
       return {
-        update(dt, t) {
-          void dt;
-          const events = step(s);
-          for (const e of events) {
+        update() {
+          for (const e of step(s)) {
             kit.send(resultMessage(s, e.k));
             kit.progress(decided(s) / PITCHES);
           }
-          if (!finished && allDecided(s) && t >= finishAt(s)) {
+          if (!finished && allDecided(s) && kit.t >= finishAt(s)) {
             finished = true;
             kit.finish(s.total);
           }
@@ -113,11 +91,10 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         draw(c, f) {
           const clock = ctx.now() + 10000; // runs in the countdown too
           const now = f.phase === 'playing' ? kit.t : f.t;
-          const lastTouch = Math.max(-1, ...s.swings.map((x) => x?.touch ?? -1));
-          const lastNone = Math.max(-1, ...s.swings.map((x) => (x && x.touch === null && x.resolved ? x.resolveAt : -1)));
-          // the hint stays until the first swing, and comes back if a pitch has passed with no swing since
-          const hint = f.phase === 'ready' || (f.phase === 'playing' && (pitchAt(now) <= 2 || pitchAt(now) === teach.changeup || pitchAt(now) === teach.curve || !s.everSwung || lastNone > lastTouch));
-          drawPhone(c, { s, t: f.t, now, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(), rivals: rivalMarks(now), hint });
+          drawPhone(c, {
+            s, t: f.t, now, clock, phase: f.phase, overMs: f.overMs, me: ctx.me, rows: rows(),
+            rivals: rivalPlayers.map((player) => ({ player, hits: hits.of(player.id) })),
+          });
         },
 
         // At time-up, what the pitches decided are worth.
@@ -134,4 +111,3 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     },
   };
 }
-void windupStart;

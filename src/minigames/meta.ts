@@ -260,16 +260,15 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   baseball: {
     id: 'baseball',
     title: 'Home Run Derby',
-    instruction: 'Tap before the ball reaches the box. Hit it over the fence!',
+    instruction: 'Tap to swing as the ball arrives.',
     icon: '⚾',
-    durationMs: 42000,
+    durationMs: 35000,
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Watch for the slow ones.',
+    howTo: 'Tap as it crosses the plate.',
     gesture: 'tap-timing',
-    par: 50000,
-    scoreRange: [0, 125640], // 12 home runs * 10000 + 12 * 470 ft
+    scoreRange: [0, 104700], // 10 home runs * 10000 + 10 * 470 ft
   },
   cycling: {
     id: 'cycling',
@@ -357,7 +356,7 @@ export function formatScore(gameId: string, score: number): string {
     case 'archery':
       return `${Math.floor(score / 1000)} pts`;
     case 'baseball':
-      return `${Math.floor(score / 10000)} HR, ${score % 10000} ft`;
+      return `${Math.floor(score / 10000)} HR`;
     case 'cycling':
       return score > 44000 ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
     case 'sprint':
