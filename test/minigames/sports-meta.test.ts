@@ -63,8 +63,8 @@ describe('the eight sports games', () => {
     expect(formatScore('rugby', 10000 + 35)).toBe('1 try, 35 m');
     expect(formatScore('rugby', 0)).toBe('0 tries, 0 m');
     expect(formatScore('rugby', 20000 + 5)).toBe('2 tries, 5 m');
-    expect(formatScore('football', 10000)).toBe('1 save');
-    expect(formatScore('football', 30000)).toBe('3 saves');
+    expect(formatScore('football', 10000)).toBe('1 goal');
+    expect(formatScore('football', 30000)).toBe('3 goals');
     expect(formatScore('archery', 42999)).toBe('42 pts');
     expect(formatScore('baseball', 30000 + 412)).toBe('3 HR');
     expect(formatScore('cycling', 44000)).toBe('44.00s');
