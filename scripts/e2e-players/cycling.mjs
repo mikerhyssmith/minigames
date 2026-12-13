@@ -1,11 +1,11 @@
-// cycling (BMX): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// One input: a tap anywhere jumps. 'good' reads the game's debug object (window.__cycling) and taps so the top of its
-// jump is over the middle of each obstacle (it clears all of them, about 23.5 s); 'poor' does the same but rides into
-// every third one (about 31 s); 'idle' never touches the screen, hits everything and does not finish in the round's 40 s
-// (a did-not-finish score of 44 001 and more).
+// cycling (Velodrome): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
+// One input: a tap anywhere is a pedal stroke. 'good' reads the game's debug object (window.__cycling) and rides well
+// paced: fills the bar to the edge of the red, holds it there and bursts so the bar fills as the line arrives (about
+// 28 s); 'poor' mashes ten strokes a second the whole way and keeps blowing up (about 35 s); 'idle' never touches the
+// screen and does not finish in the round's 44 s (a did-not-finish score of 44 001 and more).
 
 export const game = {
-  ms: 40000,
+  ms: 44000,
   dir: 'lower',
   dnf: true,
   mid: 12000,
@@ -26,7 +26,7 @@ export async function play({ role }) {
   // The game clears window.__cycling when the round ends; keep the last object so the loop can finish quietly.
   let last = null;
   const dbg = () => (last = window.__cycling ?? last);
-  const deadline = Date.now() + 60000;
+  const deadline = Date.now() + 70000;
 
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
@@ -38,22 +38,28 @@ export async function play({ role }) {
     return;
   }
 
-  const JUMP_PX = 100; // mirrors logic.ts: the arc's length on the ground
-  const skip = (i) => role === 'poor' && i % 3 === 2;
-  let tapped = -1; // the obstacle this rider has already jumped for
+  const RACE = 600; // mirrors logic.ts
+  const PER_TAP = 0.07;
+  const DRAIN = 0.28;
+  // Strokes a second now: the well-paced rider reads the bar, the speed and the distance left.
+  const rate = (s) => {
+    if (role === 'poor') return 10;
+    const burstS = (1 - s.bar) / (10 * PER_TAP - DRAIN);
+    if (RACE - s.x <= Math.max(1, s.v) * burstS) return 10;
+    return s.bar < 0.72 ? 4.8 : (DRAIN / PER_TAP) * 0.97;
+  };
+  let acc = 0;
+  let before = Date.now();
   while (!T.gone() && Date.now() < deadline) {
     const s = dbg().state;
     if (s.timeMs !== null) break;
-    const i = s.course.findIndex((_, k) => s.state[k] === 0);
-    if (i >= 0 && i !== tapped && s.jumpT < 0 && s.crashLeft <= 0) {
-      const o = s.course[i];
-      if (s.x >= o.x + o.w / 2 - JUMP_PX / 2) {
-        tapped = i;
-        if (!skip(i)) {
-          T.down(1, 180, 420);
-          T.up(1, 180, 420);
-        }
-      }
+    const now = Date.now();
+    if (dbg().t() > 0) acc += (rate(s) * (now - before)) / 1000;
+    before = now;
+    while (acc >= 1) {
+      acc -= 1;
+      T.down(1, 180, 520);
+      T.up(1, 180, 520);
     }
     await T.sleep(4);
   }

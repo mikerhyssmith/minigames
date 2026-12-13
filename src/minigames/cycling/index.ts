@@ -1,14 +1,14 @@
-// BMX on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the drawing in draw.ts.
-// One input: every pointerdown is a jump if the bike is on the ground. Rivals are pictures only: dithered ghost riders
-// at the place and jump height their phones say, and their finished times in the strip.
+// Velodrome on the phone: wiring, input and the channel on top of the kit. The rules are in logic.ts, the drawing in
+// draw.ts. One input: every pointerdown is a pedal stroke (a second finger too). Rivals are pictures only: dithered
+// ghost riders at the place their phones say, and their finished times in the strip.
 
 import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { PAL } from '../pixel';
 import { drawPhone, type GhostRider, type Word } from './draw';
 import {
-  CHECK_EVERY_MS, COURSE_PX, DNF_BASE, END_HOLD_MS, POSE, boardEntry, checkMessage, createState, dnfScore, finishMessage, poseCode, press, resultSpec, restoreFrom,
-  step, jumpHeight, type BmxEvent,
+  CHECK_EVERY_MS, DNF_BASE, END_HOLD_MS, LAPS, POSE, RACE_M, boardEntry, checkMessage, createState, dnfScore, finishMessage, lapOf, poseCode, press,
+  resultSpec, restoreFrom, step, type VeloEvent,
 } from './logic';
 
 declare global {
@@ -17,7 +17,7 @@ declare global {
   }
 }
 
-const WORD_MS = 900;
+const WORD_MS = 1100;
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
@@ -32,12 +32,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       let lastCheck = -1;
       let finished = false;
       let word: (Word & { until: number }) | null = null;
-      let landAt = -1e9;
-      let landX = 0;
+      let saidSpent = false;
+      let bellAt = -1;
 
-      const say = (text: string, colour: string, t: number): void => {
-        word = { text, colour, until: t + WORD_MS };
-      };
       const buzz = (ms: number): void => {
         try {
           navigator.vibrate?.(ms);
@@ -46,17 +43,15 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         }
       };
 
-      const handle = (events: BmxEvent[]): void => {
+      const handle = (events: VeloEvent[]): void => {
         for (const e of events) {
-          if (e.kind === 'clear') {
-            if (e.stepUp) say(s.stepIx >= 3 ? 'MAX!' : 'FAST!', PAL.yellow, s.t);
-          } else if (e.kind === 'land') {
-            landAt = s.t;
-            landX = s.x;
-            if (e.clean) buzz(15);
-          } else if (e.kind === 'crash') {
-            say('CRASH', PAL.bad, s.t);
-            buzz(120);
+          if (e.kind === 'red') buzz(15);
+          else if (e.kind === 'spent') {
+            buzz(160);
+            if (!saidSpent) {
+              saidSpent = true;
+              word = { text: 'SPENT', colour: PAL.bad, until: s.t + WORD_MS };
+            }
           } else if (e.kind === 'finish') {
             kit.send(finishMessage(e.ms));
             kit.progress(1);
@@ -64,7 +59,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         }
       };
 
-      // Every finger counts, the second while the first is still down; each press is a jump if the bike is on the ground.
+      // Every finger counts, the second while the first is still down.
       kit.input({ maxPointers: 10, hold: (down) => { if (down) press(s); } });
 
       kit.onMessage((m) => {
@@ -79,8 +74,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           const r = book.get(player.id);
           if (g) lastX.set(player.id, g.y);
           const done = !!r && r.score < DNF_BASE;
-          const x = done ? COURSE_PX + 8 : lastX.get(player.id) ?? 0;
-          return { player, x, h: done || !g ? 0 : Math.max(0, g.x), crashed: !done && g?.s === POSE.crash, done };
+          const x = done ? RACE_M : lastX.get(player.id) ?? 0;
+          return { player, x, bar: done || !g ? 0 : g.x, spent: !done && g?.s === POSE.spent, done };
         });
       };
 
@@ -91,19 +86,16 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: e.score, text: e.text, ...(e.tentative ? { tentative: true } : {}) };
         });
 
-      debug = {
-        state: s,
-        t: () => kit.t,
-        rivals: () => rivalPlayers.map((p) => ({ id: p.id })),
-        word: () => word?.text ?? null,
-      };
+      debug = { state: s, t: () => kit.t, rivals: () => rivalPlayers.map((p) => ({ id: p.id })), word: () => word?.text ?? null };
       window.__cycling = debug;
 
       return {
         update() {
+          const lap = lapOf(s.x);
           handle(step(s));
-          kit.ghosts.publish(jumpHeight(s), s.x, poseCode(s));
-          kit.progress(Math.min(1, s.x / COURSE_PX));
+          if (lap < LAPS && lapOf(s.x) === LAPS && s.timeMs === null) bellAt = s.t;
+          kit.ghosts.publish(s.bar, s.x, poseCode(s));
+          kit.progress(Math.min(1, s.x / RACE_M));
           // once a second while riding: where you are, for a reload to pick up
           const sec = Math.floor(s.t / CHECK_EVERY_MS);
           if (s.timeMs === null && s.x > 1 && sec !== lastCheck) {
@@ -119,7 +111,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         draw(c, f) {
           if (word && f.t >= word.until) word = null;
           const clock = f.phase === 'ready' ? f.readyMs : f.t;
-          drawPhone(c, { s, t: f.t, clock, phase: f.phase, me: ctx.me, rows: rows(f.t), ghosts: rivals(), word, landAt, landX });
+          drawPhone(c, { s, t: f.t, clock, phase: f.phase, me: ctx.me, rows: rows(f.t), ghosts: rivals(), word, bellAt });
         },
 
         // The round's last message, from the kit once the score is handed in: a rider short of the line says where they got to,
