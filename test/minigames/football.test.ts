@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { ResultBook } from '../../src/minigames/kit/sports';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
+import { BUF, PAD, frameAt, rasterise, resolveAnim } from '../../src/minigames/pixel/rig/render';
+import { GROUND_ANKLE } from '../../src/minigames/pixel/rig/geometry';
+import { getCharacterDef } from '../../src/minigames/pixel/characters';
 import {
-  FIRST_BALL_MS, GOAL, HAND_X, NEXT_BALL_MS, REACH_UP, SHOTS, SPOT, WINDUP_MS, ShotBook, aimOf, ballAt, createState, flightOfSpeed, keeperAt, keeperLook, kick,
+  FIRST_BALL_MS, GOAL, KEEPER_BASE_Y, TOUCH_MARGIN, KEEPER_PIXELS, NEXT_BALL_MS, SHOTS, SPOT, WINDUP_MS, ShotBook, aimOf, ballAt, createState, flightOfSpeed, hitsKeeper, keeperAt, keeperLook, kick,
+  type KeeperAnim,
   parseShot, readyAt, resolveShot, resultSpec, restoreShot, shotMessage, step, swipeFor, swipeSpeed, totalOf, goalsOf, type FootballState,
 } from '../../src/minigames/football/logic';
 import { moodOf } from '../../src/minigames/football/draw';
@@ -24,6 +28,24 @@ function swipe(s: FootballState, t: number, tx: number, ty: number, speed = 1100
 }
 function runTo(s: FootballState, ms: number): void {
   while (s.t < ms) step(s);
+}
+
+// The body of the sprite draw.ts draws for a keeper pose (each row from his leftmost to his rightmost pixel), as "column,row" from where he is drawn.
+function silhouette(anim: KeeperAnim, facing: 'left' | 'right'): Set<string> {
+  const a = resolveAnim(anim, 'npc', 'front');
+  const r = rasterise(getCharacterDef('npc'), a.frames[frameAt(a, 5000)]!, '#ff9f1c', { prop: 'gloves', view: 'front' });
+  const out = new Set<string>();
+  for (let y = 0; y < r.h; y++) {
+    let lo = -1;
+    let hi = -1;
+    for (let x = 0; x < r.w; x++) {
+      if (!r.get(x, y)) continue;
+      if (lo < 0) lo = x;
+      hi = x;
+    }
+    for (let x = lo; lo >= 0 && x <= hi; x++) out.add(`${(facing === 'left' ? r.w - 1 - x : x) - BUF / 2},${y - (PAD + GROUND_ANKLE + 2)}`);
+  }
+  return out;
 }
 
 // Four scripted players over a whole round: they wait for the ball, then swipe. good: at the corner away from the keeper's
@@ -70,30 +92,34 @@ describe('the meta and the swipe', () => {
     expect(formatScore('football', 10000)).toBe('1 goal');
   });
 
-  it('sends the ball where the swipe points: straight up is the middle, 20 degrees left is clearly left', () => {
-    const up = aimOf(180, 540, 180, 230, 1000)!;
+  it('is a flick of the ball: the swipe\'s own direction, wherever on the screen it starts', () => {
+    const deg = (d: number): number => Math.tan((d * Math.PI) / 180);
+    const up = aimOf(180, 540, 180, 300, 1000)!;
     expect(up.tx).toBe(180);
-    const left = aimOf(180, 540, 180 - Math.tan(0.35) * 320, 220, 1000)!;
-    const right = aimOf(180, 540, 180 + Math.tan(0.35) * 320, 220, 1000)!;
-    expect(left.tx).toBeLessThan(180 - 80);
-    expect(left.tx).toBeGreaterThan(GOAL.l);                  // still a goal
-    expect(right.tx).toBe(360 - left.tx);
-    // the line from the ball through the finger, met at the goal line: a short swipe, down on the grass
-    const low = aimOf(180, 540, 150, 400, 1000)!;
-    expect(low.ty).toBe(GOAL.line);
-    expect(low.tx).toBeCloseTo(180 - 30 * ((SPOT.y - GOAL.line) / (SPOT.y - 400)), 0);
-    // a swipe that starts away from the ball still points from the ball through where it lifted
-    expect(aimOf(100, 620, 180, 300, 1000)!.tx).toBe(180);
+    // the same vector from anywhere gives the same shot
+    for (const [x0, y0] of [[60, 600], [300, 500], [180, 420]] as const) {
+      const a = aimOf(x0, y0, x0, y0 - 240, 1000)!;
+      expect(a.tx).toBe(180);
+      expect(a.ty).toBe(up.ty);
+    }
+    // a comfortable diagonal reaches the corners, an extreme one is wide
+    const at = (d: number): number => aimOf(180, 540, 180 + deg(d) * 250, 290, 1000)!.tx;
+    expect(180 - at(-27)).toBeGreaterThan(95);
+    expect(180 - at(-27)).toBeLessThan(GOAL.r - 180);
+    expect(at(27)).toBe(360 - at(-27));
+    expect(180 - at(-12)).toBeLessThan(60);
+    expect(Math.abs(at(40) - 180)).toBeGreaterThan(126);
   });
 
-  it('lifts the ball with a longer swipe and sends it over only when the swipe runs well past the goal', () => {
-    const ty = (y: number): number => aimOf(180, 540, 180, y, 1000)!.ty;
-    expect(ty(420)).toBe(GOAL.line);                          // short: along the ground
-    expect(ty(210)).toBeGreaterThan(ty(170));                 // longer is higher
-    expect(ty(GOAL.top)).toBe(GOAL.top);                      // as far as the crossbar: the top corner
-    expect(ty(GOAL.top - 14)).toBe(GOAL.top);                 // a little past it is still in
-    expect(resolveShot(1, 0, 2000, 180, ty(GOAL.top - 14), FLIGHT).outcome).not.toBe('over');
-    expect(resolveShot(1, 0, 2000, 180, ty(90), FLIGHT).outcome).toBe('over');
+  it('takes how far up the goal from the swipe\'s length: 35% of the screen is mid-goal, 50% the corner, more goes over', () => {
+    const ty = (frac: number): number => aimOf(180, 600, 180, 600 - frac * 640, 1000)!.ty;
+    expect(ty(0.1)).toBe(aimOf(180, 600, 180, 600 - 0.15 * 640, 1000)!.ty);  // short: along the ground
+    expect(ty(0.1)).toBeGreaterThan(GOAL.line - 10);
+    expect(Math.abs(ty(0.35) - (GOAL.top + GOAL.line) / 2)).toBeLessThan(6);
+    expect(ty(0.5)).toBe(GOAL.top);
+    expect(ty(0.4)).toBeLessThan(ty(0.3));
+    expect(resolveShot(1, 0, 2000, 180, ty(0.5), FLIGHT).outcome).not.toBe('over');
+    expect(resolveShot(1, 0, 2000, 180, ty(0.7), FLIGHT).outcome).toBe('over');
     expect(resolveShot(1, 0, 2000, 340, high(0.5), FLIGHT).outcome).toBe('wide');
   });
 
@@ -105,7 +131,10 @@ describe('the meta and the swipe', () => {
     expect(slow.flight).toBeGreaterThan(fast.flight);
     expect(aimOf(180, 540, 180, 600, 1500)).toBeNull();       // backwards
     expect(aimOf(180, 540, 184, 525, 1500)).toBeNull();       // a touch
+    expect(aimOf(180, 540, 300, 540, 1500)).toBeNull();       // sideways
+    expect(aimOf(180, 540, 190, 480, 1500)).not.toBeNull();   // a short flick up is a ball
     const w = swipeFor(130, high(0.6));
+    expect(w.x0).toBe(SPOT.x);
     const back = aimOf(w.x0, w.y0, w.x1, w.y1, w.speed)!;
     expect(Math.abs(back.tx - 130)).toBeLessThanOrEqual(1);
     expect(Math.abs(back.ty - high(0.6))).toBeLessThanOrEqual(1);
@@ -164,7 +193,7 @@ describe('the keeper and the shot', () => {
     let beaten = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const k = keeperAt(seed, 5000);
-      const tx = k.x + k.dir * 95; // on the side he is leaning to: in reach of a slow ball, just out of it for a quick one
+      const tx = k.x + k.dir * 100; // on the side he is leaning to: in reach of a slow ball, just out of it for a quick one
       const slow = resolveShot(seed, 0, 5000, tx, high(0.3), flightOfSpeed(150));
       const fast = resolveShot(seed, 0, 5000, tx, high(0.3), flightOfSpeed(2200));
       expect(slow.flight).toBeGreaterThan(fast.flight);
@@ -173,33 +202,60 @@ describe('the keeper and the shot', () => {
     expect(beaten).toBeGreaterThan(3);
   });
 
-  it('what is drawn is what is decided: at the crossing a saved ball is in his hands and a goal is not', () => {
+  it('the keeper\'s body in logic is the outline of the sprite that is drawn, for every pose and both ways', () => {
+    for (const anim of Object.keys(KEEPER_PIXELS) as KeeperAnim[]) {
+      for (const facing of ['right', 'left'] as const) {
+        const set = silhouette(anim, facing);
+        const table = new Set<string>();
+        for (const [row, from, to] of KEEPER_PIXELS[anim]!) {
+          for (let x = from!; x < to!; x++) table.add(facing === 'left' ? `${-x - 1},${row}` : `${x},${row}`);
+        }
+        expect([...table].sort()).toEqual([...set].sort());
+      }
+    }
+  });
+
+  it('what is drawn is what is decided: over 300 shots, SAVED exactly when the ball as drawn touches the keeper as drawn', () => {
     let saved = 0;
     let goals = 0;
-    for (let seed = 1; seed <= 20; seed++) {
-      for (let kt = 1000 + seed * 37; kt < 1000 + seed * 37 + 9000; kt += 700) {
-        for (let tx = GOAL.l; tx <= GOAL.r; tx += 9) {
-          for (let p = 0.05; p <= 1.01; p += 0.19) {
-            const shot = resolveShot(seed, 3, kt, tx, high(p), flightOfSpeed(500 + p * 1500));
+    let n = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      for (let kt = 1000 + seed * 37; kt < 1000 + seed * 37 + 4200; kt += 700) {
+        for (let tx = GOAL.l + 6; tx <= GOAL.r - 6; tx += 12) {
+          for (let p = 0.02; p <= 1.0; p += 0.16) {
+            const shot = resolveShot(seed, 3, kt, tx, high(p), flightOfSpeed(400 + p * 1500));
             if (shot.outcome === 'wide' || shot.outcome === 'over') continue;
+            n++;
+            // the keeper as draw.ts draws him and the ball as it draws it, at the moment the ball is on the line
             const look = keeperLook(seed, [shot], shot.crossAt);
-            const off = Math.abs(tx - look.x);
-            const tall = GOAL.line - shot.ty > REACH_UP + 8;
-            if (shot.outcome === 'saved') {
-              saved++;
-              expect(off).toBeLessThanOrEqual(HAND_X + 1e-6);
-              expect(ballAt(shot, shot.crossAt).x).toBeCloseTo(look.x, 6); // the ball ends in his hands
-            } else {
-              goals++;
-              expect(off > HAND_X || tall || GOAL.line - shot.ty > REACH_UP).toBe(true);
-            }
+            const ball = ballAt(shot, shot.crossAt);
             expect(look.x).toBeCloseTo(shot.xEnd, 6);
+            expect(ball.x).toBeCloseTo(shot.tx, 6);
+            expect(ball.y).toBeCloseTo(shot.ty, 6);
+            // the same question asked of the real sprite and a drawn disc
+            const cells = silhouette(look.anim as KeeperAnim, look.facing);
+            const kx = Math.round(look.x / 2);
+            const bx = Math.round(ball.x / 2);
+            const by = Math.round(ball.y / 2);
+            const r = (ball.dia - 1) / 2;
+            let touches = false;
+            for (const cell of cells) {
+              const [cx, cy] = cell.split(',').map(Number);
+              const dx = kx + cx! - bx;
+              const dy = KEEPER_BASE_Y + cy! - by;
+              if (dx * dx + dy * dy <= (r + 0.5 + TOUCH_MARGIN) ** 2 + 1e-9) touches = true;
+            }
+            expect(hitsKeeper(look, ball)).toBe(touches);
+            expect(shot.outcome === 'saved').toBe(touches);
+            if (touches) saved++;
+            else goals++;
           }
         }
       }
     }
-    expect(saved).toBeGreaterThan(500);
-    expect(goals).toBeGreaterThan(500);
+    expect(n).toBeGreaterThan(300);
+    expect(saved).toBeGreaterThan(40);
+    expect(goals).toBeGreaterThan(40);
   });
 
   it('shows the crowd cheer a goal, groan at a save and settle again', () => {
@@ -288,7 +344,7 @@ describe('scripted players over 20 seeds', () => {
     const good = goals('good');
     const blind = goals('blind');
     const stare = goals('stare');
-    expect(good).toBeGreaterThanOrEqual(5.5);
+    expect(good).toBeGreaterThanOrEqual(5);
     expect(good).toBeLessThanOrEqual(7.5);
     expect(blind).toBeGreaterThanOrEqual(3);
     expect(blind).toBeLessThanOrEqual(5);

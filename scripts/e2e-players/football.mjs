@@ -1,5 +1,6 @@
 // football (Penalty Kick): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// Eight balls, each one swipe from the ball to where the ball should go. 'good' reads the keeper's lean through the
+// Eight balls, each one flick: the swipe's own vector sets the ball's direction (angle) and height (length), and it may
+// start anywhere on the screen (these start at a random spot, not on the ball). 'good' reads the keeper's lean through the
 // debug object (where he will be going as the ball leaves) and aims at the corner he is not leaning to; 'poor' aims
 // anywhere in the goal without looking; 'idle' never touches the screen.
 
@@ -55,8 +56,14 @@ export async function play({ role }) {
       ty = high(Math.random());
       speed = 500 + Math.random() * 1200;
     }
-    // A swipe from the ball to the spot where the finger should lift; the last 80 ms at the speed asked for.
+    // The swipe vector that sends the ball to (tx, ty), put down at a random spot; the last 80 ms at the speed asked for.
     const sw = dbg().swipeFor(tx, ty, speed);
+    const shift = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const ox = shift(sw.x0 + (Math.random() - 0.5) * 120, 12, 348) - sw.x0;
+    const oy = shift(sw.y0 + (Math.random() - 0.3) * 60, 12, 628) - sw.y0;
+    if (Math.min(sw.x1 + ox, sw.y1 + oy) > 0 && sw.x1 + ox < 360) {
+      sw.x0 += ox; sw.x1 += ox; sw.y0 += oy; sw.y1 += oy;
+    }
     const len = Math.hypot(sw.x1 - sw.x0, sw.y1 - sw.y0);
     const ux = (sw.x1 - sw.x0) / len;
     const uy = (sw.y1 - sw.y0) / len;

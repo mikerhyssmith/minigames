@@ -7,7 +7,7 @@ import { PAL, PX_W, circle, dither, drawCharacter, drawProp, line, panel, rect, 
 import { drawRivalStrip, type RivalRow } from '../kit';
 import type { CharacterId } from '../../shared/characters';
 import {
-  GOAL, HORIZON, SHOTS, SPOT, S_GOAL, WINDUP_MS, along, ballAt, keeperLook, powerOf, sAt, type KeeperLook, type Outcome, type Shot,
+  GOAL, HORIZON, KEEPER_BASE_Y, SHOTS, SPOT, S_GOAL, WINDUP_MS, along, ballAt, isShotSwipe, keeperLook, powerOf, sAt, type KeeperLook, type Outcome, type Shot,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -46,6 +46,7 @@ export interface PhoneView {
   me: MinigamePlayer;
   rows: RivalRow[];
   rivals: RivalShots[];
+  aim: { dx: number; dy: number } | null;   // the swipe being made, in u: the finger's vector from where it went down
 }
 
 const NET = PAL.navy;
@@ -342,21 +343,36 @@ export function drawPhone(c: C, v: PhoneView): void {
     if (sinceGoal < FLASH_MS) dither(c, GX0, GTOP, GX1 - GX0, LINE_Y - GTOP, NET, PAL.snow);
   }
 
-  // the keeper, then the balls
+  // the keeper, then the balls (a ball that has gone into the net is behind him)
   const look = keeperLook(v.seed, shots, now);
-  drawKeeper(c, look, px(look.x), LINE_Y + 1, 'front');
+  const inNet = !!last && last.outcome === 'goal' && now > last.crossAt && now < v.readyAt;
+  if (inNet) drawBall(c, last, now, false);
+  drawKeeper(c, look, px(look.x), KEEPER_BASE_Y, 'front');
   for (const r of v.rivals) {
     const s = r.shots[r.shots.length - 1];
     if (s && now >= s.kt && now < s.crossAt + 300) drawBall(c, s, now, true);
   }
-  const rest = last && (now < last.kt || (last.outcome === 'goal' ? now < v.readyAt : now < last.crossAt + (last.outcome === 'saved' ? 650 : 400)));
+  const rest = last && !inNet && (now < last.kt || (last.outcome === 'goal' ? now < v.readyAt : now < last.crossAt + (last.outcome === 'saved' ? 650 : 400)));
   if (rest) {
-    if (now > last.kt && now < last.crossAt) {
+    if (now > last.kt && now < last.kt + 0.85 * last.flight) { // the trail fades before the line, so nothing smudges the keeper there
       for (const lag of TRAIL) if (now - lag > last.kt) drawBall(c, last, now - lag, true);
     }
     drawBall(c, last, now, false);
   } else if (v.phase === 'ready' || (shots.length < SHOTS && now >= v.readyAt)) ballAtPx(c, SPOT_PX.x, SPOT_PX.y, 15, false);
   drawFrame(c);
+
+  // the swipe being made: a dotted line from the ball the way the finger is going, as long as the swipe
+  if (v.aim && isShotSwipe(v.aim.dx, v.aim.dy) && v.phase === 'playing' && now >= v.readyAt) {
+    const len = Math.hypot(v.aim.dx, v.aim.dy) / 2;
+    const ux = v.aim.dx / 2 / len;
+    const uy = v.aim.dy / 2 / len;
+    for (let d = 8; d <= len + 4; d += 5) {
+      const x = Math.round(SPOT_PX.x + ux * d);
+      const y = Math.round(SPOT_PX.y + uy * d);
+      rect(c, x - 1, y - 1, 3, 3, PAL.ink);
+      rect(c, x, y, 2, 2, PAL.white);
+    }
+  }
 
   // you, beside the ball: a step up to it and the strike
   const since = last ? now - last.crossAt : -1;
