@@ -8,6 +8,7 @@ export const MAX_PLAYLIST_LENGTH = 12;  // longest explicit playlist a host may 
 export const INTRO_MS = 6000;
 export const COUNTDOWN_MS = 4000;       // 3, 2, 1, go
 export const RESULT_GRACE_MS = 1500;    // wait after time-up for late results
+export const ROUND_END_HOLD_MS = 2600;  // after the last result: phones show the finish and the Done card before the reveal
 export const REVEAL_BASE_MS = 3000;
 export const REVEAL_PER_PLAYER_MS = 1500;
 export const REVEAL_MAX_MS = 14000;

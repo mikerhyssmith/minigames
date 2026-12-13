@@ -31,6 +31,9 @@ export interface DirectorDeps {
   silentPlayerMs?: number;
   // A connection that has not said hello within this long is closed. Off when not given.
   helloTimeoutMs?: number;
+  // After the last result the round waits this long before the reveal, so phones can show how the game
+  // ended and their Done card. Off when not given.
+  roundEndHoldMs?: number;
 }
 
 export const LOBBY_REMOVE_AFTER_MS = 15_000;
@@ -78,6 +81,7 @@ export class Director {
   private lastProgressSentAt = -Infinity;
   private progressTimer: unknown = null;
   private beatTimer: unknown = null;
+  private endHold = false; // the last result is in and the round is waiting out ROUND_END_HOLD_MS
   private nextPlayerNumber = 1;
   private relay: GameRelay;
   private sweepTimer: unknown = null;
@@ -394,6 +398,7 @@ export class Director {
 
   private startLive(): void {
     const c = this.beat as Extract<Beat, { kind: 'countdown' }>;
+    this.endHold = false;
     const endsAt = c.goAt + c.durationMs + RESULT_GRACE_MS;
     this.beat = {
       kind: 'live',
@@ -415,10 +420,22 @@ export class Director {
     const connected = this.roundPlayers.filter((id) => this.playerById(id)?.connId);
     // With nobody connected there is nobody to wait for, but also nobody to
     // cut short: let the clock run so a dropped phone can come back.
-    if (connected.length > 0 && connected.every((id) => this.submitted.has(id))) this.endRound();
+    if (connected.length === 0 || !connected.every((id) => this.submitted.has(id)) || this.endHold) return;
+    // Everyone is in. The round does not cut to the reveal at once: each phone is still showing how its
+    // game ended, then its Done card. The beat's own end stands if it comes sooner.
+    const hold = this.deps.roundEndHoldMs ?? 0;
+    if (hold <= 0) return this.endRound();
+    if (this.beat.endsAt - this.deps.now() <= hold) return;
+    this.endHold = true;
+    this.clearBeatTimer();
+    this.beatTimer = this.deps.setTimer(() => {
+      this.beatTimer = null;
+      this.endRound();
+    }, hold);
   }
 
   private endRound(): void {
+    this.endHold = false;
     const live = this.beat as Extract<Beat, { kind: 'live' }>;
     this.clearProgressTimer();
     this.relay.flush(); // the last messages of the round still reach everyone

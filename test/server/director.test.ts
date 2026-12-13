@@ -345,6 +345,22 @@ describe('show flow', () => {
     expect(beat().kind).toBe('reveal');
   });
 
+  it('with a hold, waits it out after the last result, and the clock still ends the round if sooner', () => {
+    h = new Harness({ roundEndHoldMs: 2600 });
+    setupThree();
+    toLive();
+    for (const id of ['a', 'b', 'c']) h.send(id, { type: 'result', round: 0, score: 50 });
+    h.advance(2599);
+    expect(beat().kind).toBe('live');
+    h.advance(1);
+    expect(beat().kind).toBe('reveal');
+    h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    h.advance(MINIGAMES[(beat() as { game: string }).game]!.durationMs + RESULT_GRACE_MS - 1000);
+    for (const id of ['a', 'b', 'c']) h.send(id, { type: 'result', round: 1, score: 50 });
+    h.advance(1000);
+    expect(beat().kind).toBe('reveal');
+  });
+
   it('ends at endsAt when someone has not submitted', () => {
     setupThree();
     toLive();

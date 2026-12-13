@@ -1,6 +1,6 @@
 import type { ServerMessage } from '../shared/protocol';
 import { Director } from './director';
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '../shared/constants';
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, ROUND_END_HOLD_MS } from '../shared/constants';
 import { CODE_RE, allow, clientAddress, originAllowed } from './gate';
 // Only handlers and Durable Object classes may be exported from this module (workerd treats every
 // export as an entrypoint), so the request checks live in ./gate.
@@ -96,6 +96,7 @@ export class Room implements DurableObject {
       random: () => Math.random(),
       silentPlayerMs: SILENT_PLAYER_MS,
       helloTimeoutMs: HELLO_TIMEOUT_MS,
+      roundEndHoldMs: ROUND_END_HOLD_MS,
       send: (id, msg) => {
         try {
           this.sockets.get(id)?.send(JSON.stringify(msg));
