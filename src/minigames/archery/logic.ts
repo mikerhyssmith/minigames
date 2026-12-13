@@ -1,5 +1,6 @@
 // Archery rules: pure, seeded, no DOM and no kit drawing. A target drifts side to side at the top of the screen.
-// Touch anywhere, pull back (down) like a slingshot, and the aim point moves the opposite way; let go and the arrow
+// First person, from behind the bow. Touch anywhere, pull back (down) like a bow string: the aim swings the opposite
+// way sideways and rises with the pull (straight down aims at the middle line); let go and the arrow
 // flies for FLIGHT_MS and sticks where it lands. Eight arrows, shot whenever you like, no waiting between them.
 // Everything is a function of the seed and game time, so every phone sees the same target in the same place.
 //
@@ -14,16 +15,16 @@ import type { PlayerResult, ResultSpec } from '../kit/sports';
 // ---------------------------------------------------------------- the range
 export const ARROWS = 8;
 export const DURATION_MS = 30000;   // meta.durationMs
-export const FLIGHT_MS = 400;
+export const FLIGHT_MS = 350;
 export const TARGET_Y = 150;        // the target's centre height, u
 export const FACE_R = 80;           // ten rings of 8 u: the bullseye (10) is inside 8 u
 export const RING_W = 8;
 export const STEP_MS = 1000 / 60;   // the kit's fixed step
 
 // ---------------------------------------------------------------- the aim
-export const BASE = { x: 180, y: 260 };  // where the arrow would land with no pull at all
-export const GAIN = 1.5;                  // u of aim per u of pull
-export const PULL_MAX = 110;              // the pull is capped at this length, u
+export const BASE = { x: 180, y: 230 };  // where the arrow would land with no pull at all
+export const GAIN = 1;                    // u of aim per u of pull: a finger move is the same aim move
+export const PULL_MAX = 150;              // the pull is capped at this length, u
 export const PULL_MIN = 8;                // let go with less than this and nothing is shot
 
 export interface Point {
