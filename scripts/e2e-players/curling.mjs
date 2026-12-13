@@ -1,6 +1,6 @@
 // curling: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // Four stones on a shared 11 s schedule. 'good' throws each stone at the pull that the game's own `predict` says
-// is best (with a late sweep); 'poor' throws straight at the button but short (a stone that stops in the house,
+// is best; 'poor' throws straight at the button but short (a stone that stops in the house,
 // not at the button); 'idle' never touches the screen (and the phone still sends one result per stone).
 
 export const game = {
@@ -22,7 +22,6 @@ export function scoreText(score) {
 export async function play({ role }) {
   const T = window.__e2eTouch;
   const dbg = () => window.__curling;
-  const SWEEP_FROM = 900; // ms after the throw; the sweep then holds until the stone has stopped
   const deadline = Date.now() + 60000;
 
   while (!T.started()) await T.sleep(50);
@@ -40,25 +39,40 @@ export async function play({ role }) {
     const s = dbg().state;
     let best = null;
     if (role === 'good') {
-      for (let len = 40; len <= 130; len += 6) {
-        for (let deg = -40; deg <= 40; deg += 4) {
-          const a = (deg * Math.PI) / 180;
-          const pull = { x: Math.round(len * Math.sin(a)), y: Math.round(len * Math.cos(a)) };
-          const r = dbg().predict(pull, SWEEP_FROM);
-          if (!best || r.total > best.total) best = { pull, total: r.total, sweep: true };
+      // The steadiest good shot: each candidate is scored over a small error in aim and power, as a hand would make.
+      const total = (len, deg) => {
+        const a = (deg * Math.PI) / 180;
+        return dbg().predict({ x: Math.round(len * Math.sin(a)), y: Math.round(len * Math.cos(a)) }).total;
+      };
+      const steady = (len, deg) =>
+        [[0, 0], [2, 0], [-2, 0], [0, 0.04], [0, -0.04]].reduce((n, [da, dp]) => n + total(len * (1 + dp), deg + da), 0) / 5;
+      // (a coarse sweep first, then the steady score only near the best few: a throw must be ready within the window)
+      const coarse = [];
+      for (let len = 50; len <= 130; len += 4) {
+        for (let deg = -40; deg <= 40; deg += 4) coarse.push({ len, deg, v: total(len, deg) });
+      }
+      coarse.sort((x, y) => y.v - x.v);
+      for (const c of coarse.slice(0, 3)) {
+        for (let len = c.len - 4; len <= c.len + 4; len += 2) {
+          for (let deg = c.deg - 3; deg <= c.deg + 3; deg += 1.5) {
+            const v = steady(len, deg);
+            if (!best || v > best.v) best = { len, deg, v };
+          }
         }
       }
+      const a = (best.deg * Math.PI) / 180;
+      best = { pull: { x: Math.round(best.len * Math.sin(a)), y: Math.round(best.len * Math.cos(a)) } };
     } else {
       // Straight down the middle, stopping about a quarter of the way into the house.
       for (let len = 40; len <= 130; len += 2) {
         const pull = { x: 0, y: len };
         const r = dbg().predict(pull);
         const gap = Math.abs(r.value - 30);
-        if (r.value > 0 && (!best || gap < best.gap)) best = { pull, gap, total: r.total, sweep: false };
+        if (r.value > 0 && (!best || gap < best.gap)) best = { pull, gap, total: r.total };
       }
     }
     void s;
-    return best ?? { pull: { x: 0, y: 80 }, sweep: false };
+    return best ?? { pull: { x: 0, y: 80 } };
   };
 
   let handled = -1;
@@ -68,7 +82,7 @@ export async function play({ role }) {
     if (s.phase === 'done') break;
     if (s.phase === 'aim' && s.k !== handled && !s.pulling) {
       handled = s.k;
-      const { pull, sweep } = choose();
+      const { pull } = choose();
       let x = 180, y = 380;
       T.down(1, x, y);
       await T.sleep(60);
@@ -78,26 +92,15 @@ export async function play({ role }) {
         await T.sleep(20);
       }
       await T.sleep(120);
-      T.up(1, x + pull.x, y + pull.y);
-      // Wait for the launch, then sweep from SWEEP_FROM until it stops.
-      let launchedAt = null;
-      while (!T.gone() && Date.now() < deadline) {
-        const ph = dbg()?.state.phase;
-        if (ph === 'travel') {
-          launchedAt = Date.now();
-          break;
-        }
-        if (ph !== 'aim') break;
-        await T.sleep(20);
-      }
-      if (sweep && launchedAt !== null) {
-        await T.sleep(Math.max(0, SWEEP_FROM - (Date.now() - launchedAt)));
-        if (dbg()?.state.phase === 'travel') {
-          T.down(2, 180, 450);
-          while (!T.gone() && dbg()?.state.phase === 'travel') await T.sleep(20);
-          T.up(2, 180, 450);
-        }
-      }
+      // The game's pull is the touch's movement in its own units, which are not exactly the helper's (the
+      // arena is letterboxed): read the pull it has, and move the finger the rest of the way to the one wanted.
+      const have = dbg().state.pull;
+      const k = Math.hypot(have.x, have.y) / Math.hypot(pull.x, pull.y) || 1;
+      const ex = x + pull.x + (pull.x - have.x) / k;
+      const ey = y + pull.y + (pull.y - have.y) / k;
+      T.move(1, ex, ey);
+      await T.sleep(60);
+      T.up(1, ex, ey);
     }
     await T.sleep(40);
   }

@@ -5,10 +5,10 @@ import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook } from '../../src/minigames/kit/sports';
 import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
-import { BAND_TOP, endCardBox, labelBoxes } from '../../src/minigames/curling/draw';
+import { BAND_TOP, labelBoxes } from '../../src/minigames/curling/draw';
 import {
-  AIM_MS, BACK_Y, BUTTON, FRICTION, GUARD2_ID, GUARD_ID, LAST_LABEL_MS, SWEEP_EARLY_MS, placeSecondGuard, restoreFromResult, windowEnd, HACK, HOG_Y, HOUSE_REACH, HouseBook, MAX_PULL, MIN_PULL, PAR_RADIUS, PAR_SCORE,
-  POWER, SHEET_L, SHEET_R, STEP_MS, STONES, STONE_R, SWEEP_FRICTION, WINDOW_MS,
+  AIM_MS, BACK_Y, BUTTON, FRICTION, GUARD2_ID, GUARD_ID, placeSecondGuard, restoreFromResult, windowEnd, HACK, HOG_Y, HOUSE_REACH, HouseBook, MAX_PULL, MIN_PULL,
+  POWER, SHEET_L, SHEET_R, STEP_MS, STONES, STONE_R, WINDOW_MS,
   addPull, aimDirection, buildRound, createState, curlOf, houseScore, isMoving, parseResult, predict, pressDown, releaseFinger,
   resultMessage, resultSpec, restBody, step, stepBodies, stoneAt, stoneValue, throwBody, windowStart,
   type Body, type CurlingEvent, type CurlingState, type Point,
@@ -23,13 +23,12 @@ function runFor(s: CurlingState, ms: number): CurlingEvent[] {
 }
 
 // Pull back by `pull` and let go now, then slide until the stone is at rest (the result phase or the end).
-function throwStone(s: CurlingState, pull: Point, sweepFromMs?: number): CurlingEvent[] {
+function throwStone(s: CurlingState, pull: Point): CurlingEvent[] {
   pressDown(s);
   addPull(s, pull.x, pull.y);
   releaseFinger(s, s.t);
   const events: CurlingEvent[] = [];
   for (let i = 0; i < 4000 && s.phase !== 'result' && s.phase !== 'done'; i++) {
-    if (s.phase === 'travel' && sweepFromMs !== undefined && s.t - s.launchedAt >= sweepFromMs) s.sweeping = true;
     events.push(...step(s));
   }
   return events;
@@ -37,16 +36,16 @@ function throwStone(s: CurlingState, pull: Point, sweepFromMs?: number): Curling
 
 // A straight pull of this length.
 const pullOf = (len: number): Point => ({ x: 0, y: len });
-// The pull that, with no curl and no sweep, stops a stone `range` u up the sheet.
+// The pull that, with no curl, stops a stone `range` u up the sheet.
 const pullForRange = (range: number): number => Math.sqrt(2 * FRICTION * range) / POWER;
 
 // A stone thrown straight up with no curl, alone on the sheet, stepped to rest.
-function slide(pull: Point, curl: number, sweepFrom?: number, others: Body[] = []): { b: Body; bodies: Body[]; ms: number } {
+function slide(pull: Point, curl: number, others: Body[] = []): { b: Body; bodies: Body[]; ms: number } {
   const b = throwBody(0, pull, curl)!;
   const bodies = [...others, b];
   let n = 0;
   while (n < 3000 && bodies.some(isMoving)) {
-    stepBodies(bodies, b, sweepFrom !== undefined && n * STEP_MS >= sweepFrom, STEP_MS);
+    stepBodies(bodies, STEP_MS);
     n++;
   }
   return { b, bodies, ms: n * STEP_MS };
@@ -54,16 +53,11 @@ function slide(pull: Point, curl: number, sweepFrom?: number, others: Body[] = [
 
 // ---------------------------------------------------------------- constants and meta
 describe('curling and the rest of the build', () => {
-  it('uses the kit step, the meta par and the meta duration', () => {
+  it('uses the kit step and the meta duration, and has no par', () => {
     expect(STEP_MS).toBeCloseTo(KIT_STEP_MS, 9);
-    expect(PAR_SCORE).toBe(MINIGAMES['curling']!.par);
+    expect('par' in MINIGAMES['curling']!).toBe(false);
     expect(STONES * WINDOW_MS).toBeLessThan(MINIGAMES['curling']!.durationMs);
     expect(formatScore('curling', 212)).toBe('212 pts');
-  });
-
-  it('a par stone is worth 45, so four of them are the par of 180', () => {
-    expect(stoneValue({ x: BUTTON.x, y: BUTTON.y - PAR_RADIUS })).toBe(45);
-    expect(4 * 45).toBe(PAR_SCORE);
   });
 });
 
@@ -104,7 +98,7 @@ describe('curling round', () => {
 
 // ---------------------------------------------------------------- physics
 describe('curling physics', () => {
-  it('a straight pull with no curl and no sweep stops where v^2 / 2f says, in v / f seconds', () => {
+  it('a straight pull with no curl stops where v^2 / 2f says, in v / f seconds', () => {
     for (const len of [60, 80, 93.6, 100]) {
       const { b, ms } = slide(pullOf(len), 0);
       const v = len * POWER;
@@ -141,32 +135,12 @@ describe('curling physics', () => {
     expect(angled.x).toBeLessThan(straight.x);
   });
 
-  it('sweeping goes further and straighter', () => {
-    const len = 70;
-    const plain = slide(pullOf(len), 14).b;
-    const swept = slide(pullOf(len), 14, 0).b;
-    expect(HACK.y - swept.y).toBeGreaterThan((HACK.y - plain.y) * 1.4); // friction 80 against 120: 1.5 times as far
-    // The curl rate is 40%: at the same distance up the sheet the swept stone is far less off line.
-    const at = (sweepFrom: number | undefined): number => {
-      const b = throwBody(0, pullOf(len), 14)!;
-      const bodies = [b];
-      for (let n = 0; n < 3000 && b.y > plain.y; n++) stepBodies(bodies, b, sweepFrom !== undefined, STEP_MS);
-      return b.x - HACK.x;
-    };
-    expect(Math.abs(at(0))).toBeLessThan(Math.abs(at(undefined)) * 0.9);
-    // and sweeping late still adds distance
-    const late = slide(pullOf(len), 14, 1000).b;
-    expect(HACK.y - late.y).toBeGreaterThan(HACK.y - plain.y);
-    expect(HACK.y - late.y).toBeLessThan(HACK.y - swept.y);
-    expect(SWEEP_FRICTION).toBeLessThan(FRICTION);
-  });
-
   it('collides as equal discs: momentum is conserved and a hit stone moves off', () => {
     const a = restBody(0, 180, 300);
     const target = restBody(1, 180, 270);
     a.vy = -200;
     const bodies = [a, target];
-    for (let i = 0; i < 10; i++) stepBodies(bodies, null, false, STEP_MS);
+    for (let i = 0; i < 10; i++) stepBodies(bodies, STEP_MS);
     // 2R apart on the line of motion: they touch at once; the first step moves a into overlap, the next pass resolves it
     expect(target.vy).toBeLessThan(-150);
     expect(Math.abs(a.vy)).toBeLessThan(40);
@@ -175,7 +149,7 @@ describe('curling physics', () => {
     const d = restBody(1, 180, 277);
     c.vy = -200;
     const pair = [c, d];
-    stepBodies(pair, null, false, 0.001); // a tiny step: no friction to speak of
+    stepBodies(pair, 0.001); // a tiny step: no friction to speak of
     expect(c.vy + d.vy).toBeCloseTo(-200, 0);
     expect(d.vy / -200).toBeCloseTo((1 + 0.9) / 2, 1);
   });
@@ -185,7 +159,7 @@ describe('curling physics', () => {
     const target = restBody(1, 195, 280); // offset to the right: the hit stone goes up and right
     a.vy = -200;
     const bodies = [a, target];
-    for (let i = 0; i < 4; i++) stepBodies(bodies, null, false, STEP_MS);
+    for (let i = 0; i < 4; i++) stepBodies(bodies, STEP_MS);
     expect(target.vx).toBeGreaterThan(20);
     expect(target.vy).toBeLessThan(-50);
     expect(a.vx).toBeLessThan(0); // the thrown stone is deflected away
@@ -193,7 +167,7 @@ describe('curling physics', () => {
 
   it('a thrown stone that hits the guard moves it, and the guard slides without curling', () => {
     const guard = restBody(GUARD_ID, 180, 292);
-    const { b, bodies } = slide(pullOf(90), 0, undefined, [guard]);
+    const { b, bodies } = slide(pullOf(90), 0, [guard]);
     expect(guard.y).toBeLessThan(292 - 20);
     expect(b.y).toBeGreaterThan(guard.y);
     expect(bodies.some(isMoving)).toBe(false);
@@ -204,7 +178,7 @@ describe('curling physics', () => {
     const back = throwBody(0, pullOf(MAX_PULL), 0)!;
     const removed = [];
     const bodies = [back];
-    for (let i = 0; i < 200 && bodies.length; i++) removed.push(...stepBodies(bodies, back, false, STEP_MS));
+    for (let i = 0; i < 200 && bodies.length; i++) removed.push(...stepBodies(bodies, STEP_MS));
     expect(removed).toHaveLength(1);
     expect(removed[0]!.y).toBeLessThan(BACK_Y);
     expect(removed[0]!.y).toBeGreaterThan(BACK_Y - 8);
@@ -212,7 +186,7 @@ describe('curling physics', () => {
     const side = throwBody(0, { x: -80, y: 60 }, 0)!; // thrown up and to the right, hard
     const out = [];
     const sb = [side];
-    for (let i = 0; i < 300 && sb.length; i++) out.push(...stepBodies(sb, side, false, STEP_MS));
+    for (let i = 0; i < 300 && sb.length; i++) out.push(...stepBodies(sb, STEP_MS));
     expect(out).toHaveLength(1);
     expect(out[0]!.x + STONE_R).toBeGreaterThanOrEqual(SHEET_R);
     expect(out[0]!.y).toBeGreaterThan(BACK_Y); // it left by the side, not the back
@@ -220,7 +194,7 @@ describe('curling physics', () => {
     // a stone resting 13 u from a side line is not touching it: it stays
     const near = restBody(0, SHEET_L + STONE_R + 1, 200);
     const keep = [near];
-    stepBodies(keep, null, false, STEP_MS);
+    stepBodies(keep, STEP_MS);
     expect(keep).toHaveLength(1);
   });
 
@@ -230,19 +204,18 @@ describe('curling physics', () => {
     a.vy = -250;
     const bodies = [a, guard];
     const removed = [];
-    for (let i = 0; i < 120 && bodies.some(isMoving); i++) removed.push(...stepBodies(bodies, null, false, STEP_MS));
+    for (let i = 0; i < 120 && bodies.some(isMoving); i++) removed.push(...stepBodies(bodies, STEP_MS));
     expect(removed.map((r) => r.id)).toContain(GUARD_ID);
   });
 
   it('predict is exactly what the real throw does, with the stones on the sheet in the way', () => {
     const s = createState(9);
     const pull = { x: 6, y: 92 };
-    const pr = predict(s, pull, 900);
+    const pr = predict(s, pull);
     pressDown(s);
     addPull(s, pull.x, pull.y);
     releaseFinger(s, s.t);
     while (s.phase !== 'result') {
-      if (s.phase === 'travel' && s.t - s.launchedAt >= 900 - STEP_MS / 2 && !s.sweeping) s.sweeping = true;
       step(s);
     }
     const b = s.thrown ?? s.bodies.find((x) => x.id === 0);
@@ -268,7 +241,7 @@ describe('curling hog and out', () => {
     expect(ev.filter((e) => e.kind === 'result')).toEqual([{ kind: 'result', k: 0, outcome: 'hog', value: 0 }]);
     expect(s.total).toBe(0);
     expect(s.bodies.filter((b) => b.id === 0)).toHaveLength(0);
-    expect(s.labels.at(-1)!.text).toBe('HOG');
+    expect(s.labels.at(-1)!.text).toBe('MISS');
 
     const t = createState(2);
     const ok = throwStone(t, pullOf(pullForRange(HACK.y - (HOG_Y - STONE_R) + 12)));
@@ -276,11 +249,11 @@ describe('curling hog and out', () => {
     expect(t.bodies.some((b) => b.id === 0)).toBe(true);
   });
 
-  it('a stone past the back line is OUT: it is gone, the house is worth nothing, and the word says so', () => {
+  it('a stone past the back line is OUT: it is gone, the house is worth nothing, and the pop says MISS', () => {
     const s = createState(2);
     const ev = throwStone(s, pullOf(MAX_PULL));
     expect(ev.find((e) => e.kind === 'result')).toMatchObject({ outcome: 'out', value: 0 });
-    expect(s.labels.some((l) => l.text === 'OUT')).toBe(true);
+    expect(s.labels.at(-1)!.text).toBe('MISS');
     expect(s.bodies.some((b) => b.id === 0)).toBe(false);
   });
 
@@ -297,7 +270,6 @@ describe('curling hog and out', () => {
     // a hard straight throw hits it and sends it past the back line
     throwStone(s, pullOf(pullForRange(HACK.y - 100)));
     expect(s.bodies.some((b) => b.id === 0)).toBe(false);
-    expect(s.labels.some((l) => l.text === 'OUT')).toBe(true);
   });
 });
 
@@ -384,13 +356,12 @@ describe('curling input', () => {
     expect(late.everThrown).toBe(false);
   });
 
-  it('a press while the stone slides sweeps, and lifting stops; no input counts during the result', () => {
+  it('a press while the stone slides does nothing, and no input counts during the result', () => {
     const s = createState(3);
     throwStone(s, pullOf(70));
     expect(s.phase).toBe('result');
     pressDown(s);
     expect(s.pulling).toBe(false);
-    expect(s.sweeping).toBe(false);
     addPull(s, 0, 80);
     expect(s.pull).toEqual({ x: 0, y: 0 });
 
@@ -401,13 +372,9 @@ describe('curling input', () => {
     step(t);
     expect(t.phase).toBe('travel');
     pressDown(t);
-    expect(t.sweeping).toBe(true);
-    releaseFinger(t, t.t);
-    expect(t.sweeping).toBe(false);
-    // while aiming a press is a pull, never a sweep
+    expect(t.pulling).toBe(false);
     const u = createState(3);
     pressDown(u);
-    expect(u.sweeping).toBe(false);
     expect(u.pulling).toBe(true);
   });
 });
@@ -441,7 +408,7 @@ describe('curling schedule', () => {
     expect(opened.map((o) => o.k)).toEqual([1, 2, 3]);
     opened.forEach((o) => expect(Math.abs(o.t - windowStart(o.k))).toBeLessThan(STEP_MS + 1e-6));
     expect(s.total).toBe(0);
-    expect(s.labels.some((l) => l.text === 'TOO SLOW')).toBe(true);
+    expect(s.labels.some((l) => l.text === 'MISS')).toBe(true);
   });
 
   it('a throw takes its window: aim, travel, result, and the next stone starts when its window opens, not before', () => {
@@ -492,7 +459,7 @@ describe('curling schedule', () => {
   });
 
   it('a stone 4 thrown at the very end of its window still comes to rest before the round is over', () => {
-    const worst = (MAX_PULL * POWER) / SWEEP_FRICTION; // seconds, everything swept: it has left the sheet long before
+    const worst = (MAX_PULL * POWER) / FRICTION; // seconds: a full pull has left the sheet long before
     expect(windowStart(3) + AIM_MS + worst * 1000).toBeLessThan(MINIGAMES['curling']!.durationMs + 1000);
   });
 
@@ -502,7 +469,7 @@ describe('curling schedule', () => {
       runFor(s, 700);
       throwStone(s, { x: 12, y: 80 });
       runFor(s, windowStart(1) + 50 - s.t);
-      throwStone(s, { x: -20, y: 90 }, 600);
+      throwStone(s, { x: -20, y: 90 });
       return [s.total, ...s.bodies.flatMap((b) => [b.x, b.y])];
     };
     expect(play()).toEqual(play());
@@ -583,13 +550,12 @@ describe('curling aiming', () => {
 });
 
 // ---------------------------------------------------------------- the skill test
-// Three scripted players on the real rules over 40 seeds. They press, pull, lift and sweep through the same
+// Three scripted players on the real rules over 40 seeds. They press, pull and lift through the same
 // functions the phone's input calls, on the same fixed steps.
 type Skill = 'strong' | 'weak' | 'idle';
 
 interface Plan {
   pull: Point;
-  sweepFrom?: number;
 }
 
 const aimPull = (len: number, deg: number): Point => {
@@ -597,48 +563,42 @@ const aimPull = (len: number, deg: number): Point => {
   return { x: -Math.sin(a) * len, y: Math.cos(a) * len };
 };
 
-// The strong player looks for the pull (power, angle, and when to start sweeping) that leaves the house worth
-// most, using predict (the stones in play, both guards and the curl all counted), then throws it with human error.
+// The strong player looks for the pull (power and angle) that leaves the house worth most, using predict (the
+// stones in play, both guards and the curl all counted), then throws it with human error.
 // A good player does not pick a shot that only works if their hand is perfect: the best few candidates are
 // re-scored over the error they will throw with (about 1.4 degrees of aim, 4% of power) and the steadiest wins.
 const AIM_ERR_DEG = (8 / (HACK.y - BUTTON.y)) * (180 / Math.PI);
 const POWER_ERR = 0.04;
 
 function planStrong(s: CurlingState): Plan {
-  const score = (len: number, deg: number, sweepFrom?: number): number => {
-    const p = predict(s, aimPull(len, deg), sweepFrom);
+  const score = (len: number, deg: number): number => {
+    const p = predict(s, aimPull(len, deg));
     const d = Math.hypot(p.x - BUTTON.x, p.y - BUTTON.y);
     return p.total - 0.001 * d - (p.outcome === 'rest' ? 0 : 0.5);
   };
-  const steady = (len: number, deg: number, sweepFrom?: number): number => {
+  const steady = (len: number, deg: number): number => {
     const samples: Array<[number, number]> = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
-    return samples.reduce((n, [da, dp]) => n + score(len * (1 + dp * POWER_ERR), deg + da * AIM_ERR_DEG, sweepFrom), 0) / samples.length;
+    return samples.reduce((n, [da, dp]) => n + score(len * (1 + dp * POWER_ERR), deg + da * AIM_ERR_DEG), 0) / samples.length;
   };
-  const cands: Array<{ len: number; deg: number; sw?: number; v: number }> = [];
+  const cands: Array<{ len: number; deg: number; v: number }> = [];
   for (let len = 40; len <= 128; len += 4) {
-    for (let deg = -27; deg <= 27; deg += 3) {
-      cands.push({ len, deg, v: score(len, deg) });
-      for (const sw of [500, 1100, 1700]) cands.push({ len, deg, sw, v: score(len, deg, sw) });
-    }
+    for (let deg = -27; deg <= 27; deg += 3) cands.push({ len, deg, v: score(len, deg) });
   }
   cands.sort((a, b) => b.v - a.v);
-  let best: { len: number; deg: number; sw?: number; v: number } | null = null;
+  let best: { len: number; deg: number; v: number } | null = null;
   for (const c of cands.slice(0, 10)) {
-    const v = steady(c.len, c.deg, c.sw);
+    const v = steady(c.len, c.deg);
     if (!best || v > best.v) best = { ...c, v };
   }
   const c0 = best!;
   for (let len = c0.len - 4; len <= c0.len + 4; len += 2) {
     for (let deg = c0.deg - 3; deg <= c0.deg + 3; deg += 1.5) {
-      for (const ds of c0.sw === undefined ? [undefined] : [-300, 0, 300]) {
-        const sw = ds === undefined ? undefined : Math.max(0, c0.sw! + ds);
-        const v = steady(len, deg, sw);
-        if (v > best!.v) best = { len, deg, ...(sw === undefined ? {} : { sw }), v };
-      }
+      const v = steady(len, deg);
+      if (v > best!.v) best = { len, deg, v };
     }
   }
   const b = best!;
-  return { pull: aimPull(b.len, b.deg), ...(b.sw === undefined ? {} : { sweepFrom: b.sw }) };
+  return { pull: aimPull(b.len, b.deg) };
 }
 
 function playSeed(seed: number, skill: Skill, hooks: { onStep?: (s: CurlingState) => void; onResult?: (s: CurlingState, before: number) => void } = {}): { total: number; per: number[]; gain: number[]; s: CurlingState } {
@@ -659,9 +619,9 @@ function playSeed(seed: number, skill: Skill, hooks: { onStep?: (s: CurlingState
           const lenErr = 1 + (rng.next() * 2 - 1) * 0.04;
           const len = Math.hypot(p.pull.x, p.pull.y) * lenErr;
           const deg = (Math.atan2(-p.pull.x, p.pull.y) * 180) / Math.PI + (err * 180) / Math.PI;
-          plan = { pull: aimPull(len, deg), ...(p.sweepFrom === undefined ? {} : { sweepFrom: p.sweepFrom }) };
+          plan = { pull: aimPull(len, deg) };
         } else {
-          // straight at the button, power within ±20% of right, never sweeps
+          // straight at the button, power within ±20% of right
           const right = Math.sqrt(2 * FRICTION * (HACK.y - BUTTON.y)) / POWER;
           plan = { pull: pullOf(right * (1 + (rng.next() * 2 - 1) * 0.2)) };
         }
@@ -674,7 +634,6 @@ function playSeed(seed: number, skill: Skill, hooks: { onStep?: (s: CurlingState
         acted = true;
       }
     }
-    if (s.phase === 'travel' && plan?.sweepFrom !== undefined && !s.sweeping && s.t - s.launchedAt >= plan.sweepFrom) pressDown(s);
     for (const e of step(s)) {
       if (e.kind === 'result') {
         gain[e.k] = s.total - before;
@@ -699,7 +658,7 @@ describe('curling skill', () => {
   const weak = SEEDS.map((seed) => playSeed(seed, 'weak'));
   const idle = SEEDS.map((seed) => playSeed(seed, 'idle'));
 
-  it('prints the three medians and the par they suggest', () => {
+  it('prints the three medians', () => {
     const ms = median(strong.map((r) => r.total));
     const mw = median(weak.map((r) => r.total));
     const mi = median(idle.map((r) => r.total));
@@ -711,7 +670,7 @@ describe('curling skill', () => {
         `(mean ${mean(weak.map((r) => r.total)).toFixed(0)}), idle median ${mi}; stone 4 is ${(last * 100).toFixed(0)}% of the strong total ` +
         `(strong per stone ${[0, 1, 2, 3].map((k) => mean(strong.map((r) => r.per[k]!)).toFixed(0)).join(', ')}; ` +
         `what each added to the house ${[0, 1, 2, 3].map((k) => mean(strong.map((r) => r.gain[k]!)).toFixed(0)).join(', ')}); ` +
-        `strong beats weak in ${SEEDS.filter((_, i) => strong[i]!.total > weak[i]!.total).length}/${SEEDS.length} seeds, weak beats idle in ${SEEDS.filter((_, i) => weak[i]!.total > idle[i]!.total).length}/${SEEDS.length}; the weak median suggests a par of about ${mw}, meta's par is ${PAR_SCORE} (the strong median is ${((ms / 400) * 100).toFixed(0)}% of 400)`,
+        `strong beats weak in ${SEEDS.filter((_, i) => strong[i]!.total > weak[i]!.total).length}/${SEEDS.length} seeds, weak beats idle in ${SEEDS.filter((_, i) => weak[i]!.total > idle[i]!.total).length}/${SEEDS.length}; (the strong median is ${((ms / 400) * 100).toFixed(0)}% of 400)`,
     );
     expect(mi).toBe(0);
   });
@@ -770,20 +729,17 @@ describe('curling second guard', () => {
     }
   });
 
-  it('joins when stone 3 opens (not before), once, and is announced then', () => {
+  it('joins when stone 3 opens (not before), once', () => {
     const s = createState(5);
     runFor(s, windowEnd(0) + 100); // stone 1 timed out, stone 2 is aiming
     expect(s.bodies.some((b) => b.id === GUARD2_ID)).toBe(false);
-    expect(s.guard2At).toBeNull();
     runFor(s, windowEnd(1) - s.t + 100); // stone 3's window is open
     expect(s.k).toBe(2);
     const g = s.bodies.filter((b) => b.id === GUARD2_ID);
     expect(g).toHaveLength(1);
-    expect(s.guard2At).toBe(windowStart(2));
     expect(g[0]).toMatchObject({ x: s.round.guard2.x, y: s.round.guard2.y }); // nothing in the way
     runFor(s, 12000);
     expect(s.bodies.filter((b) => b.id === GUARD2_ID)).toHaveLength(1);
-    expect(s.guard2At).toBe(windowStart(2));
   });
 
   it('moves out from the centre line in 4 u steps to the first free spot when a stone is in the way', () => {
@@ -823,15 +779,11 @@ describe('curling second guard', () => {
   });
 });
 
-describe('curling words on the sheet', () => {
+describe('curling pop on the sheet', () => {
   const px = (u: number): number => Math.round(u * 0.5);
   const everyBody = (s: CurlingState): Body[] => s.bodies.filter((b) => !isMoving(b));
-  const othersOf = (s: CurlingState): number | null => {
-    const l = s.labels.find((x) => x.text.startsWith('OTHERS') && x.at === s.t);
-    return l ? Number(l.text.slice(7).replace('+', '')) : null;
-  };
 
-  it('no label ever covers a stone or a guard at rest, over seeds 1 to 5 and two kinds of play', () => {
+  it('no pop ever covers a stone or a guard at rest, over seeds 1 to 5 and two kinds of play', () => {
     for (const skill of ['strong', 'weak'] as const) {
       for (let seed = 1; seed <= 5; seed++) {
         let checked = 0;
@@ -854,7 +806,7 @@ describe('curling words on the sheet', () => {
     }
   });
 
-  it('every label sits in the band between the hog line and the hack, below the guards and the house', () => {
+  it('the pop sits in the band between the hog line and the hack, below the guards and the house', () => {
     for (let seed = 1; seed <= 5; seed++) {
       playSeed(seed, seed % 2 ? 'strong' : 'weak', {
         onStep(s) {
@@ -864,119 +816,24 @@ describe('curling words on the sheet', () => {
     }
   });
 
-  it('a label starts at the very step of its outcome; stone value plus OTHERS is the HUD change', () => {
+  it('one pop per stone, at the very step of its outcome: +points on a stone that rests, MISS otherwise', () => {
     for (let seed = 1; seed <= 8; seed++) {
       playSeed(seed, seed % 2 ? 'strong' : 'weak', {
-        onResult(s, before) {
-          const now = s.labels.filter((l) => l.at === s.t);
-          expect(now.length, `seed ${seed} stone ${s.k + 1}: an outcome with no word`).toBeGreaterThan(0);
-          const delta = s.total - before;
-          const value = s.points[s.k] ?? 0;
-          expect(value + (othersOf(s) ?? 0), `seed ${seed} stone ${s.k + 1}`).toBe(delta);
-          if (delta !== 0) expect(now.some((l) => /^(\+\d|OTHERS)/.test(l.text)), `seed ${seed}: the total moved by ${delta} unsaid`).toBe(true);
+        onResult(s) {
+          expect(s.labels, `seed ${seed} stone ${s.k + 1}`).toHaveLength(1);
+          const l = s.labels[0]!;
+          expect(l.at).toBe(s.t);
+          const rested = s.outcomes[s.k] === 'rest';
+          expect(l.text).toBe(rested ? `+${s.points[s.k]}` : 'MISS');
         },
       });
     }
   });
 
-  it('a stone that names a body rings it; the ring is that stone', () => {
-    const s = createState(2);
-    s.k = 0;
-    s.phase = 'aim';
-    throwStone(s, pullOf(pullForRange(HACK.y - 176)));
-    const l = s.labels.find((x) => /^\+\d/.test(x.text));
-    if (l) {
-      expect(l.ring).not.toBeNull();
-      expect(s.bodies.some((b) => Math.abs(b.x - l.ring!.x) <= 1 && Math.abs(b.y - l.ring!.y) <= 1)).toBe(true);
-    }
-  });
-
-  it('knocking out your own stone says OUT and OTHERS -n; value plus OTHERS is the change', () => {
-    const s = createState(2);
-    s.bodies.push(restBody(0, 180, 130)); // stone 1, in the house, worth something
-    const worth = houseScore([{ x: 180, y: 130 }]);
-    s.total = worth;
-    s.k = 1;
-    s.round.curl[1] = 0;
-    s.phase = 'aim';
-    s.steps = Math.round((windowStart(1) / 1000) * 60);
-    s.t = windowStart(1);
-    throwStone(s, pullOf(pullForRange(HACK.y - 100)));
-    const words = s.labels.map((l) => l.text);
-    expect(words).toContain('OUT');
-    const delta = s.total - worth;
-    const others = othersOf(s)!;
-    expect(others).toBeLessThan(0);
-    expect(words).toContain(`OTHERS -${-others}`);
-    expect(s.labels.find((l) => l.text.startsWith('OTHERS'))!.tone).toBe('bad');
-    expect((s.points[1] ?? 0) + others).toBe(delta);
-  });
-
-  it('promoting an earlier stone says OTHERS +n; value plus OTHERS is the change', () => {
-    let found = 0;
-    for (let y0 = 120; y0 <= 250 && !found; y0 += 10) {
-      for (let range = 140; range <= 330 && !found; range += 6) {
-        for (const dx of [-14, -6, 0, 6, 14]) {
-          const s = createState(2);
-          s.bodies.push(restBody(0, 180 + dx * 3, y0 + 30));
-          s.total = houseScore([{ x: 180 + dx * 3, y: y0 + 30 }]);
-          const before = s.total;
-          s.k = 1;
-          s.round.curl[1] = 0;
-          s.phase = 'aim';
-          s.steps = Math.round((windowStart(1) / 1000) * 60);
-          s.t = windowStart(1);
-          throwStone(s, pullOf(pullForRange(HACK.y - range)));
-          const others = othersOf(s);
-          if (others !== null && others > 0 && !s.labels.some((l) => l.text === 'OUT')) {
-            expect(s.labels.find((l) => l.text.startsWith('OTHERS'))!.tone).toBe('good');
-            expect((s.points[1] ?? 0) + others).toBe(s.total - before);
-            found++;
-            break;
-          }
-        }
-      }
-    }
-    expect(found, 'a promotion was found by search').toBe(1);
-  });
-
-  it('the end card sits in the band, clear of the guards and the house, only after stone 4\'s words have ended', () => {
-    const card = endCardBox(274);
-    expect(card.y).toBeGreaterThanOrEqual(BAND_TOP);
-    expect(card.y).toBeGreaterThan(Math.round(BUTTON.y * 0.5) + 36);
-    expect(card.y + card.h).toBeLessThanOrEqual(Math.round(HACK.y * 0.5));
+  it('the pop is gone after a second', () => {
     const r = playSeed(3, 'strong');
-    const last = r.s.labels.filter((l) => l.last);
-    expect(last.length).toBeGreaterThan(0);
-    expect(labelBoxes(r.s, r.s.resultAt + LAST_LABEL_MS - 1).length).toBeGreaterThan(0);
-    expect(labelBoxes(r.s, r.s.resultAt + LAST_LABEL_MS).filter((b) => b.label.last)).toHaveLength(0);
-  });
-
-  it('aimPressed is set at the first press of a stone and cleared when the next window opens', () => {
-    const s = createState(2);
-    s.phase = 'aim';
-    expect(s.aimPressed).toBe(false);
-    throwStone(s, pullOf(pullForRange(HACK.y - 150)));
-    expect(s.aimPressed).toBe(true);
-    for (let i = 0; i < 4000 && s.phase !== 'aim'; i++) step(s);
-    if (s.phase === 'aim') expect(s.aimPressed).toBe(false);
-  });
-});
-
-describe('curling sweep prompt state', () => {
-  it('remembers a first sweep, and whether this stone was swept within a second of the throw', () => {
-    const s = createState(2);
-    expect(s.sweptEver).toBe(false);
-    throwStone(s, pullOf(pullForRange(HACK.y - BUTTON.y))); // no sweep
-    expect(s.sweptEver).toBe(false);
-    expect(s.sweptEarly).toBe(false);
-    runFor(s, windowEnd(0) - s.t + 50);
-    throwStone(s, pullOf(pullForRange(HACK.y - BUTTON.y)), SWEEP_EARLY_MS + 400); // swept late
-    expect(s.sweptEver).toBe(true);
-    expect(s.sweptEarly).toBe(false);
-    runFor(s, windowEnd(1) - s.t + 50);
-    throwStone(s, pullOf(pullForRange(HACK.y - BUTTON.y)), 300); // swept at once
-    expect(s.sweptEarly).toBe(true);
+    expect(labelBoxes(r.s, r.s.resultAt + 999).length).toBe(1);
+    expect(labelBoxes(r.s, r.s.resultAt + 1000)).toHaveLength(0);
   });
 });
 

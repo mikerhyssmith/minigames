@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { GHOST_DELAY_MS, ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  HouseBook, STONES, addPull, createState, isMoving, parseResult, predict, pressDown, releaseFinger, restoreFromResult,
+  STONES, addPull, createState, isMoving, parseResult, predict, pressDown, releaseFinger, restoreFromResult,
   resultMessage, resultSpec, step, windowStart,
 } from './logic';
 
@@ -17,7 +17,6 @@ declare global {
 }
 
 const HINT_RETURN_MS = 3000; // the hint comes back after this long with nothing done while aiming
-const MOVERS_SHOWN = 6;      // at most this many rival stones drawn as dithered stones; the rest are markers
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
   let debug: object | null = null;
@@ -27,7 +26,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     (kit) => {
       const s = createState(ctx.seed);
       const book = new ResultBook(ctx.players, resultSpec);
-      const houses = new HouseBook();
       const rivalPlayers = ctx.players.filter((p) => p.id !== ctx.me.id);
       // A rival's stone is "moving" from their first position message until their result for it arrives.
       const movingSince = new Map<string, number>();
@@ -52,7 +50,6 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
             if (mine && mine.stone > s.k + (s.phase === 'aim' ? 0 : 1)) restoreFromResult(s, mine);
           }
           book.push(m);
-          houses.push(m);
           if (m.from !== ctx.me.id) {
             movingSince.delete(m.from);
             // Keep their stone on screen until the delayed ghost has arrived where it stopped.
@@ -67,23 +64,12 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           score: r.result?.score ?? null, text: r.result?.text ?? '',
         }));
 
-      // What the phone shows of every rival, once per frame: the six who started moving most recently as dithered
-      // stones, the other movers as markers; the best stone of each in the house. Every rival is always listed
-      // (the rail on the right-hand boards), a mover or not, so `kind` says what is drawn in the sheet itself.
+      // What the phone shows of every rival: their stone as a dithered ghost while it slides up the sheet.
       const rivalViews = (): RivalView[] => {
         const poses = new Map(kit.ghosts.poses().map((p) => [p.player.id, p]));
-        const movers = rivalPlayers
-          .filter((p) => movingSince.has(p.id) && poses.has(p.id))
-          .sort((a, b) => movingSince.get(b.id)! - movingSince.get(a.id)!);
-        const stones = new Set(movers.slice(0, MOVERS_SHOWN).map((p) => p.id));
         return rivalPlayers.map((player) => {
           const pose = movingSince.has(player.id) ? poses.get(player.id) : undefined;
-          return {
-            player,
-            moving: pose ? { x: pose.x, y: pose.y } : null,
-            asStone: stones.has(player.id),
-            best: houses.best(player.id),
-          };
+          return { player, moving: pose ? { x: pose.x, y: pose.y } : null };
         });
       };
 
@@ -92,7 +78,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
         state: s,
         t: () => kit.t,
         rivals: () => rivalViews().map((r) => ({ id: r.player.id, kind: r.moving ? ('ghost' as const) : ('mark' as const) })),
-        predict: (pull: { x: number; y: number }, sweepFrom?: number) => predict(s, pull, sweepFrom),
+        predict: (pull: { x: number; y: number }) => predict(s, pull),
         STEP_MS,
       };
       window.__curling = debug;

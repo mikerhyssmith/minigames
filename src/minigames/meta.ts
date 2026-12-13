@@ -190,15 +190,14 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
   curling: {
     id: 'curling',
     title: 'Curling',
-    instruction: 'Pull back, let go. Every stone in the house scores; closer scores more.',
+    instruction: 'Pull back and let go. Land on the button.',
     icon: '🥌',
     durationMs: 45000,
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Hold to sweep: goes further.',
+    howTo: 'Closer to the button wins.',
     gesture: 'pull-release',
-    par: 180,
     scoreRange: [0, 400], // four stones, 0 to 100 each
   },
   skiing: {
