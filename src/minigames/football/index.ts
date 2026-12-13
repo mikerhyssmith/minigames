@@ -28,7 +28,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       // The swipe being made: where the finger has been and when, for its direction and its speed at the end.
       let swipe: Sample[] | null = null;
       const sample = (at: { x: number; y: number }): void => {
-        swipe?.push({ x: at.x, y: at.y, ms: performance.now() });
+        swipe?.push({ x: at.x, y: at.y, ms: kit.t });
         if (swipe && swipe.length > 40) swipe.shift();
       };
 
@@ -42,7 +42,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
           if (!swipe) return;
           sample(at);
           const first = swipe[0]!;
-          const shot = kick(s, t, at.x - first.x, at.y - first.y, swipeSpeed(swipe));
+          const shot = kick(s, t, first.x, first.y, at.x, at.y, swipeSpeed(swipe));
           swipe = null;
           if (!shot) return;
           kit.send(shotMessage(shot));

@@ -1,21 +1,25 @@
-// Penalty Kick drawing: the phone (the goal seen from behind the ball, your keeper-beating swipe, rivals' shots as
-// dithered ghost balls) and the stage world (the goal face-on, every player's balls, a row of eight pips each).
+// Penalty Kick drawing: the phone (the goal seen from behind the ball, a stand of fans behind it, rivals' shots as dithered
+// ghost balls) and the stage world (the goal face-on, every player's balls, a row of eight pips each).
 // Everything is whole art pixels from the pixel kit and a function of game time and the shots; nothing here is judged.
 
 import type { MinigamePlayer } from '../types';
-import { PAL, PX_W, circle, dither, drawCharacter, drawProp, panel, rect, shadow, teamRamp, text, textWidth } from '../pixel';
+import { PAL, PX_W, circle, dither, drawCharacter, drawProp, line, panel, rect, shadow, teamRamp, text, textWidth } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import type { CharacterId } from '../../shared/characters';
-import { GOAL, SHOTS, SPOT, WINDUP_MS, ballAt, keeperLook, powerOf, type KeeperLook, type Outcome, type Shot } from './logic';
+import {
+  GOAL, HORIZON, SHOTS, SPOT, S_GOAL, WINDUP_MS, along, ballAt, keeperLook, powerOf, sAt, type KeeperLook, type Outcome, type Shot,
+} from './logic';
 
 type C = CanvasRenderingContext2D;
 
 const px = (u: number): number => Math.round(u / 2);
-export const GX0 = px(GOAL.l);     // 54
-export const GX1 = px(GOAL.r);     // 126
-export const GTOP = px(GOAL.top);  // 118
-export const LINE_Y = px(GOAL.line); // 154
+export const GX0 = px(GOAL.l);     // 27
+export const GX1 = px(GOAL.r);     // 153
+export const GTOP = px(GOAL.top);  // 83
+export const LINE_Y = px(GOAL.line); // 125
 const SPOT_PX = { x: px(SPOT.x), y: px(SPOT.y) };
+const STAND_BOTTOM = 88;           // px: the stand ends and the advertising boards begin
+const BOARDS_BOTTOM = 104;         // px: the grass behind the goal begins
 const KEEPER_COLOUR = PAL.orange;
 const WORD_MS = 900;
 const RIPPLE_MS = 420;
@@ -44,25 +48,201 @@ export interface PhoneView {
   rivals: RivalShots[];
 }
 
-const NET = PAL.indigo;
+const NET = PAL.navy;
+const MESH = PAL.slate;
 
-function drawScene(c: C): void {
+// ---------------------------------------------------------------- the crowd
+const SHIRTS = [PAL.bad, PAL.bad, PAL.bad, PAL.snow, PAL.snow, PAL.snow, PAL.blue, PAL.yellow];
+const SKINS = [PAL.skin1d, PAL.skin2d, PAL.skin3, PAL.skin4, PAL.hairBlack, PAL.hairBrown, PAL.hairBlack, PAL.skin2];
+const RAMPS = SHIRTS.map((c) => teamRamp(c));
+
+function hash(i: number, j: number): number {
+  let h = Math.imul(i + 1, 374761393) ^ Math.imul(j + 7, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+export type Mood = { kind: 'idle' | 'cheer' | 'groan'; since: number };
+const CHEER_MS = 2400;
+const GROAN_MS = 1600;
+
+// What the crowd is doing: it reacts to the latest ball that has crossed the line.
+export function moodOf(shots: Shot[], now: number): Mood {
+  let last: Shot | null = null;
+  for (const s of shots) if (s.crossAt <= now && (!last || s.crossAt > last.crossAt)) last = s;
+  if (!last) return { kind: 'idle', since: 0 };
+  const since = now - last.crossAt;
+  if (last.outcome === 'goal' && since < CHEER_MS) return { kind: 'cheer', since };
+  if (last.outcome !== 'goal' && since < GROAN_MS) return { kind: 'groan', since };
+  return { kind: 'idle', since: 0 };
+}
+
+const COL_W = 4;
+const ROW_H = 6;
+const CROWD_Y0 = 8;
+
+// The fans: a grid of little figures filling the box. Idle they ripple; on a goal they leap with their arms up and the
+// cameras flash; on a save or a miss they sink and put their heads in their hands.
+export function drawCrowd(c: C, x0: number, y0: number, w: number, h: number, mood: Mood, t: number): void {
+  const cols = Math.floor(w / COL_W);
+  const rows = Math.floor(h / ROW_H);
+  for (let r = 0; r < rows; r++) {
+    for (let i = 0; i < cols; i++) {
+      const q = hash(i, r);
+      const ramp = RAMPS[Math.floor(hash(r, i + 50) * RAMPS.length)]!;
+      const skin = SKINS[Math.floor(q * SKINS.length)]!;
+      const x = x0 + i * COL_W + (r % 2) * 2 - 1;
+      let y = y0 + r * ROW_H;
+      let shirt = ramp.dark;
+      let sink = 0;
+      let arms = 0;
+      let hands = false;
+      let dx = 0;
+      if (mood.kind === 'idle') {
+        if (Math.sin(i * 0.45 - t / 260 + r * 0.3) > 0.9) y -= 1;
+      } else if (mood.kind === 'cheer') {
+        const fade = mood.since < 1500 ? 1 : 1 - (mood.since - 1500) / (CHEER_MS - 1500);
+        if (q < 0.25 + 0.75 * fade) {
+          y -= Math.round(Math.abs(Math.sin(mood.since / 150 + q * 9)) * 3);
+          shirt = ramp.light;
+          arms = Math.sin(mood.since / 110 + q * 20) > 0 ? 3 : 2;
+        } else if (Math.sin(i * 0.45 - t / 260 + r * 0.3) > 0.9) y -= 1;
+      } else {
+        const fade = mood.since < 1100 ? 1 : 1 - (mood.since - 1100) / (GROAN_MS - 1100);
+        if (q < 0.2 + 0.8 * fade) {
+          sink = 2;
+          hands = q > 0.3;
+          dx = q > 0.7 ? (Math.floor(mood.since / 160) % 2 ? 1 : -1) : 0;
+        }
+      }
+      y += sink;
+      const bx = x + dx;
+      rect(c, bx, y + 2, 3, 3 - sink, shirt);
+      rect(c, bx, y, 3, 2, skin);
+      if (arms) {
+        rect(c, bx - 1, y + 2 - arms, 1, arms, skin);
+        rect(c, bx + 3, y + 2 - arms, 1, arms, skin);
+      }
+      if (hands) {
+        rect(c, bx - 1, y, 5, 2, PAL.skin1);
+        rect(c, bx, y + 2, 3, 1, ramp.light);
+      }
+    }
+  }
+  // cameras flashing in the stands on a goal
+  if (mood.kind === 'cheer' && mood.since < 1800) {
+    const frame = Math.floor(mood.since / 70);
+    const n = mood.since < 1000 ? 16 : 7;
+    for (let k = 0; k < n; k++) {
+      const fx = x0 + Math.floor(hash(k, frame) * (w - 4)) + 1;
+      const fy = y0 + Math.floor(hash(frame, k + 90) * (h - 4)) + 1;
+      rect(c, fx, fy, 1, 1, PAL.white);
+      if (hash(k + 5, frame + 2) > 0.5) {
+        rect(c, fx - 1, fy, 3, 1, PAL.white);
+        rect(c, fx, fy - 1, 1, 3, PAL.white);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the still scenery, drawn once into two layers
+const layers = new Map<string, HTMLCanvasElement>();
+function layer(key: string, draw: (c: C) => void): HTMLCanvasElement | null {
+  let l = layers.get(key) ?? null;
+  if (!l) {
+    if (typeof document === 'undefined') return null;
+    l = document.createElement('canvas');
+    l.width = PX_W;
+    l.height = 320;
+    const lc = l.getContext('2d');
+    if (!lc) return null;
+    draw(lc);
+    layers.set(key, l);
+  }
+  return l;
+}
+function through(c: C, key: string, draw: (c: C) => void): void {
+  const l = layer(key, draw);
+  if (l) c.drawImage(l, 0, 0);
+  else draw(c);
+}
+
+// The back of the stand: dark concrete steps, and floodlight masts at its two ends.
+function drawStandBase(c: C): void {
   rect(c, 0, 0, PX_W, 320, PAL.night);
-  rect(c, 0, 28, PX_W, 32, PAL.indigo);
-  dither(c, 0, 52, PX_W, 8, PAL.indigo, PAL.navy);
-  rect(c, 0, 60, PX_W, 1, PAL.slate);
-  for (let y = 61, i = 0; y < 320; y += 14, i++) rect(c, 0, y, PX_W, Math.min(14, 320 - y), i % 2 ? PAL.grassD : PAL.grass);
-  rect(c, GX0, GTOP, GX1 - GX0, LINE_Y - GTOP, NET);
-  for (let x = GX0 + 3; x < GX1; x += 4) rect(c, x, GTOP, 1, LINE_Y - GTOP, PAL.navy);
-  for (let y = GTOP + 3; y < LINE_Y; y += 4) rect(c, GX0, y, GX1 - GX0, 1, PAL.navy);
-  rect(c, GX0 - 2, LINE_Y, GX1 - GX0 + 4, 1, PAL.snow);
+  for (let y = 0, i = 0; y < STAND_BOTTOM; y += ROW_H, i++) {
+    rect(c, 0, y + ROW_H - 1, PX_W, 1, i % 2 ? PAL.indigo : PAL.navy);
+    rect(c, 0, y, PX_W, ROW_H - 1, i % 2 ? PAL.navy : PAL.night);
+  }
+}
+
+// Boards, the pitch in perspective and the back of the net.
+function drawPitch(c: C): void {
+  // advertising boards: coloured panels, a stripe or a block of "logo" each
+  const cols = [PAL.bad, PAL.blue, PAL.yellow, PAL.teal, PAL.pink, PAL.orange];
+  rect(c, 0, STAND_BOTTOM, PX_W, 1, PAL.ink);
+  for (let x = 0, i = 0; x < PX_W; x += 30, i++) {
+    const col = cols[i % cols.length]!;
+    rect(c, x, STAND_BOTTOM + 1, 29, BOARDS_BOTTOM - STAND_BOTTOM - 3, col);
+    rect(c, x + 3, STAND_BOTTOM + 5, 23, 2, PAL.white);
+    rect(c, x + 3, STAND_BOTTOM + 8, 12 + (i % 3) * 3, 2, PAL.ink);
+    rect(c, x + 29, STAND_BOTTOM + 1, 1, BOARDS_BOTTOM - STAND_BOTTOM - 3, PAL.ink);
+  }
+  rect(c, 0, BOARDS_BOTTOM - 2, PX_W, 2, PAL.ink);
+  // the grass in lanes that run to the vanishing point
+  const LANE_M = 3.66;
+  rect(c, 0, BOARDS_BOTTOM, PX_W, 320 - BOARDS_BOTTOM, PAL.grass);
+  for (let y = BOARDS_BOTTOM; y < 320; y++) {
+    const s = 2280 / (2 * y + 1 - HORIZON);
+    const pxPerM = ((GX1 - GX0) / 7.32) * (S_GOAL / s);
+    const light = PX_W / 2;
+    for (let j = -12; j <= 12; j++) {
+      if (((j % 2) + 2) % 2 === 0) continue;
+      const a = Math.round(light + (j * LANE_M - LANE_M / 2) * pxPerM);
+      const b = Math.round(light + (j * LANE_M + LANE_M / 2) * pxPerM);
+      const l = Math.max(0, a);
+      const r = Math.min(PX_W, b);
+      if (r > l) rect(c, l, y, r - l, 1, PAL.grassD);
+    }
+  }
+  // the lines: the goal line and the six-yard line, and the spot
+  const sixY = Math.round((HORIZON + 2280 / (S_GOAL - 5.5)) / 2);
+  rect(c, 0, LINE_Y, PX_W, 1, PAL.snow);
+  rect(c, 0, sixY, PX_W, 1, PAL.snow);
+  rect(c, SPOT_PX.x - 3, SPOT_PX.y + 8, 7, 2, PAL.snow);
+  // the back of the net: a darker panel inside the frame with the side and roof nets running to it
+  const bx0 = px(180 - 126 * (S_GOAL / (S_GOAL + 2)));
+  const bx1 = px(180 + 126 * (S_GOAL / (S_GOAL + 2)));
+  const by1 = Math.round((HORIZON + 2280 / (S_GOAL + 2)) / 2);
+  const by0 = by1 - Math.round((LINE_Y - GTOP) * (S_GOAL / (S_GOAL + 2)));
+  rect(c, GX0, GTOP, GX1 - GX0, LINE_Y - GTOP, PAL.ink);
+  rect(c, bx0, by0, bx1 - bx0, by1 - by0, NET);
+  for (let x = bx0 + 2; x < bx1; x += 4) rect(c, x, by0, 1, by1 - by0, MESH);
+  for (let y = by0 + 2; y < by1; y += 4) rect(c, bx0, y, bx1 - bx0, 1, MESH);
+  line(c, GX0, GTOP, bx0, by0, MESH);
+  line(c, GX1 - 1, GTOP, bx1 - 1, by0, MESH);
+  line(c, GX0, LINE_Y, bx0, by1, MESH);
+  line(c, GX1 - 1, LINE_Y, bx1 - 1, by1, MESH);
+  line(c, GX0 + 1, GTOP, bx0 + 1, by0, MESH);
+  line(c, GX1 - 2, GTOP, bx1 - 2, by0, MESH);
+}
+
+function drawFloodlights(c: C): void {
+  for (const x of [5, PX_W - 7]) {
+    rect(c, x, 22, 2, 70, PAL.steel);
+    rect(c, x - 4, 16, 10, 6, PAL.charcoal);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) rect(c, x - 3 + i * 3, 17 + j * 3, 2, 2, PAL.yellow);
+    dither(c, x - 7, 12, 16, 3, PAL.night, PAL.indigo);
+  }
+}
+
+function drawFrame(c: C): void {
   rect(c, GX0 - 3, GTOP - 3, GX1 - GX0 + 6, 4, PAL.ink);
   rect(c, GX0 - 3, GTOP - 3, 4, LINE_Y - GTOP + 4, PAL.ink);
   rect(c, GX1 - 1, GTOP - 3, 4, LINE_Y - GTOP + 4, PAL.ink);
   rect(c, GX0 - 2, GTOP - 2, GX1 - GX0 + 4, 2, PAL.snow);
   rect(c, GX0 - 2, GTOP - 2, 2, LINE_Y - GTOP + 3, PAL.snow);
   rect(c, GX1, GTOP - 2, 2, LINE_Y - GTOP + 3, PAL.snow);
-  rect(c, SPOT_PX.x - 1, SPOT_PX.y + 6, 3, 1, PAL.snow);
 }
 
 function drawKeeper(c: C, look: KeeperLook, x: number, line: number, view: 'front'): void {
@@ -70,10 +250,35 @@ function drawKeeper(c: C, look: KeeperLook, x: number, line: number, view: 'fron
   drawCharacter(c, x, line, { character: 'npc', colour: KEEPER_COLOUR, anim: look.anim, t: look.t, view, facing: look.facing, prop: 'gloves' });
 }
 
-// The ball at its flight position: a dithered ghost for a rival's.
+// A ball of any size: the kit's sprites up to 9 px, a drawn one above.
+function ballAtPx(c: C, cx: number, cy: number, dia: number, ghost: boolean): void {
+  if (dia <= 9 || ghost) {
+    drawProp(c, cx, cy, { kind: 'football', size: Math.min(9, dia), ...(ghost ? { ghost: true as const } : {}) });
+    return;
+  }
+  const r = (dia - 1) / 2;
+  circle(c, cx, cy, r, PAL.ink);
+  circle(c, cx, cy, r - 1, PAL.snow);
+  rect(c, cx - r + 2, cy + r - 3, 2 * r - 3, 1, PAL.silver);
+  rect(c, cx - r + 4, cy + r - 2, 2 * r - 7, 1, PAL.silver);
+  rect(c, cx - 1, cy - 1, 3, 3, PAL.ink);
+  const o = Math.round(r * 0.62);
+  for (const [ox, oy] of [[-o, -o + 1], [o - 1, -o + 1], [-o, o - 2], [o - 1, o - 2]] as const) rect(c, cx + ox, cy + oy, 2, 2, PAL.charcoal);
+}
+
+// The ball at its flight position and its shadow on the grass: a dithered ghost for a rival's.
 function drawBall(c: C, s: Shot, now: number, ghost: boolean): void {
   const b = ballAt(s, now);
-  drawProp(c, Math.round(b.x / 2), Math.round(b.y / 2), { kind: 'football', size: b.size, ...(ghost ? { ghost: true as const } : {}) });
+  const x = Math.round(b.x / 2);
+  const y = Math.round(b.y / 2);
+  if (!ghost && b.f < 1) {
+    // the ball's shadow on the ground under it, on the same screen line
+    const txg = SPOT.x + (s.tx - SPOT.x) * ((SPOT.y - GOAL.line) / (SPOT.y - s.ty));
+    const gy = HORIZON + 2280 / sAt(b.f);
+    const gx = SPOT.x + (txg - SPOT.x) * ((SPOT.y - gy) / (SPOT.y - GOAL.line));
+    shadow(c, Math.round(gx / 2), Math.round(gy / 2), Math.max(3, b.dia));
+  }
+  ballAtPx(c, x, y, b.dia, ghost);
 }
 
 // A word at 2x on a solid panel, centred.
@@ -108,21 +313,26 @@ export function drawPhone(c: C, v: PhoneView): void {
   // a shake scaled by the power of the strike
   const sinceKick = last ? v.t - last.kt : -1;
   const power = last ? powerOf(last) : 0;
-  const amp = power < 0.15 ? 0 : power < 0.6 ? 1 : 2;
+  const amp = power < 0.1 ? 0 : power < 0.6 ? 1 : 2;
   c.save();
   if (amp && sinceKick >= 0 && sinceKick < SHAKE_MS) {
     const n = Math.floor(sinceKick / 34);
     c.translate(n % 2 === 0 ? amp : -amp, n % 3 === 0 ? -1 : 0);
   }
-  drawScene(c);
+  // the stand and its fans, then the boards, the pitch and the back of the net in front of them
+  through(c, 'stand', drawStandBase);
+  drawCrowd(c, 0, CROWD_Y0, PX_W, STAND_BOTTOM - CROWD_Y0, moodOf(shots, now), now);
+  through(c, 'pitch', drawPitch);
+  drawFloodlights(c);
 
   // the net bulging where a goal went in, and a flash across the mouth
   const sinceGoal = last && last.outcome === 'goal' ? now - last.crossAt : -1;
   if (last && sinceGoal >= 0 && sinceGoal < 2 * RIPPLE_MS) {
     const grow = Math.sin((Math.min(1, sinceGoal / (2 * RIPPLE_MS)) * Math.PI));
     const r = Math.round(3 + 9 * grow);
-    const bx = Math.max(GX0, Math.min(GX1, px(last.tx)));
-    const by = Math.max(GTOP, Math.min(LINE_Y, px(last.ty)));
+    const ball = ballAt(last, now);
+    const bx = Math.max(GX0, Math.min(GX1, px(ball.x)));
+    const by = Math.max(GTOP, Math.min(LINE_Y, px(ball.y)));
     const x0 = Math.max(GX0, bx - r);
     const y0 = Math.max(GTOP, by - r);
     const x1 = Math.min(GX1, bx + r);
@@ -145,32 +355,35 @@ export function drawPhone(c: C, v: PhoneView): void {
       for (const lag of TRAIL) if (now - lag > last.kt) drawBall(c, last, now - lag, true);
     }
     drawBall(c, last, now, false);
-  } else if (v.phase === 'ready' || (shots.length < SHOTS && now >= v.readyAt)) drawProp(c, SPOT_PX.x, SPOT_PX.y, { kind: 'football', size: 9 });
+  } else if (v.phase === 'ready' || (shots.length < SHOTS && now >= v.readyAt)) ballAtPx(c, SPOT_PX.x, SPOT_PX.y, 15, false);
+  drawFrame(c);
 
-  // you, behind the ball: one step up to it and the strike
+  // you, beside the ball: a step up to it and the strike
   const since = last ? now - last.crossAt : -1;
   let anim: 'idle' | 'cheer' | 'slump' | 'kickRunUp' | 'kick' = 'idle';
   let t = now;
-  let lift = 0;
+  let lunge = 0;
   if (last && now >= last.kt - WINDUP_MS && now < last.kt) {
     anim = 'kickRunUp';
     t = now - (last.kt - WINDUP_MS);
-    lift = 6 * ((now - (last.kt - WINDUP_MS)) / WINDUP_MS);
+    lunge = 8 * ((now - (last.kt - WINDUP_MS)) / WINDUP_MS);
   } else if (last && now >= last.kt && since < 0) {
     anim = 'kick';
     t = now - last.kt;
-    lift = 6 * (1 - Math.min(1, t / 500));
+    lunge = 8 * (1 - Math.min(1, t / 500));
   } else if (last && since >= 0 && since < WORD_MS) {
     anim = last.outcome === 'goal' ? 'cheer' : 'slump';
     t = since;
   }
-  drawCharacter(c, SPOT_PX.x, 306 - Math.round(lift), { character: v.me.character as CharacterId, colour: v.me.colour, anim, t, view: 'back' });
+  drawCharacter(c, SPOT_PX.x - 26 + Math.round(lunge), SPOT_PX.y + 14 - Math.round(lunge / 2), {
+    character: v.me.character as CharacterId, colour: v.me.colour, anim, t, view: 'back', scale: 2,
+  });
   c.restore();
 
   // one word at a time
   if (last && since >= 0 && since < WORD_MS) {
     const w = WORDS[last.outcome];
-    callout(c, 90, 176, w.word, w.colour);
+    callout(c, 90, 146, w.word, w.colour);
   }
 
   drawPips(c, shots, now);
