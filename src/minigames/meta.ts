@@ -300,7 +300,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     howTo: 'Faster taps, faster legs.',
     gesture: 'tap-rhythm',
-    scoreRange: [8000, 35100], // 100 m takes at least about 9.4 s even mashing (top speed is capped); DNF is 20000 + 150 * metres short
+    scoreRange: [6000, 35100], // 100 m takes at least about 6.7 s even mashing (top speed is capped); DNF is 20000 + 150 * metres short
   },
 };
 

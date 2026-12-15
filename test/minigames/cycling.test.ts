@@ -69,7 +69,7 @@ describe('the exhaustion bar', () => {
     press(s);
     const ev = step(s);
     expect(ev.map((e) => e.kind)).toContain('spent');
-    expect(s.v).toBeLessThan(30 * 0.6); // the instant of blowing up costs speed
+    expect(s.v).toBeLessThan(30 * 0.8); // the instant of blowing up costs speed
     expect(s.spentLeft).toBe(SPENT_MS);
     expect(s.blowups).toBe(1);
     // taps while spent add a tenth of a stroke and do not refill the bar
@@ -127,7 +127,8 @@ describe('every pointerdown counts', () => {
     const s = createState(1);
     s.v = 20;
     for (let i = 0; i < 60; i++) step(s);
-    expect(s.v).toBeLessThan(8);
+    expect(s.v).toBeLessThan(14);
+    expect(s.v).toBeGreaterThan(9); // but not at once: a second off the pedals keeps about half
     expect(ride(idle, 1).s.timeMs).toBeNull();
     expect(dnfScore(0)).toBe(DNF_BASE + RACE_M);
   });

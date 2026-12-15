@@ -63,12 +63,12 @@ describe('100 Metres rules', () => {
     return { v: (ms) => vAt.get(ms)!, at60, time: s.timeMs ?? Infinity };
   }
 
-  it('speed builds through the race: a good tapper (8 a second) is at 40% of top after 1 s, 70% after 3 s, near the top at 60 m', () => {
+  it('speed builds through the race: a good tapper (8 a second) is at about 22% of top after 1 s, 57% after 3 s, and still climbing at 60 m', () => {
     const g = steady(8);
-    expect(g.v(1000) / TOP_SPEED).toBeGreaterThan(0.33);
-    expect(g.v(1000) / TOP_SPEED).toBeLessThan(0.45);
-    expect(g.v(3000) / TOP_SPEED).toBeGreaterThan(0.65);
-    expect(g.v(3000) / TOP_SPEED).toBeLessThan(0.78);
+    expect(g.v(1000) / TOP_SPEED).toBeGreaterThan(0.18);
+    expect(g.v(1000) / TOP_SPEED).toBeLessThan(0.3);
+    expect(g.v(3000) / TOP_SPEED).toBeGreaterThan(0.5);
+    expect(g.v(3000) / TOP_SPEED).toBeLessThan(0.65);
     expect(g.v(5000)).toBeGreaterThan(g.v(3000) + 0.8); // still climbing at 5 s ...
     expect(g.v(7000)).toBeGreaterThan(g.v(5000));        // ... and at 7 s
     expect(g.at60.v / TOP_SPEED).toBeGreaterThan(0.8);   // about the 60 m mark the climb is nearly done
@@ -76,17 +76,17 @@ describe('100 Metres rules', () => {
     // the faster you tap the higher the speed settles: it takes the tap rate to hold a high speed
     expect(steady(10).v(7000)).toBeGreaterThan(g.v(7000) + 1);
     expect(steady(5).v(7000)).toBeLessThan(g.v(7000) - 1.5);
-    expect(steady(14).v(3000)).toBeGreaterThan(TOP_SPEED * 0.95); // mashing holds the cap
+    expect(steady(14).v(5000)).toBeGreaterThan(TOP_SPEED * 0.95); // mashing holds the cap
   });
 
-  it('finish times: 8 a second 10.5 to 12 s, 4 a second 15 to 17 s, idle never', () => {
+  it('finish times: 8 a second 9 to 10.2 s, 4 a second 12.5 to 14 s, idle never', () => {
     for (const seed of seeds) {
       const eight = rate(seed, 8).timeMs!;
       const four = rate(seed, 4).timeMs!;
-      expect(eight, `8/s ${seed}`).toBeGreaterThan(10500);
-      expect(eight, `8/s ${seed}`).toBeLessThan(12000);
-      expect(four, `4/s ${seed}`).toBeGreaterThan(15000);
-      expect(four, `4/s ${seed}`).toBeLessThan(17000);
+      expect(eight, `8/s ${seed}`).toBeGreaterThan(9000);
+      expect(eight, `8/s ${seed}`).toBeLessThan(10200);
+      expect(four, `4/s ${seed}`).toBeGreaterThan(12500);
+      expect(four, `4/s ${seed}`).toBeLessThan(14000);
       expect(rate(seed, 10).timeMs!).toBeLessThan(eight);
       const idle = play(seed, []);
       expect(idle.timeMs).toBeNull();
@@ -102,16 +102,16 @@ describe('100 Metres rules', () => {
     const v1 = s.v;
     while (s.t < 7000) step(s);
     const v2 = s.v;
-    expect(v1).toBeLessThan(v0 * 0.8);
+    expect(v1).toBeLessThan(v0 * 0.95);
     expect(v1).toBeGreaterThan(v0 * 0.4);
-    expect(v2).toBeLessThan(v1 * 0.85);
+    expect(v2).toBeLessThan(v1 * 0.97);
     expect(v2).toBeGreaterThan(0);
     // and a runner who picks the taps up again gets back to speed sooner than one who starts from nothing
     const back = createState(1);
     for (let t = 150; t < 5000; t += 125) press(back, t);
     while (back.t < 6000) step(back);
     for (let t = 6000; t < 7000; t += 125) press(back, t);
-    expect(back.v).toBeGreaterThan(v1 + 2);
+    expect(back.v).toBeGreaterThan(v1 + 1);
   });
 
   it('the gears: five stages that come in order with the speed, and are held a little past their entry', () => {
@@ -172,7 +172,7 @@ describe('100 Metres rules', () => {
     expect(s.taps).toBe(Math.floor(850 / 20) + 1);
     expect(s.v).toBeLessThanOrEqual(TOP_SPEED + 1e-9);
     const mash = play(seed, taps);
-    expect(mash.timeMs!).toBeGreaterThan(7500);
+    expect(mash.timeMs!).toBeGreaterThan(6000);
     expect(mash.timeMs!).toBeLessThan(rate(seed, 10).timeMs!);
   });
 
@@ -226,7 +226,7 @@ describe('100 Metres rules', () => {
   it('an unfinished runner scores worse than any finisher, ordered by distance', () => {
     expect(dnfTime(99)).toBeGreaterThan(DURATION_MS);
     expect(dnfTime(40)).toBeGreaterThan(dnfTime(60));
-    const slow = rate(2, 2, 200);
+    const slow = rate(2, 1, 200);
     expect(slow.timeMs).toBeNull();
     expect(score(slow)).toBe(dnfTime(slow.dist));
     expect(score(slow)).toBeGreaterThan(score(fast(2)));

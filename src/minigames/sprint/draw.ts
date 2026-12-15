@@ -21,7 +21,7 @@ type C = CanvasRenderingContext2D;
 export let ME_X = 44;
 export const setMeX = (v: number): void => { ME_X = 44 + Math.round(56 * Math.min(1, Math.max(0, v / TOP_SPEED))); };
 export const rivalX = (d: number, myD: number): number => Math.round(ME_X + (d - myD) * RIVAL_PX_PER_M);
-export const ME_SCALE = 3;          // your runner is drawn three times the size of the rivals
+export const ME_SCALE = 2;          // your runner is drawn twice the size of the rivals
 const RIVAL_GAP = 56;               // the rivals' lanes start this far above your feet: clear of your head
 export const FEET_Y = 250;          // your lane: the runner's feet
 const LANE_LINE = 3;                // a lane line sits this far under the feet of the lane it closes

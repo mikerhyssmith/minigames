@@ -6,12 +6,10 @@
 //
 // Momentum is the heart of it. A tap adds to the speed (KICK, a little more when you are slow, none above TOP_SPEED),
 // and drag takes speed away all the time: DRAG_LIN * v + DRAG_SQ * v^2 per second, so the faster you go the more taps
-// it takes just to hold it. A steady tapper therefore winds up over most of the race (8 taps a second: about 4.6 m/s
-// after 1 s, 9 after 3 s, 10.5 at 60 m), settles where the tap rate balances the drag (4 a second about 7 m/s, 10 a
-// second 11.7, only mashing gets near TOP_SPEED) and bleeds speed steadily, not at once, when the taps stop.
-// Between taps the speed is exact (closed form), so the moment the line is crossed is solved, not sampled.
-// Finish times for a steady tapper (0.15 s to react): 4 taps a second 15.7 s, 6 a second 12.5 s, 8 a second 10.8 s,
-// 10 a second 9.8 s, mashing 8.2 s.
+// it takes just to hold it. The drag is light, so a steady tapper is still gaining speed at the line: 8 taps a second
+// is at about 3.6 m/s after 1 s, 9 after 3 s, 12 after 5 s, 14 at 60 m and 15 at the line (9.5 s); 4 a second finishes
+// in about 13.2 s still climbing through 11 m/s; only mashing reaches TOP_SPEED, about half way. Speed bleeds slowly
+// when the taps stop. Between taps the speed is exact (closed form), so the moment the line is crossed is solved.
 //
 // GEARS: the speed is shown in five stages (0 to 4: GEAR_UP). Each has its own stride and lean (run.ts), the camera
 // pushes in, the lines and dust grow, and reaching a stage buzzes. A stage is held with a little hysteresis, so a
@@ -29,12 +27,13 @@ export const STEP_MS = 1000 / 60;      // the kit's fixed step (the test checks)
 export const DURATION_MS = 20000;
 export const TRACK_M = 100;
 export const OVERRUN_M = 12;            // the track goes on past the line, for the slowing down
-export const KICK = 0.42;               // m/s added by one stride at the top, ...
-export const KICK_BOOST = 1;            // ... and up to twice that from a standstill: KICK * (1 + KICK_BOOST * (1 - v / TOP_SPEED))
-export const DRAG_LIN = 0.26;           // 1/s: speed lost per second is DRAG_LIN * v + DRAG_SQ * v * v
-export const DRAG_SQ = 0.0095;          // 1/m
-export const TOP_SPEED = 12.5;          // m/s: the cap, so mashing only holds top speed
-export const GEAR_UP = [2.6, 5.2, 7.8, 10.2] as const; // m/s that enters gears 1 to 4
+export const KICK = 0.26;               // m/s added by one stride at the top, ...
+export const KICK_BOOST = 1.2;            // ... and up to twice that from a standstill: KICK * (1 + KICK_BOOST * (1 - v / TOP_SPEED))
+export const DRAG_LIN = 0.1;           // 1/s: speed lost per second is DRAG_LIN * v + DRAG_SQ * v * v
+export const DRAG_SQ = 0.002;          // 1/m
+export const PULL_UP = 1.4;              // 1/s more drag once past the line
+export const TOP_SPEED = 16;          // m/s: the cap, so mashing only holds top speed
+export const GEAR_UP = [3, 6.5, 10, 13.5] as const; // m/s that enters gears 1 to 4
 export const GEAR_DOWN_MARGIN = 0.6;    // m/s below its entry a gear is held before it is dropped
 export const GEARS = GEAR_UP.length + 1;
 export const DIP_MS = 450;              // the lunge at the line
@@ -53,7 +52,7 @@ export const dnfTime = (dist: number): number => Math.round(DURATION_MS + 150 * 
 
 // Your own legs turn by speed, not by ground: strides a second (two a cycle) from 2 at a jog to 5 flat out, so the legs
 // look quick at every gear and the foot slides a little on the ground at low speed. Dead still: no turning.
-export const strideRate = (v: number): number => (v < 0.05 ? 0 : Math.min(5, 2 + (2.9 * v) / 11));
+export const strideRate = (v: number): number => (v < 0.05 ? 0 : Math.min(5, 2 + (2.9 * v) / 14.5));
 
 export const pxPerM = (_v: number): number => GROUND_PX_PER_M;
 
@@ -124,6 +123,7 @@ function advanceTo(s: SprintState, to: number, out: SprintEvent[]): void {
   if (dt <= 0) return;
   const v0 = s.v;
   const sec = dt / 1000;
+  const over = s.timeMs !== null; // past the line: the runner pulls up inside the overrun
   // v' = -(DRAG_LIN v + DRAG_SQ v^2): solved, so the result does not depend on how the time is cut into steps
   const e = Math.exp(-DRAG_LIN * sec);
   const k = (DRAG_SQ * v0 * (1 - e)) / DRAG_LIN;
@@ -135,7 +135,7 @@ function advanceTo(s: SprintState, to: number, out: SprintEvent[]): void {
     s.timeMs = Math.max(1, Math.round(s.finishAt));
     out.push({ kind: 'finish', ms: s.timeMs });
   }
-  const v1 = v0 > 0 ? (v0 * e) / (1 + k) : 0;
+  const v1 = (v0 > 0 ? (v0 * e) / (1 + k) : 0) * (over ? Math.exp(-PULL_UP * sec) : 1);
   const before = Math.floor(s.cyc * 2);
   s.cyc += (sec * strideRate((v0 + v1) / 2)) / 2;
   s.dist += gain;
