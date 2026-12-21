@@ -33,6 +33,12 @@ export interface MinigameMeta {
   // Optional: the lowest and highest score an honest phone can report. The server clamps results into
   // it, so a modified phone cannot claim an impossible score (docs/netcode.md, "Security").
   scoreRange?: readonly [number, number];
+  // The game shows its own clock: a round in phases, usually over well before durationMs. The phone and
+  // the stage then leave out their bars and countdown for the whole round.
+  ownClock?: boolean;
+  // Rounds are dealt from one deck: in place of a random seed the Director gives deck * 8 + n, where n
+  // counts this game's rounds in the room, so a game can avoid showing the same thing twice.
+  dealt?: boolean;
 }
 
 export const MINIGAMES: Record<string, MinigameMeta> = {
@@ -302,6 +308,22 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'tap-rhythm',
     scoreRange: [6000, 35100], // 100 m takes at least about 6.7 s even mashing (top speed is capped); DNF is 20000 + 150 * metres short
   },
+  doodle: {
+    id: 'doodle',
+    pack: 'drawing',
+    title: 'Foldover',
+    instruction: 'Draw your bit. Nobody sees the rest until it unfolds!',
+    icon: '✏️',
+    durationMs: 140000, // the longest it can take (logic.ts, MAX_ROUND_MS); most rounds end sooner
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 3,
+    howTo: 'Then vote for the best.',
+    scoreRange: [0, 1000],
+    ownClock: true,
+    dealt: true,
+    parked: true, // until the owner has played it
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -364,6 +386,8 @@ export function formatScore(gameId: string, score: number): string {
       return score > 44000 ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
     case 'sprint':
       return `${(score / 1000).toFixed(2)}s`;
+    case 'doodle':
+      return `${score} pts`;
     default:
       return String(score);
   }
@@ -380,4 +404,6 @@ export function goWordOf(game: string): string {
 export const CLASSIC_PACK = 'classic';
 export const DEFAULT_PACK = 'sports';
 export function packOf(game: string): string { return MINIGAMES[game]?.pack ?? CLASSIC_PACK; }
+// Rounds in a random party of a pack whose games are long; other packs play PARTY_LENGTH.
+export const PACK_ROUNDS: Readonly<Record<string, number>> = { drawing: 3 };
 export function packs(): string[] { return [...new Set(Object.keys(MINIGAMES).map(packOf))]; }

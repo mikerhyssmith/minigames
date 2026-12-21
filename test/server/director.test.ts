@@ -579,6 +579,33 @@ describe('choosing the playlist', () => {
     }
   });
 
+  it('gives a pack with long games its own number of rounds', () => {
+    MINIGAMES.doodle!.parked = false;
+    try {
+      freshRoom(3, 0.5);
+      h.send('p0', { type: 'start', pack: 'drawing' });
+      expect(playlist()).toEqual(['doodle', 'doodle', 'doodle']);
+    } finally {
+      MINIGAMES.doodle!.parked = true;
+    }
+  });
+
+  it('deals a game with meta.dealt from one deck: consecutive hands, a new deck after eight', () => {
+    freshRoom(3, 0.25);
+    const seeds: number[] = [];
+    h.send('p0', { type: 'start', playlist: Array(9).fill('doodle') });
+    h.advance(INTRO_MS);
+    for (let round = 0; round < 9; round++) {
+      seeds.push((beat() as { seed: number }).seed);
+      h.randomValue = 0.75;
+      h.advance(COUNTDOWN_MS);
+      for (const id of ['p0', 'p1', 'p2']) h.send(id, { type: 'result', round, score: 1 });
+      h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS);
+    }
+    const deck = (r: number) => Math.floor(r * 2 ** 29) * 8;
+    expect(seeds).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((n) => deck(0.25) + n).concat(deck(0.75)));
+  });
+
   it('honours an explicit playlist, including repeats', () => {
     freshRoom();
     h.send('p0', { type: 'start', playlist: ['timing', 'masher', 'timing'] });

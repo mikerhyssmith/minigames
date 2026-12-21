@@ -482,7 +482,7 @@ function Round({ beat, ctx }: { beat: Extract<Beat, { kind: 'countdown' | 'live'
   }
   return (
     <div class="round">
-      <TimeBar beat={beat} serverNow={ctx.serverNow} />
+      {!MINIGAMES[beat.game]?.ownClock && <TimeBar beat={beat} serverNow={ctx.serverNow} />}
       {view.mode === 'game' && <GameBox key={`${beat.round}:${beat.goAt}`} round={ctx.round} />}
       {view.mode === 'game' && view.phase !== 'done' && <CountdownOverlay goAt={beat.goAt} serverNow={ctx.serverNow} goWord={goWordOf(beat.game)} />}
       {view.mode === 'game' && view.phase === 'loading' && !view.failed && <div class="overlay"><Lines text="Loading..." /></div>}

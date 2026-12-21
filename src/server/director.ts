@@ -15,7 +15,7 @@ import {
   revealDurationMs,
 } from '../shared/constants';
 import { GameRelay, itemsFor, type RelayEntry } from '../shared/gamerelay';
-import { DEFAULT_PACK, MINIGAMES, packOf, packs } from '../minigames/meta';
+import { DEFAULT_PACK, MINIGAMES, PACK_ROUNDS, packOf, packs } from '../minigames/meta';
 import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
 
 export interface DirectorDeps {
@@ -83,6 +83,7 @@ export class Director {
   private beatTimer: unknown = null;
   private endHold = false; // the last result is in and the round is waiting out ROUND_END_HOLD_MS
   private nextPlayerNumber = 1;
+  private decks = new Map<string, { deck: number; dealt: number }>(); // for games with meta.dealt
   private relay: GameRelay;
   private sweepTimer: unknown = null;
 
@@ -388,12 +389,21 @@ export class Director {
       round: intro.round,
       totalRounds: intro.totalRounds,
       game: intro.game,
-      seed: Math.floor(this.deps.random() * 2 ** 32) >>> 0,
+      seed: this.nextSeed(intro.game),
       startedAt: now,
       goAt: now + COUNTDOWN_MS,
       durationMs,
     };
     this.afterBeatChange(COUNTDOWN_MS, () => this.startLive());
+  }
+
+  // A random seed; for a game with meta.dealt, the next hand of the room's deck (deck * 8 + hand),
+  // with a new deck after eight.
+  private nextSeed(game: string): number {
+    if (!MINIGAMES[game]!.dealt) return Math.floor(this.deps.random() * 2 ** 32) >>> 0;
+    let d = this.decks.get(game);
+    if (!d || d.dealt >= 8) this.decks.set(game, (d = { deck: Math.floor(this.deps.random() * 2 ** 29), dealt: 0 }));
+    return d.deck * 8 + d.dealt++;
   }
 
   private startLive(): void {
@@ -502,7 +512,7 @@ export class Director {
     this.afterBeatChange(null);
   }
 
-  // PARTY_LENGTH distinct games the room's players can play, chosen with
+  // PARTY_LENGTH (or the pack's PACK_ROUNDS) distinct games the room's players can play, chosen with
   // deps.random(). Games from the previous party come last, so they are used
   // only when the rest of the pool is too small; repeats within a party only
   // when the whole pool is.
@@ -517,7 +527,8 @@ export class Director {
     const fresh = eligible.filter((id) => !this.previousPlaylist.includes(id));
     const stale = eligible.filter((id) => this.previousPlaylist.includes(id));
     const picked: string[] = [];
-    while (picked.length < PARTY_LENGTH) {
+    const rounds = (inPack.length > 0 ? PACK_ROUNDS[pack] : undefined) ?? PARTY_LENGTH;
+    while (picked.length < rounds) {
       let pool = [fresh, stale, eligible].map((ids) => ids.filter((id) => !picked.includes(id))).find((ids) => ids.length > 0);
       pool ??= eligible;
       picked.push(pool[Math.floor(this.deps.random() * pool.length)]!);

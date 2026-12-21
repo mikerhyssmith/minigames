@@ -70,7 +70,7 @@ export function createCues(audio: Audio) {
         }
         case 'live': {
           once('go', beat.goAt, now, () => audio.sfx('go'));
-          for (const s of [3, 2, 1]) once(`t${s}`, beat.goAt + beat.durationMs - s * 1000, now, () => audio.sfx('tick'), 400);
+          if (!MINIGAMES[beat.game]?.ownClock) for (const s of [3, 2, 1]) once(`t${s}`, beat.goAt + beat.durationMs - s * 1000, now, () => audio.sfx('tick'), 400);
           if (MINIGAMES[beat.game]?.live === 'survival') {
             noteSubmissions(seenSubmitted, state.submitted, now);
             const out = state.roundPlayers.filter((id) => isOut(seenSubmitted.get(id), beat.goAt, beat.durationMs));

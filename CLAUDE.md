@@ -143,6 +143,14 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   `start` can carry a `playlist`
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
+- The `drawing` pack (`docs/drawing.md`) has one game, `doodle` (Foldover: draw your
+  section, unfold, vote), parked until the owner has played it. Its party is
+  `PACK_ROUNDS` (3) rounds, not `PARTY_LENGTH`. Two meta flags exist for it:
+  `ownClock` (the shell and the stage hide the round timer) and `dealt` (the
+  Director's seed is deck * 8 + round, so prompts do not repeat). To play it:
+  `npm run party:tunnel -- --playlist doodle,doodle,doodle`, with
+  `node scripts/bots.mjs --room CODE --count 3 --timeout 1200` for company (the
+  bots give up after 300 s by default, less than this party takes).
 - Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.
   The stage shows `survival` rounds with OUT labels; `custom` (a game with its
   own stage view) shows the race bars while the view loads or if it has none.
@@ -190,6 +198,9 @@ entry. To build one without colliding with other work:
 
 ## Not yet verified
 
+- Foldover has been played only by a scripted phone, scripted bots and headless
+  Chromium: nobody has drawn in it with a finger, and whether 25 s is right,
+  the pen feels good and the prompts are funny is untested.
 - The pixel look, the character picker and the waves have been seen only in
   headless Chromium at phone and TV sizes: never on a real phone or TV or
   under a notch, and whether the 30 px characters read across a real room is

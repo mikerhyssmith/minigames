@@ -181,8 +181,8 @@ function openProbe(origin, code) {
       probe.waiters.push(w);
       w.check();
     });
-  probe.waitBeat = (kind, round) =>
-    probe.waitFor((s) => s.beat.kind === kind && (round === undefined || s.beat.round === round), `${kind}${round === undefined ? '' : ` of round ${round + 1}`}`);
+  probe.waitBeat = (kind, round, timeoutMs) =>
+    probe.waitFor((s) => s.beat.kind === kind && (round === undefined || s.beat.round === round), `${kind}${round === undefined ? '' : ` of round ${round + 1}`}`, timeoutMs);
   return probe;
 }
 
@@ -850,7 +850,7 @@ async function playParty(env, playlist, party) {
     if (sportsOn) await checkSportsRivals(game, spec, phones, rc.ids);
     await shoot(`${label}-${game}-live`, stage, phones, montage);
 
-    const revealState = await probe.waitBeat('reveal', round);
+    const revealState = await probe.waitBeat('reveal', round, Math.max(60000, spec.ms + 10000)); // Foldover's round is over two minutes
     const revealSeen = Date.now();
     const waiting = new Set();
     const timed = (name, p) => {
