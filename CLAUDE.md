@@ -9,6 +9,13 @@ This repo is a validation prototype. It deliberately differs from the design
 doc's stack: one npm package, no Phaser, no monorepo, and the stage is a web
 page, not a TV app.
 
+## Before making or changing a minigame
+
+Read `docs/making-games.md` first. It holds the design rules the owner's play
+tests settled (one input, real speed not effects, visible causes, no waiting,
+almost no text), how to take their notes, how to run builders cheaply, and a
+checklist to pass before handing a game over.
+
 ## Testing with real phones
 
 Use the tunnel. It is the only route confirmed to work on a real phone: a full
@@ -167,9 +174,8 @@ entry. To build one without colliding with other work:
   New characters or hand gestures are such a change.
 - Play the pack with `npm run party:tunnel -- --pack <name>` (unparked games
   only) or name games with `--playlist`.
-- The owner's standing notes on games: one input and one idea per game; almost
-  no text on the phone during play; no par; the intro card is the title, one
-  instruction and the hand; rivals visible in the game; no waiting.
+- The owner's standing notes on games are in `docs/making-games.md`: follow it
+  for every game in the pack.
 
 ## Not yet verified
 
