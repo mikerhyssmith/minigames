@@ -38,6 +38,16 @@ Scores run from 0 to 1000. A picture's share is how near the top its voters put 
 choice), and a player scores the average of the pictures they worked on, so artists of one picture share
 its points. In a room of three it is the votes your sections got out of the most they could get.
 
+### Writing a prompt
+
+The picture is one figure standing up, cut into head, body and legs. The owner's note on the first set was
+that "a monkey flying a plane" makes no sense in a vertical drawing, so:
+
+- No vehicles, riding, sitting, lying down or swimming. A scene does not cut into those sections, and the
+  people drawing cannot agree on it unseen.
+- The twist shows in what the figure wears or holds, or what has happened to it, in the head, the body and
+  the legs alike. Most pictures have no floor, so the joke may not depend on that section.
+
 ### How it is built
 
 - `logic.ts`: the rules with no DOM. Every phone and the stage run `Show` over the game channel's ordered
