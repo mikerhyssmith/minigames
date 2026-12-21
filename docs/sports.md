@@ -1,12 +1,25 @@
 # Sports collection
 
-> **Superseded in part (2026-12-13).** After the owner played all eight games on a phone, five were
-> rebuilt simpler and three trimmed. What follows describes the first version. Now: Penalty Kick
-> (`football`: swipe the ball past the keeper), Bike Race (`cycling`: hold to pedal, let go for the
-> corners), Archery (pull back, aim, let go; 8 arrows, no waiting), Home Run Derby (one tap per
-> pitch), 100 Metres (wait for the gun, then tap fast); Curling has no sweeping, Slalom a quiet
-> miss and a bright next gate, Breakaway less text. No game has a par, and the intro card is the
-> title, one instruction and the hand. The code and each game's test file are the reference.
+> **This file is history, not the spec (2026-12-21).** It is the director's plan for the first
+> version of the eight games. The owner then played them on a phone over many rounds and every
+> game was simplified or rebuilt. The games as they are now are listed below; each game's code and
+> test file are the reference, and `docs/making-games.md` holds the rules those rounds settled.
+> Nothing below the table describes a current game unless the table agrees with it.
+
+| id | Title | What you do | Score |
+|---|---|---|---|
+| `curling` | Curling | Pull back and let go; 5 stones at the button. No sweeping, no curl, no waits. | points, higher wins |
+| `skiing` | Slalom | Hold left or right through gates whose spacing and width vary; a clean run of gates builds speed. | time, lower wins |
+| `rugby` | Breakaway | Drag to sidestep defenders who show a lane before they dive; the ball is kicked in at each restart. | tries, then metres |
+| `football` | Penalty Kick | Flick the ball: the swipe's direction and length set the shot. 8 balls; a save is given only where the keeper is drawn. | goals |
+| `archery` | Archery | Pull back, aim, let go. Unlimited arrows for 30 s; the target drifts faster as your score climbs. | points |
+| `baseball` | Home Run Derby | One tap per pitch as the ball slides down the lane into the box at the plate. 10 pitches, three speeds. | home runs, then distance |
+| `cycling` | Velodrome | Tap to pedal over 3 laps. Each tap fills the exhaustion bar; fill it and you are spent for 2.5 s. | time, lower wins |
+| `sprint` | 100 Metres | Tap as fast as you can from the countdown's GO; speed keeps building to the line. | time, lower wins |
+
+No game has a par. The intro card is the title, one instruction and the hand. Cycling was a keirin,
+then a slot-car track, a winding road and a BMX jump game before Velodrome; football was Penalty
+Save (you were the keeper) before Penalty Kick.
 
 
 The design and build plan for the next pool: eight sports minigames that

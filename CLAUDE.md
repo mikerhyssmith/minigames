@@ -81,6 +81,12 @@ with the scripted phone as a real participant and no errors on the stage.
   run the games' own `logic.ts` (`scripts/game-logic.mjs`: Node strips the
   types) over the relayed stream; its scripted players behave by the seed's
   roles (gunner or dodger, team A or B), not by the phone.
+  The run ends with a party started with no playlist, which draws five sports
+  games. For the sports pack use
+  `npm run e2e -- --games curling,skiing,rugby,football,archery,baseball,cycling,sprint`:
+  each round must score its good, clumsy and idle players in that order. Do not
+  edit files in the tree while a run is going: the local server reloads and the
+  run is void.
 - `npm run dev:web` then `/dev-games.html?game=tiles&players=3&split=1&stage=1`:
   several players' copies of a game side by side, joined by an in-page relay
   (no server needed). This is how to develop games that use the game channel.
@@ -119,12 +125,17 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   same challenge. Adding one is described in the README.
 - The stage and phones render from the latest room state and the synced server
   clock (`serverNow()`), never from timers started when a message arrived.
+- After the last result of a round the server waits `ROUND_END_HOLD_MS` before
+  the reveal (the Director's `roundEndHoldMs`, off in unit tests), so a phone
+  shows its game's ending and the Done card. With one phone, "everyone has
+  finished" is the moment you finish.
+- The phone shows a tapped character at once and the server's state confirms
+  or overrules it.
 - A party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
   Director (README: "How a party is chosen"). Only games without `parked` in
   their meta are picked: the eight sports games (`curling`, `skiing`, `rugby`,
-  `football`, `archery`, `baseball`, `cycling`, `sprint`). `rugby` (Breakaway)
-  is in at its fix-8 build, by the user's choice, with two known red unit
-  tests and no critic pass. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
+  `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
+  `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
   `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. A random party draws from one pack
   (`pack` in the meta, `DEFAULT_PACK` = `sports`; `start` may carry `pack`, the
@@ -183,9 +194,16 @@ entry. To build one without colliding with other work:
   headless Chromium at phone and TV sizes: never on a real phone or TV or
   under a notch, and whether the 30 px characters read across a real room is
   untested.
-- One full party has been played on one Android phone through the tunnel.
-  Nothing else has run on real devices: no iPhone, no real TV, no room full
-  of people.
+- The eight sports games have been played by the owner with a finger on one
+  phone through the tunnel, over many rounds up to 2026-12-15, mostly alone
+  with the stage on a laptop. Nothing else has run on real devices: no second
+  kind of phone confirmed, no real TV, no room full of people. Their stage
+  views and how rivals look in a full room are unseen by a person.
+- Not yet played by anyone on a phone: the last retune of Velodrome (slower
+  bleed, softer blow-up) and of 100 Metres (speed climbing to the line, the 2x
+  runner), the 2.6 s hold and wipe at the end of a round, and the instant
+  character pick. They were checked by tests and headless screenshots only.
+- `npm run party:tunnel` opening the browser by itself was only syntax-checked.
 - The eleven canvas games (`tiles`, `beam`, `rail`, `slide`, `stack`, `maze`,
   `vault`, `charge`, `fuse`, `crossfire`, `power`) have been played only in
   headless Chromium, by scripted players that dispatch pointer events

@@ -88,8 +88,8 @@ interface MinigameContext {
   `hold-drag-release`, `tap-timing`, `hold-modulate`, `tap-rhythm` (the exported
   type `Gesture`): the animated hand shown on the intro card and, with
   `drawGestureHint`, in the game's ready state.
-- `par?: number`: the solo target in score units, for the rival strip and for
-  drawing in the world.
+- There is no par: no game has one, and a stray `par:` in a meta entry is a type
+  error.
 - `parked?: boolean`: the Director never picks the game at random; an explicit
   playlist (and the dev page) may still name it. New games start parked.
 
@@ -481,8 +481,8 @@ mist until it is a result);
 **Rival strip (phone).** In a game's `draw`, under the HUD row:
 
 ```ts
-drawRivalStrip(c, 0, 18, rows, ctx.me.id, { direction: 'higher-wins', par: 180, parText: '180' });
-// 3RD  DAD 176  MUM LEADS 188  |  1ST  +12 ON DAD  |  NO SCORES YET  |  YOU 143  PAR 180
+drawRivalStrip(c, 0, 18, rows, ctx.me.id, { direction: 'higher-wins' });
+// 3RD  DAD 176  MUM LEADS 188  |  1ST  +12 ON DAD  |  NO SCORES YET  |  YOU 143
 ```
 
 It is `STRIP_H` (12) px tall, `w` wide (default: the buffer less the same margin
