@@ -59,7 +59,7 @@ describe('the prompts', () => {
       expect(reveal.length, `${p.text} at the reveal`).toBeLessThanOrEqual(4);
       for (const l of reveal) expect(l.length, l).toBeLessThanOrEqual(11);
       expect(p.hints).toHaveLength(4);
-      for (const h of p.hints) expect(h.length, h).toBeLessThanOrEqual(28);
+      for (const h of p.hints) expect(h.length, h).toBeLessThanOrEqual(24);
       for (const ch of [p.short, p.text, ...p.hints].join('')) expect(hasGlyph(ch), `"${ch}" in ${p.text}`).toBe(true);
     }
     expect(new Set(PROMPTS.map((p) => p.short)).size).toBe(PROMPTS.length);

@@ -1,13 +1,12 @@
-// What people are asked to draw: a character everyone knows, plus one silly twist. Every section has
-// its own hint, so nobody gets a dull bit.
+// What people are asked to draw, with a fingertip, in 25 seconds: a character you would know from its
+// outline, plus one big silly thing. How to write one (docs/drawing.md):
+//   - one figure standing up, cut into head, body and legs: no scenes, vehicles or sitting;
+//   - a hint names one or two things a child could draw as simple shapes: a hat, a hook, a heart. No
+//     moods, actions, materials or small detail;
+//   - the joke is in the head, body or legs, as most pictures have no floor.
 //
-// A prompt has to work as one figure standing up, cut into head, body and legs (docs/drawing.md):
-//   - no vehicles, riding, lying down, sitting or swimming: a scene does not cut into those sections;
-//   - the twist shows in what the figure wears, holds or has happened to it, in the head, the body AND
-//     the legs. Most pictures have no floor, so the joke may not depend on it.
-//
-// Limits (test/minigames/doodle.test.ts): the short name is at
-// most 12 characters, the prompt wraps to 3 lines of 14 on a phone, a hint is at most 28.
+// Limits (test/minigames/doodle.test.ts): the short name is at most 12 characters, the prompt wraps to
+// 3 lines of 14 on a phone, a hint is at most 24.
 
 export interface Prompt {
   short: string;
@@ -18,44 +17,44 @@ export interface Prompt {
 const p = (short: string, text: string, ...hints: [string, string, string, string]): Prompt => ({ short, text, hints });
 
 export const PROMPTS: readonly Prompt[] = [
-  p('PIRATE', 'A pirate doing ballet', 'Eye patch and a big hat', 'Hook hand and a tutu', 'Tiptoes, or a peg leg', 'A stage with treasure'),
-  p('ROBOT', 'A robot on a beach holiday', 'Antenna and sunglasses', 'Buttons and a rubber ring', 'Metal legs in flip-flops', 'Sand and a sandcastle'),
-  p('GRANDMA', 'A grandma lifting weights', 'Curly hair, trying hard', 'Huge arms and a barbell', 'Wobbly knees and slippers', 'A gym mat and a cat'),
-  p('VAMPIRE', 'A vampire ready for bed', 'Fangs and a sleepy nightcap', 'Cape and a teddy', 'Stripy pyjamas, bat slippers', 'A rug and a hot drink'),
-  p('PENGUIN', 'A penguin late for work', 'Beak, messy hair, panic', 'Flippers, tie and briefcase', 'Tiny feet, odd socks', 'Ice and spilled coffee'),
-  p('SNOWMAN', 'A snowman on a hot day', 'Droopy carrot nose', 'Dripping, with a fan', 'Mostly melted', 'A very big puddle'),
-  p('KNIGHT', 'A knight in the shower', 'Helmet and a shower cap', 'Armour, sponge and soap', 'Metal legs, lots of bubbles', 'A plughole and a duck'),
-  p('OCTOPUS', 'An octopus in a smart suit', 'Big head and a top hat', 'Far too many sleeves', 'Eight legs, eight shoes', 'Red carpet and ink'),
-  p('CHEF', 'A chef after a food fight', 'Tall hat, spaghetti hair', 'Apron covered in pie', 'Custard down both legs', 'Squashed food everywhere'),
-  p('ASTRONAUT', 'An astronaut doing the gardening', 'Space helmet with a flower', 'Space suit and a rake', 'Moon boots, muddy knees', 'Moon rocks and carrots'),
-  p('WIZARD', 'A wizard on a skateboard', 'Pointy hat, long beard', 'Robe and a magic wand', 'Bare knees, standing on it', 'A ramp with sparks'),
-  p('GIRAFFE', 'A giraffe with a sore neck', 'Horns and a sad face', 'A long neck, lots of scarf', 'Long spotty legs, slippers', 'Grass and medicine'),
-  p('KING', 'A king in his underpants', 'Crown and a red face', 'Royal robe, belly out', 'Spotty pants, hairy legs', 'Dropped trousers'),
-  p('DINOSAUR', 'A dinosaur getting married', 'Sharp teeth and a veil', 'Tiny arms with flowers', 'Frilly dress, clawed feet', 'Cake and confetti'),
-  p('MERMAID', 'A mermaid going jogging', 'Wet hair and a sweatband', 'Shells and a water bottle', 'A tail in running shorts', 'A puddle and seaweed'),
-  p('SUPERHERO', 'A superhero doing laundry', 'Mask with a sock on it', 'Cape and a full basket', 'Pants outside the tights', 'A washing machine flood'),
-  p('COW', 'A cow in the army', 'Horns through a helmet', 'Medals on a spotty chest', 'Hooves in big army boots', 'Mud and a milk bottle'),
-  p('ALIEN', 'An alien on a first date', 'Three eyes and a bow tie', 'Four arms with roses', 'Tentacles in smart shoes', 'Petals and a parked UFO'),
-  p('CLOWN', 'A clown at a job interview', 'Red nose, serious face', 'Suit and a squirty flower', 'Smart trousers, huge shoes', 'An office and a banana'),
-  p('SHARK', 'A shark dressed as a granny', 'Big teeth and grey curls', 'Fins, shawl and a handbag', 'A tail under a flowery skirt', 'A rug and a ball of wool'),
-  p('CAVEMAN', 'A caveman taking a selfie', 'Wild hair, best smile', 'Animal fur and a phone', 'Hairy legs, posing', 'Bones and a campfire'),
-  p('BALLERINA', 'A ballerina in a mud fight', 'Neat bun, muddy face', 'Tutu and a mud ball', 'Tights and wellies', 'Splats and a pig'),
-  p('ZOMBIE', 'A zombie at the disco', 'One eye out, big hair', 'Shiny shirt, arms out', 'Flares and a loose foot', 'A flashing dance floor'),
-  p('BEAR', 'A bear stealing a picnic', 'Jam all over the face', 'Arms full of sandwiches', 'Sneaky tiptoe legs', 'A blanket and some ants'),
-  p('VIKING', 'A viking stuck in the rain', 'Horned helmet, soggy beard', 'Shield and a tiny brolly', 'Fur boots, soaking wet', 'Puddles and a duck'),
-  p('NINJA', 'A ninja who needs a wee', 'Masked, desperate eyes', 'Black suit, crossed arms', 'Legs crossed very tight', 'A sign to the toilet'),
-  p('FLAMINGO', 'A flamingo in high heels', 'Curvy beak and lipstick', 'Pink feathers, handbag', 'One leg up, one heel on', 'A catwalk and cameras'),
-  p('BABY', 'A baby who is the boss', 'One curl and a dummy', 'Suit, tie and a rattle', 'A nappy and smart socks', 'Office carpet and toys'),
-  p('MUMMY', 'A mummy coming undone', 'Bandages over one eye', 'Arms out, unwrapping', 'Bony bare knees', 'A big tangle and sand'),
-  p('ELEPHANT', 'An elephant on roller skates', 'Trunk, tusks and a helmet', 'Big belly, arms wobbling', 'Knee pads and skates', 'Skid marks and cracks'),
-  p('COWBOY', 'A cowboy at the swimming pool', 'Big hat and goggles', 'Waistcoat and armbands', 'Swim shorts, cowboy boots', 'Wet tiles and a duck'),
-  p('SCIENTIST', 'A scientist after an explosion', 'Smoking hair, goggles', 'Burnt coat, green potion', 'Glowing, ripped trousers', 'Broken glass and slime'),
-  p('FROG', 'A frog in a posh hotel', 'Top hat and long tongue', 'Bath robe and a drink', 'Bendy legs, fluffy slippers', 'A red carpet with flies'),
-  p('SANTA', 'Santa at the summer gym', 'Sweaty beard, headband', 'Red vest, big belly', 'Tiny shorts, black boots', 'Weights and a mince pie'),
-  p('UNICORN', 'A unicorn with a bad haircut', 'Wonky fringe, sad horn', 'Cape covered in cut hair', 'Hooves and a shaved tail', 'Rainbow hair and scissors'),
-  p('FARMER', 'A farmer dressed as a chicken', 'Straw hat and a beak', 'Dungarees and wings', 'Skinny legs, chicken feet', 'Eggs and a confused hen'),
-  p('SKELETON', 'A skeleton on a cold day', 'Skull in a woolly hat', 'Ribs, scarf and mittens', 'Shaky bones, thick socks', 'Snow and a hot drink'),
-  p('POLICE DOG', 'A police dog eating evidence', 'Police hat, full mouth', 'Badge and stolen sausages', 'Paws and a waggy tail', 'Crumbs and police tape'),
-  p('MONKEY', 'A monkey working as a waiter', 'Big ears and a bow tie', 'A tray of bananas', 'Hairy legs, shiny shoes', 'Broken plates and peel'),
-  p('TEACHER', 'A teacher covered in glue', 'Glasses and stuck paper', 'Cardigan full of pens', 'Knees stuck together', 'A glue pool and homework'),
+  p('SNOWMAN', 'A snowman in a bikini', 'Carrot nose', 'Bikini top, stick arms', 'Big snowball in a bikini', 'A puddle'),
+  p('PIRATE', 'A pirate in a tutu', 'Eye patch and a hat', 'A big hook hand', 'Tutu and a peg leg', 'A treasure chest'),
+  p('ROBOT', 'A robot in love', 'Square head, heart eyes', 'Square body, big heart', 'Square legs', 'Flowers'),
+  p('VAMPIRE', 'A vampire in a nappy', 'Two big fangs', 'A cape', 'A nappy', 'A bat'),
+  p('PENGUIN', 'A penguin in wellies', 'A big beak', 'Wings, round tummy', 'Big wellies', 'A puddle'),
+  p('OCTOPUS', 'An octopus in a top hat', 'Top hat, big eyes', 'Wiggly arms', 'More wiggly arms', 'A fish'),
+  p('ASTRONAUT', 'An astronaut with a balloon', 'A round helmet', 'A hand with a balloon', 'Big moon boots', 'Moon craters'),
+  p('WIZARD', 'A wizard on a skateboard', 'Pointy hat, long beard', 'A magic wand', 'Legs on a skateboard', 'A ramp'),
+  p('GIRAFFE', 'A giraffe in a bow tie', 'Two little horns', 'Long neck, bow tie', 'Spotty legs', 'Grass'),
+  p('KING', 'A king in his pants', 'A big crown', 'A round belly', 'Spotty pants', 'A red carpet'),
+  p('DINOSAUR', 'A dinosaur in a party hat', 'Party hat, sharp teeth', 'Tiny arms', 'Big feet and a tail', 'A birthday cake'),
+  p('MERMAID', 'A mermaid with a moustache', 'Long hair, moustache', 'Two shells', 'A fish tail', 'Waves'),
+  p('SUPERHERO', 'A superhero with a big belly', 'A mask', 'Cape and a big belly', 'Pants over tights', 'Clouds'),
+  p('COW', 'A cow in high heels', 'Horns and a big nose', 'Black spots', 'High heels', 'Grass'),
+  p('ALIEN', 'An alien in a jumper', 'Three eyes', 'Stripy jumper, four arms', 'Wiggly legs', 'A flying saucer'),
+  p('CLOWN', 'A clown with giant shoes', 'Red nose, curly hair', 'Big round buttons', 'Giant shoes', 'A banana skin'),
+  p('SHARK', 'A shark in a dress', 'Lots of teeth', 'Fins and a necklace', 'A skirt and a tail', 'Waves'),
+  p('ZOMBIE', 'A zombie with a flower', 'One eye, messy hair', 'A hand with a flower', 'Ripped trousers', 'A gravestone'),
+  p('BEAR', 'A bear with an ice cream', 'Round ears', 'A giant ice cream', 'Big furry feet', 'A tree'),
+  p('VIKING', 'A viking in slippers', 'Horns and a beard', 'A round shield', 'Big fluffy slippers', 'A boat'),
+  p('NINJA', 'A ninja with a cake', 'A mask, angry eyes', 'A big cake', 'Legs doing a kick', 'Stars'),
+  p('FLAMINGO', 'A flamingo in a hat', 'A hat, curvy beak', 'Pink wings', 'Standing on one leg', 'Water'),
+  p('BABY', 'A baby with big muscles', 'One curl of hair', 'Huge arms', 'A nappy', 'Toy blocks'),
+  p('MUMMY', 'A mummy in sunglasses', 'Sunglasses, bandages', 'Bandages, arms out', 'More bandages', 'Pyramids'),
+  p('ELEPHANT', 'An elephant in a skirt', 'Long trunk, big ears', 'A round belly', 'A little skirt', 'A mouse'),
+  p('COWBOY', 'A cowboy with a guitar', 'A cowboy hat', 'A guitar', 'Cowboy boots', 'A cactus'),
+  p('FROG', 'A frog in a crown', 'Crown and huge eyes', 'A spotty tummy', 'Long bendy legs', 'A lily pad'),
+  p('SANTA', 'Santa in shorts', 'Santa hat, big beard', 'Big belly and a belt', 'Shorts and boots', 'Presents'),
+  p('UNICORN', 'A unicorn with a hairy chest', 'One horn, wild hair', 'A very hairy chest', 'Hooves and a tail', 'A rainbow'),
+  p('SKELETON', 'A skeleton in a bow tie', 'A skull', 'Bow tie and ribs', 'Bony legs', 'A dog'),
+  p('CHICKEN', 'A chicken in trousers', 'Beak and a red comb', 'Two wings', 'Baggy trousers', 'A big egg'),
+  p('MONKEY', 'A monkey with bananas', 'Big round ears', 'A banana in each hand', 'A long curly tail', 'Banana skins'),
+  p('PRINCESS', 'A princess with a beard', 'Crown and a beard', 'Puffy sleeves', 'A huge skirt', 'A castle'),
+  p('GRANDMA', 'A grandma in a cape', 'Glasses and a hair bun', 'A superhero cape', 'Big fluffy slippers', 'A cat'),
+  p('PINEAPPLE', 'A pineapple with legs', 'Spiky leaves', 'Criss-cross skin', 'Hairy legs', 'Sand'),
+  p('CAT', 'A cat in a tie', 'Ears and whiskers', 'A big tie', 'Paws and a tail', 'A mouse'),
+  p('RABBIT', 'A rabbit in boxing gloves', 'Long ears, two teeth', 'Boxing gloves', 'Big flat feet', 'Carrots'),
+  p('WITCH', 'A witch on roller skates', 'Pointy hat, big nose', 'A hand with a broom', 'Roller skates', 'A cauldron'),
+  p('CHEF', 'A chef with a giant fish', 'Tall hat, moustache', 'A giant fish', 'Stripy trousers', 'A frying pan'),
+  p('LION', 'A lion with a handbag', 'A big shaggy mane', 'A paw with a handbag', 'Paws and a tail', 'Grass'),
 ];
