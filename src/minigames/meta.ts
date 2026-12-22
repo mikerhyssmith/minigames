@@ -33,6 +33,17 @@ export interface MinigameMeta {
   // Optional: the lowest and highest score an honest phone can report. The server clamps results into
   // it, so a modified phone cannot claim an impossible score (docs/netcode.md, "Security").
   scoreRange?: readonly [number, number];
+  // Optional: points by score, in place of placement points, for a game whose result is an outcome and
+  // not a race (Imposter). A score that is not listed earns nothing.
+  points?: Readonly<Record<number, number>>;
+  // Optional: how many different contents the game has (questions). The game uses number `seed % variants`,
+  // and the Director picks seeds so that a room sees each one once before any comes round again.
+  variants?: number;
+  // The game runs in phases and draws its own clocks: the shell's time bar and the stage's live header are hidden.
+  ownClock?: boolean;
+  // The server tells the game's channel when a round player's phone drops (['@away']) and returns (['@back']),
+  // so a game that waits for everyone does not wait for a dead phone.
+  presence?: boolean;
 }
 
 export const MINIGAMES: Record<string, MinigameMeta> = {
@@ -302,6 +313,24 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'tap-rhythm',
     scoreRange: [6000, 35100], // 100 m takes at least about 6.7 s even mashing (top speed is capped); DNF is 20000 + 150 * metres short
   },
+  imposter: {
+    id: 'imposter',
+    pack: 'imposter',
+    title: 'Imposter',
+    instruction: 'Everyone gets the same question, except one of you. Find the imposter!',
+    icon: '🕵️',
+    durationMs: 212000, // the longest it can run; every phase ends early once everyone is in (imposter/logic.ts)
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 3,
+    goWord: '', // the question appears at go, and nothing should cover it
+    scoreRange: [0, 3],
+    points: { 3: 10, 2: 5, 1: 0, 0: 0 }, // got away / team caught them / team fooled / imposter caught
+    variants: 72,
+    ownClock: true,
+    presence: true,
+    parked: true, // until the owner has played it: name it in a playlist
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -364,6 +393,8 @@ export function formatScore(gameId: string, score: number): string {
       return score > 44000 ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
     case 'sprint':
       return `${(score / 1000).toFixed(2)}s`;
+    case 'imposter':
+      return ['Busted', 'Fooled', 'Nice catch', 'Got away'][score] ?? String(score);
     default:
       return String(score);
   }

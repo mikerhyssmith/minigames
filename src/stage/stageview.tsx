@@ -36,6 +36,7 @@ interface Props {
   onStatus(status: StageViewStatus): void;
   // Filled with the mounted view (null while there is none), so the header can ask it for its status().
   instance: { current: StageViewInstance | null };
+  say(text: string): void; // the announcer
 }
 
 // Hosts a game's stage view in the area below the live header. The container is
@@ -62,6 +63,7 @@ export function StageView(p: Props) {
           players,
           now: () => serverTime() - goAt,
           onMessage: messages.onMessage,
+          say: (text) => latest.current.say(text),
         });
         detach = messages.attach(); // the replay, to every handler the view registered
         latest.current.instance.current = instance;

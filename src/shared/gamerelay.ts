@@ -70,6 +70,13 @@ export class GameRelay {
     return true;
   }
 
+  // A message from the server itself about a player (the presence tags): kept like a normal one, no rate limit.
+  post(from: string, data: unknown): void {
+    this.lastAt = Math.max(this.lastAt, this.deps.now());
+    this.pending.push({ from, at: this.lastAt, data, volatile: false });
+    this.flush();
+  }
+
   // Sends what is waiting (nothing, if nothing is) and keeps the normal messages.
   flush(): void {
     this.cancelTimer();

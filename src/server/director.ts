@@ -1,6 +1,8 @@
 import type { Beat, ClientMessage, PlayerInfo, RoomState, RoundResult, ServerMessage } from '../shared/protocol';
 import { isCharacterId, pickCharacter } from '../shared/characters';
 import {
+  AWAY_TAG,
+  BACK_TAG,
   COUNTDOWN_MS,
   EMOTE_MIN_INTERVAL_MS,
   INTRO_MS,
@@ -84,6 +86,7 @@ export class Director {
   private endHold = false; // the last result is in and the round is waiting out ROUND_END_HOLD_MS
   private nextPlayerNumber = 1;
   private relay: GameRelay;
+  private seenVariants = new Map<string, Set<number>>(); // game -> contents this room has had (meta.variants)
   private sweepTimer: unknown = null;
 
   // History of the current party, for awards and the finale.
@@ -129,6 +132,7 @@ export class Director {
       player.removeTimer = this.deps.setTimer(() => this.removeIfStillAway(player.id), LOBBY_REMOVE_AFTER_MS);
     }
     this.broadcastState();
+    this.postPresence(player.id, AWAY_TAG);
     if (this.beat.kind === 'live') this.endRoundIfComplete();
   }
 
@@ -268,12 +272,14 @@ export class Director {
       };
       this.players.push(player);
     }
+    const wasAway = player.connId === null;
     player.connId = connId;
     conn.role = 'player';
     conn.playerId = player.id;
     this.deps.send(connId, { type: 'welcome', role: 'player', playerId: player.id, state: this.state(), serverNow: this.deps.now() });
     this.broadcastState();
     this.replayGame(connId, player.id);
+    if (wasAway) this.postPresence(player.id, BACK_TAG); // after the replay, so the phone gets the stream in order
   }
 
   private handleCharacter(player: Player, character: string): void {
@@ -346,6 +352,12 @@ export class Director {
     if (items.length > 0) this.deps.send(connId, { type: 'game', round: beat.round, items: [...items], replay: true });
   }
 
+  private postPresence(playerId: string, tag: string): void {
+    const beat = this.beat;
+    if (beat.kind !== 'live' || !MINIGAMES[beat.game]?.presence || !this.roundPlayers.includes(playerId)) return;
+    this.relay.post(playerId, [tag]);
+  }
+
   // ---- show flow ---------------------------------------------------------
 
   private startParty(playlist?: string[], pack?: string): void {
@@ -388,12 +400,24 @@ export class Director {
       round: intro.round,
       totalRounds: intro.totalRounds,
       game: intro.game,
-      seed: Math.floor(this.deps.random() * 2 ** 32) >>> 0,
+      seed: this.pickSeed(intro.game),
       startedAt: now,
       goAt: now + COUNTDOWN_MS,
       durationMs,
     };
     this.afterBeatChange(COUNTDOWN_MS, () => this.startLive());
+  }
+
+  // For a game with `variants`, a seed whose seed % variants this room has not had yet (all had: start over).
+  private pickSeed(game: string): number {
+    const n = MINIGAMES[game]!.variants;
+    if (!n) return Math.floor(this.deps.random() * 2 ** 32) >>> 0;
+    let seen = this.seenVariants.get(game);
+    if (!seen || seen.size >= n) this.seenVariants.set(game, (seen = new Set()));
+    const fresh = Array.from({ length: n }, (_, i) => i).filter((i) => !seen.has(i));
+    const variant = fresh[Math.floor(this.deps.random() * fresh.length)]!;
+    seen.add(variant);
+    return Math.floor(this.deps.random() * Math.floor(2 ** 32 / n)) * n + variant;
   }
 
   private startLive(): void {
@@ -413,6 +437,8 @@ export class Director {
     this.lastProgressSentAt = -Infinity;
     this.relay.reset();
     this.afterBeatChange(Math.max(0, endsAt - this.deps.now()), () => this.endRound());
+    // Phones that dropped during the countdown; after the state, so every client has its channel open.
+    for (const id of this.roundPlayers) if (!this.playerById(id)?.connId) this.postPresence(id, AWAY_TAG);
   }
 
   private endRoundIfComplete(): void {
@@ -444,7 +470,7 @@ export class Director {
     const entries = this.players
       .filter((p) => this.roundPlayers.includes(p.id))
       .map((p) => ({ playerId: p.id, score: this.submitted.get(p.id) ?? null }));
-    const results = rankRound(entries, direction);
+    const results = rankRound(entries, direction, MINIGAMES[live.game]!.points);
     this.winnersByRound.push(results.filter((r) => r.score !== null && r.place === 1).map((r) => r.playerId));
 
     const now = this.deps.now();

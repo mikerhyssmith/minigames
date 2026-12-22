@@ -47,6 +47,8 @@ export interface StageContext {
   players: MinigamePlayer[];
   now(): number; // ms since go, on the synced clock (negative before go)
   onMessage(handler: (m: GameMessage) => void): () => void; // the stream the phones get, volatile included, replay included
+  // The announcer, if the stage has one. Only for a moment that has just happened: never while catching up on a replay.
+  say?(text: string): void;
 }
 
 export interface StageViewInstance {

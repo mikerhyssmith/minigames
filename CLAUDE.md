@@ -166,6 +166,15 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   on the stage `__stageView`, `__fuseStage`, `__powerStage`). A new game, or a change to a game's rules,
   score text or debug object, means updating both scripts and `scripts/bots.mjs`.
 
+- `imposter` is a pack of one game: a round of Imposter is one game, so a party
+  of several rounds names it several times
+  (`npm run party:tunnel -- --playlist imposter,imposter,imposter`, three or more
+  players). It is parked, so `--pack imposter` does not find it yet. Its phone
+  side is DOM with a real text field, not canvas. Rules and question-writing
+  notes are in `docs/minigames.md`; debug objects are `window.__imposter` and, on
+  the stage, `__imposterStage`. The meta fields it brought (`points`, `variants`,
+  `ownClock`, `presence`) are described there too.
+
 ## Building another pack alongside this one
 
 A pack is a themed set of games: the same `pack` value on each game's meta
@@ -204,6 +213,9 @@ entry. To build one without colliding with other work:
   runner), the 2.6 s hold and wipe at the end of a round, and the instant
   character pick. They were checked by tests and headless screenshots only.
 - `npm run party:tunnel` opening the browser by itself was only syntax-checked.
+- Imposter has been played only by scripted players in headless Chromium: no
+  real on-screen keyboard has covered its text field, and nobody has judged the
+  questions, the timings or the 10 and 5 points.
 - The eleven canvas games (`tiles`, `beam`, `rail`, `slide`, `stack`, `maze`,
   `vault`, `charge`, `fuse`, `crossfire`, `power`) have been played only in
   headless Chromium, by scripted players that dispatch pointer events

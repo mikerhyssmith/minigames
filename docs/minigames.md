@@ -92,6 +92,17 @@ interface MinigameContext {
   error.
 - `parked?: boolean`: the Director never picks the game at random; an explicit
   playlist (and the dev page) may still name it. New games start parked.
+- `points?: Record<number, number>`: party points by the game's own score, in
+  place of points by finishing place.
+- `variants?: number`: the game picks its content with `seed % variants`; the
+  Director chooses seeds so a room sees every variant once before any repeats.
+- `ownClock?: boolean`: the game shows its own clock and `durationMs` is only
+  the longest it can last. The shell hides its time bar and the stage its
+  countdown and last-seconds ticks.
+- `presence?: boolean`: the server posts `['@away']` and `['@back']` into the
+  game channel, as the player concerned, when a phone drops or returns, so a
+  game that waits for everyone need not wait for someone who has gone. A phone
+  cannot send these itself.
 
 The phone shell shows the game under a 3-2-1 that sits at the top, small, so
 the game's ready state (hints, targets) stays readable. When a game ends
@@ -537,3 +548,30 @@ export function mountStage(container: HTMLElement, ctx: StageContext) {
   });
 }
 ```
+
+## Imposter pack
+
+### Imposter (`imposter`), 3+ players
+
+Everyone answers a question about themselves or each other; one player, drawn
+at random every round (so it can be the same person twice), was asked a
+slightly different one. A round is one game, so several rounds is a party that
+plays it several times.
+
+1. **Answer** (60 s, or once everyone has). Nobody is told they are the
+   imposter: they find out when the real question goes up.
+2. **Discuss** (2 min). The stage shows the real question and every answer.
+   Voting is open throughout and a vote can be changed; two seconds after the
+   last vote is in, the round moves on.
+3. **Last call** (15 s) for whoever has not voted when the time is up.
+4. **Verdict**: the votes, a pause, then the imposter and their question.
+
+The imposter is caught only if they have more votes than anyone else; a tie or
+no votes lets them off. Getting away with it is worth 10 points; catching them
+is worth 5 to every other player, whoever they voted for.
+
+The questions are pairs in `src/minigames/imposter/questions.ts`. Either half
+may be the real one, so both must read well on the stage, and an answer to one
+must be believable for the other. `logic.ts` folds the seed and the ordered
+channel into the whole round, on phones, stage and bots alike. The secret is
+only as safe as the honour system: the seed is on every phone.

@@ -30,6 +30,6 @@ export async function loadLogic() {
     });
   }
   const load = (id) => import(pathToFileURL(join(root, 'src/minigames', id, 'logic.ts')).href);
-  const [fuse, crossfire, power] = await Promise.all([load('fuse'), load('crossfire'), load('power')]);
-  return { fuse, crossfire, power };
+  const [fuse, crossfire, power, imposter] = await Promise.all([load('fuse'), load('crossfire'), load('power'), load('imposter')]);
+  return { fuse, crossfire, power, imposter };
 }

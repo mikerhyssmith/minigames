@@ -14,8 +14,13 @@ export function placementPoints(place: number): number {
 
 // Best to worst. Ties share a place (1, 1, 3). Players without a result share
 // the place after the last scored player and get no points. Entries that tie
-// keep their input order, so pass them in join order.
-export function rankRound(entries: RoundEntry[], direction: ScoringDirection): RoundResult[] {
+// keep their input order, so pass them in join order. `points` (a game's meta) gives points by score
+// instead of by place.
+export function rankRound(
+  entries: RoundEntry[],
+  direction: ScoringDirection,
+  points?: Readonly<Record<number, number>>,
+): RoundResult[] {
   const scored = entries.filter((e) => e.score !== null);
   const unscored = entries.filter((e) => e.score === null);
   const sign = direction === 'higher-wins' ? -1 : 1;
@@ -25,7 +30,7 @@ export function rankRound(entries: RoundEntry[], direction: ScoringDirection): R
   scored.forEach((e, i) => {
     const prev = results[i - 1];
     const place = prev && prev.score === e.score ? prev.place : i + 1;
-    results.push({ playerId: e.playerId, score: e.score, place, points: placementPoints(place) });
+    results.push({ playerId: e.playerId, score: e.score, place, points: points ? (points[e.score!] ?? 0) : placementPoints(place) });
   });
   const lastPlace = scored.length + 1;
   for (const e of unscored) {

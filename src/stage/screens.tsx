@@ -259,7 +259,7 @@ export function Countdown({ state, beat }: { state: RoomState; beat: BeatOf<'cou
 
 // ---------------------------------------------------------------- live
 
-export function Live({ state, beat, progress, channel }: { state: RoomState; beat: BeatOf<'live'>; progress: Record<string, number>; channel: GameChannel | null }) {
+export function Live({ state, beat, progress, channel, say }: { state: RoomState; beat: BeatOf<'live'>; progress: Record<string, number>; channel: GameChannel | null; say(text: string): void }) {
   const now = useNow();
   const [viewStatus, setViewStatus] = useState<StageViewStatus>('loading');
   const viewInstance = useRef<StageViewInstance | null>(null); // the mounted stage view, asked for its header text
@@ -287,12 +287,16 @@ export function Live({ state, beat, progress, channel }: { state: RoomState; bea
   const trackW = 190;
   return (
     <div class="screen live" style={`--row:${px(stride - 1)}`}>
-      <div class="live-head">
-        <Cell grow><PixelText class="live-title" text={meta?.title ?? beat.game} scale={2} colour={PAL.yellow} shadow /></Cell>
-        <PixelText class="live-count" text={countText} colour={PAL.white} shadow />
-        <Cell w={20} right><PixelText class="live-time" text={secs > 0 ? String(secs) : '...'} scale={3} colour={secs <= 3 ? PAL.bad : PAL.teal} shadow /></Cell>
-      </div>
-      <div class="bar-track timer"><div class={left < 0.25 ? 'bar-fill hot' : 'bar-fill'} style={`width:${px(Math.round(left * 304))}`} /></div>
+      {!meta?.ownClock && (
+        <>
+          <div class="live-head">
+            <Cell grow><PixelText class="live-title" text={meta?.title ?? beat.game} scale={2} colour={PAL.yellow} shadow /></Cell>
+            <PixelText class="live-count" text={countText} colour={PAL.white} shadow />
+            <Cell w={20} right><PixelText class="live-time" text={secs > 0 ? String(secs) : '...'} scale={3} colour={secs <= 3 ? PAL.bad : PAL.teal} shadow /></Cell>
+          </div>
+          <div class="bar-track timer"><div class={left < 0.25 ? 'bar-fill hot' : 'bar-fill'} style={`width:${px(Math.round(left * 304))}`} /></div>
+        </>
+      )}
       <div class="live-body">
         {hasView && (
           <StageView
@@ -306,6 +310,7 @@ export function Live({ state, beat, progress, channel }: { state: RoomState; bea
             status={viewStatus}
             onStatus={setViewStatus}
             instance={viewInstance}
+            say={say}
           />
         )}
         {showBars && (
