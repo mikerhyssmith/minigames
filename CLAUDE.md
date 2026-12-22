@@ -107,7 +107,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - `src/shared/protocol.ts` is the wire contract between server, phones and
   stage. Changing its shape means updating all three and their tests.
 - Server code (`src/server`) may import only from `src/shared` and
-  `src/minigames/meta.ts`. It is typechecked without DOM types.
+  `src/minigames/meta.ts` and `setup.ts`. It is typechecked without DOM types.
 - `src/server/director.ts` holds all room logic with no I/O, so it is tested
   with a fake clock in `test/server`. The Durable Object is a thin adapter.
 - The look is pixel art, set out in `docs/art.md`. Drawing goes through
@@ -131,15 +131,21 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   finished" is the moment you finish.
 - The phone shows a tapped character at once and the server's state confirms
   or overrules it.
-- A party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
+- What surrounds a party (title screen, lobby, the host's menu, play again) and
+  what is planned next is in `docs/flow.md`. The host's choice is
+  `RoomState.setup` (`games`, `rounds`), changed by the `{ type: 'setup' }`
+  message; its helpers (`packGames`, `menuPacks`, `describeSetup`) are in
+  `src/minigames/setup.ts`. `meta.ts` must import nothing: scripts load it without a bundler.
+- By default a party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
   Director (README: "How a party is chosen"). Only games without `parked` in
   their meta are picked: the eight sports games (`curling`, `skiing`, `rugby`,
   `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
   `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
-  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. A random party draws from one pack
-  (`pack` in the meta, `DEFAULT_PACK` = `sports`; `start` may carry `pack`, the
-  phone sends it from `?pack=name`, the tunnel and bots from `--pack name`).
+  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. A room starts
+  on one pack (`DEFAULT_PACK` = `sports`). `?pack=a,b` (tunnel: `--pack a,b`) puts
+  those packs on the host's menu, switched on, even wholly parked ones; the bots'
+  `--pack name` goes in `start` and draws from that pack instead of the setup.
   `start` can carry a `playlist`
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
@@ -190,6 +196,9 @@ entry. To build one without colliding with other work:
 
 ## Not yet verified
 
+- The TV title screen, the host's party menu and the finale's two buttons have
+  been used only in headless Chromium (320x568 and 390x844): nobody has tapped
+  the menu or scrolled a long pack with a finger.
 - The pixel look, the character picker and the waves have been seen only in
   headless Chromium at phone and TV sizes: never on a real phone or TV or
   under a notch, and whether the 30 px characters read across a real room is

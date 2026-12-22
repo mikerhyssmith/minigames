@@ -6,10 +6,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { GameChannel } from '../client/gamechannel';
 import { GO_WORD, MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
+import { describeSetup } from '../minigames/setup';
 import { PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
 import type { StageViewInstance } from '../minigames/types';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
-import { isCharacterId, type CharacterId } from '../shared/characters';
+import { CHARACTERS, isCharacterId, type CharacterId } from '../shared/characters';
+import { PLAYER_COLOURS } from '../shared/constants';
 import { CharacterSprite } from '../ui/character';
 import { GestureHint } from '../ui/gesture';
 import { PixelText } from '../ui/pixel-text';
@@ -155,6 +157,36 @@ export function Backdrop() {
   return <canvas ref={ref} class="backdrop" width={320} height={180} aria-hidden="true" />;
 }
 
+// ---------------------------------------------------------------- title
+
+// The front of the show: every character in a line, waving in turn, over one button.
+const PARADE_STEP_MS = 700;
+export function Title({ label, busy, error, onStart }: { label: string; busy: boolean; error: string; onStart: () => void }) {
+  const now = useNow();
+  const step = Math.floor(now / PARADE_STEP_MS);
+  return (
+    <div class="screen start">
+      <h1 class="game-title"><PixelText text="Party Minigames" scale={3} colour={PAL.yellow} shadow /></h1>
+      <button class="start-btn" onClick={onStart} disabled={busy} autofocus>
+        <PixelText text={label} scale={2} colour={busy ? PAL.mist : PAL.ink} />
+      </button>
+      <p class="error">{error && <PixelText text={error.slice(0, 50)} colour={PAL.bad} shadow />}</p>
+      <div class="parade">
+        {CHARACTERS.map((c, i) => {
+          // A wave runs longer than a step, so each one starts before the last has finished.
+          const startedAt = (step - ((((step - i) % CHARACTERS.length) + CHARACTERS.length) % CHARACTERS.length)) * PARADE_STEP_MS;
+          const waving = now - startedAt < animLength('wave', c.id);
+          return (
+            <span key={c.id}>
+              <CharacterSprite character={c.id} colour={PLAYER_COLOURS[i % PLAYER_COLOURS.length]!} anim={waving ? 'wave' : 'idle'} startAt={waving ? startedAt : 0} now={serverTime} scale={1} />
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- lobby
 
 function LobbySlot({ p, emote }: { p: PlayerInfo; emote?: { at: number } }) {
@@ -174,6 +206,7 @@ export function Lobby({ state, emotes, joinText }: { state: RoomState; emotes: E
   // card, so the two rows of players under it always fit.
   const QR_CARD = 82;
   const host = state.players.find((p) => p.isHost && p.connected) ?? state.players.find((p) => p.isHost);
+  const testing = new URLSearchParams(location.search).has('playlist'); // the setup is not what will be played
   const count = state.players.length;
   const status = count === 0 ? 'No players yet' : count === 1 ? '1 player' : `${count} players`;
   const waiting = count === 0 || !host ? 'Scan to join' : `Waiting for ${short(host.name, 12)} to start`;
@@ -197,6 +230,7 @@ export function Lobby({ state, emotes, joinText }: { state: RoomState; emotes: E
               <Lines class="waiting" text={waiting} max={16} colour={PAL.white} />
             </div>
           </div>
+          <PixelText class="lobby-setup" text={testing ? 'Test playlist' : describeSetup(state.setup, 34)} colour={PAL.yellow} shadow />
         </div>
       </div>
       <div class="chips">

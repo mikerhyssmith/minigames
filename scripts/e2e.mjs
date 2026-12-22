@@ -12,7 +12,7 @@
 //   npm run e2e -- --phone 320x568   phone viewport (default 390x844)
 //   npm run e2e -- --port 8799       choose the port instead of a free one
 //
-// Every party ends with "Play again"; the last one is followed by a bare start, which must pick
+// Every party ends with the host's "Lobby" button; the last one is followed by a bare start, which must pick
 // five distinct known games (checked from server state, not played).
 //
 // In the new games' rounds the three phones play differently: Mum plays well, Dad plays badly,
@@ -1058,10 +1058,10 @@ async function playParty(env, playlist, party) {
   }
   await shoot(`${party}-finale`, stage, phones, montage);
 
-  // ---- play again
-  await phones[0].page.tap('text=Play again');
+  // ---- back to the lobby
+  await phones[0].page.tap('text=Lobby');
   await probe.waitBeat('lobby');
-  check(probe.state.players.every((p) => p.score === 0) && probe.state.players.length === 3, 'play again should return to a lobby with all three players on 0 points');
+  check(probe.state.players.every((p) => p.score === 0) && probe.state.players.length === 3, 'the Lobby button should return to a lobby with all three players on 0 points');
   await stage.waitForFunction(() => document.querySelector('.lobby'), null, { timeout: 5000 });
   for (const ph of phones) await ph.page.waitForFunction(() => window.__play.beat === 'lobby', null, { timeout: 5000 });
   await sleep(600);
@@ -1152,6 +1152,24 @@ async function main() {
     await sleep(600);
     const env = { stage, phones, probe, montage, origin };
     await shoot('lobby', stage, phones, montage);
+
+    // ---- the host's menu: the choice reaches the server and the TV, and only the host has it
+    const host = phones[0].page;
+    check((await phones[1].page.locator('.choose').count()) === 0, 'a guest should not have the button that chooses the games');
+    await host.tap('.choose');
+    await host.tap('[aria-label="8 rounds"]');
+    await host.tap('.game-row[aria-label="Curling"]');
+    await probe.waitFor((s) => s.setup.rounds === 8 && s.setup.games.length === 7 && !s.setup.games.includes('curling'), 'the host to choose 8 rounds without Curling');
+    await stage.waitForFunction(() => document.querySelector('.lobby-setup')?.textContent === '8 rounds, 7 games', null, { timeout: 5000 });
+    await shoot('menu', stage, phones, montage);
+    await host.tap('.pack-main[aria-label="Sports"]'); // some of the pack: all of it
+    await host.tap('.pack-main[aria-label="Sports"]'); // all: none
+    await probe.waitFor((s) => s.setup.games.length === 0, 'the host to switch the whole pack off');
+    check(await host.locator('.btn.main:disabled').count() === 1, 'the start button should be off with no games chosen');
+    await host.tap('.pack-main[aria-label="Sports"]');
+    await host.tap('[aria-label="5 rounds"]');
+    await probe.waitFor((s) => s.setup.rounds === 5 && s.setup.games.length === 8, 'the host to go back to 5 rounds of Sports');
+    await host.tap('text=Done');
 
     // ---- party 1 (and with --all, party 2): explicit playlists, the host starts from their phone
     const parties = [['p1', ['masher', 'timing', 'memory', 'tiles', 'rail']]];

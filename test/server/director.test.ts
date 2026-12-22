@@ -15,6 +15,7 @@ import {
   revealDurationMs,
 } from '../../src/shared/constants';
 import { DEFAULT_PACK, GAME_IDS, MINIGAMES, packOf } from '../../src/minigames/meta';
+import { packGames } from '../../src/minigames/setup';
 
 let h: Harness;
 beforeEach(() => {
@@ -610,6 +611,75 @@ describe('choosing the playlist', () => {
     expect(beat().kind).toBe('lobby');
     h.send('p0', { type: 'start', playlist: Array(12).fill('masher') });
     expect(playlist()).toHaveLength(12);
+  });
+
+  describe('the setup', () => {
+    const setup = () => h.state('stage').setup;
+    const choose = (from: string, games: string[], rounds: number) => h.send(from, { type: 'setup', setup: { games, rounds } });
+
+    it('starts as the default pack and follows the host only, in the lobby only', () => {
+      freshRoom();
+      expect(setup()).toEqual({ games: packGames(DEFAULT_PACK), rounds: PARTY_LENGTH });
+      choose('p1', ['curling'], 3);
+      expect(setup().rounds).toBe(PARTY_LENGTH);
+      choose('p0', ['sprint', 'curling', 'sprint'], 3);
+      expect(setup()).toEqual({ games: ['curling', 'sprint'], rounds: 3 }); // once each, in list order
+      h.send('p0', { type: 'start' });
+      expect(beat().kind).toBe('intro');
+      choose('p0', ['rugby'], 8);
+      expect(setup().rounds).toBe(3);
+    });
+
+    it('draws the party from the chosen games, evenly and never the same twice running', () => {
+      for (const r of [0, 0.5, 0.999999]) {
+        freshRoom(3, r);
+        choose('p0', ['curling', 'rugby', 'masher'], 8); // a parked game, chosen by name
+        h.send('p0', { type: 'start' });
+        const list = playlist();
+        expect(list).toHaveLength(8);
+        const counts = ['curling', 'rugby', 'masher'].map((g) => list.filter((x) => x === g).length);
+        expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+        expect(list.some((g, i) => g === list[i - 1])).toBe(false);
+      }
+    });
+
+    it('plays one game over and over if that is all there is', () => {
+      freshRoom();
+      choose('p0', ['curling'], 3);
+      h.send('p0', { type: 'start' });
+      expect(playlist()).toEqual(['curling', 'curling', 'curling']);
+    });
+
+    it('does not start with no games, or none these players can play', () => {
+      freshRoom(1);
+      choose('p0', [], 5);
+      h.send('p0', { type: 'start' });
+      expect(beat().kind).toBe('lobby');
+      choose('p0', ['fuse'], 5);
+      h.send('p0', { type: 'start' });
+      expect(beat().kind).toBe('lobby');
+    });
+
+    it('is kept for the next party and the next host; again then start is an instant rematch', () => {
+      freshRoom();
+      choose('p0', ['curling', 'rugby'], 3);
+      playParty();
+      h.director.onDisconnect('p0');
+      h.send('p1', { type: 'again' });
+      h.send('p1', { type: 'start' });
+      expect(beat()).toMatchObject({ kind: 'intro', round: 0, totalRounds: 3 });
+      expect(setup()).toEqual({ games: ['curling', 'rugby'], rounds: 3 });
+      expect(h.state('stage').players.every((p) => p.score === 0)).toBe(true);
+    });
+
+    it('rejects a bad one', () => {
+      freshRoom();
+      const bad = [null, {}, { games: ['nope'], rounds: 3 }, { games: ['toString'], rounds: 3 }, { games: 'curling', rounds: 3 },
+        { games: ['curling'], rounds: 0 }, { games: ['curling'], rounds: 13 }, { games: ['curling'], rounds: 2.5 }];
+      for (const s of bad) h.send('p0', { type: 'setup', setup: s });
+      expect(h.errors('p0')).toEqual(Array(bad.length).fill('bad-message'));
+      expect(setup().rounds).toBe(PARTY_LENGTH);
+    });
   });
 
   it('is deterministic for the same random() sequence', () => {

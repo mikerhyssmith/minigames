@@ -13,7 +13,7 @@ export function joinUrl(origin: string, code: string, stageSearch = ''): string 
   const playlist = new URLSearchParams(stageSearch).get('playlist');
   const pack = new URLSearchParams(stageSearch).get('pack');
   const extra = (playlist ? `&playlist=${playlist.split(',').map(encodeURIComponent).join(',')}` : '')
-    + (pack ? `&pack=${encodeURIComponent(pack)}` : '');
+    + (pack ? `&pack=${pack.split(',').map(encodeURIComponent).join(',')}` : '');
   return `${origin}/?room=${encodeURIComponent(code)}${extra}`;
 }
 

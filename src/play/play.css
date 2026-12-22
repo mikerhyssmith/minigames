@@ -201,6 +201,51 @@ h1, p { margin: 0; }
 .row .btn { flex: 1 1 0; min-width: 0; padding-left: calc(var(--px) * 2); padding-right: calc(var(--px) * 2); }
 .row .btn.main { flex: 2 1 0; }
 
+.btn:disabled { cursor: default; transform: none; --face: var(--navy); --hi: var(--indigo); --lo: var(--indigo); }
+.row.lobby-foot { justify-content: center; }
+.row.lobby-foot .btn { flex: none; }
+.row.lobby-foot .choose { flex: 1 1 auto; }
+
+/* The host's party menu */
+.screen.party { gap: calc(var(--px) * 5); }
+.party-rounds { width: 100%; display: flex; flex-direction: column; gap: calc(var(--px) * 3); }
+.party-line { display: flex; justify-content: space-between; }
+.round-choice { min-height: calc(var(--px) * 26); }
+.row .btn.round-choice.main { flex: 1 1 0; }
+.party-packs { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: calc(var(--px) * 3); }
+.party-packs section { flex: none; }
+.pack { display: flex; gap: calc(var(--px) * 2); }
+.pack-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: calc(var(--px) * 24);
+  padding: 0 calc(var(--px) * 5) calc(var(--px) * 1);
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  text-align: left;
+  cursor: pointer;
+}
+.pack-main .grow, .game-row .grow { flex: 1 1 auto; min-width: 0; line-height: 0; }
+.pack-open { flex: none; width: calc(var(--px) * 24); }
+.pack-games { list-style: none; margin: calc(var(--px) * 2) 0 0; padding: 0; }
+.game-row {
+  width: 100%;
+  height: calc(var(--px) * 18);
+  padding: 0 calc(var(--px) * 5);
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  text-align: left;
+  cursor: pointer;
+}
+.check { flex: none; width: calc(var(--px) * 11); height: calc(var(--px) * 11); display: flex; align-items: center; justify-content: center; background: var(--ink); box-shadow: inset 0 0 0 var(--px) var(--slate); }
+.check.all, .check.some { background: #ffd23f; box-shadow: none; }
+
 /* Results screens */
 .table { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: calc(var(--px) * 2); }
 .row-line {

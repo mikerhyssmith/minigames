@@ -7,7 +7,7 @@ import { createAudio } from './audio';
 import { createCues } from './cues';
 import { PixelText } from '../ui/pixel-text';
 import { PAL } from '../minigames/pixel';
-import { Backdrop, Countdown, Finale, Intro, Live, Lobby, Reveal, Standings, type Emotes } from './screens';
+import { Backdrop, Countdown, Finale, Intro, Live, Lobby, Reveal, Standings, Title, type Emotes } from './screens';
 import { setClock, subscribe } from './ticker';
 
 declare global {
@@ -179,15 +179,8 @@ export function App() {
 
   let screen;
   if (!state || !beat || phase !== 'running') {
-    screen = (
-      <div class="screen centered start">
-        <h1 class="game-title"><PixelText text="Party Minigames" scale={3} colour={PAL.yellow} shadow /></h1>
-        <button class="start-btn" onClick={start} disabled={phase === 'joining'}>
-          <PixelText text={phase === 'joining' ? 'Connecting...' : urlRoom ? `Resume party ${urlRoom}` : 'Start a party'} scale={2} colour={phase === 'joining' ? PAL.mist : PAL.ink} />
-        </button>
-        {error && <p class="error"><PixelText text={error.slice(0, 60)} colour={PAL.bad} shadow /></p>}
-      </div>
-    );
+    const label = phase === 'joining' ? 'Connecting...' : urlRoom ? `Resume party ${urlRoom}` : 'Start a party';
+    screen = <Title label={label} busy={phase === 'joining'} error={error} onStart={start} />;
   } else if (beat.kind === 'lobby') screen = <Lobby state={state} emotes={emotes} joinText={joinText} />;
   else if (beat.kind === 'intro') screen = <Intro beat={beat} />;
   else if (beat.kind === 'countdown') screen = <Countdown state={state} beat={beat} />;

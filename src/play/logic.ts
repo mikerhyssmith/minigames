@@ -1,6 +1,7 @@
 // Pure helpers for the phone client. No DOM access, so they run under vitest in Node.
 import { MAX_NAME_LENGTH, ROOM_CODE_LENGTH } from '../shared/constants';
 import type { Standing } from '../shared/protocol';
+import { packs } from '../minigames/meta';
 import { PX_H, PX_W, choosePixelScale } from '../minigames/pixel/canvas';
 
 export function normaliseCode(raw: string): string {
@@ -15,10 +16,11 @@ export function playlistFromSearch(search: string): string[] | undefined {
   return ids.length > 0 ? ids : undefined;
 }
 
-// The `?pack=name` on the address: the pack a random party draws from. The server checks it.
-export function packFromSearch(search: string): string | undefined {
-  const raw = (new URLSearchParams(search).get('pack') ?? '').trim();
-  return raw.length > 0 ? raw : undefined;
+// The `?pack=a,b` on the address: packs to put on the host's menu, switched on, even if they are parked.
+// Names that are not packs are dropped.
+export function packsFromSearch(search: string): string[] {
+  const named = (new URLSearchParams(search).get('pack') ?? '').split(',').map((p) => p.trim());
+  return packs().filter((p) => named.includes(p));
 }
 
 export function cleanName(raw: string): string {

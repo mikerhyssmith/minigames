@@ -21,6 +21,7 @@
     "src/server",
     "src/shared",
     "src/minigames/meta.ts",
+    "src/minigames/setup.ts",
     "test/server"
   ]
 }

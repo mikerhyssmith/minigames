@@ -1,4 +1,4 @@
-import type { Beat, ClientMessage, PlayerInfo, RoomState, RoundResult, ServerMessage } from '../shared/protocol';
+import type { Beat, ClientMessage, PartySetup, PlayerInfo, RoomState, RoundResult, ServerMessage } from '../shared/protocol';
 import { isCharacterId, pickCharacter } from '../shared/characters';
 import {
   COUNTDOWN_MS,
@@ -7,7 +7,6 @@ import {
   MAX_NAME_LENGTH,
   MAX_PLAYERS,
   MAX_PLAYLIST_LENGTH,
-  PARTY_LENGTH,
   PLAYER_COLOURS,
   PROGRESS_BROADCAST_MS,
   RESULT_GRACE_MS,
@@ -15,7 +14,8 @@ import {
   revealDurationMs,
 } from '../shared/constants';
 import { GameRelay, itemsFor, type RelayEntry } from '../shared/gamerelay';
-import { DEFAULT_PACK, MINIGAMES, packOf, packs } from '../minigames/meta';
+import { DEFAULT_PACK, MINIGAMES, packs } from '../minigames/meta';
+import { inOrder, packGames, setupOf } from '../minigames/setup';
 import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
 
 export interface DirectorDeps {
@@ -73,6 +73,7 @@ export class Director {
   private conns = new Map<string, Conn>();
   private beat: Beat = { kind: 'lobby' };
   private playlist: string[] = [];
+  private setup: PartySetup | null = null; // the host's choice; null until they make one
   private previousPlaylist: string[] = []; // the last party's games, so the next one can avoid them
   private roundPlayers: string[] = [];
   private submitted = new Map<string, number>();
@@ -207,6 +208,12 @@ export class Director {
     switch (msg.type) {
       case 'start':
         if (this.beat.kind === 'lobby' && this.isHost(player) && player.connId === connId) this.startParty(msg.playlist, msg.pack);
+        break;
+      case 'setup':
+        if (this.beat.kind === 'lobby' && this.isHost(player)) {
+          this.setup = msg.setup;
+          this.broadcastState();
+        }
         break;
       case 'character':
         this.handleCharacter(player, msg.character);
@@ -502,24 +509,27 @@ export class Director {
     this.afterBeatChange(null);
   }
 
-  // PARTY_LENGTH distinct games the room's players can play, chosen with
-  // deps.random(). Games from the previous party come last, so they are used
-  // only when the rest of the pool is too small; repeats within a party only
-  // when the whole pool is.
-  // Only games of one pack are drawn (the one asked for, else DEFAULT_PACK); if that pack has
-  // nothing these players can play, every unparked game is eligible.
-  private pickPlaylist(pack: string = DEFAULT_PACK): string[] {
+  private currentSetup(): PartySetup {
+    return this.setup ?? setupOf([DEFAULT_PACK]);
+  }
+
+  // As many games as the setup has rounds, drawn with deps.random() from its games (or from `pack`,
+  // when the start names one) that the connected players are enough for. Empty if there are none.
+  // Games of the previous party come after the others. When there are more rounds than games, the
+  // games played least in this party come round again, never one twice in a row if there is a choice.
+  private pickPlaylist(pack?: string): string[] {
+    const setup = this.currentSetup();
     const connected = this.players.filter((p) => p.connId).length;
-    const playable = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected && !g.parked).map((g) => g.id);
-    const inPack = playable.filter((id) => packOf(id) === pack);
-    const eligible = inPack.length > 0 ? inPack : playable;
+    const eligible = (pack ? packGames(pack) : setup.games).filter((id) => MINIGAMES[id]!.minPlayers <= connected);
     if (eligible.length === 0) return [];
-    const fresh = eligible.filter((id) => !this.previousPlaylist.includes(id));
-    const stale = eligible.filter((id) => this.previousPlaylist.includes(id));
     const picked: string[] = [];
-    while (picked.length < PARTY_LENGTH) {
-      let pool = [fresh, stale, eligible].map((ids) => ids.filter((id) => !picked.includes(id))).find((ids) => ids.length > 0);
-      pool ??= eligible;
+    while (picked.length < setup.rounds) {
+      const times = (id: string): number => picked.filter((p) => p === id).length;
+      const free = eligible.length > 1 ? eligible.filter((id) => id !== picked[picked.length - 1]) : eligible;
+      const least = Math.min(...free.map(times));
+      const next = free.filter((id) => times(id) === least);
+      const fresh = next.filter((id) => !this.previousPlaylist.includes(id));
+      const pool = fresh.length > 0 ? fresh : next;
       picked.push(pool[Math.floor(this.deps.random() * pool.length)]!);
     }
     return picked;
@@ -640,6 +650,7 @@ export class Director {
       code: this.deps.code,
       players,
       playlist: this.playlist,
+      setup: this.currentSetup(),
       beat: this.beat,
       roundPlayers: this.roundPlayers,
       submitted: [...this.submitted.keys()],
@@ -676,6 +687,18 @@ function parsePlaylist(raw: unknown): string[] {
   return raw as string[];
 }
 
+function parseSetup(raw: unknown): PartySetup {
+  const m = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const { games, rounds } = m;
+  if (!Array.isArray(games) || !games.every((id) => typeof id === 'string' && Object.hasOwn(MINIGAMES, id))) {
+    throw new BadMessage('Unknown game in setup.');
+  }
+  if (!Number.isInteger(rounds) || (rounds as number) < 1 || (rounds as number) > MAX_PLAYLIST_LENGTH) {
+    throw new BadMessage(`Setup must have 1 to ${MAX_PLAYLIST_LENGTH} rounds.`);
+  }
+  return { games: inOrder(games as string[]), rounds: rounds as number };
+}
+
 function parseMessage(raw: string): ClientMessage {
   let data: unknown;
   try {
@@ -696,6 +719,8 @@ function parseMessage(raw: string): ClientMessage {
     case 'sync':
       if (isNum(m.t0)) return { type: 'sync', t0: m.t0 };
       throw new BadMessage('Bad sync.');
+    case 'setup':
+      return { type: 'setup', setup: parseSetup(m.setup) };
     case 'start':
       if (m.pack !== undefined && (typeof m.pack !== 'string' || !packs().includes(m.pack))) throw new BadMessage('Unknown pack.');
       return {
