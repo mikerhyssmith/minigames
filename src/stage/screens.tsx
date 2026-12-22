@@ -287,16 +287,14 @@ export function Live({ state, beat, progress, channel, say }: { state: RoomState
   const trackW = 190;
   return (
     <div class="screen live" style={`--row:${px(stride - 1)}`}>
-      {!meta?.ownClock && (
-        <>
-          <div class="live-head">
-            <Cell grow><PixelText class="live-title" text={meta?.title ?? beat.game} scale={2} colour={PAL.yellow} shadow /></Cell>
-            <PixelText class="live-count" text={countText} colour={PAL.white} shadow />
-            <Cell w={20} right><PixelText class="live-time" text={secs > 0 ? String(secs) : '...'} scale={3} colour={secs <= 3 ? PAL.bad : PAL.teal} shadow /></Cell>
-          </div>
-          <div class="bar-track timer"><div class={left < 0.25 ? 'bar-fill hot' : 'bar-fill'} style={`width:${px(Math.round(left * 304))}`} /></div>
-        </>
+      {!meta?.ownHeader && (
+        <div class="live-head">
+          <Cell grow><PixelText class="live-title" text={meta?.title ?? beat.game} scale={2} colour={PAL.yellow} shadow /></Cell>
+          <PixelText class="live-count" text={countText} colour={PAL.white} shadow />
+          {!meta?.ownClock && <Cell w={20} right><PixelText class="live-time" text={secs > 0 ? String(secs) : '...'} scale={3} colour={secs <= 3 ? PAL.bad : PAL.teal} shadow /></Cell>}
+        </div>
       )}
+      {!meta?.ownClock && <div class="bar-track timer"><div class={left < 0.25 ? 'bar-fill hot' : 'bar-fill'} style={`width:${px(Math.round(left * 304))}`} /></div>}
       <div class="live-body">
         {hasView && (
           <StageView

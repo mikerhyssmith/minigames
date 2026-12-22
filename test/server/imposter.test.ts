@@ -81,3 +81,10 @@ it('gives the points of the outcome, not of the place', () => {
   if (beat.kind !== 'reveal') throw new Error(beat.kind);
   expect(beat.results.map((x) => [x.playerId, x.place, x.points])).toEqual([['p1', 1, 5], ['p3', 1, 5], ['p2', 3, 0]]);
 });
+
+describe('the imposter pack', () => {
+  it('is a whole party of Imposter', () => {
+    h.send('a', { type: 'start', pack: 'imposter' });
+    expect(h.state('stage').playlist).toEqual(Array(5).fill('imposter'));
+  });
+});

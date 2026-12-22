@@ -17,7 +17,7 @@ import {
   revealDurationMs,
 } from '../shared/constants';
 import { GameRelay, itemsFor, type RelayEntry } from '../shared/gamerelay';
-import { DEFAULT_PACK, MINIGAMES, packOf, packs } from '../minigames/meta';
+import { DEFAULT_PACK, MINIGAMES, PACK_ROUNDS, packOf, packs } from '../minigames/meta';
 import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
 
 export interface DirectorDeps {
@@ -85,6 +85,7 @@ export class Director {
   private beatTimer: unknown = null;
   private endHold = false; // the last result is in and the round is waiting out ROUND_END_HOLD_MS
   private nextPlayerNumber = 1;
+  private decks = new Map<string, { deck: number; dealt: number }>(); // for games with meta.dealt
   private relay: GameRelay;
   private seenVariants = new Map<string, Set<number>>(); // game -> contents this room has had (meta.variants)
   private sweepTimer: unknown = null;
@@ -400,7 +401,7 @@ export class Director {
       round: intro.round,
       totalRounds: intro.totalRounds,
       game: intro.game,
-      seed: this.pickSeed(intro.game),
+      seed: this.nextSeed(intro.game),
       startedAt: now,
       goAt: now + COUNTDOWN_MS,
       durationMs,
@@ -408,9 +409,16 @@ export class Director {
     this.afterBeatChange(COUNTDOWN_MS, () => this.startLive());
   }
 
-  // For a game with `variants`, a seed whose seed % variants this room has not had yet (all had: start over).
-  private pickSeed(game: string): number {
-    const n = MINIGAMES[game]!.variants;
+  // A random seed. For a game with meta.dealt, the next hand of the room's deck (deck * 8 + hand), with a new
+  // deck after eight; for one with meta.variants, a seed whose seed % variants this room has not had yet
+  // (all had: start over).
+  private nextSeed(game: string): number {
+    const { dealt, variants: n } = MINIGAMES[game]!;
+    if (dealt) {
+      let d = this.decks.get(game);
+      if (!d || d.dealt >= 8) this.decks.set(game, (d = { deck: Math.floor(this.deps.random() * 2 ** 29), dealt: 0 }));
+      return d.deck * 8 + d.dealt++;
+    }
     if (!n) return Math.floor(this.deps.random() * 2 ** 32) >>> 0;
     let seen = this.seenVariants.get(game);
     if (!seen || seen.size >= n) this.seenVariants.set(game, (seen = new Set()));
@@ -528,7 +536,7 @@ export class Director {
     this.afterBeatChange(null);
   }
 
-  // PARTY_LENGTH distinct games the room's players can play, chosen with
+  // PARTY_LENGTH (or the pack's PACK_ROUNDS) distinct games the room's players can play, chosen with
   // deps.random(). Games from the previous party come last, so they are used
   // only when the rest of the pool is too small; repeats within a party only
   // when the whole pool is.
@@ -538,12 +546,14 @@ export class Director {
     const connected = this.players.filter((p) => p.connId).length;
     const playable = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected && !g.parked).map((g) => g.id);
     const inPack = playable.filter((id) => packOf(id) === pack);
-    const eligible = inPack.length > 0 ? inPack : playable;
+    // A pack with nothing to play for this many players falls back to the default one, not to a mixture.
+    const eligible = inPack.length > 0 ? inPack : playable.filter((id) => packOf(id) === DEFAULT_PACK);
     if (eligible.length === 0) return [];
     const fresh = eligible.filter((id) => !this.previousPlaylist.includes(id));
     const stale = eligible.filter((id) => this.previousPlaylist.includes(id));
     const picked: string[] = [];
-    while (picked.length < PARTY_LENGTH) {
+    const rounds = (inPack.length > 0 ? PACK_ROUNDS[pack] : undefined) ?? PARTY_LENGTH;
+    while (picked.length < rounds) {
       let pool = [fresh, stale, eligible].map((ids) => ids.filter((id) => !picked.includes(id))).find((ids) => ids.length > 0);
       pool ??= eligible;
       picked.push(pool[Math.floor(this.deps.random() * pool.length)]!);

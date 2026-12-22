@@ -99,6 +99,8 @@ interface MinigameContext {
 - `ownClock?: boolean`: the game shows its own clock and `durationMs` is only
   the longest it can last. The shell hides its time bar and the stage its
   countdown and last-seconds ticks.
+- `ownHeader?: boolean`: the stage view has the whole screen; the stage's title
+  and count are left out too.
 - `presence?: boolean`: the server posts `['@away']` and `['@back']` into the
   game channel, as the player concerned, when a phone drops or returns, so a
   game that waits for everyone need not wait for someone who has gone. A phone

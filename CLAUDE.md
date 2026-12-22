@@ -133,7 +133,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   or overrules it.
 - A party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
   Director (README: "How a party is chosen"). Only games without `parked` in
-  their meta are picked: the eight sports games (`curling`, `skiing`, `rugby`,
+  their meta are picked, by default the eight sports games (`curling`, `skiing`, `rugby`,
   `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
   `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
@@ -143,6 +143,15 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   `start` can carry a `playlist`
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
+- The `drawing` pack (`docs/drawing.md`) has one game, `doodle` (Foldover: draw your
+  section, unfold, vote), approved and unparked by the owner (2026-12-22). Its party is
+  `PACK_ROUNDS` (3) rounds, not `PARTY_LENGTH`. Two meta flags exist for it:
+  `ownClock` (the shell and the stage hide the round timer) and `dealt` (the
+  Director's seed is deck * 8 + round, so prompts do not repeat). Its marker and
+  fill are worked out in `raster.ts` with no canvas, so every screen agrees. To play it:
+  `npm run party:tunnel -- --pack drawing` (three or more players; fewer get sports), with
+  `node scripts/bots.mjs --room CODE --count 3 --timeout 1200` for company (the
+  bots give up after 300 s by default, less than this party takes).
 - Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.
   The stage shows `survival` rounds with OUT labels; `custom` (a game with its
   own stage view) shows the race bars while the view loads or if it has none.
@@ -168,12 +177,13 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 
 - `imposter` is a pack of one game: a round of Imposter is one game, so a party
   of several rounds names it several times
-  (`npm run party:tunnel -- --playlist imposter,imposter,imposter`, three or more
-  players). It is parked, so `--pack imposter` does not find it yet. Its phone
+  (`npm run party:tunnel -- --playlist imposter,imposter,imposter`), and
+  `--pack imposter` plays `PARTY_LENGTH` of them (three or more players; fewer get
+  sports). Played, liked and unparked by the owner (2026-12-22). Its phone
   side is DOM with a real text field, not canvas. Rules and question-writing
   notes are in `docs/minigames.md`; debug objects are `window.__imposter` and, on
   the stage, `__imposterStage`. The meta fields it brought (`points`, `variants`,
-  `ownClock`, `presence`) are described there too.
+  `ownHeader`, `presence`) are described there too.
 
 ## Building another pack alongside this one
 
@@ -199,6 +209,9 @@ entry. To build one without colliding with other work:
 
 ## Not yet verified
 
+- Foldover: the owner approved the second drawing screen (2026-12-22), without saying
+  what it was tried on. A room full of people, whether the prompts get a laugh, and
+  four-section pictures on a real TV are not known to have been tried.
 - The pixel look, the character picker and the waves have been seen only in
   headless Chromium at phone and TV sizes: never on a real phone or TV or
   under a notch, and whether the 30 px characters read across a real room is
@@ -213,9 +226,8 @@ entry. To build one without colliding with other work:
   runner), the 2.6 s hold and wipe at the end of a round, and the instant
   character pick. They were checked by tests and headless screenshots only.
 - `npm run party:tunnel` opening the browser by itself was only syntax-checked.
-- Imposter has been played only by scripted players in headless Chromium: no
-  real on-screen keyboard has covered its text field, and nobody has judged the
-  questions, the timings or the 10 and 5 points.
+- Imposter: the owner has played it and called it great (2026-12-22), without saying
+  on what devices or with how many people. A full room is not known to have been tried.
 - The eleven canvas games (`tiles`, `beam`, `rail`, `slide`, `stack`, `maze`,
   `vault`, `charge`, `fuse`, `crossfire`, `power`) have been played only in
   headless Chromium, by scripted players that dispatch pointer events

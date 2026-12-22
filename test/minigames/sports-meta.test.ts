@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLASSIC_PACK, MINIGAMES, formatScore, packOf } from '../../src/minigames/meta';
+import { CLASSIC_PACK, DEFAULT_PACK, MINIGAMES, formatScore, packOf } from '../../src/minigames/meta';
 import { loaders } from '../../src/minigames/index';
 import { stageViews } from '../../src/minigames/stage-views';
 import { hasGlyph } from '../../src/minigames/pixel/font';
@@ -53,7 +53,7 @@ describe('the eight sports games', () => {
     const old = Object.values(MINIGAMES).filter((g) => packOf(g.id) === CLASSIC_PACK);
     expect(old).toHaveLength(14);
     expect(old.every((g) => g.parked)).toBe(true);
-    expect(Object.values(MINIGAMES).filter((g) => !g.parked).map((g) => g.id).sort()).toEqual([...UNPARKED].sort());
+    expect(Object.values(MINIGAMES).filter((g) => !g.parked && packOf(g.id) === DEFAULT_PACK).map((g) => g.id).sort()).toEqual([...UNPARKED].sort());
   });
 
   it('format scores as agreed', () => {

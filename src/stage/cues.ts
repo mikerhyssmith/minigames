@@ -44,8 +44,8 @@ export function createCues(audio: Audio) {
         lastCountdown = '';
         seenSubmitted = new Map();
         audio.cancelSpeech();
-        // A game with its own clock is minutes of people talking: nothing urgent under it.
-        const talky = beat.kind === 'live' && MINIGAMES[beat.game]?.ownClock;
+        // A game whose view has the whole screen (Imposter) is minutes of people talking: nothing urgent under it.
+        const talky = beat.kind === 'live' && MINIGAMES[beat.game]?.ownHeader;
         audio.music(talky ? 'chill' : beat.kind === 'live' ? 'urgent' : beat.kind === 'countdown' ? 'off' : 'chill');
       }
 

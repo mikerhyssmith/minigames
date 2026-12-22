@@ -1,6 +1,6 @@
 // Imposter on the TV: who has answered, then the real question over everybody's answers for the length of
 // the argument, then the votes and the unmasking. Drawn from the same folded state as the phones
-// (logic.ts) and ctx.now(), so a reloaded stage shows the same picture. It fills the whole live screen (meta.ownClock).
+// (logic.ts) and ctx.now(), so a reloaded stage shows the same picture. It fills the whole live screen (meta.ownHeader).
 
 import type { StageContext, StageViewInstance } from '../types';
 import { PAL, createPixelCanvas, drawCharacter, drawHead, rect, teamRamp, text, textWidth } from '../pixel';

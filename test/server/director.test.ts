@@ -501,7 +501,7 @@ describe('choosing the playlist', () => {
     };
     for (const id of needTwo) expect(seen(1)).not.toContain(id);
     // A parked game is not picked at random however many players there are.
-    for (const id of needTwo.filter((id) => !MINIGAMES[id]!.parked)) expect(seen(2)).toContain(id);
+    for (const id of needTwo.filter((id) => !MINIGAMES[id]!.parked && packOf(id) === DEFAULT_PACK)) expect(seen(2)).toContain(id);
   });
 
   it('only picks games the connected players are enough for', () => {
@@ -537,8 +537,8 @@ describe('choosing the playlist', () => {
       h.send('p0', { type: 'start' });
       const second = playlist();
       expect(new Set(second).size).toBe(PARTY_LENGTH);
-      // The pool is the unparked games: when it is smaller than two parties, only the shortfall repeats.
-      const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked).length;
+      // The pool is the default pack's unparked games: when it is smaller than two parties, only the shortfall repeats.
+      const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked && packOf(id) === DEFAULT_PACK).length;
       expect(second.filter((id) => first.includes(id))).toHaveLength(Math.max(0, 2 * PARTY_LENGTH - pool));
     }
   });
@@ -547,7 +547,7 @@ describe('choosing the playlist', () => {
     freshRoom();
     // The previous party used all but 3 of the games (a playlist holds at most 12), so the pool
     // is too small to avoid them; whatever the pool's size, the unused ones must all come back.
-    const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked); // parked games are never picked at random
+    const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked && packOf(id) === DEFAULT_PACK); // parked games are never picked at random
     const used = pool.slice(0, Math.min(12, pool.length - 3));
     const unused = pool.slice(used.length);
     playParty(used);
@@ -577,6 +577,40 @@ describe('choosing the playlist', () => {
       delete MINIGAMES.alpha;
       delete MINIGAMES.beta;
     }
+  });
+
+  it('gives a pack with long games its own number of rounds', () => {
+    freshRoom(3, 0.5);
+    h.send('p0', { type: 'start', pack: 'drawing' });
+    expect(playlist()).toEqual(['doodle', 'doodle', 'doodle']);
+  });
+
+  it('falls back to the default pack when the named one has nothing to play', () => {
+    // Too few players for the drawing game; every classic game parked.
+    for (const [players, pack] of [[2, 'drawing'], [4, 'classic']] as const) {
+      for (const r of [0, 0.5, 0.999999]) {
+        freshRoom(players, r);
+        h.send('p0', { type: 'start', pack });
+        expect(playlist(), pack).toHaveLength(PARTY_LENGTH);
+        expect(playlist().every((id) => packOf(id) === DEFAULT_PACK), pack).toBe(true);
+      }
+    }
+  });
+
+  it('deals a game with meta.dealt from one deck: consecutive hands, a new deck after eight', () => {
+    freshRoom(3, 0.25);
+    const seeds: number[] = [];
+    h.send('p0', { type: 'start', playlist: Array(9).fill('doodle') });
+    h.advance(INTRO_MS);
+    for (let round = 0; round < 9; round++) {
+      seeds.push((beat() as { seed: number }).seed);
+      h.randomValue = 0.75;
+      h.advance(COUNTDOWN_MS);
+      for (const id of ['p0', 'p1', 'p2']) h.send(id, { type: 'result', round, score: 1 });
+      h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS);
+    }
+    const deck = (r: number) => Math.floor(r * 2 ** 29) * 8;
+    expect(seeds).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((n) => deck(0.25) + n).concat(deck(0.75)));
   });
 
   it('honours an explicit playlist, including repeats', () => {

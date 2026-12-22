@@ -33,14 +33,20 @@ export interface MinigameMeta {
   // Optional: the lowest and highest score an honest phone can report. The server clamps results into
   // it, so a modified phone cannot claim an impossible score (docs/netcode.md, "Security").
   scoreRange?: readonly [number, number];
+  // The game shows its own clock: a round in phases, usually over well before durationMs. The phone and
+  // the stage then leave out their bars and countdown for the whole round.
+  ownClock?: boolean;
+  // Rounds are dealt from one deck: in place of a random seed the Director gives deck * 8 + n, where n
+  // counts this game's rounds in the room, so a game can avoid showing the same thing twice.
+  dealt?: boolean;
+  // The game's stage view has the whole screen: the stage leaves out its header (title and count) as well.
+  ownHeader?: boolean;
   // Optional: points by score, in place of placement points, for a game whose result is an outcome and
   // not a race (Imposter). A score that is not listed earns nothing.
   points?: Readonly<Record<number, number>>;
   // Optional: how many different contents the game has (questions). The game uses number `seed % variants`,
   // and the Director picks seeds so that a room sees each one once before any comes round again.
   variants?: number;
-  // The game runs in phases and draws its own clocks: the shell's time bar and the stage's live header are hidden.
-  ownClock?: boolean;
   // The server tells the game's channel when a round player's phone drops (['@away']) and returns (['@back']),
   // so a game that waits for everyone does not wait for a dead phone.
   presence?: boolean;
@@ -313,6 +319,21 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'tap-rhythm',
     scoreRange: [6000, 35100], // 100 m takes at least about 6.7 s even mashing (top speed is capped); DNF is 20000 + 150 * metres short
   },
+  doodle: {
+    id: 'doodle',
+    pack: 'drawing',
+    title: 'Foldover',
+    instruction: 'Draw your bit. Nobody sees the rest until it unfolds!',
+    icon: '✏️',
+    durationMs: 163000, // the longest it can take (logic.ts, MAX_ROUND_MS); most rounds end sooner
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 3,
+    howTo: 'Then vote for the best.',
+    scoreRange: [0, 1000],
+    ownClock: true,
+    dealt: true,
+  },
   imposter: {
     id: 'imposter',
     pack: 'imposter',
@@ -328,8 +349,8 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     points: { 3: 10, 2: 5, 1: 0, 0: 0 }, // got away / team caught them / team fooled / imposter caught
     variants: 72,
     ownClock: true,
+    ownHeader: true,
     presence: true,
-    parked: true, // until the owner has played it: name it in a playlist
   },
 };
 
@@ -393,6 +414,8 @@ export function formatScore(gameId: string, score: number): string {
       return score > 44000 ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
     case 'sprint':
       return `${(score / 1000).toFixed(2)}s`;
+    case 'doodle':
+      return `${score} pts`;
     case 'imposter':
       return ['Busted', 'Fooled', 'Nice catch', 'Got away'][score] ?? String(score);
     default:
@@ -411,4 +434,6 @@ export function goWordOf(game: string): string {
 export const CLASSIC_PACK = 'classic';
 export const DEFAULT_PACK = 'sports';
 export function packOf(game: string): string { return MINIGAMES[game]?.pack ?? CLASSIC_PACK; }
+// Rounds in a random party of a pack whose games are long; other packs play PARTY_LENGTH.
+export const PACK_ROUNDS: Readonly<Record<string, number>> = { drawing: 3 };
 export function packs(): string[] { return [...new Set(Object.keys(MINIGAMES).map(packOf))]; }
