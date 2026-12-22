@@ -8,7 +8,7 @@
 import type { MinigamePlayer, StageContext, StageViewInstance } from '../types';
 import type { CharacterId } from '../../shared/characters';
 import { ICON, PAL, bar, drawHead, inkOn, panel, rect, tag, text, textWidth } from '../pixel';
-import { PAPER_H, PAPER_W, type Phase, type Picture, SECTION_NAMES, Show, UNFOLD_MS, wrap } from './logic';
+import { DRAW_MS, PAPER_H, PAPER_W, type Phase, type Picture, SECTION_NAMES, Show, UNFOLD_MS, wrap } from './logic';
 import { FOLD, Gallery, PAPER } from './ink';
 
 type C = CanvasRenderingContext2D;
@@ -55,7 +55,6 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const observer = new ResizeObserver(measure);
   observer.observe(container);
 
-  const secondsLeft = (p: Phase): number => Math.max(0, Math.ceil((p.end - Math.max(ctx.now(), p.kind === 'draw' ? p.open : p.start)) / 1000));
 
   function status(): string {
     const p = show.phaseAt(ctx.now());
@@ -75,10 +74,12 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 
   // The time left: a bar across the top with the seconds at its end.
   function clock(p: Phase): void {
-    const secs = secondsLeft(p);
-    const from = p.kind === 'draw' ? p.open : p.start;
+    // While drawing everyone has their own clock: this is the last one still running.
+    const whole = p.kind === 'draw' ? DRAW_MS : p.end - p.start;
+    const left = Math.max(0, Math.min(whole, p.end - ctx.now()));
+    const secs = Math.ceil(left / 1000);
     const hot = secs <= 5;
-    bar(c, 2, 2, W - 30, 5, (p.end - Math.max(from, ctx.now())) / Math.max(1, p.end - from), hot ? PAL.bad : PAL.yellow);
+    bar(c, 2, 2, W - 30, 5, left / Math.max(1, whole), hot ? PAL.bad : PAL.yellow);
     text(c, String(secs), W - 2, 0, { align: 'right', colour: hot ? PAL.bad : PAL.white });
   }
 
@@ -119,24 +120,27 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     }
   }
 
-  // One picture unfolding from the top. The view pulls back as it grows.
+  // One picture unfolding from the top: close up on each section as it opens, then back to see it all.
   function drawReveal(p: Extract<Phase, { kind: 'reveal' }>): void {
     const pic = plan.pictures[p.picture]!;
     const n = pic.slots.length;
     const t = ctx.now() - p.start;
     const k = Math.min(n - 1, Math.floor(t / UNFOLD_MS));
     const count = t >= n * UNFOLD_MS ? n : k + ease((t - k * UNFOLD_MS) / 450);
-    const widthFor = (sections: number): number => Math.min(150, ((H - 4) * PAPER_W) / (PAPER_H * sections));
-    const w = widthFor(Math.max(1, count));
+    const back = ease((t - (n * UNFOLD_MS - 250)) / 600);
+    const near = Math.min(130, ((H - 16) * PAPER_W) / PAPER_H);
+    const far = ((H - 4) * PAPER_W) / (PAPER_H * n);
+    const w = near + (far - near) * back;
     const cx = W * 0.3;
     const x = cx - w / 2;
     const rowH = (w * PAPER_H) / PAPER_W;
-    const y = (H - rowH * count) / 2;
+    const middle = (H - rowH * count) / 2;
+    const y = middle + (Math.min(middle, H - 4 - rowH * count) - middle) * (1 - back); // close up, the newest section is in view
     rect(c, x - 1, y - 1, w + 2, rowH * count + 2, PAL.ink);
     gallery.draw(c, pic, x, y, w, count);
     c.fillStyle = FOLD;
     for (let i = 1; i < count; i++) for (let fx = 2; fx < w - 2; fx += 5) c.fillRect(x + fx, y + rowH * i, 2.5, 0.5);
-    if (t < n * UNFOLD_MS) return;
+    if (back < 1) return;
 
     const left = W * 0.56; // room for eleven letters at 2x
     text(c, 'IT WAS MEANT TO BE', left, 1, { colour: PAL.mist });
@@ -166,11 +170,13 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 
   function lineUp(p: Extract<Phase, { kind: 'vote' }>): void {
     clock(p);
+    const wrapped = plan.pictures.map((pic) => wrap(pic.prompt.text, Math.floor((column(pic.index).w - 1) / 6)));
+    const top = 14 + 9 * Math.max(...wrapped.map((l) => l.length));
     for (const pic of plan.pictures) {
       const { x, w } = column(pic.index);
-      const lines = wrap(pic.prompt.text, Math.floor((w - 1) / 6));
+      const lines = wrapped[pic.index]!;
       lines.forEach((l, i) => text(c, l, x + w / 2, 11 + i * 9, { align: 'center', colour: PAL.yellow, shadow: true }));
-      const s = sheetAt(pic, 41, H - 2);
+      const s = sheetAt(pic, top, H - 2);
       rect(c, s.x - 1, s.y - 1, s.w + 2, s.h + 2, PAL.ink);
       gallery.draw(c, pic, s.x, s.y, s.w);
     }

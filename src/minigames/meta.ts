@@ -314,7 +314,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     title: 'Foldover',
     instruction: 'Draw your bit. Nobody sees the rest until it unfolds!',
     icon: '✏️',
-    durationMs: 140000, // the longest it can take (logic.ts, MAX_ROUND_MS); most rounds end sooner
+    durationMs: 163000, // the longest it can take (logic.ts, MAX_ROUND_MS); most rounds end sooner
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 3,

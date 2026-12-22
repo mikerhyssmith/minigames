@@ -3,49 +3,50 @@
 
 import { PAL, makeCanvas } from '../pixel';
 import { type Ink, PAPER_H, PAPER_W, type Picture, type Show } from './logic';
+import { Raster, guideOf } from './raster';
 
-// The pens, in the order of their numbers on the wire.
-export const PENS = [PAL.ink, PAL.bad, PAL.orange, PAL.yellow, PAL.grassD, PAL.blue, PAL.pink, PAL.leather] as const;
+// The pens, in the order of their numbers on the wire. White is the paper's own colour: it rubs out.
 export const PAPER = PAL.snow;
+export const PENS = [PAL.ink, PAL.bad, PAL.orange, PAL.yellow, PAL.grassD, PAL.blue, PAL.pink, PAL.leather, PAPER, PAL.silver] as const;
 export const FOLD = PAL.silver;
+const GUIDE = '#c3cbdb'; // pale enough to ignore
 
 type C = CanvasRenderingContext2D;
 
-// A 4 px round nib.
-function dab(c: C, x: number, y: number): void {
-  c.fillRect(x - 2, y - 1, 4, 2);
-  c.fillRect(x - 1, y - 2, 2, 4);
+const rgb = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const COLOUR = [[0, 0, 0], ...PENS.map(rgb)]; // by the raster's numbers
+
+// The faint body of a section, to draw over. Only ever on the phone that is drawing.
+export function guideCanvas(section: number): HTMLCanvasElement {
+  const canvas = makeCanvas(PAPER_W, PAPER_H);
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = GUIDE;
+  guideOf(section).forEach((on, i) => {
+    if (on) c.fillRect(i % PAPER_W, Math.floor(i / PAPER_W), 1, 1);
+  });
+  return canvas;
 }
 
 export class InkLayer {
   readonly canvas = makeCanvas(PAPER_W, PAPER_H);
+  readonly raster: Raster;
   private c = this.canvas.getContext('2d')!;
-  private strokes = 0; // strokes begun on the canvas
-  private points = 0;  // numbers drawn of the last of them
-  private undos = 0;
+  private image = this.c.createImageData(PAPER_W, PAPER_H);
+  constructor(section: number) {
+    this.raster = new Raster(section);
+  }
 
   sync(ink: Ink): HTMLCanvasElement {
-    if (ink.undos !== this.undos) {
-      this.c.clearRect(0, 0, PAPER_W, PAPER_H);
-      this.undos = ink.undos;
-      this.strokes = this.points = 0;
-    }
-    for (let i = Math.max(0, this.strokes - 1); i < ink.strokes.length; i++) {
-      const { colour, points } = ink.strokes[i]!;
-      if (i >= this.strokes) {
-        this.strokes = i + 1;
-        this.points = 0;
-      }
-      this.c.fillStyle = PENS[colour]!;
-      for (; this.points + 1 < points.length; this.points += 2) {
-        const x = points[this.points]!;
-        const y = points[this.points + 1]!;
-        const fromX = points[this.points - 2] ?? x;
-        const fromY = points[this.points - 1] ?? y;
-        const steps = Math.max(1, Math.abs(x - fromX), Math.abs(y - fromY));
-        for (let k = 1; k <= steps; k++) dab(this.c, Math.round(fromX + ((x - fromX) * k) / steps), Math.round(fromY + ((y - fromY) * k) / steps));
-      }
-    }
+    if (!this.raster.sync(ink)) return this.canvas;
+    const { data } = this.image;
+    this.raster.px.forEach((v, i) => {
+      const [r, g, b] = COLOUR[v]!;
+      data[i * 4] = r!;
+      data[i * 4 + 1] = g!;
+      data[i * 4 + 2] = b!;
+      data[i * 4 + 3] = v === 0 ? 0 : 255;
+    });
+    this.c.putImageData(this.image, 0, 0);
     return this.canvas;
   }
 }
@@ -56,9 +57,10 @@ export class Gallery {
   constructor(private show: Show) {}
 
   section(slot: number): HTMLCanvasElement {
+    const from = this.show.plan.slots[slot]!;
     let layer = this.layers.get(slot);
-    if (!layer) this.layers.set(slot, (layer = new InkLayer()));
-    return layer.sync(this.show.inkOf(this.show.plan.slots[slot]!));
+    if (!layer) this.layers.set(slot, (layer = new InkLayer(from.section)));
+    return layer.sync(this.show.inkOf(from));
   }
 
   // The first `count` sections of a picture as one sheet, `w` wide, at x, y in the context's own units.

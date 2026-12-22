@@ -4,7 +4,7 @@
 // touches the screen, so every turn and the vote run to their full time.
 
 export const game = {
-  ms: 140000,
+  ms: 163000,
   dir: 'higher',
   mid: 12000,
   order: [['good'], ['poor', 'idle']],
@@ -20,7 +20,7 @@ export function scoreText(score) {
 export async function play({ role }) {
   const T = window.__e2eTouch;
   const dbg = () => window.__doodle;
-  const deadline = Date.now() + 155000;
+  const deadline = Date.now() + 178000;
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
     if (Date.now() > deadline) return { error: 'doodle: no debug object' };
@@ -52,7 +52,7 @@ export async function play({ role }) {
     if (p.kind === 'draw' && p.turn > drawn) {
       drawn = p.turn;
       await T.sleep(p.turn > 0 ? 1900 : 300); // the sheet slides in
-      const { sheet, undo, done } = dbg().spots();
+      const { sheet, undo, done, fill } = dbg().spots();
       const wave = Array.from({ length: 30 }, (_, i) => [0.1 + (0.8 * i) / 29, 0.5 + 0.35 * Math.sin(i / 2)]);
       await line(sheet, wave);
       await line(sheet, [[0.2, 0.1], [0.8, 0.9]]);
@@ -61,6 +61,13 @@ export async function play({ role }) {
       const ink = show.ink(p.turn, me); // what came back from the server
       if (ink.strokes.length !== 1 || ink.undos !== 1) return { error: `doodle: turn ${p.turn + 1} should hold one line after an undo, the stream has ${ink.strokes.length} (${ink.undos} undone)` };
       if (ink.strokes[0].points.length < 40) return { error: `doodle: the line arrived with only ${ink.strokes[0].points.length / 2} points` };
+      // One tap of the fill colours a shape in; dragging in fill mode draws a line and puts the pen back.
+      await tap(fill);
+      await tap({ x: sheet.x + sheet.w * 0.5, y: sheet.y + sheet.h * 0.93, w: 0, h: 0 });
+      await line(sheet, [[0.1, 0.05], [0.5, 0.06], [0.9, 0.05]]);
+      await T.sleep(900);
+      const kinds = ink.strokes.map((s) => (s.fill ? 'fill' : 'line')).join();
+      if (kinds !== 'line,fill,line') return { error: `doodle: turn ${p.turn + 1} should hold a line, a fill and a line, the stream has ${kinds}` };
       await tap(done);
       await T.sleep(700);
       if (!show.isDone(p.turn, me)) return { error: `doodle: Done did not reach the server in turn ${p.turn + 1}` };

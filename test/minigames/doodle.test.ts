@@ -3,9 +3,10 @@ import { MINIGAMES } from '../../src/minigames/meta';
 import { hasGlyph } from '../../src/minigames/pixel/font';
 import { GAME_MAX_BYTES } from '../../src/shared/constants';
 import {
-  ADMIRE_MS, DONE_BEAT_MS, DRAW_MS, HANDS, Ink, MAX_ROUND_MS, PASS_MS, RESULT_MS, SETTLE_MS, Show, UNFOLD_MS, VOTE_HOLD_MS,
-  VOTE_MS, dealPrompts, makePlan, penToken, pointToken, rankable, undoToken, wrap,
+  ADMIRE_MS, DONE_BEAT_MS, DRAW_MS, HANDS, Ink, MAX_ROUND_MS, PAPER_H, PAPER_W, PASS_MS, READ_MS, RESULT_MS, SETTLE_MS, Show, UNFOLD_MS, VOTE_HOLD_MS,
+  VOTE_MS, dealPrompts, fillToken, makePlan, penToken, pointToken, rankable, undoToken, wrap,
 } from '../../src/minigames/doodle/logic';
+import { Raster, guideOf } from '../../src/minigames/doodle/raster';
 import { PROMPTS } from '../../src/minigames/doodle/prompts';
 
 const ids = (n: number): string[] => Array.from({ length: n }, (_, i) => `p${i + 1}`);
@@ -52,14 +53,17 @@ describe('the prompts', () => {
   it('fit their places and use only characters the font has', () => {
     for (const p of PROMPTS) {
       expect(p.short.length, p.short).toBeLessThanOrEqual(12);
-      expect(wrap(p.text, 14).length, p.text).toBeLessThanOrEqual(3);
+      expect(wrap(p.text, 14).length, p.text).toBeLessThanOrEqual(2);
       for (const l of wrap(p.text, 14)) expect(l.length, l).toBeLessThanOrEqual(14);
       expect(wrap(p.text, 12).length, `${p.text} on the stage`).toBeLessThanOrEqual(3);
       const reveal = wrap(p.text, 11); // beside the unfolded picture, over the artists
       expect(reveal.length, `${p.text} at the reveal`).toBeLessThanOrEqual(4);
       for (const l of reveal) expect(l.length, l).toBeLessThanOrEqual(11);
       expect(p.hints).toHaveLength(4);
-      for (const h of p.hints) expect(h.length, h).toBeLessThanOrEqual(24);
+      for (const h of p.hints) {
+        expect(wrap(h, 14).length, h).toBeLessThanOrEqual(2);
+        for (const l of wrap(h, 14)) expect(l.length, l).toBeLessThanOrEqual(14);
+      }
       for (const ch of [p.short, p.text, ...p.hints].join('')) expect(hasGlyph(ch), `"${ch}" in ${p.text}`).toBe(true);
     }
     expect(new Set(PROMPTS.map((p) => p.short)).size).toBe(PROMPTS.length);
@@ -73,12 +77,12 @@ describe('the prompts', () => {
 });
 
 describe('ink', () => {
-  const line = penToken(2) + pointToken(0, 0) + pointToken(175, 87) + pointToken(40, 9);
+  const line = penToken(2) + pointToken(0, 0) + pointToken(175, 159) + pointToken(40, 9);
 
   it('comes back as it was drawn, with undo', () => {
     const ink = new Ink();
     ink.push(line);
-    expect(ink.strokes).toEqual([{ colour: 2, points: [0, 0, 175, 87, 40, 9] }]);
+    expect(ink.strokes).toEqual([{ colour: 2, points: [0, 0, 175, 159, 40, 9] }]);
     ink.push(penToken(0) + pointToken(500, -4));
     expect(ink.strokes[1]).toEqual({ colour: 0, points: [175, 0] });
     ink.push(undoToken() + undoToken() + undoToken());
@@ -112,6 +116,75 @@ describe('ink', () => {
   });
 });
 
+describe('the marker and the fill', () => {
+  const at = (r: Raster, x: number, y: number): number => r.px[y * PAPER_W + x]!;
+  const box = (c: number, x0: number, y0: number, x1: number, y1: number): string =>
+    penToken(c) + pointToken(x0, y0) + pointToken(x1, y0) + pointToken(x1, y1) + pointToken(x0, y1) + pointToken(x0, y0);
+  const drawn = (section: number, raw: string): Raster => {
+    const ink = new Ink();
+    ink.push(raw);
+    const r = new Raster(section);
+    r.sync(ink);
+    return r;
+  };
+
+  it('fills a closed shape and nothing else, even across the faint body', () => {
+    const r = drawn(1, box(0, 20, 40, 150, 120) + fillToken(4) + pointToken(88, 80));
+    for (const [x, y] of [[30, 50], [88, 80], [140, 110]] as const) expect(at(r, x, y)).toBe(5);
+    expect(at(r, 20, 80)).toBe(1);
+    expect(at(r, 88, 20)).toBe(0);
+    expect(at(r, 5, 5)).toBe(0);
+  });
+
+  it('is held in by the faint body when nothing else is there', () => {
+    for (const section of [0, 1, 2]) {
+      const body = drawn(section, fillToken(1) + pointToken(88, section === 2 ? 20 : 90));
+      expect(at(body, 88, section === 2 ? 20 : 90)).toBe(2);
+      expect(at(body, 3, 60), `section ${section} leaks`).toBe(0);
+      const behind = drawn(section, fillToken(1) + pointToken(3, 60));
+      expect([at(behind, 3, 60), at(behind, 172, 60)]).toEqual([2, 2]);
+      expect(at(behind, 88, section === 2 ? 20 : 90)).toBe(0);
+    }
+    expect(at(drawn(3, fillToken(4) + pointToken(88, 120)), 10, 20)).toBe(0);
+  });
+
+  it('changes the colour of what is there, and comes off with undo', () => {
+    const ink = new Ink();
+    const r = new Raster(0);
+    ink.push(box(0, 60, 60, 110, 110) + fillToken(2) + pointToken(80, 80));
+    r.sync(ink);
+    ink.push(fillToken(8) + pointToken(80, 80));
+    expect(r.sync(ink)).toBe(true);
+    expect(at(r, 90, 90)).toBe(9);
+    ink.push(undoToken());
+    r.sync(ink);
+    expect(at(r, 90, 90)).toBe(3);
+    expect(r.sync(ink)).toBe(false);
+  });
+
+  it('comes out the same however the ink was cut up on the way', () => {
+    const raw = box(0, 40, 30, 130, 120) + fillToken(3) + pointToken(80, 70) + undoToken() + fillToken(5) + pointToken(80, 70) + box(1, 60, 60, 90, 90);
+    const whole = drawn(1, raw);
+    const ink = new Ink();
+    const r = new Raster(1);
+    for (let i = 0; i < raw.length; i += 2) {
+      ink.add(i, raw.slice(i, i + 2));
+      r.sync(ink);
+    }
+    expect(Buffer.from(r.px).equals(Buffer.from(whole.px))).toBe(true);
+  });
+
+  it('has a faint body that meets at the folds', () => {
+    const outside = (section: number, row: number): number[] => {
+      const line = guideOf(section).subarray(row * PAPER_W, (row + 1) * PAPER_W);
+      return [line.indexOf(1), line.lastIndexOf(1)];
+    };
+    expect(outside(0, PAPER_H - 1)).toEqual(outside(1, 0));
+    const waist = outside(1, PAPER_H - 1);
+    outside(2, 0).forEach((x, i) => expect(Math.abs(x - waist[i]!)).toBeLessThanOrEqual(1));
+  });
+});
+
 describe('the round', () => {
   const say = (show: Show, from: string, at: number, ...data: unknown[]): void => show.handle({ from, at, data });
 
@@ -126,8 +199,9 @@ describe('the round', () => {
   it('goes through its phases on time when nobody hurries', () => {
     const show = new Show(3, ids(4));
     expect(show.phaseAt(-500)).toMatchObject({ kind: 'draw', turn: 0 });
-    expect(show.phaseAt(DRAW_MS)).toMatchObject({ kind: 'draw', turn: 1, open: DRAW_MS + PASS_MS });
-    const reveal = 3 * DRAW_MS + 2 * PASS_MS + SETTLE_MS;
+    const turn = READ_MS + DRAW_MS; // nobody draws a line, so the clocks start by themselves
+    expect(show.phaseAt(turn)).toMatchObject({ kind: 'draw', turn: 1, open: turn + PASS_MS });
+    const reveal = 3 * turn + 2 * PASS_MS + SETTLE_MS;
     expect(show.phaseAt(reveal - 1).kind).toBe('settle');
     expect(show.phaseAt(reveal)).toMatchObject({ kind: 'reveal', picture: 0 });
     const vote = reveal + 4 * (3 * UNFOLD_MS + ADMIRE_MS);
@@ -141,11 +215,31 @@ describe('the round', () => {
     say(show, 'p2', 6000, 'd', 0, 1);
     say(show, 'p1', 7000, 'd', 0, 0);
     say(show, 'p3', 8000, 'd', 0, 1);
-    expect(show.turnTimes(0).end).toBe(DRAW_MS);
+    expect(show.turnTimes(0).end).toBe(READ_MS + DRAW_MS);
     say(show, 'p1', 9000, 'd', 0, 1);
     expect(show.turnTimes(0).end).toBe(9000 + DONE_BEAT_MS);
     say(show, 'p1', 9100, 'd', 1, 1); // not that turn yet
     expect(show.isDone(1, 'p1')).toBe(false);
+  });
+
+  it('starts each player\'s clock at their own first line', () => {
+    const show = new Show(3, ids(3));
+    const line = penToken(0) + pointToken(5, 5);
+    say(show, 'p1', 2000, 'i', 0, 0, line);
+    expect(show.ownTimes(0, 'p1')).toEqual({ began: true, start: 2000, end: 2000 + DRAW_MS });
+    expect(show.turnTimes(0).end).toBe(READ_MS + DRAW_MS); // the others have not begun
+    say(show, 'p2', 3000, 'i', 0, 0, line);
+    say(show, 'p3', 4000, 'i', 0, 0, line);
+    say(show, 'p3', 9000, 'i', 0, 6, pointToken(9, 9));
+    expect(show.turnTimes(0).end).toBe(4000 + DRAW_MS);
+    say(show, 'p3', 10000, 'd', 0, 1); // the slowest is done: the turn waits for the next slowest
+    expect(show.turnTimes(0).end).toBe(3000 + DRAW_MS);
+  });
+
+  it('gives nobody longer for sitting and thinking', () => {
+    const show = new Show(3, ids(3));
+    say(show, 'p1', READ_MS + 9000, 'i', 0, 0, penToken(0) + pointToken(5, 5));
+    expect(show.ownTimes(0, 'p1').end).toBe(READ_MS + DRAW_MS);
   });
 
   it('counts a ranking: best first, artists share their pictures, unranked pictures split what is left', () => {

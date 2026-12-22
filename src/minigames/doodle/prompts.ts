@@ -1,12 +1,12 @@
 // What people are asked to draw, with a fingertip, in 25 seconds: a character you would know from its
 // outline, plus one big silly thing. How to write one (docs/drawing.md):
 //   - one figure standing up, cut into head, body and legs: no scenes, vehicles or sitting;
-//   - a hint names one or two things a child could draw as simple shapes: a hat, a hook, a heart. No
+//   - a hint (behind the ? button) names one or two things a child could draw as simple shapes: a hat, a hook, a heart. No
 //     moods, actions, materials or small detail;
 //   - the joke is in the head, body or legs, as most pictures have no floor.
 //
 // Limits (test/minigames/doodle.test.ts): the short name is at most 12 characters, the prompt wraps to
-// 3 lines of 14 on a phone, a hint is at most 24.
+// 2 lines of 14 on a phone, and so does a hint.
 
 export interface Prompt {
   short: string;
@@ -29,7 +29,7 @@ export const PROMPTS: readonly Prompt[] = [
   p('KING', 'A king in his pants', 'A big crown', 'A round belly', 'Spotty pants', 'A red carpet'),
   p('DINOSAUR', 'A dinosaur in a party hat', 'Party hat, sharp teeth', 'Tiny arms', 'Big feet and a tail', 'A birthday cake'),
   p('MERMAID', 'A mermaid with a moustache', 'Long hair, moustache', 'Two shells', 'A fish tail', 'Waves'),
-  p('SUPERHERO', 'A superhero with a big belly', 'A mask', 'Cape and a big belly', 'Pants over tights', 'Clouds'),
+  p('SUPERHERO', 'A superhero with a belly', 'A mask', 'Cape and a big belly', 'Pants over tights', 'Clouds'),
   p('COW', 'A cow in high heels', 'Horns and a big nose', 'Black spots', 'High heels', 'Grass'),
   p('ALIEN', 'An alien in a jumper', 'Three eyes', 'Stripy jumper, four arms', 'Wiggly legs', 'A flying saucer'),
   p('CLOWN', 'A clown with giant shoes', 'Red nose, curly hair', 'Big round buttons', 'Giant shoes', 'A banana skin'),
