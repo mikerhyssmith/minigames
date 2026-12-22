@@ -2,7 +2,7 @@
 // the stage work a drawing out from the same strokes, so it must come out the same everywhere: whole
 // pixels only, no canvas and no smoothing.
 
-import { type Ink, PAPER_H, PAPER_W } from './logic';
+import { type Ink, PAPER_H, PAPER_W } from './drawing';
 
 const SIZE = PAPER_W * PAPER_H;
 
@@ -37,10 +37,12 @@ const SHAPES: readonly ((u: number, x: number, y: number) => boolean)[] = [
 const guides: Uint8Array[] = [];
 
 // The outline of a section's body, 1 where the line is. Two pixels thick, just inside the shape.
+// NO_GUIDE is a sheet with nothing on it.
+export const NO_GUIDE = -1;
 export function guideOf(section: number): Uint8Array {
   let line = guides[section];
   if (line) return line;
-  const shape = SHAPES[section]!;
+  const shape = SHAPES[section] ?? (() => false);
   const inside = (x: number, y: number): boolean => shape(Math.abs(x - 87.5), x, Math.max(0, Math.min(PAPER_H - 1, y)));
   line = new Uint8Array(SIZE);
   for (let y = 0; y < PAPER_H; y++) {

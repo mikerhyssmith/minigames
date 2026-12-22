@@ -1,6 +1,8 @@
 # The drawing pack
 
-Pack `drawing`. One game so far.
+Pack `drawing`: Foldover (`doodle`) and Sneak Peek (`sneak`). They share the paper, the ink and each player's own
+clock (`doodle/drawing.ts`), the marker and fill (`doodle/raster.ts`) and the phone's drawing screen
+(`doodle/pad.ts`): a change to any of those changes both.
 
 ## Foldover (`doodle`)
 
@@ -81,3 +83,29 @@ flying a plane" makes no sense in a vertical drawing; hints were "too nuanced fo
   `test/minigames/doodle.test.ts`. Rounds are dealt from one deck (`dealt` in the meta), so a room sees no
   prompt twice in eight rounds.
 - `ownClock` in the meta hides the shell's and the stage's round timer: the game shows its own.
+
+## Sneak Peek (`sneak`)
+
+Everyone draws a different secret word at once. The stage then uncovers the drawings one at a time while
+the phones race to name each from four. The owner picked it (as "Replay") and asked for something better
+than drawing it again line by line, "like peel or something". It takes 3 to 12 players.
+
+1. Draw: Foldover's screen with no faint body, one word in big letters. Two drawings each up to four
+   players, one from five up. White is put back to black on a new sheet.
+2. Each drawing, up to 9 s (7 s from nine players up): the stage uncovers it and everyone but its artist
+   taps one of four words, once. It ends 0.6 s after the last guess. Then the answer, 2.8 s. Blank paper is
+   skipped.
+3. The gallery, 6 s: every drawing with its word and artist.
+
+A right guess is worth 100 at the start, down to 50 at the end. The artist gets the average of what the
+others got, so it pays to be recognised quickly.
+
+The reveals (`reveals.ts`) are drawn from scratch for a moment 0 to 1, so a reloaded stage shows the same:
+`peel` (a sticker lifted from the corner, always first), `spot` (a wandering torch), `pixels` (blocks that get
+smaller), `rub` (a scratch card), `tiles` (turning over one by one) and `zoom` (far too close, then back). All
+six are used before one comes back. The drawing's own part of the paper fills the frame, so a small drawing
+in a corner reveals as well as a big one.
+
+Words are in `words.ts`: 24 rows of four things that look alike half drawn. The four answers are the word, one
+from its row, and two from another row, so a glimpse of ears is not enough and no answer stands out. A
+round never shows a word twice, and no answer comes back in eight rounds (`dealt`).

@@ -143,7 +143,11 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   `start` can carry a `playlist`
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
-- The `drawing` pack (`docs/drawing.md`) has one game, `doodle` (Foldover: draw your
+- The `drawing` pack (`docs/drawing.md`) also has `sneak` (Sneak Peek: draw a word, then race to
+  name each drawing as the stage uncovers it), parked until the owner has played it
+  (`npm run party:tunnel -- --playlist sneak`). It uses Foldover's ink, clock and
+  drawing screen (`doodle/drawing.ts`, `raster.ts`, `pad.ts`): changing those changes
+  both. Debug objects: `window.__sneak`, `__sneakStage`. Its first game is `doodle` (Foldover: draw your
   section, unfold, vote), approved and unparked by the owner (2026-12-22). Its party is
   `PACK_ROUNDS` (3) rounds, not `PARTY_LENGTH`. Two meta flags exist for it:
   `ownClock` (the shell and the stage hide the round timer) and `dealt` (the
@@ -209,6 +213,8 @@ entry. To build one without colliding with other work:
 
 ## Not yet verified
 
+- Sneak Peek has been played only by scripted players in headless Chromium: whether
+  the reveals give away too much or too little, and 9 s a drawing, are guesses.
 - Foldover: the owner approved the second drawing screen (2026-12-22), without saying
   what it was tried on. A room full of people, whether the prompts get a laugh, and
   four-section pictures on a real TV are not known to have been tried.

@@ -2,7 +2,8 @@
 // a whole picture put together from its sections.
 
 import { PAL, makeCanvas } from '../pixel';
-import { type Ink, PAPER_H, PAPER_W, type Picture, type Show } from './logic';
+import { type Ink, PAPER_H, PAPER_W } from './drawing';
+import type { Picture, Show } from './logic';
 import { Raster, guideOf } from './raster';
 
 // The pens, in the order of their numbers on the wire. White is the paper's own colour: it rubs out.

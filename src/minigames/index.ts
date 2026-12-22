@@ -25,4 +25,5 @@ export const loaders: Record<string, () => Promise<MinigameModule>> = {
   sprint: () => import('./sprint/index'),
   doodle: () => import('./doodle/index'),
   imposter: () => import('./imposter/index'),
+  sneak: () => import('./sneak/index'),
 };

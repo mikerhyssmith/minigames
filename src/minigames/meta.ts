@@ -352,6 +352,22 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     ownHeader: true,
     presence: true,
   },
+  sneak: {
+    id: 'sneak',
+    pack: 'drawing',
+    title: 'Sneak Peek',
+    instruction: 'Draw your secret word. Then race to name the others!',
+    icon: '👀',
+    durationMs: 168000, // the longest it can take (logic.ts, MAX_ROUND_MS); most rounds end sooner
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 3,
+    howTo: 'Quicker guess, more points.',
+    scoreRange: [0, 1200],
+    ownClock: true,
+    dealt: true,
+    parked: true, // until the owner has played it
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -415,6 +431,7 @@ export function formatScore(gameId: string, score: number): string {
     case 'sprint':
       return `${(score / 1000).toFixed(2)}s`;
     case 'doodle':
+    case 'sneak':
       return `${score} pts`;
     case 'imposter':
       return ['Busted', 'Fooled', 'Nice catch', 'Got away'][score] ?? String(score);
