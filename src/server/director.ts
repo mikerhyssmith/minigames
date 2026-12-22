@@ -522,7 +522,8 @@ export class Director {
     const connected = this.players.filter((p) => p.connId).length;
     const playable = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected && !g.parked).map((g) => g.id);
     const inPack = playable.filter((id) => packOf(id) === pack);
-    const eligible = inPack.length > 0 ? inPack : playable;
+    // A pack with nothing to play for this many players falls back to the default one, not to a mixture.
+    const eligible = inPack.length > 0 ? inPack : playable.filter((id) => packOf(id) === DEFAULT_PACK);
     if (eligible.length === 0) return [];
     const fresh = eligible.filter((id) => !this.previousPlaylist.includes(id));
     const stale = eligible.filter((id) => this.previousPlaylist.includes(id));

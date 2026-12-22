@@ -501,7 +501,7 @@ describe('choosing the playlist', () => {
     };
     for (const id of needTwo) expect(seen(1)).not.toContain(id);
     // A parked game is not picked at random however many players there are.
-    for (const id of needTwo.filter((id) => !MINIGAMES[id]!.parked)) expect(seen(2)).toContain(id);
+    for (const id of needTwo.filter((id) => !MINIGAMES[id]!.parked && packOf(id) === DEFAULT_PACK)) expect(seen(2)).toContain(id);
   });
 
   it('only picks games the connected players are enough for', () => {
@@ -537,8 +537,8 @@ describe('choosing the playlist', () => {
       h.send('p0', { type: 'start' });
       const second = playlist();
       expect(new Set(second).size).toBe(PARTY_LENGTH);
-      // The pool is the unparked games: when it is smaller than two parties, only the shortfall repeats.
-      const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked).length;
+      // The pool is the default pack's unparked games: when it is smaller than two parties, only the shortfall repeats.
+      const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked && packOf(id) === DEFAULT_PACK).length;
       expect(second.filter((id) => first.includes(id))).toHaveLength(Math.max(0, 2 * PARTY_LENGTH - pool));
     }
   });
@@ -547,7 +547,7 @@ describe('choosing the playlist', () => {
     freshRoom();
     // The previous party used all but 3 of the games (a playlist holds at most 12), so the pool
     // is too small to avoid them; whatever the pool's size, the unused ones must all come back.
-    const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked); // parked games are never picked at random
+    const pool = GAME_IDS.filter((id) => !MINIGAMES[id]!.parked && packOf(id) === DEFAULT_PACK); // parked games are never picked at random
     const used = pool.slice(0, Math.min(12, pool.length - 3));
     const unused = pool.slice(used.length);
     playParty(used);
@@ -580,13 +580,20 @@ describe('choosing the playlist', () => {
   });
 
   it('gives a pack with long games its own number of rounds', () => {
-    MINIGAMES.doodle!.parked = false;
-    try {
-      freshRoom(3, 0.5);
-      h.send('p0', { type: 'start', pack: 'drawing' });
-      expect(playlist()).toEqual(['doodle', 'doodle', 'doodle']);
-    } finally {
-      MINIGAMES.doodle!.parked = true;
+    freshRoom(3, 0.5);
+    h.send('p0', { type: 'start', pack: 'drawing' });
+    expect(playlist()).toEqual(['doodle', 'doodle', 'doodle']);
+  });
+
+  it('falls back to the default pack when the named one has nothing to play', () => {
+    // Too few players for the drawing game; every classic game parked.
+    for (const [players, pack] of [[2, 'drawing'], [4, 'classic']] as const) {
+      for (const r of [0, 0.5, 0.999999]) {
+        freshRoom(players, r);
+        h.send('p0', { type: 'start', pack });
+        expect(playlist(), pack).toHaveLength(PARTY_LENGTH);
+        expect(playlist().every((id) => packOf(id) === DEFAULT_PACK), pack).toBe(true);
+      }
     }
   });
 

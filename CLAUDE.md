@@ -133,7 +133,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   or overrules it.
 - A party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
   Director (README: "How a party is chosen"). Only games without `parked` in
-  their meta are picked: the eight sports games (`curling`, `skiing`, `rugby`,
+  their meta are picked, by default the eight sports games (`curling`, `skiing`, `rugby`,
   `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
   `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
@@ -144,12 +144,12 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
 - The `drawing` pack (`docs/drawing.md`) has one game, `doodle` (Foldover: draw your
-  section, unfold, vote), parked until the owner has played it. Its party is
+  section, unfold, vote), approved and unparked by the owner (2026-12-22). Its party is
   `PACK_ROUNDS` (3) rounds, not `PARTY_LENGTH`. Two meta flags exist for it:
   `ownClock` (the shell and the stage hide the round timer) and `dealt` (the
   Director's seed is deck * 8 + round, so prompts do not repeat). Its marker and
   fill are worked out in `raster.ts` with no canvas, so every screen agrees. To play it:
-  `npm run party:tunnel -- --playlist doodle,doodle,doodle`, with
+  `npm run party:tunnel -- --pack drawing` (three or more players; fewer get sports), with
   `node scripts/bots.mjs --room CODE --count 3 --timeout 1200` for company (the
   bots give up after 300 s by default, less than this party takes).
 - Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.
@@ -199,9 +199,9 @@ entry. To build one without colliding with other work:
 
 ## Not yet verified
 
-- Foldover has been played only by a scripted phone, scripted bots and headless
-  Chromium: nobody has drawn in it with a finger, and whether 25 s is right,
-  the marker, the fill and the faint body feel good and the prompts are funny is untested.
+- Foldover: the owner approved the second drawing screen (2026-12-22), without saying
+  what it was tried on. A room full of people, whether the prompts get a laugh, and
+  four-section pictures on a real TV are not known to have been tried.
 - The pixel look, the character picker and the waves have been seen only in
   headless Chromium at phone and TV sizes: never on a real phone or TV or
   under a notch, and whether the 30 px characters read across a real room is

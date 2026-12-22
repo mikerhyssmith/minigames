@@ -322,7 +322,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoreRange: [0, 1000],
     ownClock: true,
     dealt: true,
-    parked: true, // until the owner has played it
   },
 };
 

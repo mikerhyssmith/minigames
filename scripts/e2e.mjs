@@ -403,10 +403,10 @@ for (const file of readdirSync(join(root, 'scripts/e2e-players')).filter((f) => 
   E2E_PLAYERS[id] = mod;
   GAMES[id] = { marker: [mod.game.sports?.debug, null], ...mod.game };
 }
-// Games the Director never picks at random (meta.parked): left out of the bare-start expectations.
+// Games a party with no playlist never draws (parked, or in another pack): left out of the bare-start expectations.
 const PARKED = new Set(
   Object.values((await import(pathToFileURL(join(root, 'src/minigames/meta.ts')).href)).MINIGAMES)
-    .filter((g) => g.parked)
+    .filter((g) => g.parked || g.pack !== 'sports')
     .map((g) => g.id),
 );
 const ROLE = { strong: 'good', middling: 'poor', clumsy: 'idle' };
