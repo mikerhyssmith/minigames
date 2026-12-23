@@ -9,6 +9,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_PLAYERS,
   MAX_PLAYLIST_LENGTH,
+  PARTY_LENGTH,
   PLAYER_COLOURS,
   PROGRESS_BROADCAST_MS,
   RESULT_GRACE_MS,
@@ -587,7 +588,7 @@ export class Director {
   }
 
   private currentSetup(): PartySetup {
-    return this.setup ?? setupOf([DEFAULT_PACK]);
+    return this.setup ?? { games: [], rounds: PARTY_LENGTH }; // nothing is picked until the host picks it
   }
 
   // The games of the next party. From the room's setup, or from the unparked games of `pack` when the

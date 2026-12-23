@@ -1156,7 +1156,12 @@ async function main() {
     // ---- the host's menu: the choice reaches the server and the TV, and only the host has it
     const host = phones[0].page;
     check((await phones[1].page.locator('.choose').count()) === 0, 'a guest should not have the button that chooses the games');
-    await host.tap('.choose');
+    check(probe.state.setup.games.length === 0, 'a new room should have no games chosen');
+    check((await stage.textContent('.waiting')).replace(/\s/g, '') === 'Mumischoosingthegames', 'the stage should say the host is choosing the games');
+    check(await host.locator('.characters').count() === 0 && await host.locator('.party-packs').count() === 1, 'the host should choose the games before a character');
+    check(await phones[1].page.locator('.characters').count() === 1, 'a guest should go straight to the characters');
+    check(await host.locator('.btn.main:disabled').count() === 1, 'the menu should not start a party before a game is chosen');
+    await host.tap('.pack-main[aria-label="Sports"]');
     await host.tap('[aria-label="8 rounds"]');
     for (const pack of ['Sports', 'Drawing', 'Imposter']) check((await host.locator(`.pack-main[aria-label="${pack}"]`).count()) === 1, `the ${pack} pack is not on the host's menu`);
     await host.tap('[aria-label="Sports games"]');
@@ -1171,7 +1176,11 @@ async function main() {
     await host.tap('.pack-main[aria-label="Sports"]');
     await host.tap('[aria-label="5 rounds"]');
     await probe.waitFor((s) => s.setup.rounds === 5 && s.setup.games.length === 8, 'the host to go back to 5 rounds of Sports');
+    await host.tap('text=Next');
+    await host.waitForSelector('.characters', { timeout: 5000 });
+    await host.tap('.choose');
     await host.tap('text=Done');
+    await host.waitForSelector('.characters', { timeout: 5000 });
 
     // ---- party 1 (and with --all, party 2): explicit playlists, the host starts from their phone
     const parties = [['p1', ['masher', 'timing', 'memory', 'tiles', 'rail']]];

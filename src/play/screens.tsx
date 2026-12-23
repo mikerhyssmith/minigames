@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { CHARACTERS, isCharacterId, type CharacterId } from '../shared/characters';
 import { MAX_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH, ROUND_CHOICES } from '../shared/constants';
 import type { Award, Beat, PartySetup, PlayerInfo, RoomState, Standing } from '../shared/protocol';
-import { DEFAULT_PACK, MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
+import { MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
 import { describeSetup, inOrder, menuPacks, packGames, packTitle, sameSetup, setupMinutes, setupOf, setupProblem } from '../minigames/setup';
 import { PAL, animLength, drawHead, inkOn, teamRamp, textWidth } from '../minigames/pixel';
 import { CharacterSprite } from '../ui/character';
@@ -315,10 +315,10 @@ function useSetup(state: RoomState, isHost: boolean, send: Send) {
   useEffect(() => {
     if (draft && (!isHost || sameSetup(draft, state.setup))) setDraft(null);
   }, [draft, isHost, state.setup]);
-  // Packs named on the address start switched on, unless the host has already chosen something.
+  // Packs named on the address (a testing aid) start switched on, unless the host has already chosen something.
   useEffect(() => {
     const named = namedPacks();
-    if (isHost && named.length > 0 && sameSetup(state.setup, setupOf([DEFAULT_PACK]))) choose(setupOf(named));
+    if (isHost && named.length > 0 && state.setup.games.length === 0) choose(setupOf(named));
   }, [isHost]);
   const start = (): void => {
     if (draft) send({ type: 'setup', setup: draft });
@@ -340,8 +340,9 @@ function Check({ on }: { on: 'all' | 'some' | 'none' }) {
   );
 }
 
-// The host's menu: how many rounds, which packs, which games (docs/flow.md).
-function PartyMenu(props: { setup: PartySetup; players: number; onChange: (s: PartySetup) => void; onDone: () => void; onStart: () => void }) {
+// The host's menu: how many rounds, which packs, which games (docs/flow.md). With `onLeave` it is the
+// host's first screen, which leads on to the characters; without it, a change made from the lobby.
+function PartyMenu(props: { setup: PartySetup; players: number; onChange: (s: PartySetup) => void; onDone: () => void; onStart: () => void; onLeave?: () => void }) {
   const { setup, onChange } = props;
   // Fixed while the menu is open, so a pack switched off does not vanish from under the thumb.
   const [packs] = useState(() => menuPacks(setup, namedPacks()));
@@ -351,7 +352,7 @@ function PartyMenu(props: { setup: PartySetup; players: number; onChange: (s: Pa
     onChange({ ...setup, games: inOrder(on ? [...setup.games, ...ids] : setup.games.filter((id) => !ids.includes(id))) });
   return (
     <Screen class="party">
-      <PixelText text="Your party" scale={2} colour={PAL.yellow} shadow />
+      <PixelText text="Choose games" scale={2} colour={PAL.yellow} shadow />
       <div class="party-rounds">
         <div class="party-line">
           <PixelText text="Rounds" colour={PAL.mist} />
@@ -409,8 +410,17 @@ function PartyMenu(props: { setup: PartySetup; players: number; onChange: (s: Pa
         })}
       </div>
       <div class="row">
-        <Button label="Done" onClick={props.onDone} />
-        <StartButton setup={setup} players={props.players} onStart={props.onStart} />
+        {props.onLeave ? (
+          <>
+            <Button label="Leave" onClick={props.onLeave} />
+            <Button main label={setup.games.length > 0 ? 'Next' : 'Pick a game'} disabled={setup.games.length === 0} onClick={props.onDone} />
+          </>
+        ) : (
+          <>
+            <Button label="Done" disabled={setup.games.length === 0} onClick={props.onDone} />
+            <StartButton setup={setup} players={props.players} onStart={props.onStart} />
+          </>
+        )}
       </div>
     </Screen>
   );
@@ -423,11 +433,19 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
   useEffect(() => () => clearTimeout(timer.current), []);
   const isHost = !!me?.isHost;
   const { setup, choose, start } = useSetup(state, isHost, send);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<'' | 'first' | 'change'>('');
   const players = state.players.filter((p) => p.connected).length;
   const { artH } = usePx();
   const rowGap = artH >= 400 ? 8 : artH >= 360 ? 5 : 2;
   const info = CHARACTERS.find((c) => c.id === me?.character);
+  const chosen = setup.games.length > 0 || !!startPlaylist();
+  const hostName = host?.name ?? 'the host';
+  // The host chooses the games before anything else, characters included. The menu stays until they tap
+  // Next, not just until the first game is ticked. A player who becomes host with nothing chosen gets it too.
+  const mustChoose = isHost && !chosen;
+  useEffect(() => {
+    if (mustChoose) setMenu('first');
+  }, [mustChoose]);
 
   function doWave(): void {
     setWave(now());
@@ -437,8 +455,9 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
     timer.current = window.setTimeout(() => setWave(null), animLength('wave', charOf(me)) + 100);
   }
 
-  if (menu && isHost) {
-    return <PartyMenu setup={setup} players={players} onChange={choose} onDone={() => setMenu(false)} onStart={start} />;
+  if (isHost && (menu || mustChoose)) {
+    const first = menu !== 'change';
+    return <PartyMenu setup={setup} players={players} onChange={choose} onDone={() => setMenu('')} onStart={start} onLeave={first ? onLeave : undefined} />;
   }
   return (
     <Screen class="lobby spread">
@@ -458,9 +477,10 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
           <Button label="Wave" onClick={doWave} />
           {isHost && <StartButton setup={setup} players={players} onStart={start} />}
         </div>
-        {!isHost && <Lines text={`Waiting for ${host?.name ?? 'the host'} to start`} />}
+        {!isHost && chosen && <PixelText class="lobby-setup" text={describeSetup(setup, 28)} colour={PAL.yellow} />}
+        {!isHost && <Lines text={chosen ? `Waiting for ${hostName} to start` : `${hostName} is choosing the games`} />}
         <div class="row lobby-foot">
-          {isHost && <Button class="choose" label={`${startPlaylist() ? 'Test playlist' : describeSetup(setup, 18)} →`} onClick={() => setMenu(true)} />}
+          {isHost && <Button class="choose" label={`${startPlaylist() ? 'Test playlist' : describeSetup(setup, 18)} →`} onClick={() => setMenu('change')} />}
           <Button small={!isHost} class="leave" label="Leave" onClick={onLeave} />
         </div>
       </div>
