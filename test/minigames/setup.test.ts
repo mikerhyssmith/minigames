@@ -1,8 +1,8 @@
 // The party setup's helpers, behind the host's menu (docs/flow.md).
 import { describe, expect, it } from 'vitest';
-import { ROUND_CHOICES, MAX_PLAYLIST_LENGTH, PARTY_LENGTH } from '../../src/shared/constants';
+import { INTRO_MS, ROUND_CHOICES, MAX_PLAYLIST_LENGTH, PARTY_LENGTH } from '../../src/shared/constants';
 import { MINIGAMES } from '../../src/minigames/meta';
-import { describeSetup, menuPacks, packGames, setupMinutes, setupOf, setupProblem } from '../../src/minigames/setup';
+import { describeSetup, introMs, menuPacks, packGames, setupMinutes, setupOf, setupProblem } from '../../src/minigames/setup';
 
 const sports = setupOf(['sports']);
 
@@ -55,5 +55,14 @@ describe('party setup', () => {
     expect(setupMinutes(all, 2)).toBe(setupMinutes(sports, 2)); // neither can, with two players
     expect(setupMinutes(setupOf(['drawing']), 2)).toBe(0);
     expect(setupMinutes({ ...sports, rounds: 12 }, 4)).toBeGreaterThan(setupMinutes({ ...sports, rounds: 3 }, 4));
+  });
+
+  it('holds the intro long enough to read the rules out, and no longer than ten seconds', () => {
+    expect(introMs('curling')).toBe(INTRO_MS);
+    expect(introMs('bagsy')).toBeGreaterThan(8000);
+    for (const id of Object.keys(MINIGAMES)) {
+      expect(introMs(id), id).toBeGreaterThanOrEqual(INTRO_MS);
+      expect(introMs(id), id).toBeLessThanOrEqual(10_000);
+    }
   });
 });

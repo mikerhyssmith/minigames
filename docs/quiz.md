@@ -18,6 +18,7 @@ npm run party:tunnel -- --pack quiz
 | Bagsy (`bagsy`) | 3 lists, 15 s each | take one item; each can be had by one player only | 100 for the top of the list down to 10 for the bottom |
 | Pin Drop (`pindrop`) | 4 places, 20 s each | touch the map, slide, lock | 1000 on the spot, about a third left for every 30 map px off |
 
+- **The rules are read out** as each game starts (`rules` in the meta), and the intro waits for them.
 - **Bagsy**: every item is right. The server's order of taps decides who was first, and whoever was beaten goes
   again at once. The room size sets how many items show (players + 3, from 6 to 14). The ranking is turned
   over from the bottom.

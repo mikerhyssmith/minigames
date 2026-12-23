@@ -12,6 +12,7 @@ export interface MinigameMeta {
   id: string;
   title: string;
   instruction: string;  // one line, shown on the intro card
+  rules?: string;       // what the announcer reads out over the card, if the instruction alone is not enough
   icon: string;         // a single emoji
   durationMs: number;
   scoring: 'higher-wins' | 'lower-wins';
@@ -372,6 +373,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     pack: 'quiz',
     title: 'Quick Fire',
     instruction: 'Six questions. Tap the right answer!',
+    rules: 'Six questions. Tap the right answer. Being right beats being fast, but speed breaks ties.',
     icon: '❓',
     durationMs: 93000, // the longest it can take (logic.ts, MAX_ROUND_MS); a question ends once everyone is in
     scoring: 'higher-wins',
@@ -390,6 +392,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     pack: 'quiz',
     title: 'Bagsy',
     instruction: 'Every answer is right. Grab the best one before someone else does!',
+    rules: 'Every answer is right, but some are worth more. Tap the best one first. Only one player can have each.',
     icon: '🙋',
     durationMs: 74000, // the longest it can take (logic.ts, MAX_ROUND_MS)
     scoring: 'higher-wins',
@@ -408,6 +411,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     pack: 'quiz',
     title: 'Pin Drop',
     instruction: 'Find the place on the map. Closest wins!',
+    rules: 'Slide your pin to the right place on the map, then lock it in. Closest scores most.',
     icon: '📍',
     durationMs: 102000, // the longest it can take (logic.ts, MAX_ROUND_MS)
     scoring: 'higher-wins',
@@ -495,6 +499,12 @@ export function formatScore(gameId: string, score: number): string {
     default:
       return String(score);
   }
+}
+
+// The rules as the announcer reads them out.
+export function rulesOf(game: string): string {
+  const meta = MINIGAMES[game];
+  return meta?.rules ?? meta?.instruction ?? '';
 }
 
 // The word a game's countdown ends on (meta.goWord, GO! by default).

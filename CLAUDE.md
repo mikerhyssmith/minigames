@@ -139,6 +139,10 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   client gets the error `room-closed` and must stop there. The stage must not make a
   new room by itself on it, as it does on `room-not-found`. Pings and reconnects are
   not activity.
+- The announcer reads each game's rules out over its intro, every round (the owner's call, 2026-12-23): `rules` in
+  the meta, or the `instruction`. The intro lasts as long as the words need (`introMs` in `setup.ts`, from 6 s to
+  about 9), so in a test use `introMs(game)`, not `INTRO_MS`. The pace was measured with one speech engine, not
+  heard on a real laptop or TV.
 - The phone shows a tapped character at once and the server's state confirms
   or overrules it.
 - What surrounds a party (title screen, lobby, the host's menu, play again) and
