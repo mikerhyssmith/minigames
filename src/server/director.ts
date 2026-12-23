@@ -5,7 +5,6 @@ import {
   BACK_TAG,
   COUNTDOWN_MS,
   EMOTE_MIN_INTERVAL_MS,
-  INTRO_MS,
   MAX_NAME_LENGTH,
   MAX_PLAYERS,
   MAX_PLAYLIST_LENGTH,
@@ -18,7 +17,7 @@ import {
 } from '../shared/constants';
 import { GameRelay, itemsFor, type RelayEntry } from '../shared/gamerelay';
 import { DEFAULT_PACK, MINIGAMES, packOf, packs } from '../minigames/meta';
-import { inOrder, setupOf } from '../minigames/setup';
+import { inOrder, introMs, setupOf } from '../minigames/setup';
 import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
 
 export interface DirectorDeps {
@@ -421,15 +420,16 @@ export class Director {
 
   private startIntro(round: number): void {
     const now = this.deps.now();
+    const length = introMs(this.playlist[round]!);
     this.beat = {
       kind: 'intro',
       round,
       totalRounds: this.playlist.length,
       game: this.playlist[round]!,
       startedAt: now,
-      endsAt: now + INTRO_MS,
+      endsAt: now + length,
     };
-    this.afterBeatChange(INTRO_MS, () => this.startCountdown());
+    this.afterBeatChange(length, () => this.startCountdown());
   }
 
   private startCountdown(): void {

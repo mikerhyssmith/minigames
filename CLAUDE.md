@@ -141,6 +141,10 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   client gets the error `room-closed` and must stop there. The stage must not make a
   new room by itself on it, as it does on `room-not-found`. Pings and reconnects are
   not activity.
+- The announcer reads each game's rules out over its intro, every round (the owner's call, 2026-12-23): `rules` in
+  the meta, or the `instruction`. The intro lasts as long as the words need (`introMs` in `setup.ts`, from 6 s to
+  about 9), so in a test use `introMs(game)`, not `INTRO_MS`. The pace was measured with one speech engine, not
+  heard on a real laptop or TV.
 - The phone shows a tapped character at once and the server's state confirms
   or overrules it.
 - What surrounds a party (title screen, lobby, the host's menu, play again) and
@@ -214,6 +218,15 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   the stage, `__imposterStage`. The meta fields it brought (`points`, `variants`,
   `ownHeader`, `presence`) are described there too.
 
+- The `quiz` pack (`docs/quiz.md`) has `quickfire`, `bagsy` and `pindrop`, unparked before the
+  owner had played them so that they show on the host's menu (their request, 2026-12-23). Every round
+  mixes the themes, by the owner's choice (2026-12-23): no theme switches unless they ask. A
+  game is a way of answering; the themes are decks in `src/minigames/quiz/bank-*.ts`, shared by
+  the games, as are the show (`show.ts`: phases, everyone in, dealing without repeats), the maps
+  and the phone and stage frames. Debug objects: `window.__quiz` and, on the stage, `__quizStage`.
+  Check every new question with `npx vitest run test/minigames/quiz`; what the tests cannot check
+  is whether it is true.
+
 ## Building another pack alongside this one
 
 A pack is a themed set of games: the same `pack` value on each game's meta
@@ -238,6 +251,11 @@ entry. To build one without colliding with other work:
 
 ## Not yet verified
 
+- The quiz pack has been played only by scripted players and bots in headless Chromium (390x844 with
+  three players, 320x568 with twelve). Nobody has played it: the times, the difficulty, whether Bagsy's
+  rush is fun and whether a finger can place a pin are untested. Every
+  question was fact-checked (2026-12-23) from web search summaries, not by opening the sources, and the
+  weights, lengths and egg sizes of animals are typical figures that vary by source.
 - The animals pack and the twelve animal characters have run only in headless Chromium, with scripted players and up to
   12 bots. Nobody has played them: whether they are fun, the pace of Good Boy, the clippers under a real finger, and
   whether a TV's lag makes Sunday Roast unfair are all unknown.

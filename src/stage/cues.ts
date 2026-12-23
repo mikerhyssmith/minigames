@@ -2,7 +2,7 @@
 // remembers what it already fired so each cue plays once, and skips cues that
 // are already stale (e.g. after a page refresh in the middle of a beat).
 import type { Audio } from './audio';
-import { MINIGAMES, goWordOf } from '../minigames/meta';
+import { MINIGAMES, goWordOf, rulesOf } from '../minigames/meta';
 import type { RoomState } from '../shared/protocol';
 import {
   AWARDS_AT, AWARD_GAP_MS, FINALE_AWARDS_AT, MOVE_AT, MOVE_MS, championSpeech, countdownLabel, introSpeech, isOut,
@@ -39,11 +39,13 @@ export function createCues(audio: Audio) {
       const beat = state.beat;
       const key = beat.kind === 'lobby' || beat.kind === 'finale' ? beat.kind : `${beat.kind}:${beat.round}`;
       if (key !== beatKey) {
+        const was = beatKey;
         beatKey = key;
         fired = new Set();
         lastCountdown = '';
         seenSubmitted = new Map();
-        audio.cancelSpeech();
+        // The rules may run on under "Ready?": better than cutting them off mid-sentence.
+        if (!(beat.kind === 'countdown' && was === `intro:${beat.round}`)) audio.cancelSpeech();
         // A game whose view has the whole screen (Imposter) is minutes of people talking: nothing urgent under it.
         const talky = beat.kind === 'live' && MINIGAMES[beat.game]?.ownHeader;
         audio.music(talky ? 'chill' : beat.kind === 'live' ? 'urgent' : beat.kind === 'countdown' ? 'off' : 'chill');
@@ -56,7 +58,7 @@ export function createCues(audio: Audio) {
       switch (beat.kind) {
         case 'intro': {
           const meta = MINIGAMES[beat.game];
-          if (meta) once('say', beat.startedAt, now, () => audio.speak(introSpeech(beat.round, beat.totalRounds, meta.title)), 2500);
+          if (meta) once('say', beat.startedAt, now, () => audio.speak(introSpeech(beat.round, beat.totalRounds, meta.title, rulesOf(beat.game))), 2500);
           break;
         }
         case 'countdown': {

@@ -3,7 +3,7 @@
 // and so may not import anything.
 import { COUNTDOWN_MS, INTRO_MS, PARTY_LENGTH, ROUND_END_HOLD_MS, STANDINGS_MS, revealDurationMs } from '../shared/constants';
 import type { PartySetup } from '../shared/protocol';
-import { DEFAULT_PACK, MINIGAMES, PACK_ROUNDS, packOf, packs } from './meta';
+import { DEFAULT_PACK, MINIGAMES, PACK_ROUNDS, packOf, packs, rulesOf } from './meta';
 
 export function packTitle(pack: string): string { return pack.charAt(0).toUpperCase() + pack.slice(1); }
 
@@ -57,12 +57,21 @@ export function describeSetup(setup: PartySetup, max = 30): string {
   return whole && named.length <= max ? named : `${rounds}, ${n} ${n === 1 ? 'game' : 'games'}`;
 }
 
+// How long a game's intro lasts: INTRO_MS, or longer if the announcer needs it to read the rules out. A speech
+// engine at an ordinary pace took 70 to 90 ms a character over every game's line; a slower voice runs on
+// into the countdown's first second.
+const SPEECH_MS_PER_CHAR = 75;
+export function introMs(game: string): number {
+  const line = `Final round is ${MINIGAMES[game]?.title ?? ''}. ${rulesOf(game)}`;
+  return Math.max(INTRO_MS, line.length * SPEECH_MS_PER_CHAR);
+}
+
 // The longest a party can take: the longest games these players may be dealt, each running its full
 // time. Most parties end sooner. The draw repeats games only once all have been played, as this does.
 export function setupMinutes(setup: PartySetup, players: number): number {
-  const times = setup.games.map((id) => MINIGAMES[id]!).filter((g) => g.minPlayers <= players).map((g) => g.durationMs).sort((a, b) => b - a);
+  const times = setup.games.map((id) => MINIGAMES[id]!).filter((g) => g.minPlayers <= players).map((g) => g.durationMs + introMs(g.id)).sort((a, b) => b - a);
   if (times.length === 0) return 0;
-  const show = INTRO_MS + COUNTDOWN_MS + ROUND_END_HOLD_MS + revealDurationMs(players) + STANDINGS_MS;
+  const show = COUNTDOWN_MS + ROUND_END_HOLD_MS + revealDurationMs(players) + STANDINGS_MS;
   let ms = 0;
   for (let i = 0; i < setup.rounds; i++) ms += times[i % times.length]! + show;
   return Math.ceil(ms / 60_000);

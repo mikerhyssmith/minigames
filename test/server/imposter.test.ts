@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Harness } from './harness';
-import { AWAY_TAG, BACK_TAG, COUNTDOWN_MS, INTRO_MS } from '../../src/shared/constants';
+import { introMs } from '../../src/minigames/setup';
+import { AWAY_TAG, BACK_TAG, COUNTDOWN_MS } from '../../src/shared/constants';
 import { MINIGAMES } from '../../src/minigames/meta';
 
 // What the Director does for a game that asks for it in its meta: presence, variants, points.
@@ -16,7 +17,7 @@ beforeEach(() => {
 const data = (id: string): unknown[] => h.msgs(id).flatMap((m) => (m.type === 'game' ? m.items.map((i) => [i.from, ...(i.data as unknown[])]) : []));
 function toLive(playlist = ['imposter']): void {
   h.send('a', { type: 'start', playlist });
-  h.advance(INTRO_MS + COUNTDOWN_MS);
+  h.advance(introMs('imposter') + COUNTDOWN_MS);
   expect(h.state('stage').beat.kind).toBe('live');
 }
 
@@ -32,7 +33,7 @@ describe('presence', () => {
 
   it('covers a phone that dropped during the countdown', () => {
     h.send('a', { type: 'start', playlist: ['imposter'] });
-    h.advance(INTRO_MS + 100);
+    h.advance(introMs('imposter') + 100);
     h.director.onDisconnect('c');
     h.advance(COUNTDOWN_MS);
     expect(data('stage')).toEqual([['p3', AWAY_TAG]]);
@@ -53,7 +54,7 @@ it('never repeats a question in a room until all have been used, across parties'
     h.send('a', { type: 'start', playlist: Array(12).fill('imposter') });
     for (let i = 0; i < 12; i++) {
       h.randomValue = (r = (r * 16807) % 2147483647) / 2147483647;
-      h.advance(INTRO_MS);
+      h.advance(introMs('imposter'));
       const beat = h.state('stage').beat;
       if (beat.kind !== 'countdown') throw new Error(beat.kind);
       expect(beat.seed).toBeLessThan(2 ** 32);

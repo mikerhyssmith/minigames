@@ -1,0 +1,38 @@
+// pindrop (Pin Drop): the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
+// A bot runs the game's own logic.ts over the relayed stream and answers in its own time, sometimes well.
+import { loadLogic } from '../game-logic.mjs';
+
+const { pindrop: N } = await loadLogic();
+
+export function plan(durationMs) {
+  return { at: durationMs - 200, score: 0, progress: 1 }; // only if the show never ends: see sender's end()
+}
+
+export function sender({ seed, ids, me, goAt, now, end }) {
+  const show = new N.Show(seed, ids);
+  let turn = { q: -1 };
+  let sentAt = -Infinity;
+  return {
+    receive(items) {
+      for (const it of items) show.handle({ from: it.from, at: it.at - goAt, data: it.data });
+    },
+    tick(_elapsed, say) {
+      const t = now();
+      const p = show.phaseAt(t);
+      if (p.kind === 'over') return end(show.score(me), 1);
+      if (p.kind !== 'ask' || show.isIn(p.q, me)) return;
+      if (turn.q !== p.q) {
+        const { at } = show.questions[p.q];
+        const wild = () => (Math.random() + Math.random() - 1) * 70;
+        turn = { q: p.q, at: 3000 + Math.random() * 8000, data: ['p', p.q, Math.round((at.x + wild()) * 10), Math.round((at.y + wild()) * 10)] };
+      }
+      if (t - p.start >= turn.at && t - sentAt > 700) {
+        sentAt = t;
+        say(turn.data);
+        say(['l', p.q]);
+      }
+    },
+    finish() {},
+    result: () => ({ score: show.score(me), progress: 1 }),
+  };
+}
