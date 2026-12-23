@@ -164,6 +164,37 @@ function hoopsWave(): Anim {
   return loopAnim(frames, [85, 85, 85, 85, 85, 85, 85, 85, 140, 100, 200, 260]);
 }
 
+// ---- the animals share four: a big wave, a hop, a beat on the chest and a flap
+
+const stand = { ff: [18, G] as XY, fb: [14, G] as XY };
+function pawWave(): Anim {
+  const at = (hand: XY, hb: XY): Pose => pose({ chest: [16, 11], hip: [16, 19], ...stand, hf: hand, hb, elbowF: [1, 0.5] });
+  const l = at([20, 3], [12, 20]);
+  const r = at([25, 5], [12, 20]);
+  return loopAnim([l, r, l, r, l, r], 170);
+}
+function hopWave(): Anim {
+  const low = pose({ chest: [16, 14], hip: [15, 21], hf: [20, 20], hb: [13, 20], ff: [18, G], fb: [14, G], kneeF: [1, 0], kneeB: [1, 0] });
+  const up = pose({ chest: [16, 7], hip: [16, 15], hf: [22, 1], hb: [10, 1], ff: [18, 25], fb: [14, 25] });
+  const top = pose({ chest: [16, 5], hip: [16, 13], hf: [23, 1], hb: [9, 1], ff: [20, 21], fb: [12, 21] });
+  return loopAnim([low, up, top, up, low], [220, 110, 220, 110, 340]);
+}
+function chestWave(): Anim {
+  const at = (hf: XY, hb: XY): Pose => pose({ chest: [16, 11], hip: [16, 19], ff: [20, G], fb: [12, G], hf, hb, elbowF: [1, -0.4], elbowB: [-1, -0.4] });
+  const a = at([17, 13], [9, 11]);
+  const b = at([24, 11], [15, 13]);
+  const roar = at([24, 4], [8, 4]);
+  return loopAnim([a, b, a, b, roar], [140, 140, 140, 140, 480]);
+}
+function flapWave(): Anim {
+  const at = (dx: number, y: number): Pose => pose({ chest: [16 + dx, 11], hip: [16, 19], ...stand, hf: [24 + dx, y], hb: [8 + dx, y], elbowF: [1, 0], elbowB: [-1, 0] });
+  return loopAnim([at(1, 5), at(1, 16), at(0, 5), at(-1, 16), at(-1, 5), at(0, 16)], 160);
+}
+const PAW = pawWave();
+const HOP = hopWave();
+const CHEST = chestWave();
+const FLAP = flapWave();
+
 export const WAVES: Record<CharacterId, Anim> = {
   swimmer: swimmerWave(),
   hockey: hockeyWave(),
@@ -177,5 +208,17 @@ export const WAVES: Record<CharacterId, Anim> = {
   sprinter: sprinterWave(),
   tennis: tennisWave(),
   hoops: hoopsWave(),
+  dog: PAW,
+  cat: PAW,
+  rabbit: HOP,
+  fox: PAW,
+  bear: CHEST,
+  panda: CHEST,
+  pig: HOP,
+  frog: HOP,
+  duck: FLAP,
+  penguin: FLAP,
+  raccoon: PAW,
+  monkey: CHEST,
 };
 

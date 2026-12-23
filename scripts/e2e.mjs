@@ -8,6 +8,7 @@
 //                                    and a third: fuse, crossfire, power (the games that talk to each other)
 //   npm run e2e -- --games a,b      play just these games (one party) instead of the default
 //   npm run e2e -- --lan             same, through the machine's LAN IP (not a secure context)
+//   npm run e2e -- --cast cat,rabbit   the two guests pick these characters (either tab)
 //   npm run e2e -- --shots DIR       also save screenshots (and side-by-side montages) per beat
 //   npm run e2e -- --phone 320x568   phone viewport (default 390x844)
 //   npm run e2e -- --port 8799       choose the port instead of a free one
@@ -1149,6 +1150,22 @@ async function main() {
     await phones[2].page.tap('.character[aria-label^="Hoops,"]');
     await stage.waitForSelector('.lobby .chip[data-character=hoops] .chip-name', { timeout: 5000 }).catch(() => {});
     check((await stage.locator('.lobby .chip[data-character=hoops] .chip-name').allTextContents()).join() === 'Gran', 'stage lobby does not show Gran as the hoops character after she picked it');
+    // The second tab of the picker: Dad picks an animal and, unless --cast says otherwise, that is what he plays as.
+    const cast = option('--cast')?.split(',') ?? [];
+    for (const [i, ph] of phones.slice(1).entries()) { // the host is still choosing the games
+      const id = cast[i] ?? (i === 0 ? 'panda' : null);
+      if (!id) continue;
+      for (const tab of await ph.page.locator('.pages .page').all()) {
+        await tab.tap();
+        const cell = ph.page.locator(`.character[aria-label^="${id[0].toUpperCase()}${id.slice(1)},"]`);
+        if (await cell.count()) {
+          await cell.tap();
+          break;
+        }
+      }
+      const ok = await stage.waitForSelector(`.lobby .chip[data-character=${id}] .chip-name`, { timeout: 5000 }).then((el) => el.textContent()).catch(() => null);
+      check(ok === ph.name, `stage lobby does not show ${ph.name} as ${id} after picking it on the phone`);
+    }
     await sleep(600);
     const env = { stage, phones, probe, montage, origin };
     await shoot('lobby', stage, phones, montage);

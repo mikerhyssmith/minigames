@@ -10,7 +10,7 @@ import { describeSetup } from '../minigames/setup';
 import { PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
 import type { StageViewInstance } from '../minigames/types';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
-import { CHARACTERS, isCharacterId, type CharacterId } from '../shared/characters';
+import { CHARACTER_PAGES, isCharacterId, type CharacterId } from '../shared/characters';
 import { PLAYER_COLOURS } from '../shared/constants';
 import { CharacterSprite } from '../ui/character';
 import { GestureHint } from '../ui/gesture';
@@ -159,11 +159,15 @@ export function Backdrop() {
 
 // ---------------------------------------------------------------- title
 
-// The front of the show: every character in a line, waving in turn, over one button.
+// The front of the show: twelve characters in a line, waving in turn, over one button. Once all of them
+// have waved, the other twelve take their place.
 const PARADE_STEP_MS = 700;
 export function Title({ label, busy, error, onStart }: { label: string; busy: boolean; error: string; onStart: () => void }) {
   const now = useNow();
   const step = Math.floor(now / PARADE_STEP_MS);
+  // One more step than there are characters, so the last wave ends before the line changes.
+  const turn = 13;
+  const { characters } = CHARACTER_PAGES[Math.floor(step / turn) % CHARACTER_PAGES.length]!;
   return (
     <div class="screen start">
       <h1 class="game-title"><PixelText text="Party Minigames" scale={3} colour={PAL.yellow} shadow /></h1>
@@ -172,10 +176,10 @@ export function Title({ label, busy, error, onStart }: { label: string; busy: bo
       </button>
       <p class="error">{error && <PixelText text={error.slice(0, 50)} colour={PAL.bad} shadow />}</p>
       <div class="parade">
-        {CHARACTERS.map((c, i) => {
+        {characters.map((c, i) => {
           // A wave runs longer than a step, so each one starts before the last has finished.
-          const startedAt = (step - ((((step - i) % CHARACTERS.length) + CHARACTERS.length) % CHARACTERS.length)) * PARADE_STEP_MS;
-          const waving = now - startedAt < animLength('wave', c.id);
+          const startedAt = (Math.floor(step / turn) * turn + i) * PARADE_STEP_MS;
+          const waving = now >= startedAt && now - startedAt < animLength('wave', c.id);
           return (
             <span key={c.id}>
               <CharacterSprite character={c.id} colour={PLAYER_COLOURS[i % PLAYER_COLOURS.length]!} anim={waving ? 'wave' : 'idle'} startAt={waving ? startedAt : 0} now={serverTime} scale={1} />

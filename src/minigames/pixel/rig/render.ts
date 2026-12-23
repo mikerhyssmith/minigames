@@ -114,7 +114,7 @@ const DARK: Record<PalName, PalName | 'ink'> = {
   ice: 'iceD', iceD: 'waterD', snowField: 'snowShade', snowShade: 'silver',
   water: 'waterD', waterD: 'indigo', grass: 'grassD', grassD: 'charcoal',
   track: 'trackD', trackD: 'leather', dirt: 'dirtD', dirtD: 'woodD', road: 'roadD', roadD: 'charcoal',
-  sky: 'skyD', skyD: 'blue',
+  sky: 'skyD', skyD: 'blue', piggy: 'piggyD', piggyD: 'skin2d',
 };
 
 export interface Colourer {
@@ -614,7 +614,7 @@ function drawSkiSet(ctx: Ctx, def: CharacterDef, set: NonNullable<Pose['skiSet']
       case 'C': return ctx.col(jacket, true);
       case 'S': return ctx.col(sleeve);
       case 'L': return ctx.col(trousers);
-      case 's': return ctx.col(def.skin);
+      case 's': return ctx.col(def.fur ?? def.skin);
       case 'x': return ctx.col('charcoal');
       case 'e': return ctx.col('charcoal');
       case 'O': return ctx.col('orange');
@@ -860,7 +860,7 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
 
   const handColour = (): ColourName => {
     const last = alongColour(def.lowerArm, 1);
-    return last === 'teamLight' || last === 'teamMid' || last === 'teamDark' ? def.skin : last;
+    return last === 'teamLight' || last === 'teamMid' || last === 'teamDark' ? (def.fur ?? def.skin) : last;
   };
   const shoulderRoot = (right: boolean): XY => (flat ? [pose.chest[0] + (right ? 1 : -1) * flatShoulderDx(tw), pose.chest[1] + 1] : shoulder(pose.chest));
   const hipRoot = (right: boolean): XY => (flat ? [pose.hip[0] + (right ? 1 : -1) * flatHipDx(tw), pose.hip[1]] : hipJoint(pose.hip, right));
@@ -913,10 +913,15 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
       const bw = Math.max(...def.back.bitmap.rows.map((r) => r.length));
       drawBitmap(ctx, def.back.bitmap, pose.chest[0] - (bw >> 1), pose.chest[1] + def.back.dy);
     }
+    if (def.tail?.back && view === 'back') {
+      const tw2 = Math.max(...def.tail.back.rows.map((r) => r.length));
+      drawBitmap(ctx, def.tail.back, pose.hip[0] - (tw2 >> 1), pose.hip[1] + (def.tail.backDy ?? 0));
+    }
     drawHeadAndGear();
     drawArm(pose.armBack, false, false);
     drawArm(pose.armFront, true, false);
   } else {
+    if (def.tail) drawBitmap(ctx, def.tail.bitmap, pose.hip[0] + def.tail.dx, pose.hip[1] + def.tail.dy);
     drawArm(pose.armBack, false, true);
     drawLeg(pose.legBack, false, true);
     drawFoot(pose.legBack, true);
@@ -1009,7 +1014,7 @@ export function rasteriseFar(def: CharacterDef, pose0: Pose, colour: string, opt
   const limbs = { aF: hl(pose.armFront), aB: hl(pose.armBack), lF: hl(pose.legFront), lB: hl(pose.legBack) };
   const sx = flat ? 1 : 0;
   const skin = alongColour(def.lowerArm, 1);
-  const handName: ColourName = skin === 'teamLight' || skin === 'teamMid' || skin === 'teamDark' ? def.skin : skin;
+  const handName: ColourName = skin === 'teamLight' || skin === 'teamMid' || skin === 'teamDark' ? (def.fur ?? def.skin) : skin;
   const arm = (l: Limb, right: boolean, shaded: boolean): void => {
     const root: XY = [chest[0] + (flat ? (right ? sx : -sx) : 0), chest[1]];
     drawStrip(ctx, root, l[0], 1, def.upperArm, { shaded, shadeCols: 0 });

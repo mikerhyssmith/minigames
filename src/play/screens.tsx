@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { CHARACTERS, isCharacterId, type CharacterId } from '../shared/characters';
+import { CHARACTERS, CHARACTER_PAGES, characterPage, isCharacterId, type CharacterId } from '../shared/characters';
 import { MAX_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH, ROUND_CHOICES } from '../shared/constants';
 import type { Award, Beat, PartySetup, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import { MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
@@ -261,13 +261,23 @@ function startPlaylist(): string[] | undefined {
   }
 }
 
-// Twelve characters, idling. A taken one is a ghost with its taker's name; yours wears your colour.
+// Twelve characters at a time, idling: the athletes on one page, the animals on the other, which opens on
+// the page your character is on. A taken one is a ghost with its taker's name; yours wears your colour.
 // The room state decides who has what: a tap only asks.
 function CharacterPicker(props: { rowGap: number; players: PlayerInfo[]; me: PlayerInfo | undefined; now: () => number; onPick: (id: string) => void }) {
   const mineColour = props.me?.colour ?? PAL.blue;
+  const [page, setPage] = useState(() => characterPage(props.me?.character));
   return (
+    <div class="picker">
+    <div class="row pages" role="tablist">
+      {CHARACTER_PAGES.map((p, i) => (
+        <button key={p.title} type="button" role="tab" class={`btn panel page ${i === page ? 'main' : ''}`} aria-selected={i === page} onClick={() => setPage(i)}>
+          <PixelText text={p.title} colour={i === page ? PAL.ink : PAL.white} />
+        </button>
+      ))}
+    </div>
     <ul class="characters" aria-label="Pick your character" style={`row-gap:calc(var(--px) * ${props.rowGap})`}>
-      {CHARACTERS.map((c) => {
+      {CHARACTER_PAGES[page]!.characters.map((c) => {
         const owner = props.players.find((p) => p.character === c.id);
         const mine = !!owner && owner.id === props.me?.id;
         const taken = !!owner && !mine;
@@ -300,6 +310,7 @@ function CharacterPicker(props: { rowGap: number; players: PlayerInfo[]; me: Pla
         );
       })}
     </ul>
+    </div>
   );
 }
 

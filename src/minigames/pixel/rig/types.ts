@@ -139,7 +139,12 @@ export interface CharacterDef {
   headExtraFront?: { bitmap: Bitmap; dx: number; dy: number };
   skin: 'skin1' | 'skin2' | 'skin3' | 'skin4';
   build: 'slim' | 'regular' | 'broad' | 'bulky'; // limb width 2,2,3,3; torso width 5,6,7,8
-  tall?: 0 | 1 | 2;     // extra leg length in px (basketball 2)
+  // Hands (and paws) where the skin is not a person's: animals.
+  fur?: PalName;
+  tall?: -2 | 0 | 1 | 2; // extra leg length in px (basketball 2; animals -2, which leaves room for ears)
+  // A tail, placed from the hip joint: behind the legs from the side, over the shorts from behind.
+  // Side: the bitmap's top-left is at (hip.x + dx, hip.y + dy). Back: centred on the hip, at hip.y + backDy.
+  tail?: { bitmap: Bitmap; dx: number; dy: number; back?: Bitmap; backDy?: number };
   torso: StripTexture;
   // The torso from behind and from the front (number, hoops, bib, crest). Missing: `torso`.
   torsoBack?: StripTexture;

@@ -36,6 +36,9 @@ export const PAL = {
   hairBlond: '#e8c15a',
   hairRed: '#b8482a',
 
+  // animals: the pig, and the inside of ears
+  piggy: '#f7a8b8', piggyD: '#d97f95',
+
   // kit neutrals
   snow: '#eef2f7',
   silver: '#9aa3b5',

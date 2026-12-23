@@ -80,6 +80,7 @@ with the scripted phone as a real participant and no errors on the stage.
   with an explicit playlist (the three original games, `tiles`, `rail`). The
   tiles round also checks the game channel (ghosts on the phones, the Last Tile
   stage view, and a reload of the stage mid-round); the rail round checks ghosts.
+  Dad picks an animal on the picker's second tab (`--cast cat,rabbit` chooses for both guests).
   `npm run e2e -- --all` adds a second party with the other six new games and a
   third with `fuse`, `crossfire`, `power`, and `--games a,b` plays just those
   (`--games fuse,crossfire,power` is the third party alone). Besides `--lan`,
@@ -197,6 +198,11 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   on the stage `__stageView`, `__fuseStage`, `__powerStage`). A new game, or a change to a game's rules,
   score text or debug object, means updating both scripts and `scripts/bots.mjs`.
 
+- The `animals` pack (`docs/animals.md`): `roast` (Sunday Roast), `goodboy` (Good Boy), `poodle` (Poodle Parlour) and
+  `bowls` (Feeding Time, three or more players). Parked until the owner has played them; play them with
+  `npm run party:tunnel -- --pack animals`. Their TV views share `src/minigames/animals/show.ts`. Debug objects:
+  `window.__roast`, `__goodboy`, `__poodle`, `__bowls`, and the same with `Stage`. Its twelve animals are characters
+  in every party, on the picker's second tab (`CHARACTER_PAGES`).
 - `imposter` is a pack of one game: a round of Imposter is one game, so a party
   of several rounds names it several times
   (`npm run party:tunnel -- --playlist imposter,imposter,imposter`), and
@@ -230,6 +236,10 @@ entry. To build one without colliding with other work:
   for every game in the pack.
 
 ## Not yet verified
+
+- The animals pack and the twelve animal characters have run only in headless Chromium, with scripted players and up to
+  12 bots. Nobody has played them: whether they are fun, the pace of Good Boy, the clippers under a real finger, and
+  whether a TV's lag makes Sunday Roast unfair are all unknown.
 
 - The TV title screen, the host's party menu, the host's tab and sheet during a party and the finale's two buttons have
   been used only in headless Chromium (320x568 and 390x844): nobody has tapped

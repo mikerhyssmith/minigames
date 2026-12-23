@@ -151,7 +151,7 @@ All in the kit (canvas) and mirrored in CSS for the shell (`--px` based):
 
 ## Characters and the rig
 
-Twelve characters, one per sport, each in its own unmistakable kit and
+Twenty-four characters: twelve animals (below) and twelve athletes, one per sport, each in its own unmistakable kit and
 silhouette. The player's colour is the team colour of the kit. Ids are in
 `src/shared/characters.ts`; the art in `src/minigames/pixel/characters/`.
 
@@ -170,7 +170,12 @@ silhouette. The player's colour is the team colour of the kit. Ids are in
 | `tennis` | Tennis | White visor, white polo with team trim, wristbands, racket | Tosses the ball and serves |
 | `hoops` | Basketball | Tall, headband, team tank top with number, long baggy shorts, high socks, high-tops, ball | Dribbles twice and rises into a jump shot |
 
-Skin tones and builds vary across the twelve (see each character file), and
+The animals (`characters/animals.ts`, all made by `animal()`) use the same skeleton, so they do every pose and play every
+game. Three fields of `CharacterDef` are theirs: `fur` (hands and arms in the coat's colour), `tall` (ears above the
+head) and `tail` (a bitmap behind the hips, with its own place in the back view). They have to be told apart by ears and
+head shape alone. The phone's picker shows twelve at a time under two tabs (`CHARACTER_PAGES`).
+
+Skin tones and builds vary across the athletes (see each character file), and
 the cast is mixed.
 
 ### How the rig works

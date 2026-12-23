@@ -367,6 +367,65 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     ownClock: true,
     dealt: true,
   },
+  roast: {
+    id: 'roast',
+    pack: 'animals',
+    title: 'Sunday Roast',
+    instruction: 'Hold to creep. Let go before the cook looks round!',
+    icon: '🍗',
+    durationMs: 40000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    gesture: 'hold-modulate',
+    scoreRange: [0, 8999],
+    parked: true, // until the owner has played it
+  },
+  goodboy: {
+    id: 'goodboy',
+    pack: 'animals',
+    title: 'Good Boy',
+    instruction: 'Swipe the way the treat goes. Leave the cucumber!',
+    icon: '🦴',
+    durationMs: 40000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    gesture: 'drag',
+    scoreRange: [0, 3000],
+    parked: true, // until the owner has played it
+  },
+  poodle: {
+    id: 'poodle',
+    pack: 'animals',
+    title: 'Poodle Parlour',
+    instruction: 'Clip off the grey fluff. Leave the white!',
+    icon: '🐩',
+    durationMs: 41000, // the longest it can take (logic.ts, MAX_ROUND_MS)
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    gesture: 'drag',
+    scoreRange: [0, 1000],
+    ownClock: true,
+    variants: 6, // haircuts
+    parked: true, // until the owner has played it
+  },
+  bowls: {
+    id: 'bowls',
+    pack: 'animals',
+    title: 'Feeding Time',
+    instruction: 'Pick a bowl. Share it and nobody eats!',
+    icon: '🥣',
+    durationMs: 66600, // the longest it can take (logic.ts, MAX_ROUND_MS); a meal ends once everyone has picked
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 3,
+    gesture: 'tap-spot',
+    scoreRange: [0, 60],
+    ownClock: true,
+    parked: true, // until the owner has played it
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -432,6 +491,16 @@ export function formatScore(gameId: string, score: number): string {
     case 'doodle':
     case 'sneak':
       return `${score} pts`;
+    case 'roast': {
+      const n = Math.floor(score / 1000);
+      return `${n} ${n === 1 ? 'bite' : 'bites'}`;
+    }
+    case 'goodboy':
+      return `${score} pts`;
+    case 'poodle':
+      return `${Math.round(score / 10)}% neat`;
+    case 'bowls':
+      return `${score} ${score === 1 ? 'treat' : 'treats'}`;
     case 'imposter':
       return ['Busted', 'Fooled', 'Nice catch', 'Got away'][score] ?? String(score);
     default:
