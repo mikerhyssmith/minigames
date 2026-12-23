@@ -45,7 +45,7 @@ export const PINS: Readonly<Record<Theme, readonly Pin[]>> = {
   ],
   screen: [
     pin(1, 'Where is Peaky Blinders set?', 'Birmingham', 'britain', 52.48, -1.9),
-    pin(1, 'Where is Coronation Street filmed?', 'Salford', 'britain', 53.48, -2.28),
+    pin(1, 'Where is Coronation Street filmed?', 'Trafford', 'britain', 53.48, -2.28),
     pin(2, "Where does Gavin's Stacey come from?", 'Barry', 'britain', 51.4, -3.28),
     pin(2, 'Where does Rocky run up the steps?', 'Philadelphia', 'namerica', 39.95, -75.17),
     pin(2, 'Where is The Sound of Music set?', 'Salzburg', 'europe', 47.8, 13.05),
@@ -54,7 +54,7 @@ export const PINS: Readonly<Record<Theme, readonly Pin[]>> = {
     pin(2, 'Where is Breaking Bad set?', 'Albuquerque', 'namerica', 35.08, -106.65),
     pin(3, 'Where is the Hogwarts train viaduct?', 'Glenfinnan', 'britain', 56.88, -5.43),
     pin(3, "Where was King's Landing mostly filmed?", 'Dubrovnik', 'europe', 42.64, 18.11),
-    pin(3, "Where is Rick's Cafe, with Bogart in it?", 'Casablanca', 'africa', 33.57, -7.59),
+    pin(3, "Where is Rick's Cafe in the 1942 film?", 'Casablanca', 'africa', 33.57, -7.59),
     pin(3, 'Which island did Mamma Mia film its wedding on?', 'Skopelos', 'europe', 39.12, 23.73),
   ],
   animals: [
