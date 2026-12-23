@@ -18,4 +18,5 @@ export const stageViews: Record<string, () => Promise<StageViewModule>> = {
   sprint: () => import('./sprint/stage'),
   doodle: () => import('./doodle/stage'),
   imposter: () => import('./imposter/stage'),
+  sneak: () => import('./sneak/stage'),
 };
