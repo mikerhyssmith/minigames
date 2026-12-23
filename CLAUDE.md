@@ -45,9 +45,9 @@ devices" permission already set to Allow (seen 2026-11-29). Plain `http://` on
 a LAN address is also not a secure context, so phones cannot hold the screen
 awake.
 
-Deploying should avoid both problems as well, but has not been run yet: by hand
-from GitHub (Actions > Deploy, `.github/workflows/deploy.yml`, always `main`) or
-from a laptop (`npx wrangler login`, then `npm run deploy`). See the README.
+Deploying should avoid both problems as well: by hand from GitHub (first done 2026-12-23;
+Actions > Deploy, `.github/workflows/deploy.yml`, always `main`), or
+from a laptop (`npx wrangler login`, then `npm run deploy`; not tried). See the README.
 
 ### Playing on one computer, with no phone
 

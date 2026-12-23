@@ -1,5 +1,6 @@
 {
-  "name": "pixel-party",
+  // The live address comes from this name: a new one makes a second Worker and leaves the old one running.
+  "name": "minigames",
   "main": "src/server/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {

@@ -73,7 +73,7 @@ Insecure-context limits (the page is plain `http://` on a LAN address, which bro
 
 ## Deploying to Cloudflare
 
-The free plan should be enough: the Durable Object uses the SQLite migration (`new_sqlite_classes`) in `wrangler.jsonc`, the only kind the free plan allows. A deployed Worker is https, so phones get a secure context and the wake lock works. A deploy restarts the server; a party in progress carries on, and replays the round it was in. Neither route below has been run yet.
+The free plan should be enough: the Durable Object uses the SQLite migration (`new_sqlite_classes`) in `wrangler.jsonc`, the only kind the free plan allows. A deployed Worker is https, so phones get a secure context and the wake lock works. A deploy restarts the server; a party in progress carries on, and replays the round it was in. It has been deployed from GitHub (first on 2026-12-23), as the Worker `minigames`; the laptop route has not been tried.
 
 ### From GitHub (no laptop needed)
 
@@ -273,4 +273,4 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 - A room with nobody connected is freed after 10 minutes, and a lobby or finale nobody has touched for 30 minutes closes itself even with a stage or phones still open (`ROOM_IDLE_CLOSE_MS`), so a forgotten TV does not use up the free plan's quota.
 - The announcer can say about 1,350 first names; anyone else is named on the screen only ([docs/sound.md](docs/sound.md)).
 - Real devices so far: Android phones through the tunnel, with a laptop as the stage. iPhones, a TV's own browser and a room full of phones have not been tried.
-- The deploy to Cloudflare has not been run.
+- Nobody is known to have played a party on the deployed site yet.
