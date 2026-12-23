@@ -196,6 +196,14 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   the stage, `__imposterStage`. The meta fields it brought (`points`, `variants`,
   `ownHeader`, `presence`) are described there too.
 
+- The `quiz` pack (`docs/quiz.md`) has `quickfire`, `bagsy` and `pindrop`, all parked until the
+  owner has played them, so `--pack quiz` does not draw them yet: name them with `--playlist`. A
+  game is a way of answering; the themes are decks in `src/minigames/quiz/bank-*.ts`, shared by
+  the games, as are the show (`show.ts`: phases, everyone in, dealing without repeats), the maps
+  and the phone and stage frames. Debug objects: `window.__quiz` and, on the stage, `__quizStage`.
+  Check every new question with `npx vitest run test/minigames/quiz`; what the tests cannot check
+  is whether it is true.
+
 ## Building another pack alongside this one
 
 A pack is a themed set of games: the same `pack` value on each game's meta
@@ -219,6 +227,12 @@ entry. To build one without colliding with other work:
   for every game in the pack.
 
 ## Not yet verified
+
+- The quiz pack has been played only by scripted players and bots in headless Chromium (390x844 with
+  three players, 320x568 with twelve). Nobody has played it: the times, the difficulty, whether Bagsy's
+  rush is fun and whether a finger can place a pin are untested. Capitals, city positions, country areas and
+  distances from London were compared with open data; the other facts are from the author's knowledge
+  and have not been checked against a source.
 
 - Sneak Peek: the owner approved it (2026-12-23) after being shown how to play it in browser
   windows on one computer, without saying what it was tried on. A finger on a real phone, and a

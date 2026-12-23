@@ -367,6 +367,63 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     ownClock: true,
     dealt: true,
   },
+  quickfire: {
+    id: 'quickfire',
+    pack: 'quiz',
+    title: 'Quick Fire',
+    instruction: 'Six questions. Tap the right answer!',
+    icon: '❓',
+    durationMs: 93000, // the longest it can take (logic.ts, MAX_ROUND_MS); a question ends once everyone is in
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Right first, then fast.',
+    gesture: 'tap-spot',
+    scoreRange: [0, 6600], // six right answers at 1000, up to 100 each for speed
+    ownClock: true,
+    ownHeader: true,
+    dealt: true,
+    presence: true,
+    parked: true, // until the owner has played it
+  },
+  bagsy: {
+    id: 'bagsy',
+    pack: 'quiz',
+    title: 'Bagsy',
+    instruction: 'Every answer is right. Grab the best one before someone else does!',
+    icon: '🙋',
+    durationMs: 74000, // the longest it can take (logic.ts, MAX_ROUND_MS)
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'One each. Quickest gets it.',
+    gesture: 'tap-spot',
+    scoreRange: [0, 300], // three lists, 100 for the top of each
+    ownClock: true,
+    ownHeader: true,
+    dealt: true,
+    presence: true,
+    parked: true, // until the owner has played it
+  },
+  pindrop: {
+    id: 'pindrop',
+    pack: 'quiz',
+    title: 'Pin Drop',
+    instruction: 'Find the place on the map. Closest wins!',
+    icon: '📍',
+    durationMs: 102000, // the longest it can take (logic.ts, MAX_ROUND_MS)
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Touch, slide, lock it in.',
+    gesture: 'tap-spot',
+    scoreRange: [0, 4000], // four places at 1000
+    ownClock: true,
+    ownHeader: true,
+    dealt: true,
+    presence: true,
+    parked: true, // until the owner has played it
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -431,7 +488,11 @@ export function formatScore(gameId: string, score: number): string {
       return `${(score / 1000).toFixed(2)}s`;
     case 'doodle':
     case 'sneak':
+    case 'bagsy':
+    case 'pindrop':
       return `${score} pts`;
+    case 'quickfire':
+      return `${Math.floor(score / 1000)} right`; // the rest is speed
     case 'imposter':
       return ['Busted', 'Fooled', 'Nice catch', 'Got away'][score] ?? String(score);
     default:

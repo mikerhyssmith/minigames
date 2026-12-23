@@ -1,0 +1,56 @@
+# The quiz pack
+
+A quiz where the way of answering changes from round to round. **A game is a way of answering; a theme is a
+deck of questions** that feeds all the games. Questions show on the phone and on the TV, everyone answers at
+once, and a question ends as soon as everyone is in.
+
+Play it (the games are parked, so name them):
+
+```
+npm run party:tunnel -- --playlist quickfire,bagsy,pindrop
+```
+
+## The games
+
+| Game | A round | You | Score |
+|---|---|---|---|
+| Quick Fire (`quickfire`) | 6 questions, 12 s each | tap one of four | 1000 for right, up to 100 for speed: six quick answers never make up for a wrong one |
+| Bagsy (`bagsy`) | 3 lists, 15 s each | take one item; each can be had by one player only | 100 for the top of the list down to 10 for the bottom |
+| Pin Drop (`pindrop`) | 4 places, 20 s each | touch the map, slide, lock | 1000 on the spot, about a third left for every 30 map px off |
+
+- **Bagsy**: every item is right. The server's order of taps decides who was first, and whoever was beaten goes
+  again at once. The room size sets how many items show (players + 3, from 6 to 14). The ranking is turned
+  over from the bottom.
+- **Pin Drop**: the pin counts where it stands when time is up, locked or not. A big place (`within`, km) is a
+  full score anywhere inside it.
+
+## Themes
+
+Geography, History, Film and TV, Animals: 40 questions, 8 ranked lists and 12 places each. A hand takes the
+themes in turn, so every round is mixed. The Director deals rounds from one deck (`dealt`), so nothing is
+asked twice in eight rounds of a game.
+
+`dealHand` already takes a list of themes. The switches for them belong on the host's menu (`docs/flow.md`,
+on its own branch until that is merged): `PartySetup` needs a `themes` field, and the phones and the stage need it in
+the round.
+
+## Writing questions
+
+- One right answer that nobody at the table can argue with. Nothing that changes from month to month; a figure
+  with a date carries `asOf`.
+- A ranked list has 14 items with clear gaps. Leave out what is disputed (the USA's area, the longest river's
+  rivals).
+- Mixed ages, leaning to the UK. Level 1 is for anyone, 3 is hard; a round runs from easy to hard.
+- Only characters the pixel font has: no accents, `&` or currency signs.
+- `test/minigames/quiz-bank.test.ts` checks length, glyphs, order, ties, and that a place is on its map.
+
+## The files
+
+`src/minigames/quiz/`: `show.ts` (the rules they share), `themes.ts`, `bank-quick.ts`, `bank-lists.ts`,
+`bank-pins.ts`, `maps.ts` with `map-data.ts` (made by `scripts/make-maps.mjs` from Natural Earth, public domain),
+`phone.ts`, `stage-kit.ts`, `draw.ts`. Each game has `logic.ts`, `index.ts` and `stage.ts` in its own folder.
+
+## Next, once these have been played
+
+Ballpark (slide to a number), In Order (drag four into order), Sharpen (a blocky picture clears), then Spot On (tap
+a picture), Minefield (tap all the right ones, one wrong ends it) and Read the Room (match the majority).
