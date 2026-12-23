@@ -1,6 +1,8 @@
 import type { Beat, ClientMessage, PartySetup, PlayerInfo, RoomState, RoundResult, ServerMessage } from '../shared/protocol';
 import { isCharacterId, pickCharacter } from '../shared/characters';
 import {
+  AWAY_TAG,
+  BACK_TAG,
   COUNTDOWN_MS,
   EMOTE_MIN_INTERVAL_MS,
   INTRO_MS,
@@ -14,8 +16,8 @@ import {
   revealDurationMs,
 } from '../shared/constants';
 import { GameRelay, itemsFor, type RelayEntry } from '../shared/gamerelay';
-import { DEFAULT_PACK, MINIGAMES, packs } from '../minigames/meta';
-import { inOrder, packGames, setupOf } from '../minigames/setup';
+import { DEFAULT_PACK, MINIGAMES, packOf, packs } from '../minigames/meta';
+import { inOrder, setupOf } from '../minigames/setup';
 import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
 
 export interface DirectorDeps {
@@ -84,7 +86,9 @@ export class Director {
   private beatTimer: unknown = null;
   private endHold = false; // the last result is in and the round is waiting out ROUND_END_HOLD_MS
   private nextPlayerNumber = 1;
+  private decks = new Map<string, { deck: number; dealt: number }>(); // for games with meta.dealt
   private relay: GameRelay;
+  private seenVariants = new Map<string, Set<number>>(); // game -> contents this room has had (meta.variants)
   private sweepTimer: unknown = null;
 
   // History of the current party, for awards and the finale.
@@ -130,6 +134,7 @@ export class Director {
       player.removeTimer = this.deps.setTimer(() => this.removeIfStillAway(player.id), LOBBY_REMOVE_AFTER_MS);
     }
     this.broadcastState();
+    this.postPresence(player.id, AWAY_TAG);
     if (this.beat.kind === 'live') this.endRoundIfComplete();
   }
 
@@ -275,12 +280,14 @@ export class Director {
       };
       this.players.push(player);
     }
+    const wasAway = player.connId === null;
     player.connId = connId;
     conn.role = 'player';
     conn.playerId = player.id;
     this.deps.send(connId, { type: 'welcome', role: 'player', playerId: player.id, state: this.state(), serverNow: this.deps.now() });
     this.broadcastState();
     this.replayGame(connId, player.id);
+    if (wasAway) this.postPresence(player.id, BACK_TAG); // after the replay, so the phone gets the stream in order
   }
 
   private handleCharacter(player: Player, character: string): void {
@@ -353,6 +360,12 @@ export class Director {
     if (items.length > 0) this.deps.send(connId, { type: 'game', round: beat.round, items: [...items], replay: true });
   }
 
+  private postPresence(playerId: string, tag: string): void {
+    const beat = this.beat;
+    if (beat.kind !== 'live' || !MINIGAMES[beat.game]?.presence || !this.roundPlayers.includes(playerId)) return;
+    this.relay.post(playerId, [tag]);
+  }
+
   // ---- show flow ---------------------------------------------------------
 
   private startParty(playlist?: string[], pack?: string): void {
@@ -395,12 +408,31 @@ export class Director {
       round: intro.round,
       totalRounds: intro.totalRounds,
       game: intro.game,
-      seed: Math.floor(this.deps.random() * 2 ** 32) >>> 0,
+      seed: this.nextSeed(intro.game),
       startedAt: now,
       goAt: now + COUNTDOWN_MS,
       durationMs,
     };
     this.afterBeatChange(COUNTDOWN_MS, () => this.startLive());
+  }
+
+  // A random seed. For a game with meta.dealt, the next hand of the room's deck (deck * 8 + hand), with a new
+  // deck after eight; for one with meta.variants, a seed whose seed % variants this room has not had yet
+  // (all had: start over).
+  private nextSeed(game: string): number {
+    const { dealt, variants: n } = MINIGAMES[game]!;
+    if (dealt) {
+      let d = this.decks.get(game);
+      if (!d || d.dealt >= 8) this.decks.set(game, (d = { deck: Math.floor(this.deps.random() * 2 ** 29), dealt: 0 }));
+      return d.deck * 8 + d.dealt++;
+    }
+    if (!n) return Math.floor(this.deps.random() * 2 ** 32) >>> 0;
+    let seen = this.seenVariants.get(game);
+    if (!seen || seen.size >= n) this.seenVariants.set(game, (seen = new Set()));
+    const fresh = Array.from({ length: n }, (_, i) => i).filter((i) => !seen.has(i));
+    const variant = fresh[Math.floor(this.deps.random() * fresh.length)]!;
+    seen.add(variant);
+    return Math.floor(this.deps.random() * Math.floor(2 ** 32 / n)) * n + variant;
   }
 
   private startLive(): void {
@@ -420,6 +452,8 @@ export class Director {
     this.lastProgressSentAt = -Infinity;
     this.relay.reset();
     this.afterBeatChange(Math.max(0, endsAt - this.deps.now()), () => this.endRound());
+    // Phones that dropped during the countdown; after the state, so every client has its channel open.
+    for (const id of this.roundPlayers) if (!this.playerById(id)?.connId) this.postPresence(id, AWAY_TAG);
   }
 
   private endRoundIfComplete(): void {
@@ -451,7 +485,7 @@ export class Director {
     const entries = this.players
       .filter((p) => this.roundPlayers.includes(p.id))
       .map((p) => ({ playerId: p.id, score: this.submitted.get(p.id) ?? null }));
-    const results = rankRound(entries, direction);
+    const results = rankRound(entries, direction, MINIGAMES[live.game]!.points);
     this.winnersByRound.push(results.filter((r) => r.score !== null && r.place === 1).map((r) => r.playerId));
 
     const now = this.deps.now();
@@ -513,19 +547,35 @@ export class Director {
     return this.setup ?? setupOf([DEFAULT_PACK]);
   }
 
-  // As many games as the setup has rounds, drawn with deps.random() from its games (or from `pack`,
-  // when the start names one) that the connected players are enough for. Empty if there are none.
-  // Games of the previous party come after the others. When there are more rounds than games, the
-  // games played least in this party come round again, never one twice in a row if there is a choice.
+  // The games of the next party. From the room's setup, or from the unparked games of `pack` when the
+  // start names one; a named pack these players cannot play falls back to the default pack.
   private pickPlaylist(pack?: string): string[] {
-    const setup = this.currentSetup();
+    if (!pack) return this.draw(this.currentSetup());
+    const from = (p: string): string[] => {
+      const s = setupOf([p]);
+      return this.draw({ ...s, games: s.games.filter((id) => !MINIGAMES[id]!.parked) });
+    };
+    const list = from(pack);
+    return list.length > 0 ? list : from(DEFAULT_PACK);
+  }
+
+  // As many games as the setup has rounds, drawn with deps.random() from its games that the connected
+  // players are enough for; empty if there are none. Games of the previous party come after the others.
+  // When there are more rounds than games, those played least in this party come round again, never one
+  // twice in a row if there is a choice. Every pack in the setup gets a round if there are enough: the
+  // last rounds are kept for packs not drawn yet, so one with a single game is not lost among many.
+  private draw(setup: PartySetup): string[] {
     const connected = this.players.filter((p) => p.connId).length;
-    const eligible = (pack ? packGames(pack) : setup.games).filter((id) => MINIGAMES[id]!.minPlayers <= connected);
+    const eligible = setup.games.filter((id) => MINIGAMES[id]!.minPlayers <= connected);
     if (eligible.length === 0) return [];
     const picked: string[] = [];
     while (picked.length < setup.rounds) {
+      const drawn = new Set(picked.map(packOf));
+      const waiting = eligible.filter((id) => !drawn.has(packOf(id)));
+      const reserved = waiting.length > 0 && setup.rounds - picked.length <= new Set(waiting.map(packOf)).size;
+      const from = reserved ? waiting : eligible;
       const times = (id: string): number => picked.filter((p) => p === id).length;
-      const free = eligible.length > 1 ? eligible.filter((id) => id !== picked[picked.length - 1]) : eligible;
+      const free = from.length > 1 ? from.filter((id) => id !== picked[picked.length - 1]) : from;
       const least = Math.min(...free.map(times));
       const next = free.filter((id) => times(id) === least);
       const fresh = next.filter((id) => !this.previousPlaylist.includes(id));

@@ -3,7 +3,7 @@
 // and so may not import anything.
 import { COUNTDOWN_MS, INTRO_MS, PARTY_LENGTH, ROUND_END_HOLD_MS, STANDINGS_MS, revealDurationMs } from '../shared/constants';
 import type { PartySetup } from '../shared/protocol';
-import { DEFAULT_PACK, MINIGAMES, packOf, packs } from './meta';
+import { DEFAULT_PACK, MINIGAMES, PACK_ROUNDS, packOf, packs } from './meta';
 
 export function packTitle(pack: string): string { return pack.charAt(0).toUpperCase() + pack.slice(1); }
 
@@ -24,8 +24,10 @@ export function menuPacks(setup: PartySetup, named: string[] = []): string[] {
   return shown.sort((a, b) => Number(b === DEFAULT_PACK) - Number(a === DEFAULT_PACK));
 }
 
-export function setupOf(packIds: string[], rounds = PARTY_LENGTH): PartySetup {
-  return { games: inOrder(packIds.flatMap(packGames)), rounds };
+// Whole packs. One pack alone plays its own number of rounds, if it has one (PACK_ROUNDS).
+export function setupOf(packIds: string[], rounds?: number): PartySetup {
+  const own = packIds.length === 1 ? PACK_ROUNDS[packIds[0]!] : undefined;
+  return { games: inOrder(packIds.flatMap(packGames)), rounds: rounds ?? own ?? PARTY_LENGTH };
 }
 
 // Known games once each, in MINIGAMES order, so equal setups are equal lists.
@@ -55,10 +57,13 @@ export function describeSetup(setup: PartySetup, max = 30): string {
   return whole && named.length <= max ? named : `${rounds}, ${n} ${n === 1 ? 'game' : 'games'}`;
 }
 
-// About how long a party takes, if every game runs its full time.
+// The longest a party can take: the longest games these players may be dealt, each running its full
+// time. Most parties end sooner. The draw repeats games only once all have been played, as this does.
 export function setupMinutes(setup: PartySetup, players: number): number {
-  const n = Math.max(1, setup.games.length);
-  const play = setup.games.reduce((sum, id) => sum + (MINIGAMES[id]?.durationMs ?? 0), 0) / n;
+  const times = setup.games.map((id) => MINIGAMES[id]!).filter((g) => g.minPlayers <= players).map((g) => g.durationMs).sort((a, b) => b - a);
+  if (times.length === 0) return 0;
   const show = INTRO_MS + COUNTDOWN_MS + ROUND_END_HOLD_MS + revealDurationMs(players) + STANDINGS_MS;
-  return Math.max(1, Math.round((setup.rounds * (play + show)) / 60_000));
+  let ms = 0;
+  for (let i = 0; i < setup.rounds; i++) ms += times[i % times.length]! + show;
+  return Math.ceil(ms / 60_000);
 }

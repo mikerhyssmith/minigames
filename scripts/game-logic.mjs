@@ -1,11 +1,11 @@
-// Loads the rules of Fuse, Crossfire and Power Struggle (src/minigames/<id>/logic.ts) into a
+// Loads the rules of Fuse, Crossfire, Power Struggle and Foldover (src/minigames/<id>/logic.ts) into a
 // plain Node script, so the e2e test and the bots run the very code the phones run instead of
 // a copy of it. No dependency and no build: Node strips the TypeScript types itself (22.18+),
 // and the small resolve hook below only adds the ".ts" the sources leave off their relative
 // imports (the app's bundler does not need it).
 //
 //   import { loadLogic } from './game-logic.mjs';
-//   const { fuse, crossfire, power } = await loadLogic();
+//   const { fuse, crossfire, power, doodle } = await loadLogic();
 import { registerHooks } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -30,6 +30,6 @@ export async function loadLogic() {
     });
   }
   const load = (id) => import(pathToFileURL(join(root, 'src/minigames', id, 'logic.ts')).href);
-  const [fuse, crossfire, power] = await Promise.all([load('fuse'), load('crossfire'), load('power')]);
-  return { fuse, crossfire, power };
+  const [fuse, crossfire, power, doodle, imposter] = await Promise.all([load('fuse'), load('crossfire'), load('power'), load('doodle'), load('imposter')]);
+  return { fuse, crossfire, power, doodle, imposter };
 }

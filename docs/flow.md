@@ -36,7 +36,7 @@ flowchart TD
 | TV title | The twelve characters in a line, waving in turn; one button. Enter or Space presses it. |
 | Phone front door | On a screen at least 700 px wide with no room in the address, a button opens the big screen instead. |
 | Phone lobby (host) | A button says what will be played ("5 rounds of Sports") and opens the setup. |
-| Your party (host) | 3, 5, 8 or 12 rounds and about how long that takes; each pack on or off; each game on or off. |
+| Your party (host) | 3, 5, 8 or 12 rounds and the longest that can take; each pack on or off; each game on or off. |
 | TV lobby | Shows the same line, updated as the host changes it. |
 | Finale (host) | Play again (same setup, starts at once) or Lobby. |
 
@@ -46,6 +46,8 @@ How it works:
   how many it plays. A pack is only a way of grouping games on the menu, so a
   new pack needs no server change. The host's phone sends
   `{ type: 'setup', setup }`; the server accepts it from the host, in the lobby.
+- Every pack that is switched on gets at least one round (if there are rounds and
+  players enough), so a pack of one game is not lost beside a pack of eight.
 - The draw prefers games the last party did not play. When there are more
   rounds than games, games come round again as evenly as possible and never
   twice in a row (unless there is only one).
@@ -54,7 +56,8 @@ How it works:
   only when the address names it: `?pack=sports,classic`, or
   `npm run party:tunnel -- --pack sports,classic`. The named packs start switched on.
 - Start is replaced by the reason when the chosen games cannot be played
-  ("Pick a game", "Needs 2 players").
+  ("Pick a game", "Needs 3 players"). A pack or game too big for the room says
+  "3+ players" on the menu, and is left out of the draw until enough have joined.
 - `?playlist=` still overrides everything, for testing.
 
 ## Phase 2: running the party

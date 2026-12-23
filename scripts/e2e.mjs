@@ -181,8 +181,8 @@ function openProbe(origin, code) {
       probe.waiters.push(w);
       w.check();
     });
-  probe.waitBeat = (kind, round) =>
-    probe.waitFor((s) => s.beat.kind === kind && (round === undefined || s.beat.round === round), `${kind}${round === undefined ? '' : ` of round ${round + 1}`}`);
+  probe.waitBeat = (kind, round, timeoutMs) =>
+    probe.waitFor((s) => s.beat.kind === kind && (round === undefined || s.beat.round === round), `${kind}${round === undefined ? '' : ` of round ${round + 1}`}`, timeoutMs);
   return probe;
 }
 
@@ -403,10 +403,10 @@ for (const file of readdirSync(join(root, 'scripts/e2e-players')).filter((f) => 
   E2E_PLAYERS[id] = mod;
   GAMES[id] = { marker: [mod.game.sports?.debug, null], ...mod.game };
 }
-// Games the Director never picks at random (meta.parked): left out of the bare-start expectations.
+// Games a party with no playlist never draws (parked, or in another pack): left out of the bare-start expectations.
 const PARKED = new Set(
   Object.values((await import(pathToFileURL(join(root, 'src/minigames/meta.ts')).href)).MINIGAMES)
-    .filter((g) => g.parked)
+    .filter((g) => g.parked || g.pack !== 'sports')
     .map((g) => g.id),
 );
 const ROLE = { strong: 'good', middling: 'poor', clumsy: 'idle' };
@@ -850,7 +850,7 @@ async function playParty(env, playlist, party) {
     if (sportsOn) await checkSportsRivals(game, spec, phones, rc.ids);
     await shoot(`${label}-${game}-live`, stage, phones, montage);
 
-    const revealState = await probe.waitBeat('reveal', round);
+    const revealState = await probe.waitBeat('reveal', round, Math.max(60000, spec.ms + 10000)); // Foldover's round is over two minutes
     const revealSeen = Date.now();
     const waiting = new Set();
     const timed = (name, p) => {
@@ -1158,6 +1158,8 @@ async function main() {
     check((await phones[1].page.locator('.choose').count()) === 0, 'a guest should not have the button that chooses the games');
     await host.tap('.choose');
     await host.tap('[aria-label="8 rounds"]');
+    for (const pack of ['Sports', 'Drawing', 'Imposter']) check((await host.locator(`.pack-main[aria-label="${pack}"]`).count()) === 1, `the ${pack} pack is not on the host's menu`);
+    await host.tap('[aria-label="Sports games"]');
     await host.tap('.game-row[aria-label="Curling"]');
     await probe.waitFor((s) => s.setup.rounds === 8 && s.setup.games.length === 7 && !s.setup.games.includes('curling'), 'the host to choose 8 rounds without Curling');
     await stage.waitForFunction(() => document.querySelector('.lobby-setup')?.textContent === '8 rounds, 7 games', null, { timeout: 5000 });

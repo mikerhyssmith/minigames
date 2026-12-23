@@ -345,6 +345,7 @@ function PartyMenu(props: { setup: PartySetup; players: number; onChange: (s: Pa
   const { setup, onChange } = props;
   // Fixed while the menu is open, so a pack switched off does not vanish from under the thumb.
   const [packs] = useState(() => menuPacks(setup, namedPacks()));
+  const minutes = setupMinutes(setup, props.players);
   const [open, setOpen] = useState(packs.length === 1 ? packs[0] : '');
   const set = (ids: string[], on: boolean): void =>
     onChange({ ...setup, games: inOrder(on ? [...setup.games, ...ids] : setup.games.filter((id) => !ids.includes(id))) });
@@ -354,7 +355,7 @@ function PartyMenu(props: { setup: PartySetup; players: number; onChange: (s: Pa
       <div class="party-rounds">
         <div class="party-line">
           <PixelText text="Rounds" colour={PAL.mist} />
-          <PixelText class="party-time" text={setup.games.length > 0 ? `About ${setupMinutes(setup, props.players)} min` : ''} colour={PAL.mist} />
+          <PixelText class="party-time" text={minutes > 0 ? `Up to ${minutes} min` : ''} colour={PAL.mist} />
         </div>
         <div class="row">
           {ROUND_CHOICES.map((n) => {
@@ -372,6 +373,7 @@ function PartyMenu(props: { setup: PartySetup; players: number; onChange: (s: Pa
           const games = packGames(pack);
           const inIt = games.filter((id) => setup.games.includes(id)).length;
           const on = inIt === 0 ? 'none' : inIt === games.length ? 'all' : 'some';
+          const need = Math.min(...games.map((id) => MINIGAMES[id]!.minPlayers));
           const shown = open === pack;
           return (
             <section key={pack}>
@@ -379,7 +381,7 @@ function PartyMenu(props: { setup: PartySetup; players: number; onChange: (s: Pa
                 <button type="button" class="pack-main panel raised" role="checkbox" aria-checked={on === 'some' ? 'mixed' : on === 'all'} aria-label={packTitle(pack)} onClick={() => set(games, on !== 'all')}>
                   <Check on={on} />
                   <span class="grow"><PixelText text={clip(packTitle(pack), 72)} colour={on === 'none' ? PAL.lavender : PAL.white} /></span>
-                  <PixelText text={`${inIt}/${games.length}`} colour={PAL.yellow} />
+                  <PixelText text={need > props.players ? `${need}+ players` : `${inIt}/${games.length}`} colour={need > props.players ? PAL.pink : PAL.yellow} />
                 </button>
                 <button type="button" class="btn panel pack-open" aria-expanded={shown} aria-label={`${packTitle(pack)} games`} onClick={() => setOpen(shown ? '' : pack)}>
                   <PixelText text={shown ? '-' : '+'} />
@@ -606,7 +608,7 @@ function Round({ beat, ctx }: { beat: Extract<Beat, { kind: 'countdown' | 'live'
   }
   return (
     <div class="round">
-      <TimeBar beat={beat} serverNow={ctx.serverNow} />
+      {!MINIGAMES[beat.game]?.ownClock && <TimeBar beat={beat} serverNow={ctx.serverNow} />}
       {view.mode === 'game' && <GameBox key={`${beat.round}:${beat.goAt}`} round={ctx.round} />}
       {view.mode === 'game' && view.phase !== 'done' && <CountdownOverlay goAt={beat.goAt} serverNow={ctx.serverNow} goWord={goWordOf(beat.game)} />}
       {view.mode === 'game' && view.phase === 'loading' && !view.failed && <div class="overlay"><Lines text="Loading..." /></div>}

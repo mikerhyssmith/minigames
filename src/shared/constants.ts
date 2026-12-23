@@ -23,6 +23,10 @@ export const GAME_RATE_PER_S = 15;      // per player: refill rate and bucket si
 export const GAME_FLUSH_MS = 50;        // volatile messages wait at most this long for a batch; normal ones go at once
 export const GAME_LOG_MAX = 4000;       // normal messages kept per round for late joiners and reloads
 
+// Game channel messages from the server itself, for games with `presence` in their meta.
+export const AWAY_TAG = '@away';
+export const BACK_TAG = '@back';
+
 // Index 0 = first place. Anyone further down who submitted a result gets 1.
 export const PLACEMENT_POINTS = [10, 7, 5, 3, 2];
 export const PARTICIPATION_POINTS = 1;

@@ -184,7 +184,7 @@ export function App() {
   } else if (beat.kind === 'lobby') screen = <Lobby state={state} emotes={emotes} joinText={joinText} />;
   else if (beat.kind === 'intro') screen = <Intro beat={beat} />;
   else if (beat.kind === 'countdown') screen = <Countdown state={state} beat={beat} />;
-  else if (beat.kind === 'live') screen = <Live state={state} beat={beat} progress={progress.round === beat.round ? progress.values : {}} channel={channel.current} />;
+  else if (beat.kind === 'live') screen = <Live state={state} beat={beat} progress={progress.round === beat.round ? progress.values : {}} channel={channel.current} say={(text) => audio.speak(text)} />;
   else if (beat.kind === 'reveal') screen = <Reveal state={state} beat={beat} />;
   else if (beat.kind === 'standings') screen = <Standings state={state} beat={beat} roundPoints={roundPoints.current} emotes={emotes} />;
   else screen = <Finale state={state} beat={beat} hostName={host?.name ?? ''} emotes={emotes} />;

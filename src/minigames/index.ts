@@ -23,4 +23,6 @@ export const loaders: Record<string, () => Promise<MinigameModule>> = {
   baseball: () => import('./baseball/index'),
   cycling: () => import('./cycling/index'),
   sprint: () => import('./sprint/index'),
+  doodle: () => import('./doodle/index'),
+  imposter: () => import('./imposter/index'),
 };

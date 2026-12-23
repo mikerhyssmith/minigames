@@ -28,6 +28,12 @@ describe('party setup', () => {
     }
   });
 
+  it('lists every pack with an unparked game, and plays a lone pack at its own length', () => {
+    expect(menuPacks(sports)).toEqual(['sports', 'drawing', 'imposter']);
+    expect(setupOf(['drawing'])).toEqual({ games: ['doodle'], rounds: 3 });
+    expect(setupOf(['sports', 'drawing']).rounds).toBe(PARTY_LENGTH);
+  });
+
   it('says what will be played', () => {
     expect(describeSetup(sports)).toBe('5 rounds of Sports');
     expect(describeSetup(setupOf(['sports', 'classic']))).toBe('5 rounds of Classic + Sports');
@@ -44,6 +50,10 @@ describe('party setup', () => {
   });
 
   it('takes longer with more rounds', () => {
+    const all = setupOf(['sports', 'drawing', 'imposter']);
+    expect(setupMinutes(all, 3)).toBeGreaterThan(setupMinutes(sports, 3) + 4); // both long games can come up
+    expect(setupMinutes(all, 2)).toBe(setupMinutes(sports, 2)); // neither can, with two players
+    expect(setupMinutes(setupOf(['drawing']), 2)).toBe(0);
     expect(setupMinutes({ ...sports, rounds: 12 }, 4)).toBeGreaterThan(setupMinutes({ ...sports, rounds: 3 }, 4));
   });
 });
