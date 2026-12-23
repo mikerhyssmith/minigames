@@ -100,4 +100,5 @@ def main():
         print(json.dumps({'file': j['file'], 'ms': round(len(a) / RATE * 1000)}), flush=True)
 
 
-main()
+if __name__ == '__main__':
+    main()

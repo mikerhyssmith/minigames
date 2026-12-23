@@ -40,6 +40,7 @@ anywhere.
   winner is... Sarah!"), so the join does not show. A name that is not on the list
   gets a line without it ("We have a winner!"); the name is on the screen. A name
   the voice gets wrong can be spelt as it sounds: `Siobhan = Shivawn`.
+  Words the voice misreads in a line ("Henry VIII") are put right in `sayAs` (`build.mjs`).
 - **An unrecorded line** is read by the browser's own voice. That is for a game
   being built: the tests fail until everything is recorded.
 

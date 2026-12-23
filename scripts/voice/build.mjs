@@ -61,13 +61,19 @@ function setUp() {
   return { model, python, voices: join(dir(PACKAGES[1]), 'package/voices') };
 }
 
+// How to say what is written another way: the voice reads "Henry VIII" as "Henry Roman eight".
+const ORDINALS = { I: 'first', II: 'second', III: 'third', IV: 'fourth', V: 'fifth', VI: 'sixth', VII: 'seventh', VIII: 'eighth' };
+const sayAs = (line) => line
+  .replace(/\b(Edward|Elizabeth|George|Henry|Mary|Nicholas|Richard|William) ([IV]+)\b/g, (all, king, n) => (ORDINALS[n] ? `${king} the ${ORDINALS[n]}` : all))
+  .replace(/^Return of King!$/, 'The Return of the King!'); // shortened to fit its card
+
 // The game's own code says what it says; Vite loads it as the app does.
 async function wanted() {
   const vite = await createServer({ root: ROOT, configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
   try {
     const { allLines } = await vite.ssrLoadModule('/scripts/voice/lines.ts');
     const { nameKey } = await vite.ssrLoadModule('/src/stage/speech.ts');
-    const jobs = new Map(allLines().map((l) => [l, { text: l, short: l.split(' ').length <= 2, speed: SPEED }]));
+    const jobs = new Map(allLines().map((l) => [l, { text: sayAs(l), short: l.split(' ').length <= 2, speed: SPEED }]));
     for (const row of readFileSync(join(HERE, 'names.txt'), 'utf8').split('\n')) {
       if (!row.trim() || row.startsWith('#')) continue;
       const [name, sound] = row.split('=').map((s) => s.trim());
