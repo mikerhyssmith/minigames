@@ -89,8 +89,7 @@ with the scripted phone as a real participant and no errors on the stage.
   run the games' own `logic.ts` (`scripts/game-logic.mjs`: Node strips the
   types) over the relayed stream; its scripted players behave by the seed's
   roles (gunner or dodger, team A or B), not by the phone.
-  The run ends with a party started with no playlist, which draws five sports
-  games. For the sports pack use
+  The run ends with a party started from the host's menu: five rounds of Sports. For the sports pack use
   `npm run e2e -- --games curling,skiing,rugby,football,archery,baseball,cycling,sprint`:
   each round must score its good, clumsy and idle players in that order. Do not
   edit files in the tree while a run is going: the local server reloads and the
@@ -150,14 +149,14 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   `src/minigames/setup.ts`. During a party the host can send `skip` and `end`
   (`HostControls` on the phone). Its tab sits in the top left corner of every
   game, 22 x 14 art px under the time bar: keep a game's text and touch targets out of there. `meta.ts` must import nothing: scripts load it without a bundler.
-- By default a party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
+- A new room has no games chosen: the host's first screen is the menu, before the
+  characters, and Start needs a choice (the owner's call); others go straight to the characters. A party is then the chosen number of rounds, drawn at random from the choice by the
   Director (README: "How a party is chosen"). Only games without `parked` in
-  their meta are picked, by default the eight sports games (`curling`, `skiing`, `rugby`,
+  their meta are on the menu, among them the eight sports games (`curling`, `skiing`, `rugby`,
   `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
   `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
-  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. A room starts
-  on one pack (`DEFAULT_PACK` = `sports`). `?pack=a,b` (tunnel: `--pack a,b`) puts
+  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. `?pack=a,b` (tunnel: `--pack a,b`) puts
   those packs on the host's menu, switched on, even wholly parked ones; the bots'
   `--pack name` goes in `start` and draws from that pack instead of the setup.
   `start` can carry a `playlist`

@@ -6,8 +6,10 @@ The show inside a party (intro, countdown, live, reveal, standings) is in
 
 ## The rules
 
-1. **One tap to play.** The defaults are always a good party. Everything else
-   is optional: the host can start the moment people are in.
+1. **The host chooses, then plays.** Nothing is picked for them (the owner's
+   call, 2026-12-23): a party cannot start until the host has chosen the games.
+   It is the host's first screen, before they pick a character. After that,
+   another party is one tap.
 2. **The phone is the remote.** Nobody types or points at anything on the TV
    after the start button. The host chooses on their phone; the TV shows the choice.
 3. **The server owns the choice.** The setup is part of the room's state, so it
@@ -18,11 +20,13 @@ The show inside a party (intro, countdown, live, reveal, standings) is in
 
 ```mermaid
 flowchart TD
-    T[TV: title screen] -->|Start a party| L[Lobby: QR code, players, what will be played]
-    J[Phone: name] --> C[Phone: character] --> L
-    L -->|host: 5 rounds of Sports| S[Host's phone: Your party<br/>rounds, packs, games]
-    S -->|Done| L
-    L -->|Start the game| P[Party]
+    T[TV: title screen] -->|Start a party| L[Lobby: QR code, players, who is choosing or what was chosen]
+    J[Phone: name] -->|first in: the host| S
+    J -->|everyone else| C[Phone: character] --> L
+    L -->|host: change the games| S[Host's phone: Choose games<br/>rounds, packs, games]
+    S -->|Next| C
+    S -->|Done, when changing later| L
+    L -->|Start the game, once chosen| P[Party]
     S -->|Start the game| P
     P --> F[Finale]
     F -->|Play again: same setup, new draw| P
@@ -35,9 +39,10 @@ flowchart TD
 |---|---|
 | TV title | The twelve characters in a line, waving in turn; one button. Enter or Space presses it. |
 | Phone front door | On a screen at least 700 px wide with no room in the address, a button opens the big screen instead. |
-| Phone lobby (host) | A button says what will be played ("5 rounds of Sports") and opens the setup. |
-| Your party (host) | 3, 5, 8 or 12 rounds and the longest that can take; each pack on or off; each game on or off. |
-| TV lobby | Shows the same line, updated as the host changes it. |
+| Phone lobby (host) | Only after Choose games. Characters, Start the game, and a button that says what was chosen ("5 rounds of Sports") and reopens the menu. |
+| Phone lobby (others) | "Mum is choosing the games", then what was chosen. |
+| Choose games (host) | 3, 5, 8 or 12 rounds and the longest that can take; each pack on or off; each game on or off. |
+| TV lobby | "Mum is choosing the games", then what was chosen, updated as the host changes it. |
 | Finale (host) | Play again (same setup, starts at once) or Lobby. |
 
 How it works:

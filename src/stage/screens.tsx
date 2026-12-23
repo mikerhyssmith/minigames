@@ -209,7 +209,8 @@ export function Lobby({ state, emotes, joinText }: { state: RoomState; emotes: E
   const testing = new URLSearchParams(location.search).has('playlist'); // the setup is not what will be played
   const count = state.players.length;
   const status = count === 0 ? 'No players yet' : count === 1 ? '1 player' : `${count} players`;
-  const waiting = count === 0 || !host ? 'Scan to join' : `Waiting for ${short(host.name, 12)} to start`;
+  const chosen = testing || state.setup.games.length > 0;
+  const waiting = count === 0 || !host ? 'Scan to join' : chosen ? `Waiting for ${short(host.name, 12)} to start` : `${short(host.name, 12)} is choosing the games`;
   return (
     <div class="screen lobby">
       <div class="lobby-top">
@@ -230,7 +231,7 @@ export function Lobby({ state, emotes, joinText }: { state: RoomState; emotes: E
               <Lines class="waiting" text={waiting} max={16} colour={PAL.white} />
             </div>
           </div>
-          <PixelText class="lobby-setup" text={testing ? 'Test playlist' : describeSetup(state.setup, 34)} colour={PAL.yellow} shadow />
+          <PixelText class="lobby-setup" text={testing ? 'Test playlist' : chosen ? describeSetup(state.setup, 34) : ''} colour={PAL.yellow} shadow />
         </div>
       </div>
       <div class="chips">

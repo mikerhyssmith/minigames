@@ -17,7 +17,7 @@ import {
 } from '../../src/shared/constants';
 import type { Beat } from '../../src/shared/protocol';
 import { DEFAULT_PACK, GAME_IDS, MINIGAMES, packOf } from '../../src/minigames/meta';
-import { packGames } from '../../src/minigames/setup';
+import { packGames, setupOf } from '../../src/minigames/setup';
 
 let h: Harness;
 beforeEach(() => {
@@ -524,6 +524,7 @@ describe('choosing the playlist', () => {
     h.randomValue = random;
     h.stage();
     for (let i = 0; i < players; i++) h.join(`p${i}`, `Player ${i}`);
+    h.send('p0', { type: 'setup', setup: setupOf([DEFAULT_PACK]) });
   }
 
   // Starts the party as the host and plays every round to the finale.
@@ -728,9 +729,19 @@ describe('choosing the playlist', () => {
     const setup = () => h.state('stage').setup;
     const choose = (from: string, games: string[], rounds: number) => h.send(from, { type: 'setup', setup: { games, rounds } });
 
-    it('starts as the default pack and follows the host only, in the lobby only', () => {
+    it('starts empty: nothing plays until the host has chosen', () => {
+      h.stage();
+      h.join('a', 'Ann');
+      expect(setup()).toEqual({ games: [], rounds: PARTY_LENGTH });
+      h.send('a', { type: 'start' });
+      expect(beat().kind).toBe('lobby');
+      choose('a', ['curling'], 3);
+      h.send('a', { type: 'start' });
+      expect(beat().kind).toBe('intro');
+    });
+
+    it('follows the host only, in the lobby only', () => {
       freshRoom();
-      expect(setup()).toEqual({ games: packGames(DEFAULT_PACK), rounds: PARTY_LENGTH });
       choose('p1', ['curling'], 3);
       expect(setup().rounds).toBe(PARTY_LENGTH);
       choose('p0', ['sprint', 'curling', 'sprint'], 3);
