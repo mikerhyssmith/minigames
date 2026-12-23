@@ -148,46 +148,6 @@ export function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-export const numberWord = (n: number): string => WORDS[n] ?? String(n);
-
-// ---- announcer lines
-// A confident sports commentator: short, punchy, and varied by round number so
-// five rounds do not repeat one sentence. Same input, same line.
-
-function pick<T>(options: T[], n: number): T {
-  return options[n % options.length]!;
-}
-
-// Then the rules, every time: someone may be new to the game (the owner's call).
-export function introSpeech(round: number, totalRounds: number, title: string, rules: string): string {
-  const label = round === totalRounds - 1 && totalRounds > 1 ? 'Final round' : `Round ${numberWord(round + 1)}`;
-  return `${pick([`${label}. ${title}.`, `${label} is ${title}.`], round)} ${rules}`.trim();
-}
-
-export function winsSpeech(names: string[], round: number): string {
-  const who = joinNames(names);
-  if (names.length === 1) return pick([`${who} takes it.`, `${who} wins it.`, `${who} on top.`, `${who} with the win.`], round);
-  return pick([`${who} take it.`, `${who} share it.`, `${who} finish level on top.`], round);
-}
-
-export function leadSpeech(name: string, round: number): string {
-  return pick([`${name} takes the lead.`, `Lead change. ${name} moves in front.`, `New leader. ${name}.`], round);
-}
-
-export function championSpeech(names: string[]): string {
-  const who = joinNames(names);
-  return names.length === 1 ? `That's the party. ${who} is your champion.` : `That's the party. ${who} share the title.`;
-}
-
-export function knockoutSpeech(name: string, round: number): string {
-  return pick([`${name} is out first.`, `First one down. ${name}.`, `And ${name} is gone.`], round);
-}
-
-export function lastStandingSpeech(name: string, round: number): string {
-  return pick([`${name} is the last one standing.`, `${name} survives.`, `Only ${name} is left.`], round);
-}
-
 // ---- survival rounds
 // The server only says WHO has submitted, not when. In a survival game a
 // result that arrives before time-up means the player went out, so the stage

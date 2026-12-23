@@ -5,6 +5,7 @@ import { ICON, PAL, rect, text } from '../pixel';
 import { boxed, dashed, drawTarget, head, mapPicture } from '../quiz/draw';
 import { mapInfo } from '../quiz/maps';
 import { mountQuizStage } from '../quiz/stage-kit';
+import { closestLine } from '../quiz/spoken';
 import { LINE_AT, Show } from './logic';
 
 const LIST_W = 138;
@@ -65,8 +66,9 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     lines: (p) => {
       const { pin } = show.questions[p.q]!;
       const best = ranked(p.q)[0];
-      const who = best?.result ? (best.result.km === 0 ? ` ${best.player.name} is spot on!` : ctx.players.length > 1 ? ` ${best.player.name} was closest.` : '') : '';
-      return [{ at: p.start + LINE_AT, line: `${pin.answer}.${who}` }];
+      const spotOn = best?.result?.km === 0;
+      const told = best?.result && (spotOn || ctx.players.length > 1) ? { name: best.player.name, spotOn } : null;
+      return [{ at: p.start + LINE_AT, line: closestLine(pin.answer, told) }];
     },
   });
 }

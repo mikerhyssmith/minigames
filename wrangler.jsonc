@@ -1,5 +1,5 @@
 {
-  "name": "minigames",
+  "name": "pixel-party",
   "main": "src/server/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
@@ -9,5 +9,11 @@
   "durable_objects": {
     "bindings": [{ "name": "ROOM", "class_name": "Room" }]
   },
+  // Per address and minute, counted by Cloudflare in each of its locations. Keep in step with LIMITS in src/server/gate.ts.
+  "ratelimits": [
+    { "name": "CREATE_LIMIT", "namespace_id": "7101", "simple": { "limit": 20, "period": 60 } },
+    { "name": "CONNECT_LIMIT", "namespace_id": "7102", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "observability": { "enabled": true },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
 }

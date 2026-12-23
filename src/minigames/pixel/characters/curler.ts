@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Curler: team toque with a white pompom, team jacket, black trousers, broom.
@@ -74,4 +75,5 @@ export const CURLER: CharacterDef = {
   foot: { rows: ['zzzz', 'wwww'], keys: { z: 'silver', w: 'snow' } },
   prop: 'broom',
   wave: WAVES.curler,
+  rest: RESTS.curler,
 };

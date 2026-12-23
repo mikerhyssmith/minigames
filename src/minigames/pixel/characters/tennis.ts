@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Tennis: white visor, white polo with team trim, wristbands, racket.
@@ -63,4 +64,5 @@ export const TENNIS: CharacterDef = {
   foot: { rows: ['wwww', 'vvvv'], keys: { w: 'snow', v: 'snowShade' } },
   prop: 'racket',
   wave: WAVES.tennis,
+  rest: RESTS.tennis,
 };

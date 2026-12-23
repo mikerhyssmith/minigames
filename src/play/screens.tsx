@@ -99,7 +99,7 @@ function Head(p: { player: PlayerInfo }) {
   return <canvas ref={ref} class="head" width={16} height={16} aria-hidden="true" />;
 }
 
-function Hero(p: { player: PlayerInfo | undefined; anim?: 'idle' | 'cheer' | 'slump' | 'wave'; startAt?: number; now: () => number; size?: 1 | 2 }) {
+function Hero(p: { player: PlayerInfo | undefined; anim?: 'idle' | 'rest' | 'cheer' | 'slump' | 'wave'; startAt?: number; now: () => number; size?: 1 | 2 }) {
   const size = p.size ?? 2;
   if (!p.player) return null;
   return (
@@ -186,7 +186,7 @@ export function JoinForm(props: {
   const message = problem || props.error;
   return (
     <Screen class="center">
-      <Fit text="Join the party" max={2} colour={PAL.yellow} shadow />
+      <Fit text="Pixel Party" max={2} colour={PAL.yellow} shadow />
       <form class="form" onSubmit={submit}>
         {props.room ? (
           <div class="room-badge">
@@ -261,7 +261,7 @@ function startPlaylist(): string[] | undefined {
   }
 }
 
-// Twelve characters at a time, idling: the athletes on one page, the animals on the other, which opens on
+// Twelve characters at a time, each passing the time in its own way: the athletes on one page, the animals on the other, which opens on
 // the page your character is on. A taken one is a ghost with its taker's name; yours wears your colour.
 // The room state decides who has what: a tap only asks.
 function CharacterPicker(props: { rowGap: number; players: PlayerInfo[]; me: PlayerInfo | undefined; now: () => number; onPick: (id: string) => void }) {
@@ -299,7 +299,7 @@ function CharacterPicker(props: { rowGap: number; players: PlayerInfo[]; me: Pla
               onClick={() => props.onPick(c.id)}
             >
               <span class="sprite sp1">
-                <CharacterSprite character={c.id} colour={owner?.colour ?? mineColour} now={props.now} scale={1} ghost={taken} label={c.name} />
+                <CharacterSprite character={c.id} colour={owner?.colour ?? mineColour} anim="rest" now={props.now} scale={1} ghost={taken} label={c.name} />
               </span>
               <PixelText text={CELL_NAME[c.id] ?? c.name} colour={taken ? PAL.lavender : PAL.white} />
               {taken && (
@@ -473,7 +473,7 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
   return (
     <Screen class="lobby spread">
       <header class="me">
-        <Hero player={me} anim={wave === null ? 'idle' : 'wave'} startAt={wave ?? 0} now={now} />
+        <Hero player={me} anim={wave === null ? 'rest' : 'wave'} startAt={wave ?? 0} now={now} />
         <div class="me-info">
           {me && <NameTag name={me.name} colour={me.colour} max={96} />}
           <Fit text={info?.name ?? ''} max={2} avail={100} colour={PAL.white} shadow />

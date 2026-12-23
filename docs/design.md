@@ -1,6 +1,8 @@
-# Party minigames: design
+# Pixel Party: the original design
 
-Status: draft for review. Nothing is built yet.
+The concept as first written, kept for its reasoning. The game that was built differs in places: no Phaser,
+one package instead of a monorepo, a web page instead of a TV app. The README and the other documents
+describe what exists.
 
 ## Summary
 

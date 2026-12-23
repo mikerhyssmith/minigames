@@ -3,6 +3,7 @@ import type { StageContext, StageViewInstance } from '../types';
 import { PAL, panel, rect } from '../pixel';
 import { HEAD, boxed, head } from '../quiz/draw';
 import { mountQuizStage, whoIsIn } from '../quiz/stage-kit';
+import { answerLine } from '../quiz/spoken';
 import { Show } from './logic';
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
@@ -33,7 +34,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     },
     lines: (p) => {
       const question = show.questions[p.q]!;
-      return [{ at: p.start, line: `${question.options[question.right]}.` }];
+      return [{ at: p.start, line: { say: [answerLine(question.options[question.right]!)] } }];
     },
   });
 }

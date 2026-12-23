@@ -82,6 +82,7 @@ export function resolveAnim(anim: AnimName | Anim, character?: CharacterId | 'np
     return own ?? BACK[anim] ?? BACK.idle!;
   }
   if (anim === 'wave') return def ? def.wave : ANIMS.idle;
+  if (anim === 'rest') return def ? def.rest : ANIMS.idle;
   const table = ANIMS as Record<string, Anim | undefined>;
   if (def?.mount === 'bike' && MOUNTED.has(anim)) return table[BIKE_ANIM[anim] as string]!;
   const base = anim === 'idle' ? def?.idle ?? ANIMS.idle : table[anim] ?? SIDE_EXTRA[anim] ?? ANIMS.idle;
@@ -321,7 +322,7 @@ function bitmapGrid(bm: Bitmap): string[][] {
   return g;
 }
 
-function drawBitmap(ctx: Ctx, bm: Bitmap, x: number, y: number, o: { shaded?: boolean; turn?: number } = {}): void {
+function drawBitmap(ctx: Ctx, bm: Bitmap, x: number, y: number, o: { shaded?: boolean; turn?: number; flip?: boolean; sway?: number } = {}): void {
   const g = bitmapGrid(bm);
   const h = g.length;
   const w = Math.max(...g.map((r) => r.length));
@@ -332,7 +333,7 @@ function drawBitmap(ctx: Ctx, bm: Bitmap, x: number, y: number, o: { shaded?: bo
       if (!key || key === '.' || key === ' ') continue;
       const name = bm.keys[key];
       if (!name) continue;
-      let dx = i;
+      let dx = o.flip ? w - 1 - i : i;
       let dy = j;
       // quarter turns clockwise inside a w x h box (square for heads)
       for (let k = 0; k < turn; k++) {
@@ -341,6 +342,8 @@ function drawBitmap(ctx: Ctx, bm: Bitmap, x: number, y: number, o: { shaded?: bo
         dx = nx;
         dy = ny;
       }
+      // sway: the top row moves by the whole amount, the bottom row not at all
+      if (o.sway) dx += Math.round((o.sway * (h - 1 - j)) / Math.max(1, h - 1));
       put(ctx, x + dx, y + dy, ctx.col(name, o.shaded));
     }
   }
@@ -890,8 +893,15 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
   const drawHeadAndGear = (): void => {
     const hx = pose.head[0] - 5;
     const hy = pose.head[1] - 5;
-    drawBitmap(ctx, headBm, hx, hy, { turn: pose.headTurn ?? 0 });
-    if (headEx) drawBitmap(ctx, headEx.bitmap, hx + headEx.dx, hy + headEx.dy, { turn: pose.headTurn ?? 0 });
+    const shut = !flat && pose.shut ? def.shut : undefined;
+    const flip = !flat && pose.headFlip;
+    const o = { turn: pose.headTurn ?? 0, flip };
+    drawBitmap(ctx, shut?.head ?? headBm, hx, hy, o);
+    if (!headEx) return;
+    const extra = shut?.extra ?? headEx.bitmap;
+    const dx = headEx.dx + (flat ? 0 : pose.ears ?? 0);
+    const width = Math.max(...extra.rows.map((r) => r.length));
+    drawBitmap(ctx, extra, hx + (flip ? 10 - width - dx : dx), hy + headEx.dy, o);
   };
   const torsoOpts = { shaded: false, butt: true, shadeCols: 0, torso: true };
 
@@ -921,7 +931,7 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
     drawArm(pose.armBack, false, false);
     drawArm(pose.armFront, true, false);
   } else {
-    if (def.tail) drawBitmap(ctx, def.tail.bitmap, pose.hip[0] + def.tail.dx, pose.hip[1] + def.tail.dy);
+    if (def.tail) drawBitmap(ctx, def.tail.bitmap, pose.hip[0] + def.tail.dx, pose.hip[1] + def.tail.dy, { sway: pose.tail });
     drawArm(pose.armBack, false, true);
     drawLeg(pose.legBack, false, true);
     drawFoot(pose.legBack, true);
@@ -933,6 +943,12 @@ export function rasterise(def: CharacterDef, pose0: Pose, colour: string, opts: 
     drawArm(pose.armFront, true, false);
   }
   drawProps('front');
+  if (!flat) {
+    for (const b of pose.bits ?? []) {
+      const [x, y] = b.from === 'head' ? pose.head : handOf(b.from === 'handFront' ? 'front' : 'back');
+      drawBitmap(ctx, b.bitmap, x + b.dx, y + b.dy);
+    }
+  }
 
   ctx.r.outline(PAL.ink);
   return view === 'front' ? ctx.r.mirror() : ctx.r;

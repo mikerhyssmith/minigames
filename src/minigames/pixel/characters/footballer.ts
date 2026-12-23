@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Striker: blond ponytail, numbered team jersey, black shorts, team socks, cleats.
@@ -70,4 +71,5 @@ export const FOOTBALLER: CharacterDef = {
   foot: { rows: ['wwww', 'cccc'], keys: { w: 'snow', c: 'charcoal' } },
   prop: 'football',
   wave: WAVES.footballer,
+  rest: RESTS.footballer,
 };

@@ -39,6 +39,11 @@ export interface MinigameContext {
   onMessage(handler: (m: GameMessage) => void): () => void;
 }
 
+// A line for the announcer: recorded clips in a row, a player's name being one of them. Not every name has a
+// clip; `plain` is the line to use then. New lines need recording (docs/sound.md).
+export type SpokenPart = string | { name: string };
+export interface SpokenLine { say: readonly SpokenPart[]; plain?: readonly SpokenPart[] }
+
 // What a stage view gets. It depends on nothing else, so after a reload of
 // the stage it draws the same picture as before.
 export interface StageContext {
@@ -48,7 +53,7 @@ export interface StageContext {
   now(): number; // ms since go, on the synced clock (negative before go)
   onMessage(handler: (m: GameMessage) => void): () => void; // the stream the phones get, volatile included, replay included
   // The announcer, if the stage has one. Only for a moment that has just happened: never while catching up on a replay.
-  say?(text: string): void;
+  say?(line: SpokenLine): void;
 }
 
 export interface StageViewInstance {

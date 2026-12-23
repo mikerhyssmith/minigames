@@ -53,6 +53,15 @@ export interface PropPlacement {
   rest?: boolean;
 }
 
+// A small drawing that belongs to one pose and not to a sport (a carrot, a drinks bottle, a tongue),
+// placed from the centre of the head or from a hand, drawn over the figure and inside its outline.
+export interface PoseBit {
+  bitmap: Bitmap;
+  from: 'head' | 'handFront' | 'handBack';
+  dx: number;
+  dy: number;
+}
+
 export interface Pose {
   head: XY;            // centre of the head sprite
   chest: XY;           // top of the torso, where the arms join
@@ -64,6 +73,12 @@ export interface Pose {
   // Head sprite rotation in quarter turns, clockwise (1 = face down, for a swimmer lying flat).
   headTurn?: 0 | 1 | 2 | 3;
   props?: readonly PropPlacement[];
+  // Side view only, for the resting animations (rig/rests.ts):
+  headFlip?: boolean;  // looks back over the shoulder
+  shut?: boolean;      // eyes shut (CharacterDef.shut; nothing happens without it)
+  ears?: number;       // the ears (headExtra) moved by this many px
+  tail?: number;       // the free end of the tail moved by this many px, its root staying put
+  bits?: readonly PoseBit[];
   // The skis and the bike are fixed to the feet and drawn by the renderer when set.
   skis?: boolean;
   // Back view only: the hand-drawn ski body (rig/skiset.ts) replaces the joints' body; the joints still place the hands.
@@ -98,7 +113,8 @@ export type AnimName =
   | 'bikeIdle' | 'bikeArmsUp' | 'bikeSlump'  // cycling: on the bike (a mounted cyclist uses them for idle, cheer, slump)
   | 'sprintMarks'
   | ExtraAnimName
-  | 'wave';            // resolves to the character's own signature wave (CharacterDef.wave)
+  | 'wave'             // resolves to the character's own signature wave (CharacterDef.wave)
+  | 'rest';            // what it does while it waits (CharacterDef.rest); the plain idle from behind or in front
 
 // ---------------------------------------------------------------- characters
 
@@ -163,5 +179,8 @@ export interface CharacterDef {
   back?: { bitmap: Bitmap; dx: number; dy: number };
   prop: PropKind;       // signature prop, shown by 'own'
   wave: Anim;           // the signature wave, built from the shared poses plus the own prop
+  rest: Anim;           // the resting animation, for the character screen and the lobby (rig/rests.ts)
+  // The head (and ears, where the eyes are up there) with the eyes shut.
+  shut?: { head: Bitmap; extra?: Bitmap };
   idle?: Anim;          // an own idle if the shared one does not read (sprinter bouncing on toes)
 }

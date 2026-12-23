@@ -1,7 +1,7 @@
 {
-  "name": "minigames",
+  "name": "pixel-party",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev:api": "node scripts/dev-api.mjs",
@@ -12,7 +12,8 @@
     "e2e": "node scripts/e2e.mjs",
     "party": "node scripts/party.mjs",
     "party:tunnel": "node scripts/tunnel.mjs",
-    "deploy": "vite build && wrangler deploy"
+    "deploy": "vite build && wrangler deploy",
+    "voice": "node scripts/voice/build.mjs"
   },
   "dependencies": {
     "preact": "^11.2.0",

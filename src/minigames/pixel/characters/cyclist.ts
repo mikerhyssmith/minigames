@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Cyclist: team aero helmet with a tail, dark glasses, team skinsuit with a white side stripe.
@@ -69,4 +70,5 @@ export const CYCLIST: CharacterDef = {
   foot: { rows: ['wBww', 'zzzz'], keys: { w: 'snow', B: 'teamMid', z: 'silver' } },
   prop: 'none',
   wave: WAVES.cyclist,
+  rest: RESTS.cyclist,
 };

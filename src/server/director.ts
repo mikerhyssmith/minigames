@@ -40,6 +40,8 @@ export interface DirectorDeps {
   // and closed, then onIdleClose is called. The Director must not be used after that. Off when not given.
   idleCloseMs?: number;
   onIdleClose?(): void;
+  // Called with what is needed to carry on after a restart, whenever that has changed.
+  save?(snapshot: Snapshot): void;
 }
 
 export const LOBBY_REMOVE_AFTER_MS = 15_000;
@@ -62,6 +64,25 @@ interface Player {
   connId: string | null;
   removeTimer: unknown;
   lastEmoteAt: number;
+}
+
+// A room as it is kept across a restart of the server (a deploy, a crash, a move). Sockets, timers and the
+// messages of the round in play are not kept: that round starts again from its intro. Bump SNAPSHOT_VERSION
+// when the shape changes, and an older snapshot is dropped.
+export const SNAPSHOT_VERSION = 1;
+type SavedPlayer = Omit<Player, 'connId' | 'removeTimer' | 'lastEmoteAt'>;
+export interface Snapshot {
+  v: typeof SNAPSHOT_VERSION;
+  players: SavedPlayer[];
+  nextPlayerNumber: number;
+  beat: Beat;
+  playlist: string[];
+  previousPlaylist: string[];
+  setup: PartySetup | null;
+  winnersByRound: string[][];
+  lastStandings: ReturnType<typeof computeStandings>;
+  decks: [string, { deck: number; dealt: number }][];
+  seenVariants: [string, number[]][];
 }
 
 interface Conn {
@@ -96,6 +117,8 @@ export class Director {
   private sweepTimer: unknown = null;
   private lastActivity: number; // when a person last did something here (not a ping, not a reconnect)
 
+  private lastSaved = ''; // the snapshot last given to deps.save, as JSON
+
   // History of the current party, for awards and the finale.
   private winnersByRound: string[][] = [];
   private lastStandings: ReturnType<typeof computeStandings> = [];
@@ -108,6 +131,62 @@ export class Director {
       clearTimer: (h) => deps.clearTimer(h),
       flush: (entries) => this.sendGameBatch(entries),
     });
+  }
+
+  // ---- surviving a restart -----------------------------------------------
+
+  private snapshot(): Snapshot {
+    return {
+      v: SNAPSHOT_VERSION,
+      players: this.players.map(({ id, name, token, colour, character, score }) => ({ id, name, token, colour, character, score })),
+      nextPlayerNumber: this.nextPlayerNumber,
+      beat: this.beat,
+      playlist: this.playlist,
+      previousPlaylist: this.previousPlaylist,
+      setup: this.setup,
+      winnersByRound: this.winnersByRound,
+      lastStandings: this.lastStandings,
+      decks: [...this.decks],
+      seenVariants: [...this.seenVariants].map(([game, seen]) => [game, [...seen]]),
+    };
+  }
+
+  // Picks up a saved room, in a Director that has seen nothing yet. Everyone is away until their phone
+  // reconnects, which it does by itself. False, and nothing changed, if the snapshot is of no use here.
+  restore(saved: Snapshot): boolean {
+    if (saved.v !== SNAPSHOT_VERSION) return false;
+    const games = [...saved.playlist, ...(saved.setup?.games ?? [])];
+    if (!games.every((id) => Object.hasOwn(MINIGAMES, id))) return false; // a game this version no longer has
+    this.players = saved.players.map((p) => ({ ...p, connId: null, removeTimer: null, lastEmoteAt: -Infinity }));
+    this.nextPlayerNumber = saved.nextPlayerNumber;
+    this.playlist = saved.playlist;
+    this.previousPlaylist = saved.previousPlaylist;
+    this.setup = saved.setup;
+    this.winnersByRound = saved.winnersByRound;
+    this.lastStandings = saved.lastStandings;
+    this.decks = new Map(saved.decks);
+    this.seenVariants = new Map(saved.seenVariants.map(([game, seen]) => [game, new Set(seen)]));
+    const beat = (this.beat = saved.beat);
+    switch (beat.kind) {
+      case 'lobby':
+        for (const p of this.players) p.removeTimer = this.deps.setTimer(() => this.removeIfStillAway(p.id), LOBBY_REMOVE_AFTER_MS);
+        break;
+      case 'intro':
+      case 'countdown':
+      case 'live':
+        this.startIntro(beat.round); // it had no result yet, so it is played again
+        break;
+      case 'reveal':
+        this.startStandings(beat.results); // the points are added on the way into the standings
+        break;
+      case 'standings':
+        if (beat.isFinal) this.startFinale();
+        else this.startIntro(beat.round + 1);
+        break;
+      case 'finale':
+        break;
+    }
+    return true;
   }
 
   get code(): string {
@@ -784,6 +863,18 @@ export class Director {
   private broadcastState(): void {
     const msg: ServerMessage = { type: 'state', state: this.state() };
     for (const [id, conn] of this.conns) if (conn.role) this.deps.send(id, msg);
+    this.saveIfChanged();
+  }
+
+  // Everything a snapshot holds changes only on the way to a state broadcast. Most broadcasts (a result
+  // is in, a phone dropped) change none of it, and a write to storage is not free.
+  private saveIfChanged(): void {
+    if (!this.deps.save) return;
+    const snapshot = this.snapshot();
+    const json = JSON.stringify(snapshot);
+    if (json === this.lastSaved) return;
+    this.lastSaved = json;
+    this.deps.save(snapshot);
   }
 
   private sendToStages(msg: ServerMessage): void {

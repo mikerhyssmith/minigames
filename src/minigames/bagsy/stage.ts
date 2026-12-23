@@ -5,6 +5,7 @@ import { PAL, panel, rect, text } from '../pixel';
 import { ordinal } from '../kit/sports';
 import { boxed, head } from '../quiz/draw';
 import { mountQuizStage } from '../quiz/stage-kit';
+import { tookLine } from '../quiz/spoken';
 import { FIRST_STEP_MS, STEP_MS, Show } from './logic';
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
@@ -49,7 +50,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       const best = options.findIndex((o) => o.rank === 1);
       const owner = show.ownersOf(p.q).get(best);
       const at = p.start + FIRST_STEP_MS + (options.length - 1) * STEP_MS;
-      return [{ at, line: `${options[best]!.name}! ${owner ? `${byId.get(owner)!.name} had it.` : 'And nobody took it.'}` }];
+      return [{ at, line: tookLine(options[best]!.name, owner ? byId.get(owner)!.name : null) }];
     },
   });
 }

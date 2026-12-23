@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Hoops: tall, flat-top hair with a team headband, numbered tank top, long baggy shorts, high-tops.
@@ -64,4 +65,5 @@ export const HOOPS: CharacterDef = {
   foot: { rows: ['BBBB', 'wwww'], keys: { B: 'teamMid', w: 'snow' } },
   prop: 'basketball',
   wave: WAVES.hoops,
+  rest: RESTS.hoops,
 };

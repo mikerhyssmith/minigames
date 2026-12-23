@@ -202,6 +202,33 @@ A character file is data only: head, skin, build, five strip textures, feet,
 gear, signature prop, signature wave (an `Anim` made from the shared poses with
 the own prop), and optionally its own idle.
 
+### Resting animations
+
+`rest` is what a character does while it waits: on the character screen, in the
+lobby (phone and TV) and in the parade on the TV's title screen. Each has its own
+(`rig/rests.ts`), a loop of 2.5 to 6.5 s: a quiet spell, then one bit of business.
+The lengths all differ, so a screen of twelve never falls into step, and nothing
+leaves the 32 x 32 frame. In games they stand in the plain `idle`.
+
+| Athletes | | Animals | |
+|---|---|---|---|
+| `swimmer` | Settles the goggles, shakes the arms loose | `dog` | Pants and wags |
+| `hockey` | Dribbles the puck side to side | `cat` | Licks a paw and washes its face |
+| `curler` | Leans on the broom, foot tapping, then a quick brush | `rabbit` | Nibbles a carrot down to the greens |
+| `skier` | Slides the skis, adjusts the goggles | `fox` | Looks over its shoulder and creeps |
+| `rugby` | Tosses the ball end over end | `bear` | Scratches its belly and yawns |
+| `footballer` | Rolls the ball under a boot | `panda` | Sits and eats bamboo |
+| `archer` | Plucks the bowstring, looks along the bow | `pig` | Snuffles about, tail wriggling |
+| `batter` | Taps the plate, twirls the bat | `frog` | Catches a fly |
+| `cyclist` | Has a drink | `duck` | Preens, then shakes its tail |
+| `sprinter` | Stretches a thigh | `penguin` | Waddles on the spot |
+| `tennis` | Bounces a ball | `raccoon` | Rubs its paws together |
+| `hoops` | Spins the ball on a finger | `monkey` | Scratches its head and its side |
+
+They use five optional fields of a side-view `Pose`: `headFlip` (looks back), `shut`
+(eyes shut, animals only), `ears` and `tail` (px of movement) and `bits` (small
+drawings hung from the head or a hand: a carrot, a drinks bottle, a tongue).
+
 ### Views: side, back and front
 
 Joints are 2D points, so the same rig draws a figure seen from the side, from
@@ -276,6 +303,7 @@ sports games.
 | Curling | `curlDeliver`, `sweep` | `curlDeliver` + (sweeping is side view) | |
 | Other sports | `throw`, `serve`, `dribble`, `jumpShot`, `swim`, `skate` | | |
 | Signature | `wave` (the character's own) | | |
+| Waiting | `rest` (the character's own, below) | | |
 
 A game gives everyone the same tool by passing `prop` (`'bow'` in Archery);
 without it the character holds its own prop where the pose has a hand prop.

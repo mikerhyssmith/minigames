@@ -1,13 +1,13 @@
-# Party minigames
+# Pixel Party
 
 A party game: everyone plays short minigames on their own phone at the same
 moment, and a big-screen "stage" runs the show around them. A room server (the
 "director") sequences timed beats and owns the scores. The concept is in
 `docs/design.md`; `README.md` covers running, testing and the project layout.
 
-This repo is a validation prototype. It deliberately differs from the design
-doc's stack: one npm package, no Phaser, no monorepo, and the stage is a web
-page, not a TV app.
+It is one npm package: two web pages (phones at `/`, the stage at `/stage`) and a
+Cloudflare Worker with a Durable Object per room. `docs/design.md` is the original
+concept, not a description of what exists.
 
 ## Before making or changing a minigame
 
@@ -95,6 +95,9 @@ with the scripted phone as a real participant and no errors on the stage.
   each round must score its good, clumsy and idle players in that order. Do not
   edit files in the tree while a run is going: the local server reloads and the
   run is void.
+- `npm run voice`: records the announcer. **Needed after changing any words it says**: a game's `rules`,
+  `instruction` or title, a quiz or Imposter question, `speech.ts`. A unit test fails until it is run, and
+  `public/voice` and `src/stage/voice-manifest.json` are committed. See `docs/sound.md`.
 - `npm run dev:web` then `/dev-games.html?game=tiles&players=3&split=1&stage=1`:
   several players' copies of a game side by side, joined by an in-page relay
   (no server needed). This is how to develop games that use the game channel.
@@ -142,9 +145,14 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   new room by itself on it, as it does on `room-not-found`. Pings and reconnects are
   not activity.
 - The announcer reads each game's rules out over its intro, every round (the owner's call, 2026-12-23): `rules` in
-  the meta, or the `instruction`. The intro lasts as long as the words need (`introMs` in `setup.ts`, from 6 s to
-  about 9), so in a test use `introMs(game)`, not `INTRO_MS`. The pace was measured with one speech engine, not
-  heard on a real laptop or TV.
+  the meta, or the `instruction`. The intro lasts as long as the recording needs (`introMs` in `setup.ts`, from 6 s to
+  about 9), so in a test use `introMs(game)`, not `INTRO_MS`.
+- Sound is in `docs/sound.md`. The announcer is recorded clips, a player's name being one of them, so a stage
+  view's `ctx.say` takes a `SpokenLine` (`{ say: ['Closest was...', { name }], plain: [...] }`), not a string.
+- The Director hands the Durable Object a `Snapshot` whenever something worth keeping changes, and `restore`
+  picks it up after a restart. New Director state that must survive a deploy goes in both; bump
+  `SNAPSHOT_VERSION` if the shape changes.
+- `public/_headers` sets a strict Content-Security-Policy: no inline scripts, nothing from another site.
 - The phone shows a tapped character at once and the server's state confirms
   or overrules it.
 - What surrounds a party (title screen, lobby, the host's menu, play again) and
@@ -305,5 +313,6 @@ entry. To build one without colliding with other work:
   were tuned on a simulated network, `docs/netcode.md`) on wifi or mobile data, and the stage view has not
   been seen on a real TV. Bandwidth is computed (about 5.5 KB/s to a phone and
   6 KB/s to the stage with 12 players in Last Tile), not measured on a device.
-- Music and the announcer played during that party, so sound works on the
-  stage. It has not been tried in a TV's own browser.
+- The music and the recorded announcer (2026-12-23) have been heard by nobody: they were checked by
+  measurement and by speech recognition. The restart of a room was tried with a killed local server, not a
+  real deploy.

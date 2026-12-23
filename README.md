@@ -1,8 +1,9 @@
-# Party minigames (validation prototype)
+# Pixel Party
+
 
 Everyone at a party plays short minigames on their own phone at the same moment, while a big-screen "stage" runs the show around them (countdowns, live race bars, results, standings, finale). A room server, the "director", sequences the timed beats and owns the scores. The idea and the intended architecture are in [docs/design.md](docs/design.md).
 
-This is a validation prototype and deliberately differs from the design doc's stack: it is a single npm package (no monorepo, no Phaser), the stage is a web page opened in a browser rather than a TV app, and the server is one Cloudflare Worker with a Durable Object per room.
+It is one npm package: the phone client and the stage are web pages (Preact and canvas), and the server is one Cloudflare Worker with a Durable Object per room.
 
 ## Requirements
 
@@ -72,7 +73,7 @@ Insecure-context limits (the page is plain `http://` on a LAN address, which bro
 
 ## Deploying to Cloudflare
 
-The free plan should be enough: the Durable Object uses the SQLite migration (`new_sqlite_classes`) in `wrangler.jsonc`, the only kind the free plan allows. A deployed Worker is https, so phones get a secure context and the wake lock works. A deploy can restart the server, which loses any party in progress. Neither route below has been run yet.
+The free plan should be enough: the Durable Object uses the SQLite migration (`new_sqlite_classes`) in `wrangler.jsonc`, the only kind the free plan allows. A deployed Worker is https, so phones get a secure context and the wake lock works. A deploy restarts the server; a party in progress carries on, and replays the round it was in. Neither route below has been run yet.
 
 ### From GitHub (no laptop needed)
 
@@ -168,7 +169,7 @@ For games that use the game channel there is a split-screen mode: `dev-games.htm
 
 ## Characters
 
-Each player is one of 24 characters, twelve athletes and twelve animals (`src/shared/characters.ts`), picked from two tabs in the phone lobby. The server owns the choice: a new player gets the character their phone remembers if it is free, otherwise the first free one, and a pick in the lobby is first come, first served (a taken or unknown id is ignored). The room holds 12 players and there are 24 characters, so nobody is ever without one. A rejoining player keeps theirs. The stage plays a player's signature wave when they press Wave. Bots take `--character ID`.
+Each player is one of 24 characters, twelve athletes and twelve animals (`src/shared/characters.ts`), picked from two tabs in the phone lobby. The server owns the choice: a new player gets the character their phone remembers if it is free, otherwise the first free one, and a pick in the lobby is first come, first served (a taken or unknown id is ignored). The room holds 12 players and there are 24 characters, so nobody is ever without one. A rejoining player keeps theirs. The stage plays a player's signature wave when they press Wave, and each character has a resting animation of its own on the character screen, in the lobby and on the title screen ([docs/art.md](docs/art.md#resting-animations)). Bots take `--character ID`.
 
 ## How a party is chosen
 
@@ -198,9 +199,10 @@ src/client/      connection.ts: WebSocket with reconnect and server clock sync;
 src/ui/          Preact pieces of the pixel kit: PixelText, CharacterSprite, GestureHint
 src/play/        phone client, served at /
 src/stage/       big-screen stage, served at /stage (stage.html in Vite dev)
-scripts/         e2e.mjs, e2e-bots.mjs, e2e-wave2.mjs, game-logic.mjs, bots.mjs, tunnel.mjs, party.mjs, dev-api.mjs
-test/            Vitest tests
-docs/design.md   the design doc
+public/          icons, response headers, the announcer's recordings
+scripts/         voice/ (records the announcer), e2e.mjs, e2e-bots.mjs, e2e-wave2.mjs, game-logic.mjs, bots.mjs, tunnel.mjs, party.mjs, dev-api.mjs
+test/            Vitest tests (CI runs them and a browser party on every pull request)
+docs/            design, flow, art, sound, netcode, and the games
 ```
 
 The Director has no I/O of its own: the Durable Object adapter feeds it sockets and timers, which is why most of the server is unit-tested without a browser.
@@ -210,9 +212,10 @@ The Director has no I/O of its own: the Durable Object adapter feeds it sockets 
 What each game is and the shared rules are in [docs/minigames.md](docs/minigames.md). Canvas games are built on the kit in `src/minigames/kit/` (fixed timestep, the 360 x 640 arena, input, drawing helpers); look at `src/minigames/tiles/` for an example. New games draw in pixel mode (`mountGame(container, ctx, build, { pixel: true })`, a 180 x 320 buffer) with the pixel kit, `src/minigames/pixel`, and follow [docs/art.md](docs/art.md); the players' characters come from `drawCharacter` with `ctx.me` and `ctx.players`.
 
 1. Create `src/minigames/<id>/` with `index.ts` (exports `mount(el, ctx)` returning `{ start, end, destroy }`, see `src/minigames/types.ts`), `logic.ts` (pure, testable rules; put a test in `test/minigames/`) and `style.css`.
-2. Add an entry to `MINIGAMES` in `src/minigames/meta.ts`: title, one-line instruction, emoji icon, `durationMs`, `scoring` (`higher-wins` or `lower-wins`), `live` (how the stage shows the round: `race`, `survival`, or `custom` for a game that supplies its own stage view; a game with a view in `stage-views.ts` shows the view, and the bars of its `live` style (race for `custom`) while the view loads or if it fails) and `minPlayers`. Extend `formatScore` so the stage and phones can print the score. The announcer reads the instruction out as the game is introduced, and the intro lasts as long as that takes (`introMs` in `setup.ts`, at least `INTRO_MS`). Optional fields: `rules` (what the announcer reads in place of the instruction), `howTo` (the intro card's second line, at most 30 characters), `gesture` (one of `pull-release`, `hold-sides`, `drag`, `tap-spot`, `hold-drag-release`, `tap-timing`, `hold-modulate`, `tap-rhythm`: the animated hand on the card and in the ready state), `par` (the solo target, in score units) `ownClock` (the game shows its own timer; the shell and the stage hide theirs), `dealt` (the seed is deck * 8 + round, for a game that must not repeat its content) and `parked` (never picked at random).
+2. Add an entry to `MINIGAMES` in `src/minigames/meta.ts`: title, one-line instruction, emoji icon, `durationMs`, `scoring` (`higher-wins` or `lower-wins`), `live` (how the stage shows the round: `race`, `survival`, or `custom` for a game that supplies its own stage view; a game with a view in `stage-views.ts` shows the view, and the bars of its `live` style (race for `custom`) while the view loads or if it fails) and `minPlayers`. Extend `formatScore` so the stage and phones can print the score. The announcer reads the instruction out as the game is introduced, and the intro lasts as long as that takes (`introMs` in `setup.ts`, at least `INTRO_MS`). Optional fields: `rules` (what the announcer reads in place of the instruction), `howTo` (the intro card's second line, at most 30 characters), `gesture` (one of `pull-release`, `hold-sides`, `drag`, `tap-spot`, `hold-drag-release`, `tap-timing`, `hold-modulate`, `tap-rhythm`: the animated hand on the card and in the ready state), `ownClock` (the game shows its own timer; the shell and the stage hide theirs), `dealt` (the seed is deck * 8 + round, for a game that must not repeat its content) and `parked` (never picked at random).
 3. Add a loader to `src/minigames/index.ts`.
-4. Teach `scripts/bots.mjs` a plausible score for it (`planRound`), and, if it uses the game channel, a sender (`SENDERS`); a game whose result depends on the stream gets a sender that runs its `logic.ts` and returns the result (see Fuse's).
+4. Record its rules for the announcer: `npm run voice` ([docs/sound.md](docs/sound.md)), and commit the result.
+5. Teach `scripts/bots.mjs` a plausible score for it (`planRound`), and, if it uses the game channel, a sender (`SENDERS`); a game whose result depends on the stream gets a sender that runs its `logic.ts` and returns the result (see Fuse's).
 
 Nothing else lists games: the pool is `MINIGAMES`, so the new game is picked at random once its meta entry exists (unless it is `parked`). The e2e test hard-codes every older game's duration, scoring direction and score text (`GAMES` and `expectedScoreText` in `scripts/e2e.mjs`); a newer game does not touch the shared scripts: it has one file in each of two folders.
 
@@ -266,7 +269,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 
 - Phones need iOS 16+ or a 2022+ browser (the games use CSS container queries); older ones get a "browser too old" message.
 - Scores are self-reported: each phone computes its own score and sends it, so a determined player can cheat. The server only clamps the number to a sane range.
-- Rooms live in memory. If the server (or the Durable Object) restarts, the party is lost; the room code stays reserved but is empty. Rooms with nobody connected are freed after 10 minutes, and a lobby or finale nobody has touched for 30 minutes closes itself even with a stage or phones still open (`ROOM_IDLE_CLOSE_MS`), so a forgotten TV does not use up the free plan's quota.
-- Music and the announcer (Web Audio and speech synthesis) played on the stage during one real party. They have not been tried in a TV's own browser.
-- Barely tested on real devices: one full party has been played on one Android phone through the tunnel route. Everything else is headless Chromium (desktop, emulated touch and phone viewport), so iPhones, a real TV, real-device timing, multi-touch and wifi behaviour are unknown.
+- If the server restarts (a deploy, a crash), the party carries on: everyone is reconnected to their own seat and score, and a round that was in play starts again from its intro. A new version that changes the saved shape (`SNAPSHOT_VERSION` in `director.ts`) or drops a game the party was going to play starts the room empty instead.
+- A room with nobody connected is freed after 10 minutes, and a lobby or finale nobody has touched for 30 minutes closes itself even with a stage or phones still open (`ROOM_IDLE_CLOSE_MS`), so a forgotten TV does not use up the free plan's quota.
+- The announcer can say about 1,350 first names; anyone else is named on the screen only ([docs/sound.md](docs/sound.md)).
+- Real devices so far: Android phones through the tunnel, with a laptop as the stage. iPhones, a TV's own browser and a room full of phones have not been tried.
 - The deploy to Cloudflare has not been run.

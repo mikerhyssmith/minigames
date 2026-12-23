@@ -93,7 +93,7 @@ let server = null; // { child, output }
 let wave2 = null;  // the checks of the games that talk to each other, once the rules are loaded
 
 async function startServer(port, inspectorPort, host) {
-  const persist = mkdtempSync(join(tmpdir(), 'minigames-e2e-'));
+  const persist = mkdtempSync(join(tmpdir(), 'pixel-party-e2e-'));
   const child = spawn(
     join(root, 'node_modules/.bin/wrangler'),
     ['dev', '--ip', host, '--port', String(port), '--inspector-port', String(inspectorPort), '--persist-to', persist, '--show-interactive-dev-session=false'],
@@ -1111,6 +1111,17 @@ async function main() {
     const stage = await stageCtx.newPage();
     await stage.addInitScript(INSTRUMENT);
     watchErrors(stage, 'stage', errors);
+    // The announcer: recorded clips that reach the speakers, and never the browser's own voice.
+    const voice = { clips: 0, robot: [] };
+    await stage.exposeFunction('__heard', (robot) => void (robot ? voice.robot.push(robot) : voice.clips++));
+    await stage.addInitScript(() => {
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...a) {
+        if (this.context.state === 'running' && this.buffer?.numberOfChannels === 1 && this.buffer.duration !== 0.5) window.__heard('');
+        return start.apply(this, a);
+      };
+      if (window.speechSynthesis) speechSynthesis.speak = (u) => window.__heard(u.text);
+    });
     await stage.goto(`${origin}/stage`);
     check(await stage.evaluate(() => window.isSecureContext) === !LAN, `stage isSecureContext should be ${!LAN}`);
     await stage.click('.start-btn');
@@ -1249,6 +1260,11 @@ async function main() {
     await shoot('host-sheet', stage, phones, montage);
     await phones[0].page.tap('text=Tap again to end');
     await probe.waitBeat('lobby');
+
+    const rounds = parties.reduce((n, [, games]) => n + games.length, 0);
+    check(voice.clips >= rounds * 3, `the announcer played only ${voice.clips} clips in ${rounds} rounds`);
+    check(voice.robot.length === 0, `these lines have no recording (npm run voice): ${voice.robot.join(' | ')}`);
+    log(`the announcer played ${voice.clips} recorded clips`);
 
     // ---- no errors anywhere
     check(errors.length === 0, `browser errors:\n  ${errors.join('\n  ')}`);

@@ -17,7 +17,7 @@ const TEAM_COLOURS = ['#ff5a5f', '#4d8dff', '#7ed957', '#ffd23f', '#ff914d', '#c
 const ANIM_NAMES: AnimName[] = [
   'idle', 'run', 'cheer', 'slump', 'fall', 'catch', 'carry', 'pass', 'sprintSet', 'sprintStart', 'throw', 'pitch',
   'batSwing', 'kick', 'serve', 'dribble', 'jumpShot', 'bowDraw', 'bowHold', 'bowRelease', 'skiTuck', 'skiLeanLeft',
-  'skiLeanRight', 'pedal', 'curlDeliver', 'sweep', 'swim', 'skate', 'wave',
+  'skiLeanRight', 'pedal', 'curlDeliver', 'sweep', 'swim', 'skate', 'wave', 'rest',
 ];
 
 // What the gallery hands everyone in poses that use the game's tool (a game passes `prop` the same way).

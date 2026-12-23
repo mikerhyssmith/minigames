@@ -32,4 +32,5 @@ export const DUMMY: CharacterDef = {
   foot: { rows: ['WWWK', 'KKKK'], keys: { W: 'white', K: 'charcoal' } },
   prop: 'none',
   wave: ANIMS.idle,
+  rest: ANIMS.idle,
 };

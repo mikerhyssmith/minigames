@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Swimmer: team swim cap, yellow goggles, team racer suit, bare arms and legs.
@@ -59,4 +60,5 @@ export const SWIMMER: CharacterDef = {
   foot: { rows: ['ssss', 'dddd'], keys: { s: 'skin1', d: 'skin1d' } },
   prop: 'none',
   wave: WAVES.swimmer,
+  rest: RESTS.swimmer,
 };

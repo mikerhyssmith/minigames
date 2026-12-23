@@ -2,15 +2,31 @@
 // remembers what it already fired so each cue plays once, and skips cues that
 // are already stale (e.g. after a page refresh in the middle of a beat).
 import type { Audio } from './audio';
-import { MINIGAMES, goWordOf, rulesOf } from '../minigames/meta';
-import type { RoomState } from '../shared/protocol';
+import { MINIGAMES, goWordOf, packOf } from '../minigames/meta';
+import type { Beat, RoomState } from '../shared/protocol';
 import {
-  AWARDS_AT, AWARD_GAP_MS, FINALE_AWARDS_AT, MOVE_AT, MOVE_MS, championSpeech, countdownLabel, introSpeech, isOut,
-  knockoutSpeech, lastStandingSpeech, leadSpeech, leaderChange, noteSubmissions, podiumGroups, podiumTimes, revealTimes,
-  sortResults, winnerResults, winsSpeech,
+  AWARDS_AT, AWARD_GAP_MS, FINALE_AWARDS_AT, MOVE_AT, MOVE_MS, countdownLabel, isOut, leaderChange, noteSubmissions, podiumGroups, podiumTimes, revealTimes,
+  sortResults, winnerResults,
 } from './helpers';
+import { championSpeech, introSpeech, knockoutSpeech, lastStandingSpeech, leadSpeech, winsSpeech } from './speech';
+import { PLAY_TUNES, type TuneId } from './tunes';
 
 const FRESH_MS = 1500;
+
+// A quiz, a drawing and an argument are minutes of people reading and talking: nothing urgent under them. The
+// other games take the fast tunes in turn.
+const CALM_PACKS = ['quiz', 'drawing', 'imposter'];
+export function tuneFor(beat: Beat): TuneId | null {
+  switch (beat.kind) {
+    case 'lobby': return 'lobby';
+    case 'countdown': return null;
+    case 'live': return CALM_PACKS.includes(packOf(beat.game)) ? 'calm' : PLAY_TUNES[beat.round % PLAY_TUNES.length]!;
+    case 'finale': return 'finale';
+    default: return 'show';
+  }
+}
+
+const HURRY_MS = 10_000; // the last seconds of a round, when the tune speeds up
 
 export function createCues(audio: Audio) {
   let beatKey = '';
@@ -46,9 +62,8 @@ export function createCues(audio: Audio) {
         seenSubmitted = new Map();
         // The rules may run on under "Ready?": better than cutting them off mid-sentence.
         if (!(beat.kind === 'countdown' && was === `intro:${beat.round}`)) audio.cancelSpeech();
-        // A game whose view has the whole screen (Imposter) is minutes of people talking: nothing urgent under it.
-        const talky = beat.kind === 'live' && MINIGAMES[beat.game]?.ownHeader;
-        audio.music(talky ? 'chill' : beat.kind === 'live' ? 'urgent' : beat.kind === 'countdown' ? 'off' : 'chill');
+        audio.music(tuneFor(beat));
+        if (beat.kind === 'intro') audio.prepare(state.players.map((p) => ({ say: [{ name: p.name }] })));
       }
 
       const ids = new Set(state.players.map((p) => p.id));
@@ -58,7 +73,7 @@ export function createCues(audio: Audio) {
       switch (beat.kind) {
         case 'intro': {
           const meta = MINIGAMES[beat.game];
-          if (meta) once('say', beat.startedAt, now, () => audio.speak(introSpeech(beat.round, beat.totalRounds, meta.title, rulesOf(beat.game))), 2500);
+          if (meta) once('say', beat.startedAt, now, () => audio.speak(introSpeech(beat.round, beat.totalRounds, beat.game)), 2500);
           break;
         }
         case 'countdown': {
@@ -74,7 +89,11 @@ export function createCues(audio: Audio) {
         }
         case 'live': {
           once('go', beat.goAt, now, () => audio.sfx('go'));
-          if (!MINIGAMES[beat.game]?.ownClock) for (const s of [3, 2, 1]) once(`t${s}`, beat.goAt + beat.durationMs - s * 1000, now, () => audio.sfx('tick'), 400);
+          if (!MINIGAMES[beat.game]?.ownClock) {
+            const end = beat.goAt + beat.durationMs;
+            if (beat.durationMs >= 2 * HURRY_MS) once('hurry', end - HURRY_MS, now, () => audio.hurry(true), HURRY_MS);
+            for (const s of [3, 2, 1]) once(`t${s}`, end - s * 1000, now, () => audio.sfx('tick'), 400);
+          }
           if (MINIGAMES[beat.game]?.live === 'survival') {
             noteSubmissions(seenSubmitted, state.submitted, now);
             const out = state.roundPlayers.filter((id) => isOut(seenSubmitted.get(id), beat.goAt, beat.durationMs));

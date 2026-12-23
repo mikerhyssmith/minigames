@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Archer: top-knot under a team visor, team polo, leather arm guard, quiver at the hip.
@@ -70,4 +71,5 @@ export const ARCHER: CharacterDef = {
   },
   prop: 'bow',
   wave: WAVES.archer,
+  rest: RESTS.archer,
 };

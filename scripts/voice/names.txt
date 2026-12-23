@@ -1,0 +1,78 @@
+# First names the announcer can say, by the spelling people type. `Name = how it sounds` where the voice
+# would get it wrong. After a change: npm run voice.
+Mum Mummy Mam Mom Dad Daddy Nan Nana Nanna Nanny Gran Granny Grandma Grandad Granddad Grandpa Gramps Pops Papa Mama Sis Bro Auntie Aunty Uncle Cousin Baby Boss Champ Captain Doc Player Guest Host Santa Elf Rudolph
+Aaron Abbie Abby Abigail Adam Adele Adrian Aidan Aiden Ailsa Aisha Alan Alana Albert Albie Alec Alex Alexa Alexander Alexandra Alexis Alfie Alfred Ali Alice Alicia Alison Alistair Allan Allen Allie Ally Alma Amanda Amber Amelia Amelie Amy Ana Anastasia Andre Andrea Andrew Andy Angel Angela Angelina Angie Angus Anika Anita Ann Anna Annabel Annabelle Anne Annette Annie Anthony Antonia Antonio Anya April Archie Ariana Arlo Arnold Arthur Asha Ashley Ashton Aston Astrid Athena Aubrey Audrey August Aurora Austin Ava Avery Axel Ayesha
+Barbara Barney Barry Bart Basil Bea Bear Beatrice Beau Becca Becky Bella Ben Benedict Benjamin Benji Bernadette Bernard Bernie Bert Bertie Beryl Bess Beth Bethan Bethany Betsy Betty Beverley Beverly Bex Bianca Bill Billie Billy Blake Blanche Bob Bobbie Bobby Bonnie Brad Bradley Brandon Brenda Brendan Brent Brett Brian Bridget Bridie Brody Bronte Bronwen Brooke Bruce Bruno Bryan Bryn Bryony
+Caitlin Caleb Callum Calum Calvin Cameron Camilla Camille Cara Carl Carla Carlos Carly Carmen Carol Carole Caroline Carolyn Carrie Carter Casey Casper Cass Cassandra Cassie Cat Catherine Cathy Cecilia Cecily Cedric Celeste Celia Celine Chad Chantelle Charis Charlene Charles Charley Charlie Charlotte Chaz Chelsea Cherry Cheryl Chester Chloe Chris Chrissy Christian Christina Christine Christopher Christy Cindy Claire Clara Clare Clarence Clarissa Claude Claudia Clay Clement Cleo Cliff Clifford Clive Clyde Cody Cole Colette Colin Connie Connor Conor Conrad Cooper Cora Corey Corinne Cosmo Courtney Craig Crystal Curtis Cynthia Cyril
+Daisy Dale Damian Damien Damon Dan Dana Dane Dani Daniel Daniela Daniella Danielle Danny Daphne Darcy Darcey Daria Darius Darren Dave David Davina Dawn Dean Deb Debbie Deborah Debra Dee Deirdre Delia Della Delilah Denis Denise Dennis Denny Derek Desmond Dexter Diana Diane Dick Diego Dina Dirk Dixie Dolly Dolores Dom Dominic Dominique Don Donald Donna Dora Doreen Doris Dorothy Dot Dotty Doug Dougie Douglas Drew Duncan Dustin Dwayne Dylan
+Earl Ed Eddie Eden Edgar Edie Edith Edmund Edna Edward Edwin Effie Eileen Elaine Eleanor Elena Eli Elias Elijah Eliot Elisa Elise Eliza Elizabeth Ella Elle Ellen Ellie Elliot Elliott Ellis Elsa Elsie Elton Elvis Em Emilia Emily Emma Emmanuel Emmeline Emmett Enid Enzo Eric Erica Erik Erin Ernest Ernie Esme Esther Ethan Ethel Etta Eva Evan Eve Evelyn Everett Evie Ezra
+Faith Fatima Fay Faye Felicity Felix Fern Finlay Finley Finn Fiona Flo Flora Florence Florrie Flossie Floyd Fran Frances Francesca Francis Francisco Frank Frankie Franklin Fraser Fred Freda Freddie Freddy Frederick Freya Frida
+Gabe Gabriel Gabriela Gabriella Gabrielle Gail Gareth Garth Gary Gavin Gaynor Gemma Gene Geoff Geoffrey George Georgia Georgie Georgina Gerald Geraldine Gerard Gerry Gideon Gilbert Giles Gill Gillian Gina Ginny Gino Giovanni Gladys Glen Glenda Glenn Gloria Glyn Gordon Grace Gracie Graeme Graham Grant Greg Gregory Greta Gus Guy Gwen Gwyneth
+Hal Haley Hamish Hana Hank Hannah Hans Harley Harold Harper Harriet Harris Harrison Harry Harvey Hassan Hattie Hayden Hayley Hazel Heath Heather Heidi Helen Helena Henrietta Henry Herbert Herbie Hermione Hetty Hilary Hilda Holly Hope Horace Howard Hudson Hugh Hugo Humphrey Hunter
+Ian Ibrahim Ida Iggy Ike Imogen Imran India Indie Ines Ingrid Iris Irene Iris Isaac Isabel Isabella Isabelle Isaiah Isobel Isla Ivan Ivor Ivy Izzy
+Jack Jackie Jackson Jacob Jacqueline Jacqui Jade Jaden Jago Jake Jamal James Jamie Jan Jane Janet Janice Janine Jared Jasmin Jasmine Jason Jasper Jax Jay Jayden Jayne Jean Jeanette Jed Jeff Jeffrey Jem Jemima Jemma Jen Jenna Jennifer Jenny Jeremy Jerome Jerry Jess Jesse Jessica Jessie Jill Jim Jimmy Jo Joan Joanna Joanne Jodie Jody Joe Joel Joey John Johnny Jon Jonah Jonas Jonathan Jonny Jordan Jorge Jose Joseph Josephine Josh Joshua Josie Joy Joyce Juan Jude Judith Judy Jules Julia Julian Juliana Julie Juliet Juliette Julio Julius June Juno Justin Justine
+Kai Kane Kara Karen Karim Karin Karl Kasia Kat Kate Katherine Kathleen Kathryn Kathy Katie Katrina Katy Kay Kaya Kayla Kayleigh Keira Keith Kellie Kelly Kelsey Kelvin Ken Kendall Kendra Kenneth Kenny Kerry Kev Kevin Khalid Kian Kieran Kiera Kim Kimberley Kimberly Kingsley Kiran Kirsten Kirsty Kit Kitty Krishna Kristen Kristian Kristin Kristina Kurt Kyle Kylie Kyra
+Lacey Lachlan Laila Lana Lance Lara Larry Lars Laura Lauren Laurence Laurie Lawrence Layla Lea Leah Leanne Lee Leia Leigh Leila Len Lena Lennon Lenny Leo Leon Leona Leonard Leonardo Leroy Les Lesley Leslie Levi Lewis Lex Lexi Liam Libby Lila Lily Lilly Lina Lincoln Linda Lindsay Lindsey Linus Lionel Lisa Liv Livvy Liz Liza Lizzie Lizzy Lloyd Lois Lola Lorna Lorraine Lottie Lou Louie Louis Louisa Louise Luca Lucas Lucia Lucille Lucinda Lucky Lucy Luis Luke Lulu Luna Luther Lydia Lyla Lynda Lynn Lynne
+Mabel Mackenzie Maddie Maddy Madeleine Madeline Madison Mae Maggie Magnus Maisie Maisy Malcolm Malik Mandy Marcel Marcia Marco Marcus Margaret Margo Margot Maria Mariah Mariam Marian Marianne Marie Marilyn Marina Mario Marion Marissa Marjorie Mark Marley Marlon Marnie Martha Martin Martina Marvin Mary Maryam Mason Mateo Matilda Matt Matteo Matthew Matty Maud Maureen Maurice Mavis Max Maxine Maxwell May Maya Meg Megan Meghan Mel Melanie Melissa Melody Melvin Mercedes Meredith Mia Mica Micah Michael Michaela Michelle Mick Mickey Miguel Mike Mikey Mila Mildred Miles Milly Millie Milo Mimi Mina Minnie Mira Miranda Miriam Mitch Mitchell Mo Mohamed Mohammad Mohammed Moira Molly Mona Monica Monique Monty Morag Morgan Morris Moses Muhammad Muriel Murray Myles Myra
+Nadia Nadine Nancy Naomi Nat Natalia Natalie Natasha Nate Nathan Nathaniel Neil Nell Nellie Nelson Neville Nia Niall Nic Nicholas Nick Nicky Nico Nicola Nicole Nigel Nikki Nikita Nina Nisha Noah Noel Noelle Noor Nora Norah Noreen Norma Norman Nova
+Oakley Octavia Olive Oliver Olivia Ollie Olly Omar Oona Opal Ophelia Orla Orlando Oscar Osman Otis Otto Owen Ozzy
+Pablo Paddy Paige Pam Pamela Paris Parker Pascal Pat Patience Patricia Patrick Patsy Patti Paul Paula Pauline Pearl Pedro Peggy Penelope Penny Percy Perry Pete Peter Petra Phil Philip Philippa Phillip Phoebe Phoenix Phyllis Pia Pierre Piers Pip Pippa Polly Poppy Portia Precious Priscilla Priya Prudence
+Quentin Quinn Rachael Rachel Rae Rafael Rahul Raj Ralph Ramona Randy Raphael Raquel Ravi Ray Raymond Rebecca Reece Reggie Reginald Reggie Reuben Rex Rhea Rhett Rhiannon Rhoda Rhona Rhonda Rhys Ria Ricardo Rich Richard Richie Rick Ricky Riley Rina Rita River Rob Robbie Robert Roberta Roberto Robin Robyn Rocco Rocky Rod Roddy Roderick Rodney Roger Rohan Roland Roman Romeo Ron Ronald Ronan Ronnie Rory Rosa Rosalie Rosalind Rosanna Rose Rosemary Rosie Ross Rowan Rowena Roxanne Roy Ruben Ruby Rudy Rufus Rupert Russ Russell Ruth Ryan Ryder Rylan
+Sabrina Sadie Saira Sally Salma Sam Samantha Samir Sammy Samuel Sandra Sandy Sanjay Sara Sarah Sasha Saskia Saul Savannah Scarlett Scott Seamus Sean Sebastian Selena Selina Serena Seth Shane Shania Shannon Sharon Shaun Shauna Shawn Shay Sheena Sheila Shelley Shelly Sheridan Sherlock Shirley Shona Sid Sidney Sienna Sierra Silas Silvia Simon Simone Sky Skye Sofia Sol Solomon Sonia Sonny Sonya Sophia Sophie Spencer Stacey Stacy Stan Stanley Stefan Stella Steph Stephanie Stephen Sterling Steve Steven Stevie Stewart Stu Stuart Sue Suki Summer Sunny Susan Susanna Susie Suzanne Suzie Suzy Sybil Sydney Sylvia Sylvie
+Tabitha Talia Tamara Tamsin Tania Tanya Tara Tariq Tasha Taylor Ted Teddy Terence Teresa Terri Terry Tess Tessa Thea Thelma Theo Theodore Theresa Thomas Tia Tiana Tiffany Tilda Tilly Tim Timmy Timothy Tina Toby Todd Tom Tommy Toni Tony Tracey Tracy Travis Trevor Tricia Trina Trinity Tristan Trixie Troy Trudy Tyler Tyrone Tyson
+Uma Ursula Val Valentina Valerie Vanessa Vera Verity Vernon Veronica Vic Vicki Vicky Victor Victoria Vijay Vikram Vince Vincent Viola Violet Virginia Vivian Vivien Vivienne
+Wade Wallace Wally Walt Walter Wanda Warren Wayne Wendy Wes Wesley Wilbur Wilf Wilfred Will Willa William Willie Willow Wilma Winifred Winnie Winston Woody Wyatt
+Xander Xavier Yasmin Yasmine Yolanda Yusuf Yvette Yvonne Zac Zach Zachary Zack Zain Zak Zane Zara Zelda Zena Zia Zoe Zoey Zuri
+Alun = Alin
+Ainsley = Ainzlee
+Aoife = Eefa
+Cerys = Kerris
+Caoimhe = Keeva
+Ciara = Keera
+Ciaran = Keeran
+Dafydd = Davith
+Eilidh = Ailey
+Eoin = Owen
+Eoghan = Owen
+Euan = Yewan
+Ewan = Yewan
+Ffion = Feeon
+Geraint = Gerrighnt
+Grainne = Grawnya
+Huw = Hugh
+Iain = Ian
+Ieuan = Yayan
+Joaquin = Wakeen
+Mairead = Mirade
+Mhairi = Vahree
+Maeve = Mayve
+Niamh = Neeve
+Oisin = Usheen
+Padraig = Pawdrig
+Ruairi = Rory
+Roisin = Rosheen
+Saoirse = Seersha
+Siobhan = Shivawn
+Sian = Sharn
+Sinead = Shinayd
+Sioned = Shonned
+Tadhg = Tyge
+Xavi = Zavvy
+Anais = Anna-eece
+Beatriz = Beatreece
+Chiara = Kee-ara
+Cillian = Killian
+Dai = Dye
+Emrys = Emriss
+Gethin = Gethin
+Gwyn = Gwin
+Jorja = Georgia
+Llinos = Linnoss
+Lowri = Lowry
+Mali = Mally
+Nerys = Nerris
+Osian = Oshan
+Owain = Owine
+Seren = Serren
+Steffan = Stefan
+Tomos = Tommoss

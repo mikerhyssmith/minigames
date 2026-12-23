@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Rugby: black scrum cap, broad build, hooped team and white jersey, white shorts, hooped socks.
@@ -60,4 +61,5 @@ export const RUGBY: CharacterDef = {
   foot: { rows: ['cccc', 'cccc'], keys: { z: 'steel' } },
   prop: 'rugbyBall',
   wave: WAVES.rugby,
+  rest: RESTS.rugby,
 };

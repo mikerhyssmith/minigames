@@ -1,4 +1,4 @@
-import { Director } from '../../src/server/director';
+import { Director, type Snapshot } from '../../src/server/director';
 import type { ClientMessage, RoomState, ServerMessage } from '../../src/shared/protocol';
 
 interface Timer {
@@ -16,7 +16,7 @@ export class Harness {
   randomValue = 0.5;
   director: Director;
 
-  constructor(opts: { silentPlayerMs?: number; helloTimeoutMs?: number; roundEndHoldMs?: number; idleCloseMs?: number; onIdleClose?: () => void } = {}) {
+  constructor(opts: { silentPlayerMs?: number; helloTimeoutMs?: number; roundEndHoldMs?: number; idleCloseMs?: number; onIdleClose?: () => void; save?: (s: Snapshot) => void } = {}) {
     this.director = new Director({
       ...opts,
       code: 'ABCD',

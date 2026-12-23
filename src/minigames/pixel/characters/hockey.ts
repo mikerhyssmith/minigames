@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Hockey: caged helmet, bulky team jersey with white sleeve stripes, black pants, skates.
@@ -61,4 +62,5 @@ export const HOCKEY: CharacterDef = {
   foot: { rows: ['cccc', 'zzzz'], keys: { c: 'charcoal', z: 'silver' } },
   prop: 'hockeyStick',
   wave: WAVES.hockey,
+  rest: RESTS.hockey,
 };

@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { ANIMS } from '../rig/poses';
 import { WAVES } from '../rig/waves';
 
 // The generic opponent: charcoal kit, steel trim, a plain face. Not selectable and never
@@ -63,4 +64,5 @@ export const NPC: CharacterDef = {
   foot: { rows: ['zzzz', 'cccc'], keys: { z: 'steel', c: 'charcoal' } },
   prop: 'none',
   wave: WAVES.swimmer,
+  rest: ANIMS.idle,
 };

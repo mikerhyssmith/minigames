@@ -2,8 +2,9 @@
 // the argument, then the votes and the unmasking. Drawn from the same folded state as the phones
 // (logic.ts) and ctx.now(), so a reloaded stage shows the same picture. It fills the whole live screen (meta.ownHeader).
 
-import type { StageContext, StageViewInstance } from '../types';
+import type { SpokenLine, StageContext, StageViewInstance } from '../types';
 import { PAL, createPixelCanvas, drawCharacter, drawHead, rect, teamRamp, text, textWidth } from '../pixel';
+import { HALF, HURRY, LATE, VOTES, WAS, questionLine, verdictLine } from './spoken';
 import { isCharacterId } from '../../shared/characters';
 import {
   ANSWER_MS, DISCUSS_MS, MIN_PLAYERS, SUSPENSE_AT, UNMASK_AT,
@@ -167,7 +168,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 
   // The announcer: each line once, and only if its moment has just come (not on a reload in the middle of the round).
   const said = new Set<string>();
-  function say(key: string, at: number, t: number, line: string): void {
+  function say(key: string, at: number, t: number, line: SpokenLine): void {
     if (t < at || said.has(key)) return;
     said.add(key);
     if (t - at <= FRESH_MS) ctx.say?.(line);
@@ -175,18 +176,18 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   function announce(t: number): void {
     if (ctx.players.length < MIN_PLAYERS) return;
     if (t < state.answerEnd) {
-      if (state.answerEnd > ANSWER_MS) say('hurry', ANSWER_MS - 10_000, t, 'Ten seconds.');
+      if (state.answerEnd > ANSWER_MS) say('hurry', ANSWER_MS - 10_000, t, { say: [HURRY] });
       return;
     }
     if (t < state.voteEnd) {
-      say('question', state.answerEnd, t, `The real question. ${state.setup.real} Who is the imposter?`);
-      say('half', state.answerEnd + DISCUSS_MS - 30_000, t, 'Thirty seconds left.');
-      say('late', state.answerEnd + DISCUSS_MS, t, "Time's up. Vote now.");
+      say('question', state.answerEnd, t, questionLine(state.setup.real));
+      say('half', state.answerEnd + DISCUSS_MS - 30_000, t, { say: [HALF] });
+      say('late', state.answerEnd + DISCUSS_MS, t, { say: [LATE] });
       return;
     }
-    say('votes', state.voteEnd, t, 'The votes are in.');
-    say('was', state.voteEnd + SUSPENSE_AT, t, 'The imposter was');
-    say('who', state.voteEnd + UNMASK_AT, t, `${nameOf(state.setup.imposter)}. ${caught(state) ? 'Caught!' : 'And they got away with it!'}`);
+    say('votes', state.voteEnd, t, { say: [VOTES] });
+    say('was', state.voteEnd + SUSPENSE_AT, t, { say: [WAS] });
+    say('who', state.voteEnd + UNMASK_AT, t, verdictLine(nameOf(state.setup.imposter), caught(state)));
   }
 
   let raf = 0;

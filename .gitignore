@@ -5,3 +5,6 @@ test-results
 screenshots
 test/output
 test/screenshots
+
+# The voice model and its tools (npm run voice)
+.voice

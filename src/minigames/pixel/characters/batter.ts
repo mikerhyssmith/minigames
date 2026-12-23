@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Slugger: team cap with a bill, white pinstripe jersey, white pants, team socks, bat.
@@ -63,4 +64,5 @@ export const BATTER: CharacterDef = {
   foot: { rows: ['cccc', 'zzzz'], keys: { c: 'charcoal', z: 'silver' } },
   prop: 'bat',
   wave: WAVES.batter,
+  rest: RESTS.batter,
 };

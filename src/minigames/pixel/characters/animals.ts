@@ -5,6 +5,7 @@
 import type { CharacterId } from '../../../shared/characters';
 import type { PalName } from '../palette';
 import type { Bitmap, CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 type Keys = Bitmap['keys'];
@@ -18,6 +19,9 @@ interface Look {
   side: string[];     // 10 x 10, facing right
   front: string[];
   back: string[];
+  // The rows of `side` that change when the eyes are shut.
+  shut: Record<number, string>;
+  shutEars?: string[];
   // Rows above the head (ears), 10 wide, their foot on the head's top row.
   ears?: { side: string[]; front: string[]; back?: string[] };
   tail?: { side: string[]; dx: number; dy: number; back: string[]; backDy: number };
@@ -48,12 +52,18 @@ function animal(id: AnimalId, l: Look): CharacterDef {
     ...(l.tail ? { tail: { bitmap: bm(l.tail.side), dx: l.tail.dx, dy: l.tail.dy, back: bm(l.tail.back), backDy: l.tail.backDy } } : {}),
     prop: 'none',
     wave: WAVES[id],
+    rest: RESTS[id],
+    shut: {
+      head: bm(l.side.map((row, i) => l.shut[i] ?? row)),
+      ...(l.ears && l.shutEars ? { extra: bm(l.shutEars) } : {}),
+    },
   };
 }
 
 export const ANIMALS: Record<AnimalId, CharacterDef> = {
   // Floppy brown ears and a long snout.
   dog: animal('dog', {
+    shut: { 2: '.ddfffddf.' },
     build: 'regular', fur: 'wood', paw: 'woodD', keys: { f: 'wood', d: 'hairBrown' },
     side: ['..ffffff..', '.ffffffff.', '.ddffffff.', 'ddddffkff.', 'ddddfffwww', 'dddffwwwkk', 'dddffwwwww', '.ddffwwww.', '..ffffw...', '...fff....'],
     front: ['..ffffff..', '.ffffffff.', 'ddffffffdd', 'ddffffffdd', 'ddfkffkfdd', 'ddffwwffdd', 'ddfwkkwfdd', '.dfwwwwfd.', '..fwwwwf..', '...wwww...'],
@@ -62,6 +72,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // A black and white cat: pointed ears, green eyes, a long tail held up.
   cat: animal('cat', {
+    shut: { 3: '.ffffffff.', 4: '.fffffeef.' },
     build: 'slim', fur: 'charcoal', paw: 'snow', keys: { f: 'charcoal', d: 'hairBlack', e: 'piggy', g: 'good' },
     side: ['.ffffffff.', '.ffffffff.', '.ffffffff.', '.fffffggf.', '.fffffgkf.', '.ffffwwwwe', '.fffwwwww.', '..fffwwww.', '...fffw...', '...ffff...'],
     front: ['.ffffffff.', '.ffffffff.', '.ffffffff.', '.fggffggf.', '.fgkffkgf.', '.fffwwfff.', '.ffweewff.', '..fwwwwf..', '..fwwwwf..', '...ffff...'],
@@ -71,6 +82,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // Two tall ears, pink inside, and a cotton tail.
   rabbit: animal('rabbit', {
+    shut: { 4: '.dffffffd.', 5: '.dffffddfe' },
     build: 'slim', fur: 'snow', paw: 'silver', keys: { f: 'snow', d: 'snowShade', e: 'piggy' },
     side: ['..dff.ff..', '..dffff...', '..ffffff..', '.dfffffff.', '.dffffkff.', '.dffffkffe', '.dfffeffff', '..ffffffw.', '..dfffff..', '...ddd....'],
     front: ['.fef..fef.', '..ff..ff..', '..ffffff..', '.ffffffff.', '.fkffffkf.', '.fkffffkf.', '.effeeffe.', '..ffffff..', '..dfkkfd..', '...dffd...'],
@@ -80,6 +92,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // Orange, white cheeks, black ear tips, a sharp nose and a thick white-tipped tail.
   fox: animal('fox', {
+    shut: { 3: '.dfffddff.' },
     build: 'regular', fur: 'ballOrange', paw: 'hairBlack', keys: { f: 'ballOrange', d: 'trackD' },
     side: ['.ffffffff.', '.ffffffff.', '.ffffffff.', '.dffffkff.', '.dfffffff.', '.dffffffff', '.dwwwwfffk', '..wwwwwww.', '...wwww...', '...www....'],
     front: ['.ffffffff.', '.ffffffff.', '.ffffffff.', '.ffffffff.', '.fkffffkf.', '.wwffffww.', '.wwwffwww.', '..wwffww..', '...wkkw...', '....ww....'],
@@ -89,6 +102,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // Big, dark brown, round ears and a pale muzzle.
   bear: animal('bear', {
+    shut: { 3: '.dfffddff.' },
     build: 'bulky', fur: 'leather', paw: 'hairBrown', keys: { f: 'leather', d: 'hairBrown', m: 'wood' },
     side: ['..ffffff..', '.ffffffff.', '.ffffffff.', '.dffffkff.', '.dffffffm.', '.dfffmmmkk', '.dfffmmmmm', '..dffmmmm.', '..ddffff..', '...dddd...'],
     front: ['..ffffff..', '.ffffffff.', '.ffffffff.', '.ffffffff.', '.fkffffkf.', '.ffmmmmff.', '.ffmkkmff.', '..fmmmmf..', '..ffffff..', '...dddd...'],
@@ -98,6 +112,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // White, with black ears, eye patches, arms and legs.
   panda: animal('panda', {
+    shut: { 4: '.dfffbbbf.' },
     build: 'broad', fur: 'charcoal', paw: 'hairBlack', keys: { f: 'snow', d: 'snowShade', b: 'charcoal' },
     side: ['..ffffff..', '.ffffffff.', '.ffffffff.', '.dfffbbff.', '.dfffbwbf.', '.dfffbbffk', '.dffffffff', '..dffffff.', '..ddffff..', '...dddd...'],
     front: ['..ffffff..', '.ffffffff.', '.ffffffff.', '.fbbffbbf.', '.fbwffwbf.', '.fbbffbbf.', '.fffkkfff.', '..ffffff..', '..dffffd..', '...dddd...'],
@@ -107,6 +122,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // Pink, a flat snout and a curly tail.
   pig: animal('pig', {
+    shut: { 3: '.ffffddff.' },
     build: 'broad', fur: 'piggy', paw: 'leather', keys: { f: 'piggy', d: 'piggyD' },
     side: ['..ffffff..', '.ffffffff.', '.ffffffff.', '.fffffkff.', '.ffffffddd', '.ffffffdkd', '.ffffffdkd', '..fffffddd', '..ffffff..', '...ffff...'],
     front: ['..ffffff..', '.ffffffff.', '.ffffffff.', '.fkffffkf.', '.ffffffff.', '.fddddddf.', '.fdkddkdf.', '..dddddd..', '..ffffff..', '...ffff...'],
@@ -116,6 +132,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // Green, eyes on top of its head, a very wide mouth.
   frog: animal('frog', {
+    shut: {}, shutEars: ['....ffff..', '....dddd..'],
     build: 'slim', fur: 'grass', paw: 'grassD', keys: { f: 'grass', d: 'grassD', m: 'good' },
     side: ['..ffffff..', '.ffffffff.', '.ffffffff.', '.ffffffff.', 'ffffffffff', 'fffdkkkkkk', 'fffmmmmmmm', '.fmmmmmmm.', '..mmmmmm..', '...mmmm...'],
     front: ['.ffffffff.', '.ffffffff.', 'ffffffffff', 'ffffffffff', 'fkffffffkf', 'ffkkkkkkff', 'fmmmmmmmmf', '.mmmmmmmm.', '..mmmmmm..', '...mmmm...'],
@@ -124,6 +141,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // Yellow, an orange bill and a tuft.
   duck: animal('duck', {
+    shut: { 3: '..fffddff.' },
     build: 'slim', fur: 'yellow', paw: 'orange', keys: { f: 'yellow', d: 'gold', o: 'orange', O: 'ballOrange' },
     side: ['...fffff..', '..fffffff.', '..fffffff.', '..ffffkff.', '..fffffooo', '..ffffoooo', '..fffffOOO', '..dfffff..', '...dfff...', '...dfff...'],
     front: ['...ffff...', '..ffffff..', '.ffffffff.', '.fkffffkf.', '.ffffffff.', '.ffoooof..', '.foooooof.', '..fOOOOf..', '...ffff...', '...ffff...'],
@@ -133,6 +151,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // Blue-black, a white face and an orange beak.
   penguin: animal('penguin', {
+    shut: { 4: '.fffwddww.' },
     build: 'broad', fur: 'waterD', paw: 'orange', keys: { f: 'waterD', d: 'navy', o: 'orange' },
     side: ['...ffff...', '..ffffff..', '.ffffffff.', '.ffffwwwf.', '.fffwwkww.', '.fffwwwooo', '.fffwwwoo.', '..ffwwww..', '..fffwww..', '...ffff...'],
     front: ['...ffff...', '..ffffff..', '.ffffffff.', '.fwwffwwf.', '.wkwwwwkw.', '.wwwoowww.', '.fwwoowwf.', '..fwwwwf..', '..ffwwff..', '...ffff...'],
@@ -141,6 +160,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // Grey, with a black mask and a ringed tail.
   raccoon: animal('raccoon', {
+    shut: { 4: '.fbbbbbbb.' },
     build: 'regular', fur: 'silver', paw: 'charcoal', keys: { f: 'silver', d: 'steel', b: 'hairBlack' },
     side: ['.ffffffff.', '.ffffffff.', '.ffffffff.', '.ffffwwww.', '.fbbbbwbb.', '.fbbbbbbbk', '.dffwwwwww', '..dfwwww..', '..ddfff...', '...ddd....'],
     front: ['.ffffffff.', '.ffffffff.', '.fffddfff.', '.wwwffwww.', '.bbwbbwbb.', '.bbbbbbbb.', '.fwwkkwwf.', '..wwwwww..', '..ffwwff..', '...dddd...'],
@@ -150,6 +170,7 @@ export const ANIMALS: Record<AnimalId, CharacterDef> = {
   }),
   // Brown, a pale face, big round ears at the sides and a long curled tail.
   monkey: animal('monkey', {
+    shut: { 3: '.ffffsSSs.' },
     build: 'slim', fur: 'dirtD', paw: 'skin2', keys: { f: 'dirtD', d: 'hairBrown', s: 'skin2', S: 'skin2d' },
     side: ['..ffffff..', '.ffffffff.', '.fffffsss.', '.fffffsks.', '.fssffsss.', '.fsSfsssss', '.fssfsssSS', '..fffsssss', '..dfffss..', '...ddd....'],
     front: ['..ffffff..', '.ffffffff.', '.ffsffsff.', 'ssssssssss', 'sSfkssksSs', 'ssssssssss', '.fssSSssf.', '..ssssss..', '..fssssf..', '...dddd...'],

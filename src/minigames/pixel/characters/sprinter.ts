@@ -1,4 +1,5 @@
 import type { CharacterDef, Pose } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Bouncing on the toes: frame 2 is up on the toes, one px higher, knees slightly bent.
@@ -76,5 +77,6 @@ export const SPRINTER: CharacterDef = {
   foot: { rows: ['yyyy', 'zyzy'], keys: { y: 'yellow', z: 'silver' } },
   prop: 'none',
   wave: WAVES.sprinter,
+  rest: RESTS.sprinter,
   idle: { frames: [BOUNCE_DOWN, BOUNCE_UP], ms: [260, 260], loop: true },
 };

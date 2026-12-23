@@ -1,7 +1,7 @@
 // What the quiz games' stage views share: a pixel canvas over the whole live screen, the header with the
 // question, the announcer, and the debug object. A game supplies the picture for each phase. Everything comes
 // from the show and ctx.now(), so a reloaded stage shows the same thing.
-import type { MinigamePlayer, StageContext, StageViewInstance } from '../types';
+import type { MinigamePlayer, SpokenLine, StageContext, StageViewInstance } from '../types';
 import { ICON, PAL, bar, text } from '../pixel';
 import { HEAD, boxed, head } from './draw';
 import type { Phase, QuizShow } from './show';
@@ -31,7 +31,7 @@ export interface QuizStageOptions {
   // Below the question, from y down.
   draw(s: Screen, p: Extract<Phase, { kind: 'ask' | 'reveal' }>, y: number, now: number): void;
   // Lines for the announcer: each once, when its moment comes.
-  lines?(p: Extract<Phase, { kind: 'reveal' }>): { at: number; line: string }[];
+  lines?(p: Extract<Phase, { kind: 'reveal' }>): { at: number; line: SpokenLine }[];
 }
 
 export function mountQuizStage(container: HTMLElement, ctx: StageContext, show: QuizShow, opts: QuizStageOptions): StageViewInstance {
@@ -55,7 +55,7 @@ export function mountQuizStage(container: HTMLElement, ctx: StageContext, show: 
   observer.observe(container);
 
   const said = new Set<string>();
-  function say(key: string, at: number, now: number, line: string): void {
+  function say(key: string, at: number, now: number, line: SpokenLine): void {
     if (now < at || said.has(key)) return;
     said.add(key);
     if (now - at <= FRESH_MS) ctx.say?.(line);
@@ -110,7 +110,7 @@ export function mountQuizStage(container: HTMLElement, ctx: StageContext, show: 
     const p = show.phaseAt(now);
     if (p.kind === 'over') return curtain();
     opts.draw(s, p, header(p, now), now);
-    if (p.kind === 'ask') say(`q${p.q}`, p.start, now, opts.question(p.q));
+    if (p.kind === 'ask') say(`q${p.q}`, p.start, now, { say: [opts.question(p.q)] });
     else opts.lines?.(p).forEach((l, i) => say(`a${p.q}.${i}`, l.at, now, l.line));
   };
   frame();

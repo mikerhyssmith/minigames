@@ -25,7 +25,7 @@ export interface MinigameMeta {
   // The themed set the game belongs to ('sports'); a random party draws from one pack. Games
   // without one are in the 'classic' pack. See packOf, PACKS and DEFAULT_PACK below.
   pack?: string;
-  par?: undefined;     // gone: no game has a par (kept so a stray `par:` is a type error)
+  par?: undefined;     // no game has a par, so a stray `par:` is a type error
   parked?: boolean;    // never picked at random; an explicit playlist may name it
   // The word the countdown ends on, on the phones and the stage, in place of GO!: for a game whose
   // play opens with a wait, where GO! would be a lie. Three to six characters, or '' for no word at

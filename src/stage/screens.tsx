@@ -8,7 +8,7 @@ import type { GameChannel } from '../client/gamechannel';
 import { GO_WORD, MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
 import { describeSetup } from '../minigames/setup';
 import { PAL, animLength, drawHead, teamRamp } from '../minigames/pixel';
-import type { StageViewInstance } from '../minigames/types';
+import type { SpokenLine, StageViewInstance } from '../minigames/types';
 import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import { CHARACTER_PAGES, isCharacterId, type CharacterId } from '../shared/characters';
 import { PLAYER_COLOURS } from '../shared/constants';
@@ -99,7 +99,7 @@ function NameTag({ name, colour, away, max = 7 }: { name: string; colour: string
 }
 
 // A figure that plays `anim`, or the wave for the length of one pass after its player's emote.
-function Figure({ p, anim, startAt = 0, scale = 1, emote, ghost }: { p: PlayerInfo; anim: 'idle' | 'cheer' | 'slump'; startAt?: number; scale?: number; emote?: { at: number }; ghost?: boolean }) {
+function Figure({ p, anim, startAt = 0, scale = 1, emote, ghost }: { p: PlayerInfo; anim: 'idle' | 'rest' | 'cheer' | 'slump'; startAt?: number; scale?: number; emote?: { at: number }; ghost?: boolean }) {
   const now = useNow();
   const waving = !!emote && now >= emote.at && now - emote.at < animLength('wave', charOf(p));
   return (
@@ -170,7 +170,7 @@ export function Title({ label, busy, error, onStart }: { label: string; busy: bo
   const { characters } = CHARACTER_PAGES[Math.floor(step / turn) % CHARACTER_PAGES.length]!;
   return (
     <div class="screen start">
-      <h1 class="game-title"><PixelText text="Party Minigames" scale={3} colour={PAL.yellow} shadow /></h1>
+      <h1 class="game-title"><PixelText text="Pixel Party" scale={4} colour={PAL.yellow} shadow /></h1>
       <button class="start-btn" onClick={onStart} disabled={busy} autofocus>
         <PixelText text={label} scale={2} colour={busy ? PAL.mist : PAL.ink} />
       </button>
@@ -182,7 +182,7 @@ export function Title({ label, busy, error, onStart }: { label: string; busy: bo
           const waving = now >= startedAt && now - startedAt < animLength('wave', c.id);
           return (
             <span key={c.id}>
-              <CharacterSprite character={c.id} colour={PLAYER_COLOURS[i % PLAYER_COLOURS.length]!} anim={waving ? 'wave' : 'idle'} startAt={waving ? startedAt : 0} now={serverTime} scale={1} />
+              <CharacterSprite character={c.id} colour={PLAYER_COLOURS[i % PLAYER_COLOURS.length]!} anim={waving ? 'wave' : 'rest'} startAt={waving ? startedAt : 0} now={serverTime} scale={1} />
             </span>
           );
         })}
@@ -197,7 +197,7 @@ function LobbySlot({ p, emote }: { p: PlayerInfo; emote?: { at: number } }) {
   const away = !p.connected;
   return (
     <div class={away ? 'chip away' : 'chip'} data-character={p.character}>
-      <Figure p={p} anim="idle" emote={away ? undefined : emote} ghost={away} />
+      <Figure p={p} anim="rest" emote={away ? undefined : emote} ghost={away} />
       <NameTag name={p.name} colour={p.colour} away={away} />
     </div>
   );
@@ -298,7 +298,7 @@ export function Countdown({ state, beat }: { state: RoomState; beat: BeatOf<'cou
 
 // ---------------------------------------------------------------- live
 
-export function Live({ state, beat, progress, channel, say }: { state: RoomState; beat: BeatOf<'live'>; progress: Record<string, number>; channel: GameChannel | null; say(text: string): void }) {
+export function Live({ state, beat, progress, channel, say }: { state: RoomState; beat: BeatOf<'live'>; progress: Record<string, number>; channel: GameChannel | null; say(line: SpokenLine): void }) {
   const now = useNow();
   const [viewStatus, setViewStatus] = useState<StageViewStatus>('loading');
   const viewInstance = useRef<StageViewInstance | null>(null); // the mounted stage view, asked for its header text

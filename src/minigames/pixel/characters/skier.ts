@@ -1,4 +1,5 @@
 import type { CharacterDef } from '../rig/types';
+import { RESTS } from '../rig/rests';
 import { WAVES } from '../rig/waves';
 
 // Skier: white helmet, big orange goggles, bulky team ski jacket, dark pants, boots.
@@ -61,4 +62,5 @@ export const SKIER: CharacterDef = {
   foot: { rows: ['cccc', 'zzzz'], keys: { c: 'charcoal', z: 'silver' } },
   prop: 'skiPoles',
   wave: WAVES.skier,
+  rest: RESTS.skier,
 };

@@ -2,7 +2,7 @@ import { makeToken, cleanName, normaliseCode } from './logic';
 
 // localStorage can throw (private windows, blocked site data), so every access
 // is guarded and the values also live in memory for the life of the page.
-const KEYS = { token: 'minigames.token', name: 'minigames.name', room: 'minigames.room', character: 'minigames.character' } as const;
+const KEYS = { token: 'pixelparty.token', name: 'pixelparty.name', room: 'pixelparty.room', character: 'pixelparty.character' } as const;
 
 function defaultBacking(): Storage | null {
   try {

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CHARACTER_IDS } from '../../src/shared/characters';
+import { CHARACTERS, CHARACTER_IDS } from '../../src/shared/characters';
 import { CHARACTER_DEFS, getCharacterDef } from '../../src/minigames/pixel/characters';
 import { ANIMS } from '../../src/minigames/pixel/rig/poses';
+import { RESTS } from '../../src/minigames/pixel/rig/rests';
 import { WAVES } from '../../src/minigames/pixel/rig/waves';
 import { solve, pedalFeet } from '../../src/minigames/pixel/rig/geometry';
 import {
   alongColour, animLength, applyTall, bareHead, cacheKey, frameAt, makeColourer, rasterise, resolveAnim, stripPixels, BUF,
 } from '../../src/minigames/pixel/rig/render';
-import { teamRamp } from '../../src/minigames/pixel/palette';
+import { PAL, teamRamp } from '../../src/minigames/pixel/palette';
 import type { Anim, AnimName } from '../../src/minigames/pixel/rig/types';
 
 const A = ANIMS.idle.frames[0]!;
@@ -160,6 +161,50 @@ describe('signature waves', () => {
       expect(w.loop, id).toBe(true);
       expect(w.ms.length).toBe(w.frames.length);
       if (CHARACTER_DEFS[id]) expect(CHARACTER_DEFS[id]!.wave).toBe(w);
+    }
+  });
+});
+
+describe('resting animations', () => {
+  it('has one of its own per character, a few seconds long, looping, no two the same length', () => {
+    const seen = new Set<Anim>();
+    const lengths = new Set<number>();
+    for (const id of CHARACTER_IDS) {
+      const a = resolveAnim('rest', id);
+      expect(a, id).toBe(RESTS[id]);
+      expect(a.loop, id).toBe(true);
+      expect(a.ms.length, id).toBe(a.frames.length);
+      expect(a.ms.every((m) => m >= 60), id).toBe(true);
+      expect(animLength(a), id).toBeGreaterThanOrEqual(2500);
+      expect(animLength(a), id).toBeLessThanOrEqual(6500);
+      seen.add(a);
+      lengths.add(animLength(a));
+    }
+    expect(seen.size).toBe(CHARACTER_IDS.length);
+    expect(lengths.size).toBe(CHARACTER_IDS.length);
+  });
+  it('stays inside the 32 x 32 frame, which is all the character screen shows', () => {
+    const pad = (BUF - 32) / 2;
+    const out: string[] = [];
+    for (const id of CHARACTER_IDS) {
+      resolveAnim('rest', id).frames.forEach((f, i) => {
+        const r = rasterise(getCharacterDef(id), f, '#4d8dff');
+        for (let y = 0; y < BUF; y++) {
+          for (let x = 0; x < BUF; x++) {
+            const c = r.get(x, y);
+            if (c && c !== PAL.ink && (x < pad || y < pad || x >= pad + 32 || y >= pad + 32)) out.push(`${id} frame ${i}: ${x - pad},${y - pad}`);
+          }
+        }
+      });
+    }
+    expect(out).toEqual([]);
+  });
+  it('shuts the eyes of every animal', () => {
+    for (const { id } of CHARACTERS.slice(12)) {
+      const def = getCharacterDef(id);
+      const open = rasterise(def, A, '#4d8dff');
+      const shut = rasterise(def, { ...A, shut: true }, '#4d8dff');
+      expect(shut.px, id).not.toEqual(open.px);
     }
   });
 });

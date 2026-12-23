@@ -29,8 +29,8 @@ export function originAllowed(request: Request): boolean {
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 // Best-effort limits per client address, kept in this isolate's memory: free, no binding, but an
-// attacker spread over many isolates or addresses gets more. It slows room-code guessing and room
-// creation floods; it is not a wall (docs/netcode.md, "Security"). A family behind one home address
+// attacker spread over many isolates or addresses gets more, so Cloudflare's own limiter is asked as well
+// (wrangler.jsonc, the same numbers). They slow room-code guessing and room creation floods; they are not a wall (docs/netcode.md, "Security"). A family behind one home address
 // reconnecting all at once stays far below these.
 const LIMITS = { create: { perMin: 20 }, connect: { perMin: 120 } } as const;
 const buckets = new Map<string, { tokens: number; at: number }>();

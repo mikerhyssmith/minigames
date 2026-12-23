@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  championSpeech, countdownLabel, goScale, introSpeech, isOut, joinNames, joinUrl, knockoutSpeech, lastStandingSpeech, leadSpeech, leaderChange, noteSubmissions, podiumGroups, podiumLayout, qrPath, revealTimes,
-  rowSize, sortResults, sortStandings, timerFraction, winnerResults, winsSpeech,
+  countdownLabel, goScale, isOut, joinNames, joinUrl, leaderChange, noteSubmissions, podiumGroups, podiumLayout, qrPath, revealTimes,
+  rowSize, sortResults, sortStandings, timerFraction, winnerResults,
 } from '../../src/stage/helpers';
 import type { RoundResult, Standing } from '../../src/shared/protocol';
 
@@ -84,33 +84,6 @@ describe('stage helpers', () => {
     const qr = qrPath('http://localhost:5221/?room=ABCD');
     expect(qr.size).toBeGreaterThan(20);
     expect(qr.path.startsWith('M')).toBe(true);
-  });
-});
-
-describe('announcer lines', () => {
-  it('varies the intro by round and calls the last one the final round', () => {
-    const lines = [0, 1, 2, 3].map((r) => introSpeech(r, 5, 'Beam Jump', 'Jump!'));
-    expect(lines[0]).toBe('Round one. Beam Jump. Jump!');
-    expect(new Set(lines).size).toBeGreaterThan(2);
-    expect(introSpeech(4, 5, 'Beam Jump', '')).toMatch(/^Final round/);
-    expect(introSpeech(0, 1, 'Beam Jump', '')).toMatch(/^Round one/);
-    expect(introSpeech(1, 5, 'Beam Jump', '')).toBe(introSpeech(1, 5, 'Beam Jump', ''));
-  });
-
-  it('names winners, singly and tied', () => {
-    expect(winsSpeech(['Dad'], 0)).toBe('Dad takes it.');
-    expect(winsSpeech(['Dad', 'Mum'], 0)).toContain('Dad and Mum');
-    expect(winsSpeech(['Dad'], 1)).not.toBe(winsSpeech(['Dad'], 0));
-  });
-
-  it('says something for leads, knockouts, last standing and the champion', () => {
-    for (let r = 0; r < 6; r++) {
-      expect(leadSpeech('Ann', r)).toContain('Ann');
-      expect(knockoutSpeech('Ann', r)).toContain('Ann');
-      expect(lastStandingSpeech('Ann', r)).toContain('Ann');
-    }
-    expect(championSpeech(['Ann'])).toContain('Ann is your champion');
-    expect(championSpeech(['Ann', 'Bo'])).toContain('Ann and Bo share the title');
   });
 });
 

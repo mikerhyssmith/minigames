@@ -13,7 +13,7 @@ import type { Anim, AnimName, ExtraAnimName, Limb, Pose, PropPlacement, XY } fro
 
 const G = GROUND_ANKLE;
 
-interface Spec {
+export interface Spec {
   chest: XY;
   hip: XY;
   head?: XY;                  // default: sitting on the chest
@@ -507,7 +507,7 @@ function skateFrame(k: number): Pose {
 
 // ---------------------------------------------------------------- the table
 
-export const ANIMS: Record<Exclude<AnimName, 'wave' | ExtraAnimName>, Anim> = {
+export const ANIMS: Record<Exclude<AnimName, 'wave' | 'rest' | ExtraAnimName>, Anim> = {
   idle: anim([idleA, idleB], 500, true),
   run: anim([0, 1, 2, 3, 4, 5].map((k) => runFrame(k, false)), 80, true),
   carry: anim([0, 1, 2, 3, 4, 5].map((k) => runFrame(k, true)), 80, true),
