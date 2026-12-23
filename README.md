@@ -72,12 +72,27 @@ Insecure-context limits (the page is plain `http://` on a LAN address, which bro
 
 ## Deploying to Cloudflare
 
+The free plan should be enough: the Durable Object uses the SQLite migration (`new_sqlite_classes`) in `wrangler.jsonc`, the only kind the free plan allows. A deployed Worker is https, so phones get a secure context and the wake lock works. A deploy can restart the server, which loses any party in progress. Neither route below has been run yet.
+
+### From GitHub (no laptop needed)
+
+`.github/workflows/deploy.yml` runs only by hand. It typechecks, runs the unit tests, builds and deploys `main`; it does not run the e2e test.
+
+Once:
+
+1. In the Cloudflare dashboard, open Workers & Pages and check the account has a `workers.dev` subdomain. A first deploy fails without one.
+2. Create an API token from the "Edit Cloudflare Workers" template, limited to your account, and copy the account ID.
+3. In the GitHub repository, under Settings > Secrets and variables > Actions, add the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. GitHub shows the Run workflow button only for a workflow on the repository's default branch, so make `main` the default (Settings > General).
+
+Then, for each deploy: Actions > Deploy > Run workflow. The run's summary gives the stage's address.
+
+### From a laptop
+
 ```
 npx wrangler login
 npm run deploy      # vite build && wrangler deploy
 ```
-
-The free plan should work because the Durable Object uses the SQLite migration (`new_sqlite_classes`) already in `wrangler.jsonc`. This deploy path has NOT been run. A deployed Worker is https, so phones get a secure context and the wake lock works.
 
 ## Tests
 
