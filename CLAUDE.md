@@ -135,7 +135,9 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   what is planned next is in `docs/flow.md`. The host's choice is
   `RoomState.setup` (`games`, `rounds`), changed by the `{ type: 'setup' }`
   message; its helpers (`packGames`, `menuPacks`, `describeSetup`) are in
-  `src/minigames/setup.ts`. `meta.ts` must import nothing: scripts load it without a bundler.
+  `src/minigames/setup.ts`. During a party the host can send `skip` and `end`
+  (`HostControls` on the phone). Its tab sits in the top left corner of every
+  game, 22 x 14 art px under the time bar: keep a game's text and touch targets out of there. `meta.ts` must import nothing: scripts load it without a bundler.
 - By default a party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
   Director (README: "How a party is chosen"). Only games without `parked` in
   their meta are picked, by default the eight sports games (`curling`, `skiing`, `rugby`,
@@ -215,7 +217,7 @@ entry. To build one without colliding with other work:
 
 ## Not yet verified
 
-- The TV title screen, the host's party menu and the finale's two buttons have
+- The TV title screen, the host's party menu, the host's tab and sheet during a party and the finale's two buttons have
   been used only in headless Chromium (320x568 and 390x844): nobody has tapped
   the menu or scrolled a long pack with a finger.
 - Foldover: the owner approved the second drawing screen (2026-12-22), without saying

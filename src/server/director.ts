@@ -223,6 +223,12 @@ export class Director {
       case 'character':
         this.handleCharacter(player, msg.character);
         break;
+      case 'skip':
+        if (this.isHost(player)) this.skipGame(msg.round);
+        break;
+      case 'end':
+        if (this.isHost(player)) this.endParty();
+        break;
       case 'again':
         if (this.beat.kind === 'finale' && this.isHost(player)) this.backToLobby();
         break;
@@ -507,13 +513,7 @@ export class Director {
 
   private startStandings(results: RoundResult[]): void {
     const reveal = this.beat as Extract<Beat, { kind: 'reveal' }>;
-    const previousRanks = reveal.round === 0 ? null : rankTotals(this.totals());
-    for (const r of results) {
-      const p = this.playerById(r.playerId);
-      if (p) p.score += r.points;
-    }
-    const standings = computeStandings(this.totals(), previousRanks);
-    this.lastStandings = standings;
+    const standings = this.applyResults(results);
     const isFinal = reveal.round === this.playlist.length - 1;
     const now = this.deps.now();
     this.beat = {
@@ -527,6 +527,49 @@ export class Director {
       endsAt: now + STANDINGS_MS,
     };
     this.afterBeatChange(STANDINGS_MS, () => (isFinal ? this.startFinale() : this.startIntro(reveal.round + 1)));
+  }
+
+  private applyResults(results: RoundResult[]): ReturnType<typeof computeStandings> {
+    const previousRanks = this.lastStandings.length === 0 ? null : rankTotals(this.totals()); // null: the first round scored
+    for (const r of results) {
+      const p = this.playerById(r.playerId);
+      if (p) p.score += r.points;
+    }
+    this.lastStandings = computeStandings(this.totals(), previousRanks);
+    return this.lastStandings;
+  }
+
+  // The host drops the game being introduced or played. It counts for nothing and is not replaced.
+  private skipGame(round: number): void {
+    const beat = this.beat;
+    if ((beat.kind !== 'intro' && beat.kind !== 'countdown' && beat.kind !== 'live') || beat.round !== round) return;
+    this.abandonRound();
+    if (round + 1 < this.playlist.length) this.startIntro(round + 1);
+    else this.closeParty();
+  }
+
+  // The host stops the party. A round whose results are on show counts; one still being played does not.
+  private endParty(): void {
+    const beat = this.beat;
+    if (beat.kind === 'lobby' || beat.kind === 'finale') return;
+    if (beat.kind === 'reveal') this.applyResults(beat.results);
+    this.abandonRound();
+    this.playlist = this.playlist.slice(0, beat.round + 1); // the rest were not played, so the next party may draw them
+    this.closeParty();
+  }
+
+  private abandonRound(): void {
+    this.endHold = false;
+    this.clearProgressTimer();
+    this.relay.reset();
+    this.roundPlayers = [];
+    this.submitted.clear();
+    this.progress.clear();
+  }
+
+  private closeParty(): void {
+    if (this.lastStandings.length > 0) this.startFinale();
+    else this.backToLobby(); // nothing was scored: there is no winner to crown
   }
 
   private startFinale(): void {
@@ -781,7 +824,11 @@ function parseMessage(raw: string): ClientMessage {
     case 'character':
       if (typeof m.character === 'string') return { type: 'character', character: m.character };
       throw new BadMessage('Bad character.');
+    case 'skip':
+      if (isNum(m.round)) return { type: 'skip', round: m.round };
+      throw new BadMessage('Bad skip.');
     case 'emote':
+    case 'end':
     case 'again':
       return { type: m.type };
     case 'progress':

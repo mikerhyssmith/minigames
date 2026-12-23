@@ -13,7 +13,7 @@ import type { RoundController, RoundView } from './round';
 import { countdownLabel, countdownSpot, type CountdownSpot, movement, movementText, normaliseCode, ordinal, packsFromSearch, playlistFromSearch, pointsText, timeLeftFraction } from './logic';
 import { SHELL_W, usePx } from './px';
 
-type Send = (msg: { type: 'start'; playlist?: string[] } | { type: 'setup'; setup: PartySetup } | { type: 'emote' } | { type: 'again' }) => void;
+type Send = (msg: { type: 'start'; playlist?: string[] } | { type: 'setup'; setup: PartySetup } | { type: 'emote' } | { type: 'skip'; round: number } | { type: 'end' } | { type: 'again' }) => void;
 
 interface Ctx {
   state: RoomState;
@@ -756,7 +756,46 @@ function Finale({ beat, ctx }: { beat: Extract<Beat, { kind: 'finale' }>; ctx: C
   );
 }
 
+// The host's way out of a game or a party: a small tab in the top left corner, the one place no game
+// draws in, and the sheet it opens. The game keeps running underneath: everyone else is still playing.
+function HostControls({ beat, send }: { beat: Exclude<Beat, { kind: 'lobby' | 'finale' }>; send: Send }) {
+  const [open, setOpen] = useState(false);
+  const [sure, setSure] = useState(false); // ending is for everyone, so it takes a second tap
+  const show = (on: boolean): void => {
+    setOpen(on);
+    setSure(false);
+  };
+  useEffect(() => show(false), [beat.round]); // the round the sheet was opened for is over
+  const inGame = beat.kind === 'intro' || beat.kind === 'countdown' || beat.kind === 'live';
+  if (!open) {
+    return (
+      <div class="host-tab">
+        <button type="button" aria-label="Host controls" onClick={() => show(true)}><i /><i /><i /></button>
+      </div>
+    );
+  }
+  return (
+    <div class="host-sheet" role="dialog" aria-label="Host controls">
+      <div class="host-card">
+        {inGame && <Button label="Skip this game" onClick={() => send({ type: 'skip', round: beat.round })} />}
+        <Button class={sure ? 'danger' : ''} label={sure ? 'Tap again to end' : 'End the party'} onClick={() => (sure ? send({ type: 'end' }) : setSure(true))} />
+        <Button main label="Keep playing" onClick={() => show(false)} />
+      </div>
+    </div>
+  );
+}
+
 export function RoomScreen(ctx: Ctx) {
+  const beat = ctx.state.beat;
+  return (
+    <>
+      <BeatScreen {...ctx} />
+      {ctx.me?.isHost && beat.kind !== 'lobby' && beat.kind !== 'finale' && <HostControls beat={beat} send={ctx.send} />}
+    </>
+  );
+}
+
+function BeatScreen(ctx: Ctx) {
   const beat = ctx.state.beat;
   switch (beat.kind) {
     case 'lobby': return <Lobby {...ctx} />;

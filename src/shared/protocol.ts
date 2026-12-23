@@ -78,6 +78,8 @@ export type ClientMessage =
   | { type: 'emote' }                                   // player; rate-limited by the server
   | { type: 'progress'; round: number; value: number }  // 0..1 during live
   | { type: 'result'; round: number; score: number }
+  | { type: 'skip'; round: number }                     // host only, intro to live of that round: drop the game, nobody scores
+  | { type: 'end' }                                     // host only, during a party: to the finale, or the lobby if nothing was scored
   | { type: 'again' }                                   // host only, finale only: back to lobby, scores reset
   // Game channel, live only, round players only. data is any JSON value up to GAME_MAX_BYTES serialised.
   // volatile: goes to everyone but the sender and is not kept (positions).

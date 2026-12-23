@@ -1207,6 +1207,23 @@ async function main() {
     await phones[0].page.waitForFunction(() => document.querySelector('.eyebrow')?.textContent?.startsWith('Round 1 of 5'), null, { timeout: 5000 });
     await stage.waitForFunction(() => document.querySelector('.intro .pill')?.textContent?.startsWith('Round 1 of 5'), null, { timeout: 5000 });
 
+    // ---- the host's controls: skip from the intro, skip from a game in play, end with nothing scored
+    check((await phones[1].page.locator('.host-tab').count()) === 0, 'a guest should not have the host controls');
+    const hostTap = async (label) => { await phones[0].page.tap('.host-tab button'); await phones[0].page.tap(`text=${label}`); };
+    await hostTap('Skip this game');
+    await probe.waitBeat('intro', 1);
+    await probe.waitBeat('live', 1);
+    await phones[0].page.waitForFunction(() => document.querySelector('.game-box')?.childElementCount > 0, null, { timeout: 5000 });
+    await sleep(500);
+    await shoot('host-tab', stage, phones, montage);
+    await hostTap('Skip this game');
+    await probe.waitBeat('intro', 2);
+    for (const ph of phones) await ph.page.waitForFunction(() => document.querySelector('.eyebrow')?.textContent?.startsWith('Round 3 of 5') && !document.querySelector('.host-sheet'), null, { timeout: 5000 });
+    await hostTap('End the party');
+    await shoot('host-sheet', stage, phones, montage);
+    await phones[0].page.tap('text=Tap again to end');
+    await probe.waitBeat('lobby');
+
     // ---- no errors anywhere
     check(errors.length === 0, `browser errors:\n  ${errors.join('\n  ')}`);
 

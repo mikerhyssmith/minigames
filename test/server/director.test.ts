@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Harness } from './harness';
 import { LOBBY_REMOVE_AFTER_MS } from '../../src/server/director';
 import {
+  PLACEMENT_POINTS,
   COUNTDOWN_MS,
   EMOTE_MIN_INTERVAL_MS,
   INTRO_MS,
@@ -14,6 +15,7 @@ import {
   STANDINGS_MS,
   revealDurationMs,
 } from '../../src/shared/constants';
+import type { Beat } from '../../src/shared/protocol';
 import { DEFAULT_PACK, GAME_IDS, MINIGAMES, packOf } from '../../src/minigames/meta';
 import { packGames } from '../../src/minigames/setup';
 
@@ -435,6 +437,80 @@ describe('show flow', () => {
   it('again is ignored outside the finale', () => {
     setupThree();
     h.send('a', { type: 'again' });
+    expect(beat().kind).toBe('lobby');
+  });
+});
+
+describe('host controls', () => {
+  const GAMES = ['masher', 'timing', 'memory'];
+  function start(): void {
+    h.stage();
+    h.join('a', 'Ann');
+    h.join('b', 'Bob');
+    h.send('a', { type: 'start', playlist: GAMES });
+  }
+  const toLive = () => h.advance(INTRO_MS + COUNTDOWN_MS);
+  function finish(round: number): void {
+    h.send('a', { type: 'result', round, score: 5 });
+    h.send('b', { type: 'result', round, score: 3 });
+    expect(beat().kind).toBe('reveal');
+  }
+
+  it('skips a game from its intro, countdown or play, for no points', () => {
+    start();
+    h.send('b', { type: 'skip', round: 0 }); // not the host
+    h.send('a', { type: 'skip', round: 1 }); // not this round
+    expect(beat()).toMatchObject({ kind: 'intro', round: 0 });
+    h.send('a', { type: 'skip', round: 0 });
+    expect(beat()).toMatchObject({ kind: 'intro', round: 1, totalRounds: 3 });
+    toLive();
+    h.send('b', { type: 'result', round: 1, score: 3 });
+    h.send('a', { type: 'skip', round: 1 });
+    h.send('a', { type: 'skip', round: 1 }); // a second tap does not skip the next one
+    expect(beat()).toMatchObject({ kind: 'intro', round: 2 });
+    expect(h.state('stage')).toMatchObject({ roundPlayers: [], submitted: [] });
+    toLive();
+    expect(beat()).toMatchObject({ kind: 'live', round: 2 }); // the dropped round's clock does not fire
+    finish(2);
+    h.advance(revealDurationMs(2));
+    const s = beat() as Extract<Beat, { kind: 'standings' }>;
+    expect(s.standings.map((x) => [x.score, x.previousRank])).toEqual([[PLACEMENT_POINTS[0], null], [PLACEMENT_POINTS[1], null]]);
+  });
+
+  it('goes to the finale when the last game is skipped, or to the lobby if nothing was scored', () => {
+    start();
+    toLive();
+    finish(0);
+    h.send('a', { type: 'skip', round: 0 }); // too late: its results stand
+    expect(beat().kind).toBe('reveal');
+    h.advance(revealDurationMs(2) + STANDINGS_MS);
+    h.send('a', { type: 'skip', round: 1 });
+    h.send('a', { type: 'skip', round: 2 });
+    expect(beat()).toMatchObject({ kind: 'finale', standings: [{ score: PLACEMENT_POINTS[0] }, { score: PLACEMENT_POINTS[1] }] });
+    h.send('a', { type: 'again' });
+    h.send('a', { type: 'start', playlist: ['masher'] });
+    h.send('a', { type: 'skip', round: 0 });
+    expect(beat().kind).toBe('lobby');
+  });
+
+  it('ends the party: results on show count, a game in play does not', () => {
+    start();
+    toLive();
+    finish(0);
+    h.send('b', { type: 'end' });
+    expect(beat().kind).toBe('reveal');
+    h.send('a', { type: 'end' });
+    expect(beat()).toMatchObject({ kind: 'finale', standings: [{ score: PLACEMENT_POINTS[0] }, { score: PLACEMENT_POINTS[1] }] });
+    expect(h.state('stage').playlist).toEqual(['masher']);
+    h.advance(600_000);
+    expect(beat().kind).toBe('finale');
+    h.send('a', { type: 'again' });
+    h.send('a', { type: 'start', playlist: GAMES });
+    toLive();
+    h.send('b', { type: 'result', round: 0, score: 3 });
+    h.send('a', { type: 'end' });
+    expect(beat().kind).toBe('lobby');
+    h.send('a', { type: 'end' }); // nothing to end
     expect(beat().kind).toBe('lobby');
   });
 });

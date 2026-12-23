@@ -62,8 +62,20 @@ How it works:
 
 ## Phase 2: running the party
 
-- Host controls during a party: skip this game, end the party. Today a party
-  can only be sat through.
+Built: the host's controls. During a party the host's phone has a small "..." tab
+in the top left corner, just under the time bar, where no game draws. It opens a
+sheet:
+
+- **Skip this game**, from the intro until the results: the round counts for
+  nothing and the next one starts. It is not replaced.
+- **End the party** (a second tap confirms): straight to the finale with the
+  scores so far. Results already on show count; a game still in play does not.
+  With nothing scored there is no winner, so it goes back to the lobby.
+
+The game keeps running under the open sheet, for everyone.
+
+Still to build:
+
 - Pause between rounds when someone drops out or the food arrives.
 - Remove a player from the lobby (a phone left on the sofa holds a seat).
 - Hand the host's role to someone else.
