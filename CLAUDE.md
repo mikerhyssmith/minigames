@@ -207,8 +207,8 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   the stage, `__imposterStage`. The meta fields it brought (`points`, `variants`,
   `ownHeader`, `presence`) are described there too.
 
-- The `quiz` pack (`docs/quiz.md`) has `quickfire`, `bagsy` and `pindrop`, all parked until the
-  owner has played them: the host's menu shows the pack only when it is named (`--pack quiz`). Every round
+- The `quiz` pack (`docs/quiz.md`) has `quickfire`, `bagsy` and `pindrop`, unparked before the
+  owner had played them so that they show on the host's menu (their request, 2026-12-23). Every round
   mixes the themes, by the owner's choice (2026-12-23): no theme switches unless they ask. A
   game is a way of answering; the themes are decks in `src/minigames/quiz/bank-*.ts`, shared by
   the games, as are the show (`show.ts`: phases, everyone in, dealing without repeats), the maps

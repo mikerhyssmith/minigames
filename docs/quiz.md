@@ -4,7 +4,7 @@ A quiz where the way of answering changes from round to round. **A game is a way
 deck of questions** that feeds all the games. Questions show on the phone and on the TV, everyone answers at
 once, and a question ends as soon as everyone is in.
 
-Play it. The games are parked, so the host's menu shows the pack only when it is named:
+Play it: tick Quiz on the host's menu. Naming the pack starts it ticked:
 
 ```
 npm run party:tunnel -- --pack quiz

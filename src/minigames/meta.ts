@@ -384,7 +384,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     ownHeader: true,
     dealt: true,
     presence: true,
-    parked: true, // until the owner has played it
   },
   bagsy: {
     id: 'bagsy',
@@ -403,7 +402,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     ownHeader: true,
     dealt: true,
     presence: true,
-    parked: true, // until the owner has played it
   },
   pindrop: {
     id: 'pindrop',
@@ -422,7 +420,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     ownHeader: true,
     dealt: true,
     presence: true,
-    parked: true, // until the owner has played it
   },
 };
 

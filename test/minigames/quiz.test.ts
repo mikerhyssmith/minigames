@@ -16,10 +16,11 @@ const say = (show: QuizShow, from: string, at: number, ...data: unknown[]): void
 const GAMES = { quickfire, bagsy, pindrop };
 
 describe('the quiz pack', () => {
-  it('has a meta entry, a loader and a stage view for each game, parked until the owner has played it', () => {
+  it('has a meta entry, a loader and a stage view for each game, and is on the menu', () => {
     for (const [id, logic] of Object.entries(GAMES)) {
       const m = MINIGAMES[id]!;
-      expect(m).toMatchObject({ id, pack: 'quiz', parked: true, dealt: true, presence: true, ownClock: true });
+      expect(m).toMatchObject({ id, pack: 'quiz', dealt: true, presence: true, ownClock: true });
+      expect(m!.parked).toBeFalsy();
       expect(m.scoreRange).toEqual([0, logic.MAX_SCORE]);
       expect(m.durationMs).toBeGreaterThan(logic.MAX_ROUND_MS);
       expect(m.howTo!.length).toBeLessThanOrEqual(30);
