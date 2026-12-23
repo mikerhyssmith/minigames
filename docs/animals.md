@@ -1,7 +1,7 @@
 # The animals pack
 
 Pack `animals`: Sunday Roast (`roast`), Good Boy (`goodboy`), Poodle Parlour (`poodle`) and Feeding Time
-(`bowls`). All parked until the owner has played them. The numbers below are starting points, checked by
+(`bowls`). Unparked at the owner's request (2026-12-23), so on the host's menu. The numbers below are starting points, checked by
 simulation and scripted players only.
 
 ```

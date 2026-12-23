@@ -152,7 +152,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - A new room has no games chosen: the host's first screen is the menu, before the
   characters, and Start needs a choice (the owner's call); others go straight to the characters. A party is then the chosen number of rounds, drawn at random from the choice by the
   Director (README: "How a party is chosen"). Only games without `parked` in
-  their meta are on the menu, among them the eight sports games (`curling`, `skiing`, `rugby`,
+  their meta are on the menu, among them the four animal games and the eight sports games (`curling`, `skiing`, `rugby`,
   `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
   `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
@@ -199,7 +199,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   score text or debug object, means updating both scripts and `scripts/bots.mjs`.
 
 - The `animals` pack (`docs/animals.md`): `roast` (Sunday Roast), `goodboy` (Good Boy), `poodle` (Poodle Parlour) and
-  `bowls` (Feeding Time, three or more players). Parked until the owner has played them; play them with
+  `bowls` (Feeding Time, three or more players). Unparked at the owner's request (2026-12-23), who did not say they had played them; to play just these:
   `npm run party:tunnel -- --pack animals`. Their TV views share `src/minigames/animals/show.ts`. Debug objects:
   `window.__roast`, `__goodboy`, `__poodle`, `__bowls`, and the same with `Stage`. Its twelve animals are characters
   in every party, on the picker's second tab (`CHARACTER_PAGES`).

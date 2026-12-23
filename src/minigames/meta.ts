@@ -379,7 +379,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     gesture: 'hold-modulate',
     scoreRange: [0, 8999],
-    parked: true, // until the owner has played it
   },
   goodboy: {
     id: 'goodboy',
@@ -393,7 +392,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     gesture: 'drag',
     scoreRange: [0, 3000],
-    parked: true, // until the owner has played it
   },
   poodle: {
     id: 'poodle',
@@ -409,7 +407,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoreRange: [0, 1000],
     ownClock: true,
     variants: 6, // haircuts
-    parked: true, // until the owner has played it
   },
   bowls: {
     id: 'bowls',
@@ -424,7 +421,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'tap-spot',
     scoreRange: [0, 60],
     ownClock: true,
-    parked: true, // until the owner has played it
   },
 };
 
