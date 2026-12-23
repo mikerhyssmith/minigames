@@ -3,7 +3,8 @@ export const ROOM_CODE_LENGTH = 4;
 export const MAX_PLAYERS = 12;
 export const MAX_NAME_LENGTH = 12;
 export const PARTY_LENGTH = 5;         // games per party
-export const MAX_PLAYLIST_LENGTH = 12;  // longest explicit playlist a host may send
+export const MAX_PLAYLIST_LENGTH = 12;  // longest party: an explicit playlist, or the rounds of a setup
+export const ROUND_CHOICES = [3, 5, 8, 12]; // the party lengths the host's menu offers; PARTY_LENGTH is one of them
 
 export const INTRO_MS = 6000;
 export const COUNTDOWN_MS = 4000;       // 3, 2, 1, go
@@ -14,6 +15,7 @@ export const REVEAL_PER_PLAYER_MS = 1500;
 export const REVEAL_MAX_MS = 14000;
 export const STANDINGS_MS = 8000;
 export const PROGRESS_BROADCAST_MS = 200;
+export const ROOM_IDLE_CLOSE_MS = 30 * 60_000; // a lobby or finale nobody touches for this long is closed
 export const EMOTE_MIN_INTERVAL_MS = 300;
 
 // The game channel (docs/minigames.md, "The game channel").

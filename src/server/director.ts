@@ -1,4 +1,4 @@
-import type { Beat, ClientMessage, PlayerInfo, RoomState, RoundResult, ServerMessage } from '../shared/protocol';
+import type { Beat, ClientMessage, PartySetup, PlayerInfo, RoomState, RoundResult, ServerMessage } from '../shared/protocol';
 import { isCharacterId, pickCharacter } from '../shared/characters';
 import {
   AWAY_TAG,
@@ -17,7 +17,8 @@ import {
   revealDurationMs,
 } from '../shared/constants';
 import { GameRelay, itemsFor, type RelayEntry } from '../shared/gamerelay';
-import { DEFAULT_PACK, MINIGAMES, PACK_ROUNDS, packOf, packs } from '../minigames/meta';
+import { DEFAULT_PACK, MINIGAMES, packOf, packs } from '../minigames/meta';
+import { inOrder, setupOf } from '../minigames/setup';
 import { computeStandings, finaleAwards, rankRound, rankTotals, roundAwards } from './scoring';
 
 export interface DirectorDeps {
@@ -36,6 +37,10 @@ export interface DirectorDeps {
   // After the last result the round waits this long before the reveal, so phones can show how the game
   // ended and their Done card. Off when not given.
   roundEndHoldMs?: number;
+  // A lobby or finale nobody has touched for this long is closed: every connection is told room-closed
+  // and closed, then onIdleClose is called. The Director must not be used after that. Off when not given.
+  idleCloseMs?: number;
+  onIdleClose?(): void;
 }
 
 export const LOBBY_REMOVE_AFTER_MS = 15_000;
@@ -75,6 +80,7 @@ export class Director {
   private conns = new Map<string, Conn>();
   private beat: Beat = { kind: 'lobby' };
   private playlist: string[] = [];
+  private setup: PartySetup | null = null; // the host's choice; null until they make one
   private previousPlaylist: string[] = []; // the last party's games, so the next one can avoid them
   private roundPlayers: string[] = [];
   private submitted = new Map<string, number>();
@@ -89,12 +95,14 @@ export class Director {
   private relay: GameRelay;
   private seenVariants = new Map<string, Set<number>>(); // game -> contents this room has had (meta.variants)
   private sweepTimer: unknown = null;
+  private lastActivity: number; // when a person last did something here (not a ping, not a reconnect)
 
   // History of the current party, for awards and the finale.
   private winnersByRound: string[][] = [];
   private lastStandings: ReturnType<typeof computeStandings> = [];
 
   constructor(private deps: DirectorDeps) {
+    this.lastActivity = deps.now();
     this.relay = new GameRelay({
       now: () => deps.now(),
       setTimer: (fn, ms) => deps.setTimer(fn, ms),
@@ -173,10 +181,11 @@ export class Director {
   // A phone whose socket died without a close (it left the wifi, its battery died) would otherwise
   // hold its seat, and the host's role, until the platform noticed, which can take minutes.
   // A connection that never says hello is closed too, so idle sockets cannot pile up in a room.
+  // The same sweep closes a room left open with nobody using it (idleCloseMs).
   private armSweep(): void {
     const silent = this.deps.silentPlayerMs ?? Infinity;
     const hello = this.deps.helloTimeoutMs ?? Infinity;
-    const every = Math.min(silent, hello) / 3;
+    const every = Math.min(silent, hello, this.deps.idleCloseMs ?? Infinity) / 3;
     if (!Number.isFinite(every) || this.sweepTimer || this.conns.size === 0) return;
     this.sweepTimer = this.deps.setTimer(() => {
       this.sweepTimer = null;
@@ -189,8 +198,29 @@ export class Director {
           this.deps.close(id);
         }
       }
+      if (this.closeIfIdle(now)) return;
       this.armSweep();
     }, every);
+  }
+
+  // A stage left on the TV, or a phone left on a table, keeps its socket open and pings for ever, and an
+  // open room costs the free plan's quota by the hour (docs/netcode.md). A party always runs itself to
+  // the finale, so only the lobby and the finale can go quiet.
+  private closeIfIdle(now: number): boolean {
+    if (this.beat.kind !== 'lobby' && this.beat.kind !== 'finale') {
+      this.lastActivity = now;
+      return false;
+    }
+    if (now - this.lastActivity < (this.deps.idleCloseMs ?? Infinity)) return false;
+    const ids = [...this.conns.keys()];
+    this.conns.clear();
+    this.dispose();
+    for (const id of ids) {
+      this.deps.send(id, { type: 'error', code: 'room-closed', message: 'This party closed because nobody was playing.' });
+      this.deps.close(id);
+    }
+    this.deps.onIdleClose?.();
+    return true;
   }
 
   // ---- message handling --------------------------------------------------
@@ -207,14 +237,27 @@ export class Director {
     }
     if (!conn.role) throw new BadMessage('Send hello first.');
     if (conn.role === 'stage') return; // the stage only watches
+    this.lastActivity = this.deps.now();
 
     const player = this.playerById(conn.playerId)!;
     switch (msg.type) {
       case 'start':
         if (this.beat.kind === 'lobby' && this.isHost(player) && player.connId === connId) this.startParty(msg.playlist, msg.pack);
         break;
+      case 'setup':
+        if (this.beat.kind === 'lobby' && this.isHost(player)) {
+          this.setup = msg.setup;
+          this.broadcastState();
+        }
+        break;
       case 'character':
         this.handleCharacter(player, msg.character);
+        break;
+      case 'skip':
+        if (this.isHost(player)) this.skipGame(msg.round);
+        break;
+      case 'end':
+        if (this.isHost(player)) this.endParty();
         break;
       case 'again':
         if (this.beat.kind === 'finale' && this.isHost(player)) this.backToLobby();
@@ -272,6 +315,7 @@ export class Director {
         lastEmoteAt: -Infinity,
       };
       this.players.push(player);
+      this.lastActivity = this.deps.now(); // someone new; a known phone reconnecting may be nobody's doing
     }
     const wasAway = player.connId === null;
     player.connId = connId;
@@ -500,13 +544,7 @@ export class Director {
 
   private startStandings(results: RoundResult[]): void {
     const reveal = this.beat as Extract<Beat, { kind: 'reveal' }>;
-    const previousRanks = reveal.round === 0 ? null : rankTotals(this.totals());
-    for (const r of results) {
-      const p = this.playerById(r.playerId);
-      if (p) p.score += r.points;
-    }
-    const standings = computeStandings(this.totals(), previousRanks);
-    this.lastStandings = standings;
+    const standings = this.applyResults(results);
     const isFinal = reveal.round === this.playlist.length - 1;
     const now = this.deps.now();
     this.beat = {
@@ -520,6 +558,49 @@ export class Director {
       endsAt: now + STANDINGS_MS,
     };
     this.afterBeatChange(STANDINGS_MS, () => (isFinal ? this.startFinale() : this.startIntro(reveal.round + 1)));
+  }
+
+  private applyResults(results: RoundResult[]): ReturnType<typeof computeStandings> {
+    const previousRanks = this.lastStandings.length === 0 ? null : rankTotals(this.totals()); // null: the first round scored
+    for (const r of results) {
+      const p = this.playerById(r.playerId);
+      if (p) p.score += r.points;
+    }
+    this.lastStandings = computeStandings(this.totals(), previousRanks);
+    return this.lastStandings;
+  }
+
+  // The host drops the game being introduced or played. It counts for nothing and is not replaced.
+  private skipGame(round: number): void {
+    const beat = this.beat;
+    if ((beat.kind !== 'intro' && beat.kind !== 'countdown' && beat.kind !== 'live') || beat.round !== round) return;
+    this.abandonRound();
+    if (round + 1 < this.playlist.length) this.startIntro(round + 1);
+    else this.closeParty();
+  }
+
+  // The host stops the party. A round whose results are on show counts; one still being played does not.
+  private endParty(): void {
+    const beat = this.beat;
+    if (beat.kind === 'lobby' || beat.kind === 'finale') return;
+    if (beat.kind === 'reveal') this.applyResults(beat.results);
+    this.abandonRound();
+    this.playlist = this.playlist.slice(0, beat.round + 1); // the rest were not played, so the next party may draw them
+    this.closeParty();
+  }
+
+  private abandonRound(): void {
+    this.endHold = false;
+    this.clearProgressTimer();
+    this.relay.reset();
+    this.roundPlayers = [];
+    this.submitted.clear();
+    this.progress.clear();
+  }
+
+  private closeParty(): void {
+    if (this.lastStandings.length > 0) this.startFinale();
+    else this.backToLobby(); // nothing was scored: there is no winner to crown
   }
 
   private startFinale(): void {
@@ -536,26 +617,43 @@ export class Director {
     this.afterBeatChange(null);
   }
 
-  // PARTY_LENGTH (or the pack's PACK_ROUNDS) distinct games the room's players can play, chosen with
-  // deps.random(). Games from the previous party come last, so they are used
-  // only when the rest of the pool is too small; repeats within a party only
-  // when the whole pool is.
-  // Only games of one pack are drawn (the one asked for, else DEFAULT_PACK); if that pack has
-  // nothing these players can play, every unparked game is eligible.
-  private pickPlaylist(pack: string = DEFAULT_PACK): string[] {
+  private currentSetup(): PartySetup {
+    return this.setup ?? { games: [], rounds: PARTY_LENGTH }; // nothing is picked until the host picks it
+  }
+
+  // The games of the next party. From the room's setup, or from the unparked games of `pack` when the
+  // start names one; a named pack these players cannot play falls back to the default pack.
+  private pickPlaylist(pack?: string): string[] {
+    if (!pack) return this.draw(this.currentSetup());
+    const from = (p: string): string[] => {
+      const s = setupOf([p]);
+      return this.draw({ ...s, games: s.games.filter((id) => !MINIGAMES[id]!.parked) });
+    };
+    const list = from(pack);
+    return list.length > 0 ? list : from(DEFAULT_PACK);
+  }
+
+  // As many games as the setup has rounds, drawn with deps.random() from its games that the connected
+  // players are enough for; empty if there are none. Games of the previous party come after the others.
+  // When there are more rounds than games, those played least in this party come round again, never one
+  // twice in a row if there is a choice. Every pack in the setup gets a round if there are enough: the
+  // last rounds are kept for packs not drawn yet, so one with a single game is not lost among many.
+  private draw(setup: PartySetup): string[] {
     const connected = this.players.filter((p) => p.connId).length;
-    const playable = Object.values(MINIGAMES).filter((g) => g.minPlayers <= connected && !g.parked).map((g) => g.id);
-    const inPack = playable.filter((id) => packOf(id) === pack);
-    // A pack with nothing to play for this many players falls back to the default one, not to a mixture.
-    const eligible = inPack.length > 0 ? inPack : playable.filter((id) => packOf(id) === DEFAULT_PACK);
+    const eligible = setup.games.filter((id) => MINIGAMES[id]!.minPlayers <= connected);
     if (eligible.length === 0) return [];
-    const fresh = eligible.filter((id) => !this.previousPlaylist.includes(id));
-    const stale = eligible.filter((id) => this.previousPlaylist.includes(id));
     const picked: string[] = [];
-    const rounds = (inPack.length > 0 ? PACK_ROUNDS[pack] : undefined) ?? PARTY_LENGTH;
-    while (picked.length < rounds) {
-      let pool = [fresh, stale, eligible].map((ids) => ids.filter((id) => !picked.includes(id))).find((ids) => ids.length > 0);
-      pool ??= eligible;
+    while (picked.length < setup.rounds) {
+      const drawn = new Set(picked.map(packOf));
+      const waiting = eligible.filter((id) => !drawn.has(packOf(id)));
+      const reserved = waiting.length > 0 && setup.rounds - picked.length <= new Set(waiting.map(packOf)).size;
+      const from = reserved ? waiting : eligible;
+      const times = (id: string): number => picked.filter((p) => p === id).length;
+      const free = from.length > 1 ? from.filter((id) => id !== picked[picked.length - 1]) : from;
+      const least = Math.min(...free.map(times));
+      const next = free.filter((id) => times(id) === least);
+      const fresh = next.filter((id) => !this.previousPlaylist.includes(id));
+      const pool = fresh.length > 0 ? fresh : next;
       picked.push(pool[Math.floor(this.deps.random() * pool.length)]!);
     }
     return picked;
@@ -676,6 +774,7 @@ export class Director {
       code: this.deps.code,
       players,
       playlist: this.playlist,
+      setup: this.currentSetup(),
       beat: this.beat,
       roundPlayers: this.roundPlayers,
       submitted: [...this.submitted.keys()],
@@ -712,6 +811,18 @@ function parsePlaylist(raw: unknown): string[] {
   return raw as string[];
 }
 
+function parseSetup(raw: unknown): PartySetup {
+  const m = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const { games, rounds } = m;
+  if (!Array.isArray(games) || !games.every((id) => typeof id === 'string' && Object.hasOwn(MINIGAMES, id))) {
+    throw new BadMessage('Unknown game in setup.');
+  }
+  if (!Number.isInteger(rounds) || (rounds as number) < 1 || (rounds as number) > MAX_PLAYLIST_LENGTH) {
+    throw new BadMessage(`Setup must have 1 to ${MAX_PLAYLIST_LENGTH} rounds.`);
+  }
+  return { games: inOrder(games as string[]), rounds: rounds as number };
+}
+
 function parseMessage(raw: string): ClientMessage {
   let data: unknown;
   try {
@@ -732,6 +843,8 @@ function parseMessage(raw: string): ClientMessage {
     case 'sync':
       if (isNum(m.t0)) return { type: 'sync', t0: m.t0 };
       throw new BadMessage('Bad sync.');
+    case 'setup':
+      return { type: 'setup', setup: parseSetup(m.setup) };
     case 'start':
       if (m.pack !== undefined && (typeof m.pack !== 'string' || !packs().includes(m.pack))) throw new BadMessage('Unknown pack.');
       return {
@@ -742,7 +855,11 @@ function parseMessage(raw: string): ClientMessage {
     case 'character':
       if (typeof m.character === 'string') return { type: 'character', character: m.character };
       throw new BadMessage('Bad character.');
+    case 'skip':
+      if (isNum(m.round)) return { type: 'skip', round: m.round };
+      throw new BadMessage('Bad skip.');
     case 'emote':
+    case 'end':
     case 'again':
       return { type: m.type };
     case 'progress':

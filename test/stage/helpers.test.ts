@@ -76,6 +76,7 @@ describe('stage helpers', () => {
     expect(joinUrl('https://x.test', 'ABCD')).toBe('https://x.test/?room=ABCD');
     expect(joinUrl('https://x.test', 'ABCD', '?room=ABCD')).toBe('https://x.test/?room=ABCD');
     expect(joinUrl('https://x.test', 'ABCD', '?room=ABCD&playlist=tiles,beam')).toBe('https://x.test/?room=ABCD&playlist=tiles,beam');
+    expect(joinUrl('https://x.test', 'ABCD', '?pack=sports,classic')).toBe('https://x.test/?room=ABCD&pack=sports,classic');
   });
 
   it('joins names and makes a QR path', () => {

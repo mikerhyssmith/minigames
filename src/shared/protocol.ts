@@ -43,10 +43,17 @@ export type Beat =
   | { kind: 'standings'; round: number; totalRounds: number; standings: Standing[]; awards: Award[]; isFinal: boolean; startedAt: number; endsAt: number }
   | { kind: 'finale'; standings: Standing[]; awards: Award[]; startedAt: number };
 
+// What the host has chosen to play (docs/flow.md). Kept for the room's life, whoever is host.
+export interface PartySetup {
+  games: string[];  // the games a party is drawn from, in MINIGAMES order; may be empty while the host is choosing
+  rounds: number;   // 1..MAX_PLAYLIST_LENGTH
+}
+
 export interface RoomState {
   code: string;
   players: PlayerInfo[];  // in join order
   playlist: string[];     // minigame ids, in play order; empty in the lobby until a party starts
+  setup: PartySetup;      // what the next party is drawn from
   beat: Beat;
   // During countdown/live: ids of the players taking part in this round
   // (those connected when the countdown began). Empty otherwise.
@@ -55,7 +62,9 @@ export interface RoomState {
   submitted: string[];
 }
 
-export type ErrorCode = 'room-not-found' | 'room-full' | 'bad-message';
+// room-closed: the room shut itself after ROOM_IDLE_CLOSE_MS without anyone using it. Clients stop there:
+// they neither reconnect nor make a new room by themselves.
+export type ErrorCode = 'room-not-found' | 'room-full' | 'room-closed' | 'bad-message';
 
 export type ClientMessage =
   | { type: 'hello'; role: 'stage' }
@@ -64,11 +73,15 @@ export type ClientMessage =
   | { type: 'hello'; role: 'player'; name: string; token: string; character?: string }
   | { type: 'character'; character: string }            // player, lobby only; ignored if unknown or taken
   | { type: 'sync'; t0: number }
-  // host only, lobby only. playlist (1..12 game ids) is a testing aid; without it the server picks the party.
-  | { type: 'start'; playlist?: string[]; pack?: string } // pack: which pack a random party draws from
+  | { type: 'setup'; setup: PartySetup }                // host only, lobby only
+  // host only, lobby only. Without the testing aids the server draws the party from the room's setup.
+  // playlist: exactly these games (1..12 ids). pack: draw from this pack instead of the setup's games.
+  | { type: 'start'; playlist?: string[]; pack?: string }
   | { type: 'emote' }                                   // player; rate-limited by the server
   | { type: 'progress'; round: number; value: number }  // 0..1 during live
   | { type: 'result'; round: number; score: number }
+  | { type: 'skip'; round: number }                     // host only, intro to live of that round: drop the game, nobody scores
+  | { type: 'end' }                                     // host only, during a party: to the finale, or the lobby if nothing was scored
   | { type: 'again' }                                   // host only, finale only: back to lobby, scores reset
   // Game channel, live only, round players only. data is any JSON value up to GAME_MAX_BYTES serialised.
   // volatile: goes to everyone but the sender and is not kept (positions).

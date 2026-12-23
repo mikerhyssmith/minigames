@@ -5,7 +5,7 @@
 //
 //   npm run party:tunnel                              port 8787 (override with PORT=9000)
 //   npm run party:tunnel -- --playlist tiles,beam     the party plays these games, in this order
-//   npm run party:tunnel -- --pack sports             a random party from that pack (default: sports)
+//   npm run party:tunnel -- --pack sports,classic     put these packs on the host's menu, switched on, even parked ones
 //   npm run party:tunnel -- --no-open                 do not open the stage in the browser
 //
 // No Cloudflare account is needed. The address changes on every run.

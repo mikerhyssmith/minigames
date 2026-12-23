@@ -47,8 +47,13 @@ h1, h2, p { margin: 0; font-size: 0; }
 }
 .centered .pill, .intro:not(.with-hint) .pill { align-self: center; }
 
-/* ---- start, intro */
-.start .game-title { display: block; margin: calc(var(--px) * 4) 0; }
+/* ---- title, intro */
+.screen.start { align-items: center; }
+.start .error { height: calc(var(--px) * 10); }
+.parade { margin-top: auto; display: flex; line-height: 0; }
+.parade > span { width: calc(var(--px) * 25); display: flex; justify-content: center; }
+.parade canvas { flex: none; }
+.start .game-title { display: block; margin: calc(var(--px) * 26) 0 calc(var(--px) * 4); }
 .start-btn {
   margin-top: calc(var(--px) * 6);
   padding: calc(var(--px) * 4) calc(var(--px) * 10) calc(var(--px) * 6);

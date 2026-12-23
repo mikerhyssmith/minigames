@@ -4,10 +4,10 @@ A quiz where the way of answering changes from round to round. **A game is a way
 deck of questions** that feeds all the games. Questions show on the phone and on the TV, everyone answers at
 once, and a question ends as soon as everyone is in.
 
-Play it (the games are parked, so name them):
+Play it. The games are parked, so the host's menu shows the pack only when it is named:
 
 ```
-npm run party:tunnel -- --playlist quickfire,bagsy,pindrop
+npm run party:tunnel -- --pack quiz
 ```
 
 ## The games
@@ -30,9 +30,9 @@ Geography, History, Film and TV, Animals: 40 questions, 8 ranked lists and 12 pl
 themes in turn, so every round is mixed. The Director deals rounds from one deck (`dealt`), so nothing is
 asked twice in eight rounds of a game.
 
-`dealHand` already takes a list of themes. The switches for them belong on the host's menu (`docs/flow.md`,
-on its own branch until that is merged): `PartySetup` needs a `themes` field, and the phones and the stage need it in
-the round.
+Every round mixes the themes, by the owner's choice (2026-12-23), so the host cannot pick them. If that is wanted
+later: `dealHand` already takes a list of themes, and `PartySetup` (`docs/flow.md`) would need to carry it to
+the phones and the stage.
 
 ## Writing questions
 

@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { CHARACTERS, isCharacterId, type CharacterId } from '../shared/characters';
-import { MAX_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH } from '../shared/constants';
-import type { Award, Beat, PlayerInfo, RoomState, Standing } from '../shared/protocol';
+import { MAX_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH, ROUND_CHOICES } from '../shared/constants';
+import type { Award, Beat, PartySetup, PlayerInfo, RoomState, Standing } from '../shared/protocol';
 import { MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
+import { describeSetup, inOrder, menuPacks, packGames, packTitle, sameSetup, setupMinutes, setupOf, setupProblem } from '../minigames/setup';
 import { PAL, animLength, drawHead, inkOn, teamRamp, textWidth } from '../minigames/pixel';
 import { CharacterSprite } from '../ui/character';
 import { GestureHint } from '../ui/gesture';
 import { PixelText } from '../ui/pixel-text';
 import type { RoundController, RoundView } from './round';
-import { countdownLabel, countdownSpot, type CountdownSpot, movement, movementText, normaliseCode, ordinal, packFromSearch, playlistFromSearch, pointsText, timeLeftFraction } from './logic';
+import { countdownLabel, countdownSpot, type CountdownSpot, movement, movementText, normaliseCode, ordinal, packsFromSearch, playlistFromSearch, pointsText, timeLeftFraction } from './logic';
 import { SHELL_W, usePx } from './px';
 
-type Send = (msg: { type: 'start'; playlist?: string[]; pack?: string } | { type: 'emote' } | { type: 'again' }) => void;
+type Send = (msg: { type: 'start'; playlist?: string[] } | { type: 'setup'; setup: PartySetup } | { type: 'emote' } | { type: 'skip'; round: number } | { type: 'end' } | { type: 'again' }) => void;
 
 interface Ctx {
   state: RoomState;
@@ -125,10 +126,10 @@ function Tag(p: { text: string; colour: string }) {
   );
 }
 
-function Button(p: { label: string; main?: boolean; small?: boolean; onClick: () => void; class?: string }) {
+function Button(p: { label: string; main?: boolean; small?: boolean; disabled?: boolean; onClick: () => void; class?: string }) {
   return (
-    <button type="button" class={`btn panel ${p.main ? 'main' : ''} ${p.small ? 'small' : ''} ${p.class ?? ''}`} onClick={p.onClick}>
-      <PixelText text={p.label} colour={p.main ? PAL.ink : PAL.white} />
+    <button type="button" class={`btn panel ${p.main ? 'main' : ''} ${p.small ? 'small' : ''} ${p.class ?? ''}`} disabled={p.disabled} onClick={p.onClick}>
+      <PixelText text={p.label} colour={p.disabled ? PAL.mist : p.main ? PAL.ink : PAL.white} />
     </button>
   );
 }
@@ -234,17 +235,20 @@ export function JoinForm(props: {
           <PixelText text="Join" scale={2} colour={PAL.ink} />
         </button>
       </form>
+      {!props.room && window.innerWidth >= 700 && (
+        <Button small label="Use this as the big screen" onClick={() => location.assign(import.meta.env.DEV ? '/stage.html' : '/stage')} />
+      )}
     </Screen>
   );
 }
 
 // ---- lobby --------------------------------------------------------------
 
-function startPack(): string | undefined {
+function namedPacks(): string[] {
   try {
-    return packFromSearch(location.search);
+    return packsFromSearch(location.search);
   } catch {
-    return undefined;
+    return [];
   }
 }
 
@@ -299,15 +303,149 @@ function CharacterPicker(props: { rowGap: number; players: PlayerInfo[]; me: Pla
   );
 }
 
+// The host's choice of games as their phone shows it: a tap shows at once, and the server's copy takes
+// over when it agrees. `start` sends the choice again first, in case a tap was lost on the way.
+function useSetup(state: RoomState, isHost: boolean, send: Send) {
+  const [draft, setDraft] = useState<PartySetup | null>(null);
+  const setup = (isHost && draft) || state.setup;
+  const choose = (next: PartySetup): void => {
+    setDraft(next);
+    send({ type: 'setup', setup: next });
+  };
+  useEffect(() => {
+    if (draft && (!isHost || sameSetup(draft, state.setup))) setDraft(null);
+  }, [draft, isHost, state.setup]);
+  // Packs named on the address (a testing aid) start switched on, unless the host has already chosen something.
+  useEffect(() => {
+    const named = namedPacks();
+    if (isHost && named.length > 0 && state.setup.games.length === 0) choose(setupOf(named));
+  }, [isHost]);
+  const start = (): void => {
+    if (draft) send({ type: 'setup', setup: draft });
+    send({ type: 'start', playlist: startPlaylist() });
+  };
+  return { setup, choose, start };
+}
+
+function StartButton(p: { setup: PartySetup; players: number; onStart: () => void }) {
+  const problem = startPlaylist() ? '' : setupProblem(p.setup, p.players);
+  return <Button main label={problem || 'Start the game'} disabled={problem !== ''} onClick={p.onStart} />;
+}
+
+function Check({ on }: { on: 'all' | 'some' | 'none' }) {
+  return (
+    <span class={`check ${on}`}>
+      {on !== 'none' && <PixelText text={on === 'all' ? '✓' : '-'} colour={PAL.ink} />}
+    </span>
+  );
+}
+
+// The host's menu: how many rounds, which packs, which games (docs/flow.md). With `onLeave` it is the
+// host's first screen, which leads on to the characters; without it, a change made from the lobby.
+function PartyMenu(props: { setup: PartySetup; players: number; onChange: (s: PartySetup) => void; onDone: () => void; onStart: () => void; onLeave?: () => void }) {
+  const { setup, onChange } = props;
+  // Fixed while the menu is open, so a pack switched off does not vanish from under the thumb.
+  const [packs] = useState(() => menuPacks(setup, namedPacks()));
+  const minutes = setupMinutes(setup, props.players);
+  const [open, setOpen] = useState(packs.length === 1 ? packs[0] : '');
+  const set = (ids: string[], on: boolean): void =>
+    onChange({ ...setup, games: inOrder(on ? [...setup.games, ...ids] : setup.games.filter((id) => !ids.includes(id))) });
+  return (
+    <Screen class="party">
+      <PixelText text="Choose games" scale={2} colour={PAL.yellow} shadow />
+      <div class="party-rounds">
+        <div class="party-line">
+          <PixelText text="Rounds" colour={PAL.mist} />
+          <PixelText class="party-time" text={minutes > 0 ? `Up to ${minutes} min` : ''} colour={PAL.mist} />
+        </div>
+        <div class="row">
+          {ROUND_CHOICES.map((n) => {
+            const on = setup.rounds === n;
+            return (
+              <button key={n} type="button" class={`btn panel round-choice ${on ? 'main' : ''}`} aria-pressed={on} aria-label={`${n} rounds`} onClick={() => onChange({ ...setup, rounds: n })}>
+                <PixelText text={String(n)} scale={2} colour={on ? PAL.ink : PAL.white} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div class="party-packs">
+        {packs.map((pack) => {
+          const games = packGames(pack);
+          const inIt = games.filter((id) => setup.games.includes(id)).length;
+          const on = inIt === 0 ? 'none' : inIt === games.length ? 'all' : 'some';
+          const need = Math.min(...games.map((id) => MINIGAMES[id]!.minPlayers));
+          const shown = open === pack;
+          return (
+            <section key={pack}>
+              <div class="pack">
+                <button type="button" class="pack-main panel raised" role="checkbox" aria-checked={on === 'some' ? 'mixed' : on === 'all'} aria-label={packTitle(pack)} onClick={() => set(games, on !== 'all')}>
+                  <Check on={on} />
+                  <span class="grow"><PixelText text={clip(packTitle(pack), 72)} colour={on === 'none' ? PAL.lavender : PAL.white} /></span>
+                  <PixelText text={need > props.players ? `${need}+ players` : `${inIt}/${games.length}`} colour={need > props.players ? PAL.pink : PAL.yellow} />
+                </button>
+                <button type="button" class="btn panel pack-open" aria-expanded={shown} aria-label={`${packTitle(pack)} games`} onClick={() => setOpen(shown ? '' : pack)}>
+                  <PixelText text={shown ? '-' : '+'} />
+                </button>
+              </div>
+              {shown && (
+                <ul class="pack-games">
+                  {games.map((id) => {
+                    const meta = MINIGAMES[id]!;
+                    const picked = setup.games.includes(id);
+                    return (
+                      <li key={id}>
+                        <button type="button" class="game-row" role="checkbox" aria-checked={picked} aria-label={meta.title} onClick={() => set([id], !picked)}>
+                          <Check on={picked ? 'all' : 'none'} />
+                          <span class="grow"><PixelText text={meta.title} colour={picked ? PAL.white : PAL.lavender} /></span>
+                          {meta.minPlayers > props.players && <PixelText text={`${meta.minPlayers}+ players`} colour={PAL.pink} />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      <div class="row">
+        {props.onLeave ? (
+          <>
+            <Button label="Leave" onClick={props.onLeave} />
+            <Button main label={setup.games.length > 0 ? 'Next' : 'Pick a game'} disabled={setup.games.length === 0} onClick={props.onDone} />
+          </>
+        ) : (
+          <>
+            <Button label="Done" disabled={setup.games.length === 0} onClick={props.onDone} />
+            <StartButton setup={setup} players={props.players} onStart={props.onStart} />
+          </>
+        )}
+      </div>
+    </Screen>
+  );
+}
+
 function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) {
   const now = useStableNow(serverNow);
   const [wave, setWave] = useState<number | null>(null);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const isHost = !!me?.isHost;
+  const { setup, choose, start } = useSetup(state, isHost, send);
+  const [menu, setMenu] = useState<'' | 'first' | 'change'>('');
+  const players = state.players.filter((p) => p.connected).length;
   const { artH } = usePx();
   const rowGap = artH >= 400 ? 8 : artH >= 360 ? 5 : 2;
   const info = CHARACTERS.find((c) => c.id === me?.character);
+  const chosen = setup.games.length > 0 || !!startPlaylist();
+  const hostName = host?.name ?? 'the host';
+  // The host chooses the games before anything else, characters included. The menu stays until they tap
+  // Next, not just until the first game is ticked. A player who becomes host with nothing chosen gets it too.
+  const mustChoose = isHost && !chosen;
+  useEffect(() => {
+    if (mustChoose) setMenu('first');
+  }, [mustChoose]);
 
   function doWave(): void {
     setWave(now());
@@ -317,6 +455,10 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
     timer.current = window.setTimeout(() => setWave(null), animLength('wave', charOf(me)) + 100);
   }
 
+  if (isHost && (menu || mustChoose)) {
+    const first = menu !== 'change';
+    return <PartyMenu setup={setup} players={players} onChange={choose} onDone={() => setMenu('')} onStart={start} onLeave={first ? onLeave : undefined} />;
+  }
   return (
     <Screen class="lobby spread">
       <header class="me">
@@ -333,10 +475,14 @@ function Lobby({ state, me, host, send, onLeave, onCharacter, serverNow }: Ctx) 
       <div class="actions">
         <div class="row">
           <Button label="Wave" onClick={doWave} />
-          {isHost && <Button main label="Start the game" onClick={() => send({ type: 'start', playlist: startPlaylist(), pack: startPack() })} />}
+          {isHost && <StartButton setup={setup} players={players} onStart={start} />}
         </div>
-        {!isHost && <Lines text={`Waiting for ${host?.name ?? 'the host'} to start`} />}
-        <Button small label="Leave" onClick={onLeave} />
+        {!isHost && chosen && <PixelText class="lobby-setup" text={describeSetup(setup, 28)} colour={PAL.yellow} />}
+        {!isHost && <Lines text={chosen ? `Waiting for ${hostName} to start` : `${hostName} is choosing the games`} />}
+        <div class="row lobby-foot">
+          {isHost && <Button class="choose" label={`${startPlaylist() ? 'Test playlist' : describeSetup(setup, 18)} →`} onClick={() => setMenu('change')} />}
+          <Button small={!isHost} class="leave" label="Leave" onClick={onLeave} />
+        </div>
       </div>
     </Screen>
   );
@@ -611,7 +757,18 @@ function Finale({ beat, ctx }: { beat: Extract<Beat, { kind: 'finale' }>; ctx: C
       {awards.map((a) => <AwardCard key={a.id} a={a} />)}
       </Mid>
       {isHost ? (
-        <Button main label="Play again" onClick={() => ctx.send({ type: 'again' })} />
+        <div class="row">
+          <Button label="Lobby" onClick={() => ctx.send({ type: 'again' })} />
+          <Button
+            main
+            label="Play again"
+            onClick={() => {
+              // Back to the lobby and straight out of it: the same setup, a new draw.
+              ctx.send({ type: 'again' });
+              ctx.send({ type: 'start', playlist: startPlaylist() });
+            }}
+          />
+        </div>
       ) : (
         <Lines text={`Waiting for ${ctx.host?.name ?? 'the host'} to play again`} />
       )}
@@ -619,7 +776,46 @@ function Finale({ beat, ctx }: { beat: Extract<Beat, { kind: 'finale' }>; ctx: C
   );
 }
 
+// The host's way out of a game or a party: a small tab in the top left corner, the one place no game
+// draws in, and the sheet it opens. The game keeps running underneath: everyone else is still playing.
+function HostControls({ beat, send }: { beat: Exclude<Beat, { kind: 'lobby' | 'finale' }>; send: Send }) {
+  const [open, setOpen] = useState(false);
+  const [sure, setSure] = useState(false); // ending is for everyone, so it takes a second tap
+  const show = (on: boolean): void => {
+    setOpen(on);
+    setSure(false);
+  };
+  useEffect(() => show(false), [beat.round]); // the round the sheet was opened for is over
+  const inGame = beat.kind === 'intro' || beat.kind === 'countdown' || beat.kind === 'live';
+  if (!open) {
+    return (
+      <div class="host-tab">
+        <button type="button" aria-label="Host controls" onClick={() => show(true)}><i /><i /><i /></button>
+      </div>
+    );
+  }
+  return (
+    <div class="host-sheet" role="dialog" aria-label="Host controls">
+      <div class="host-card">
+        {inGame && <Button label="Skip this game" onClick={() => send({ type: 'skip', round: beat.round })} />}
+        <Button class={sure ? 'danger' : ''} label={sure ? 'Tap again to end' : 'End the party'} onClick={() => (sure ? send({ type: 'end' }) : setSure(true))} />
+        <Button main label="Keep playing" onClick={() => show(false)} />
+      </div>
+    </div>
+  );
+}
+
 export function RoomScreen(ctx: Ctx) {
+  const beat = ctx.state.beat;
+  return (
+    <>
+      <BeatScreen {...ctx} />
+      {ctx.me?.isHost && beat.kind !== 'lobby' && beat.kind !== 'finale' && <HostControls beat={beat} send={ctx.send} />}
+    </>
+  );
+}
+
+function BeatScreen(ctx: Ctx) {
   const beat = ctx.state.beat;
   switch (beat.kind) {
     case 'lobby': return <Lobby {...ctx} />;

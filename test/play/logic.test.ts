@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   cleanName, countdownLabel, countdownSpot, createProgressSender, makeToken, movement, movementText,
-  normaliseCode, ordinal, playlistFromSearch, pointsText, timeLeftFraction,
+  normaliseCode, ordinal, packsFromSearch, playlistFromSearch, pointsText, timeLeftFraction,
 } from '../../src/play/logic';
 import { createStore } from '../../src/play/storage';
 
@@ -10,6 +10,11 @@ describe('playlist testing aid', () => {
     expect(playlistFromSearch('?room=ABCD&playlist=timing, masher,')).toEqual(['timing', 'masher']);
     expect(playlistFromSearch('?room=ABCD')).toBeUndefined();
     expect(playlistFromSearch('?playlist=')).toBeUndefined();
+  });
+
+  it('reads the known packs of ?pack= from the address', () => {
+    expect(packsFromSearch('?room=ABCD&pack=sports, classic,nope').sort()).toEqual(['classic', 'sports']);
+    expect(packsFromSearch('?room=ABCD')).toEqual([]);
   });
 });
 

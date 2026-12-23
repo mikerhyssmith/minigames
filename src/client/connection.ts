@@ -175,7 +175,7 @@ export function connectRoom(opts: {
         onSyncReply(msg);
         return;
       }
-      if (msg.type === 'error' && (msg.code === 'room-not-found' || msg.code === 'room-full')) {
+      if (msg.type === 'error' && (msg.code === 'room-not-found' || msg.code === 'room-full' || msg.code === 'room-closed')) {
         stopped = true;
         opts.onMessage(msg);
         shutdown();

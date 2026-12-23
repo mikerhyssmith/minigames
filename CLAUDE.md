@@ -88,8 +88,7 @@ with the scripted phone as a real participant and no errors on the stage.
   run the games' own `logic.ts` (`scripts/game-logic.mjs`: Node strips the
   types) over the relayed stream; its scripted players behave by the seed's
   roles (gunner or dodger, team A or B), not by the phone.
-  The run ends with a party started with no playlist, which draws five sports
-  games. For the sports pack use
+  The run ends with a party started from the host's menu: five rounds of Sports. For the sports pack use
   `npm run e2e -- --games curling,skiing,rugby,football,archery,baseball,cycling,sprint`:
   each round must score its good, clumsy and idle players in that order. Do not
   edit files in the tree while a run is going: the local server reloads and the
@@ -114,7 +113,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - `src/shared/protocol.ts` is the wire contract between server, phones and
   stage. Changing its shape means updating all three and their tests.
 - Server code (`src/server`) may import only from `src/shared` and
-  `src/minigames/meta.ts`. It is typechecked without DOM types.
+  `src/minigames/meta.ts` and `setup.ts`. It is typechecked without DOM types.
 - `src/server/director.ts` holds all room logic with no I/O, so it is tested
   with a fake clock in `test/server`. The Durable Object is a thin adapter.
 - The look is pixel art, set out in `docs/art.md`. Drawing goes through
@@ -136,17 +135,29 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   the reveal (the Director's `roundEndHoldMs`, off in unit tests), so a phone
   shows its game's ending and the Done card. With one phone, "everyone has
   finished" is the moment you finish.
+- A lobby or finale nobody touches for `ROOM_IDLE_CLOSE_MS` (30 min) closes: every
+  client gets the error `room-closed` and must stop there. The stage must not make a
+  new room by itself on it, as it does on `room-not-found`. Pings and reconnects are
+  not activity.
 - The phone shows a tapped character at once and the server's state confirms
   or overrules it.
-- A party is `PARTY_LENGTH` games picked at random from `MINIGAMES` by the
+- What surrounds a party (title screen, lobby, the host's menu, play again) and
+  what is planned next is in `docs/flow.md`. The host's choice is
+  `RoomState.setup` (`games`, `rounds`), changed by the `{ type: 'setup' }`
+  message; its helpers (`packGames`, `menuPacks`, `describeSetup`) are in
+  `src/minigames/setup.ts`. During a party the host can send `skip` and `end`
+  (`HostControls` on the phone). Its tab sits in the top left corner of every
+  game, 22 x 14 art px under the time bar: keep a game's text and touch targets out of there. `meta.ts` must import nothing: scripts load it without a bundler.
+- A new room has no games chosen: the host's first screen is the menu, before the
+  characters, and Start needs a choice (the owner's call); others go straight to the characters. A party is then the chosen number of rounds, drawn at random from the choice by the
   Director (README: "How a party is chosen"). Only games without `parked` in
-  their meta are picked, by default the eight sports games (`curling`, `skiing`, `rugby`,
+  their meta are on the menu, among them the eight sports games (`curling`, `skiing`, `rugby`,
   `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
   `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
-  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. A random party draws from one pack
-  (`pack` in the meta, `DEFAULT_PACK` = `sports`; `start` may carry `pack`, the
-  phone sends it from `?pack=name`, the tunnel and bots from `--pack name`).
+  `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. `?pack=a,b` (tunnel: `--pack a,b`) puts
+  those packs on the host's menu, switched on, even wholly parked ones; the bots'
+  `--pack name` goes in `start` and draws from that pack instead of the setup.
   `start` can carry a `playlist`
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
@@ -160,7 +171,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   `ownClock` (the shell and the stage hide the round timer) and `dealt` (the
   Director's seed is deck * 8 + round, so prompts do not repeat). Its marker and
   fill are worked out in `raster.ts` with no canvas, so every screen agrees. To play it:
-  `npm run party:tunnel -- --pack drawing` (three or more players; fewer get sports), with
+  `npm run party:tunnel -- --pack drawing` (three or more players; with fewer, Start says so), with
   `node scripts/bots.mjs --room CODE --count 3 --timeout 1200` for company (the
   bots give up after 300 s by default, less than this party takes).
 - Each game's meta has `live` (`race`, `survival`, `custom`) and `minPlayers`.
@@ -189,15 +200,16 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - `imposter` is a pack of one game: a round of Imposter is one game, so a party
   of several rounds names it several times
   (`npm run party:tunnel -- --playlist imposter,imposter,imposter`), and
-  `--pack imposter` plays `PARTY_LENGTH` of them (three or more players; fewer get
-  sports). Played, liked and unparked by the owner (2026-12-22). Its phone
+  `--pack imposter` plays `PARTY_LENGTH` of them (three or more players; with
+  fewer, Start says so). Played, liked and unparked by the owner (2026-12-22). Its phone
   side is DOM with a real text field, not canvas. Rules and question-writing
   notes are in `docs/minigames.md`; debug objects are `window.__imposter` and, on
   the stage, `__imposterStage`. The meta fields it brought (`points`, `variants`,
   `ownHeader`, `presence`) are described there too.
 
 - The `quiz` pack (`docs/quiz.md`) has `quickfire`, `bagsy` and `pindrop`, all parked until the
-  owner has played them, so `--pack quiz` does not draw them yet: name them with `--playlist`. A
+  owner has played them: the host's menu shows the pack only when it is named (`--pack quiz`). Every round
+  mixes the themes, by the owner's choice (2026-12-23): no theme switches unless they ask. A
   game is a way of answering; the themes are decks in `src/minigames/quiz/bank-*.ts`, shared by
   the games, as are the show (`show.ts`: phases, everyone in, dealing without repeats), the maps
   and the phone and stage frames. Debug objects: `window.__quiz` and, on the stage, `__quizStage`.
@@ -234,6 +246,9 @@ entry. To build one without colliding with other work:
   question was fact-checked (2026-12-23) from web search summaries, not by opening the sources, and the
   weights, lengths and egg sizes of animals are typical figures that vary by source.
 
+- The TV title screen, the host's party menu, the host's tab and sheet during a party and the finale's two buttons have
+  been used only in headless Chromium (320x568 and 390x844): nobody has tapped
+  the menu or scrolled a long pack with a finger.
 - Sneak Peek: the owner approved it (2026-12-23) after being shown how to play it in browser
   windows on one computer, without saying what it was tried on. A finger on a real phone, and a
   room full of people, are not known to have been tried.

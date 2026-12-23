@@ -104,16 +104,18 @@ export function App() {
         } else if (msg.type === 'game') {
           round.current?.receiveGame(msg.round, msg.items, msg.replay === true);
         } else if (msg.type === 'error') {
-          if (msg.code === 'room-not-found' || msg.code === 'room-full') {
+          if (msg.code === 'room-not-found' || msg.code === 'room-full' || msg.code === 'room-closed') {
             store.clearRoom();
             stop();
-            setFormCode(code);
+            setFormCode(msg.code === 'room-closed' ? '' : code);
             setRoom('');
             setUrlRoom(null);
             setFormError(
               msg.code === 'room-not-found'
                 ? "That room doesn't exist - check the code on the TV"
-                : 'That room is full. Ask the host to start a new one.',
+                : msg.code === 'room-closed'
+                  ? 'That party closed because nobody was playing. Start a new one on the TV.'
+                  : 'That room is full. Ask the host to start a new one.',
             );
             setView('form');
           }

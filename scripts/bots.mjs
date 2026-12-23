@@ -511,7 +511,7 @@ class Bot extends Conn {
       this.startScheduled = true;
       setTimeout(() => {
         const cur = this.state.players.find((p) => p.id === this.playerId);
-        if (this.state.beat.kind === 'lobby' && cur?.isHost) this.send({ type: 'start', ...(opts.playlist ? { playlist: opts.playlist } : {}), ...(opts.pack ? { pack: opts.pack } : {}) });
+        if (this.state.beat.kind === 'lobby' && cur?.isHost) this.send({ type: 'start', ...(opts.playlist ? { playlist: opts.playlist } : { pack: opts.pack ?? 'sports' }) });
         this.startScheduled = false;
       }, opts.startAfter);
     }

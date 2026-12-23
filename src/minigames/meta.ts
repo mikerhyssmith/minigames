@@ -506,8 +506,8 @@ export function goWordOf(game: string): string {
   return MINIGAMES[game]?.goWord ?? GO_WORD;
 }
 
-// Packs: themed sets of games. A random party draws only from one pack (the host's start message may
-// name it; otherwise DEFAULT_PACK). A new pack is just a new `pack` value on its games.
+// Packs: themed sets of games. A party is drawn from the games of the room's setup, which the host's
+// menu shows pack by pack (docs/flow.md). A new pack is just a new `pack` value on its games.
 export const CLASSIC_PACK = 'classic';
 export const DEFAULT_PACK = 'sports';
 export function packOf(game: string): string { return MINIGAMES[game]?.pack ?? CLASSIC_PACK; }
