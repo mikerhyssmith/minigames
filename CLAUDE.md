@@ -48,6 +48,13 @@ awake.
 Deploying (`npx wrangler login`, then `npm run deploy`) should avoid both
 problems as well, but has not been run yet.
 
+### Playing on one computer, with no phone
+
+`npm run party`, then `http://localhost:8787/stage?playlist=sneak` for the stage and one window per
+player at `http://p1.localhost:8787/?room=CODE&playlist=sneak`, `p2.localhost`, and so on. Each player
+needs an address of their own: a player is remembered in localStorage, so two windows on one address are
+one player. Keep the windows visible (a hidden tab stops drawing). Checked in Chromium only.
+
 ### Trying the team games with one phone
 
 Fuse, Crossfire and Power Struggle need at least two players, so one phone alone
@@ -143,11 +150,11 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   `start` can carry a `playlist`
   for tests; the phone sends one from `?playlist=a,b,c`, the bots from
   `--playlist`. There is no default playlist.
-- The `drawing` pack (`docs/drawing.md`) also has `sneak` (Sneak Peek: draw a word, then race to
-  name each drawing as the stage uncovers it), parked until the owner has played it
-  (`npm run party:tunnel -- --playlist sneak`). It uses Foldover's ink, clock and
-  drawing screen (`doodle/drawing.ts`, `raster.ts`, `pad.ts`): changing those changes
-  both. Debug objects: `window.__sneak`, `__sneakStage`. Its first game is `doodle` (Foldover: draw your
+- The `drawing` pack (`docs/drawing.md`) has two games. `sneak` (Sneak Peek: draw a word,
+  then race to name each drawing as the stage uncovers it) was approved and unparked by
+  the owner (2026-12-23). It uses Foldover's ink, clock and drawing screen
+  (`doodle/drawing.ts`, `raster.ts`, `pad.ts`): changing those changes both. Debug
+  objects: `window.__sneak`, `__sneakStage`. Its first game is `doodle` (Foldover: draw your
   section, unfold, vote), approved and unparked by the owner (2026-12-22). Its party is
   `PACK_ROUNDS` (3) rounds, not `PARTY_LENGTH`. Two meta flags exist for it:
   `ownClock` (the shell and the stage hide the round timer) and `dealt` (the
@@ -213,8 +220,9 @@ entry. To build one without colliding with other work:
 
 ## Not yet verified
 
-- Sneak Peek has been played only by scripted players in headless Chromium: whether
-  the reveals give away too much or too little, and 9 s a drawing, are guesses.
+- Sneak Peek: the owner approved it (2026-12-23) after being shown how to play it in browser
+  windows on one computer, without saying what it was tried on. A finger on a real phone, and a
+  room full of people, are not known to have been tried.
 - Foldover: the owner approved the second drawing screen (2026-12-22), without saying
   what it was tried on. A room full of people, whether the prompts get a laugh, and
   four-section pictures on a real TV are not known to have been tried.

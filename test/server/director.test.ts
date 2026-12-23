@@ -582,7 +582,8 @@ describe('choosing the playlist', () => {
   it('gives a pack with long games its own number of rounds', () => {
     freshRoom(3, 0.5);
     h.send('p0', { type: 'start', pack: 'drawing' });
-    expect(playlist()).toEqual(['doodle', 'doodle', 'doodle']);
+    expect(playlist()).toHaveLength(3);
+    expect(new Set(playlist())).toEqual(new Set(['doodle', 'sneak']));
   });
 
   it('falls back to the default pack when the named one has nothing to play', () => {
