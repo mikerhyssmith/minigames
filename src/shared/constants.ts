@@ -15,6 +15,7 @@ export const REVEAL_PER_PLAYER_MS = 1500;
 export const REVEAL_MAX_MS = 14000;
 export const STANDINGS_MS = 8000;
 export const PROGRESS_BROADCAST_MS = 200;
+export const ROOM_IDLE_CLOSE_MS = 30 * 60_000; // a lobby or finale nobody touches for this long is closed
 export const EMOTE_MIN_INTERVAL_MS = 300;
 
 // The game channel (docs/minigames.md, "The game channel").

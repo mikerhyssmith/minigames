@@ -92,4 +92,17 @@ describe('connectRoom', () => {
     expect(FakeSocket.all).toHaveLength(3);
     c.close();
   });
+
+  it('stops for good when the room has closed itself', () => {
+    const got: unknown[] = [];
+    const c = connectRoom({ url: 'ws://x', hello, onMessage: (m) => got.push(m) });
+    const s = FakeSocket.all[0]!;
+    s.open();
+    s.receive({ type: 'error', code: 'room-closed', message: 'closed' });
+    s.onclose?.();
+    vi.advanceTimersByTime(60_000);
+    expect(got).toHaveLength(1);
+    expect(c.status).toBe('closed');
+    expect(FakeSocket.all).toHaveLength(1);
+  });
 });

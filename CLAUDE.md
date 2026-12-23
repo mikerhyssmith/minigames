@@ -136,6 +136,10 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   the reveal (the Director's `roundEndHoldMs`, off in unit tests), so a phone
   shows its game's ending and the Done card. With one phone, "everyone has
   finished" is the moment you finish.
+- A lobby or finale nobody touches for `ROOM_IDLE_CLOSE_MS` (30 min) closes: every
+  client gets the error `room-closed` and must stop there. The stage must not make a
+  new room by itself on it, as it does on `room-not-found`. Pings and reconnects are
+  not activity.
 - The phone shows a tapped character at once and the server's state confirms
   or overrules it.
 - What surrounds a party (title screen, lobby, the host's menu, play again) and

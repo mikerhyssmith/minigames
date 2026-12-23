@@ -62,7 +62,9 @@ export interface RoomState {
   submitted: string[];
 }
 
-export type ErrorCode = 'room-not-found' | 'room-full' | 'bad-message';
+// room-closed: the room shut itself after ROOM_IDLE_CLOSE_MS without anyone using it. Clients stop there:
+// they neither reconnect nor make a new room by themselves.
+export type ErrorCode = 'room-not-found' | 'room-full' | 'room-closed' | 'bad-message';
 
 export type ClientMessage =
   | { type: 'hello'; role: 'stage' }
