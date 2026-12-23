@@ -25,10 +25,10 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     h: TIMED_H,
     debug: '__goodboyStage',
     score,
-    status: () => leader(ctx.players, score) || 'Follow the treat',
+    status: () => cueAt(cues, ctx.now())?.treat === false ? 'LEAVE IT!' : leader(ctx.players, score) || 'Follow the treat',
     draw(c, now) {
-      room(c, SHOW_W, TIMED_H, 56, { x: 4, y: 64, w: SHOW_W - 8, h: TIMED_H - 66 });
       const cue = cueAt(cues, now);
+      room(c, SHOW_W, TIMED_H, 56, { x: 4, y: 64, w: SHOW_W - 8, h: TIMED_H - 66 }, !!cue && !cue.treat);
       const n = ctx.players.length;
       const perRow = n > 6 ? Math.ceil(n / 2) : n;
       const cw = (SHOW_W - 8) / perRow;

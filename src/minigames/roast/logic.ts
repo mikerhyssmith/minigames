@@ -1,24 +1,24 @@
-// The rules of Sunday Roast, with no DOM. Hold to creep up the kitchen, let go to freeze: the cook turns
-// round now and then, on a schedule every screen works out from the seed. Reach the counter, take a bite,
-// and you are back at the door for the next one.
+// The rules of Sunday Roast, with no DOM. A race up the kitchen to the roast: hold to creep, let go to
+// freeze. The cook turns round now and then, on a schedule every screen works out from the seed. The first
+// one there wins; whoever never gets there is placed by how far they got.
 //
-//   ['g', p, 0, mode]   where I am (volatile, the kit's ghosts): p 0..1000, mode an index into MODES
-//   ['r', score]        my score, after every bite and once more at the end
+//   ['g', p, 0, mode]   where I am (volatile, the kit's ghosts): p 0..TRIP, mode an index into MODES
+//   ['r', score]        my score, on getting there and once more at the end
 
 import { createRng } from '../../shared/rng';
 
-export const DURATION_MS = 40000;
-export const TRIP = 1000;          // door to counter
+export const DURATION_MS = 30000;
+export const TRIP = 2000;          // door to counter
 export const SLOW = 140;           // units a second when a hold begins...
 export const FAST = 270;           // ...and once it has lasted RAMP_MS: long holds pay, and tempt
 export const RAMP_MS = 1300;
 export const GRACE_MS = 220;       // after he has turned, before moving counts as seen
-export const SEND_BACK = 1000;      // what being seen costs: the whole trip (bites are safe). Less, and never letting go paid
-export const SCAMPER_MS = 600;     // running back to the door
-export const DASH_MS = 700;        // back to the door with a bite; nobody is caught on the way
+export const SEND_BACK = 500;      // what being seen costs: a quarter of the way. Less, and never letting go pays
+export const SCAMPER_MS = 600;     // running back that far
+export const FEAST_MS = 1200;      // at the counter, before the phone hands in
 
 export type CookBeat = { kind: 'work' | 'tell' | 'look'; from: number; to: number };
-export const MODES = ['still', 'creep', 'seen', 'dash'] as const;
+export const MODES = ['still', 'creep', 'seen', 'done'] as const;
 export type Mode = (typeof MODES)[number];
 
 // The cook works (whistling), stops (the tell), then looks round, or now and then goes back to work after all.
@@ -30,15 +30,14 @@ export function makeShift(seed: number): CookBeat[] {
     out.push({ kind, from: t, to: t + Math.round(ms) });
     t += Math.round(ms);
   };
-  add('work', 2400);
+  add('work', 1900);
   for (let n = 0; t < DURATION_MS; n++) {
-    const late = Math.min(1, t / DURATION_MS);
-    // The first tells are long; later ones come in any length, never under 380 ms.
-    add('tell', n < 2 ? 900 : 380 + rng.next() * (600 - 200 * late));
-    if (n >= 3 && out.at(-3)?.kind === 'look' && rng.next() < 0.3) add('work', 600 + rng.next() * 900); // false alarm
+    // The first tell is long; later ones come in any length, never under 380 ms.
+    add('tell', n < 1 ? 900 : 380 + rng.next() * 320);
+    if (n >= 2 && out.at(-3)?.kind === 'look' && rng.next() < 0.35) add('work', 500 + rng.next() * 900); // false alarm
     else {
-      add('look', 900 + rng.next() * 700);
-      add('work', 1500 + rng.next() * (2000 - 800 * late));
+      add('look', 800 + rng.next() * 600);
+      add('work', 1100 + rng.next() * 1500);
     }
   }
   return out;
@@ -50,13 +49,13 @@ export function cookAt(shift: readonly CookBeat[], t: number): CookBeat {
 
 export class Thief {
   p = 0;
-  bites = 0;
+  doneAt: number | null = null; // when it got there
   seen = 0;                 // times caught
   mode: Mode = 'still';
   modeAt = 0;               // when the mode began
-  private from = 0;         // where a scamper or dash began
+  private from = 0;         // where a scamper began
   private held = 0;         // ms the present hold has moved for
-  private until = 0;        // the end of a scamper or dash
+  private until = 0;        // the end of a scamper
 
   readonly shift: readonly CookBeat[];
 
@@ -71,12 +70,7 @@ export class Thief {
   }
 
   step(dtMs: number, t: number, holding: boolean): void {
-    if (this.mode === 'dash') {
-      this.p = this.from * Math.max(0, 1 - (t - this.modeAt) / DASH_MS);
-      if (t < this.until) return;
-      this.p = 0;
-      this.go('still', t);
-    }
+    if (this.doneAt !== null) return;
     const cook = cookAt(this.shift, t);
     if (this.mode === 'seen') {
       const k = Math.min(1, (t - this.modeAt) / SCAMPER_MS);
@@ -100,24 +94,23 @@ export class Thief {
     }
     this.go('creep', t);
     this.held += dtMs;
-    this.p += ((SLOW + (FAST - SLOW) * Math.min(1, this.held / RAMP_MS)) * dtMs) / 1000;
-    if (this.p >= TRIP) {
-      this.p = TRIP;
-      this.bites++;
-      this.from = TRIP;
-      this.held = 0;
-      this.until = t + DASH_MS;
-      this.go('dash', t);
-    }
+    const speed = SLOW + (FAST - SLOW) * Math.min(1, this.held / RAMP_MS);
+    this.p += (speed * dtMs) / 1000;
+    if (this.p < TRIP) return;
+    // To the millisecond, not the step: two finishes are rarely level.
+    this.doneAt = Math.max(1, Math.round(t - ((this.p - TRIP) / speed) * 1000));
+    this.p = TRIP;
+    this.go('done', t);
   }
 
-  // A bite is worth more than any distance; the distance breaks ties. A dash home is worth nothing yet.
   get score(): number {
-    return scoreOf(this.bites, this.mode === 'dash' ? 0 : this.p);
+    return this.doneAt ?? scoreShort(this.p);
   }
 }
 
-export function scoreOf(bites: number, p: number): number {
-  return bites * TRIP + Math.max(0, Math.min(TRIP - 1, Math.floor(p)));
+// Not there: after everyone who is, the nearest first.
+export function scoreShort(p: number): number {
+  return DURATION_MS + Math.ceil(TRIP - Math.max(0, Math.min(TRIP, p)));
 }
-export const MAX_SCORE = 8999; // eight bites need every millisecond of the round
+export const there = (score: number): boolean => score <= DURATION_MS;
+export const SCORE_RANGE = [7000, DURATION_MS + TRIP]; // flat out, never stopping, is over 7 s

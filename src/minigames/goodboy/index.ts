@@ -4,8 +4,10 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import type { CharacterId } from '../../shared/characters';
 import { type Game, type Kit, type Point, type RivalRow, drawRivalStrip, mountGame } from '../kit';
 import { ICON, PAL, drawCharacter, shadow, text } from '../pixel';
-import { ACTS, type Answer, type Cue, DURATION_MS, Pupil, actOf, cueAt, makeCues } from './logic';
+import { ACTS, type Act, type Answer, type Cue, DURATION_MS, Pupil, actOf, cueAt, makeCues } from './logic';
 import { SIT, TRICKS, hand, room, swipeHint } from './draw';
+
+const DEMO: Act[] = ['down', 'up'];
 
 declare global {
   interface Window {
@@ -58,19 +60,20 @@ function build(kit: Kit, ctx: MinigameContext): Game {
     },
     draw(c, f) {
       const demo = f.phase === 'ready';
-      const t = demo ? f.readyMs % 1800 : f.t;
+      const t = demo ? f.readyMs % 1300 : f.t;
+      const turn = Math.floor(f.readyMs / 1300) % 3; // the demo: down, up, and a cucumber left alone
       const cue: Cue | null = demo
-        ? { index: 0, at: 300, end: 1700, act: Math.floor(f.readyMs / 1800) % 2 ? 'up' : 'down', treat: true, side: 1 }
+        ? { index: 0, at: 150, end: 1250, act: DEMO[turn] ?? 'up', treat: turn < 2, side: 1 }
         : cueAt(cues, t);
-      room(c, 180, 320, 196, { x: 14, y: 226, w: 152, h: 62 });
+      room(c, 180, 320, 196, { x: 14, y: 226, w: 152, h: 62 }, !!cue && !cue.treat);
       // The trick lasts until the next cue.
       const done = last && (cue ? last.answer.cue.index === cue.index || t - last.at < 250 : t - last.at < 900) ? last : null;
       shadow(c, 90, 265, 34);
       drawCharacter(c, 90, 266, {
         character: ctx.me.character as CharacterId, colour: ctx.me.colour, view: 'front', scale: 2,
-        anim: done ? TRICKS[done.answer.act] : demo && cue && t > 700 ? TRICKS[cue.act] : SIT, t: done ? t - done.at : t,
+        anim: done ? TRICKS[done.answer.act] : demo && cue?.treat && t > 600 ? TRICKS[cue.act] : SIT, t: done ? t - done.at : t,
       });
-      if (demo && t < 300) hand(c, null, t, 90, 126, { x: 52, y: 48 }, 2);
+      if (demo && t < 150) hand(c, null, t, 90, 126, { x: 52, y: 48 }, 2);
       else hand(c, cue, t, 90, 126, { x: 52, y: 48 }, 2);
 
       if (done) {
@@ -85,7 +88,8 @@ function build(kit: Kit, ctx: MinigameContext): Game {
           return { id: p.id, name: p.name, colour: p.colour, character: p.character, score: s ?? null, text: s === undefined ? '' : String(s) };
         });
         drawRivalStrip(c, 0, 20, rows, me, { direction: 'higher-wins' });
-      } else if (cue && t > 500) swipeHint(c, cue.act, 152, cue.act === 'up' ? 298 : 274, t - 500);
+      } else if (cue && !cue.treat) text(c, 'LEAVE IT!', 90, 274, { scale: 2, align: 'center', shadow: true });
+      else if (cue && t > 400) swipeHint(c, cue.act, 152, cue.act === 'up' ? 298 : 274, t - 400);
     },
     score: () => pupil.total,
     handIn: (score) => kit.send(['r', -1, -1, score]),

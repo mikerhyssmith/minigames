@@ -429,20 +429,22 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     id: 'roast',
     pack: 'animals',
     title: 'Sunday Roast',
-    instruction: 'Hold to creep. Let go before the cook looks round!',
+    instruction: 'Hold to creep. Freeze when the cook looks. First there wins!',
+    rules: 'Hold to creep up to the roast. Let go before the cook turns round. First one there wins.',
     icon: '🍗',
-    durationMs: 40000,
-    scoring: 'higher-wins',
+    durationMs: 30000,
+    scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
     gesture: 'hold-modulate',
-    scoreRange: [0, 8999],
+    scoreRange: [7000, 32000], // ms; never getting there is 30000 + units short (logic.ts)
   },
   goodboy: {
     id: 'goodboy',
     pack: 'animals',
     title: 'Good Boy',
     instruction: 'Swipe the way the treat goes. Leave the cucumber!',
+    rules: 'Swipe the way the bone goes, as fast as you can. But when the room turns red, it is a cucumber. Leave it!',
     icon: '🦴',
     durationMs: 40000,
     scoring: 'higher-wins',
@@ -456,6 +458,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     pack: 'animals',
     title: 'Poodle Parlour',
     instruction: 'Clip off the grey fluff. Leave the white!',
+    rules: 'Clip off the grey fluff, but leave the white. The neatest poodle wins.',
     icon: '🐩',
     durationMs: 41000, // the longest it can take (logic.ts, MAX_ROUND_MS)
     scoring: 'higher-wins',
@@ -471,6 +474,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     pack: 'animals',
     title: 'Feeding Time',
     instruction: 'Pick a bowl. Share it and nobody eats!',
+    rules: 'Pick a bowl. Get it to yourself and you eat the lot. Share it, and nobody eats.',
     icon: '🥣',
     durationMs: 66600, // the longest it can take (logic.ts, MAX_ROUND_MS); a meal ends once everyone has picked
     scoring: 'higher-wins',
@@ -550,8 +554,7 @@ export function formatScore(gameId: string, score: number): string {
     case 'quickfire':
       return `${Math.floor(score / 1000)} right`; // the rest is speed
     case 'roast': {
-      const n = Math.floor(score / 1000);
-      return `${n} ${n === 1 ? 'bite' : 'bites'}`;
+      return score <= 30000 ? `${(score / 1000).toFixed(2)}s` : `${Math.floor((32000 - score) / 20)}% there`;
     }
     case 'goodboy':
       return `${score} pts`;

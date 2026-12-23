@@ -53,12 +53,12 @@ export function hand(c: C, cue: Cue | null, t: number, cx: number, cy: number, f
   const [wx, wy] = cue ? WAY[cue.act](cue.side) : [0, 0];
   const x = Math.round(cx + wx * far.x * go);
   const y = Math.round(cy + wy * far.y * go);
-  if (cue && go > 0.5) {
-    const colour = cue.treat ? PAL.yellow : PAL.slate;
+  // Arrows only for a treat: a cucumber gives no order.
+  if (cue?.treat && go > 0.5) {
     for (let i = 0; i < 3; i++) {
       const ax = cx + wx * far.x * (0.08 + i * 0.2);
       const ay = cy + wy * far.y * (0.08 + i * 0.2);
-      chevron(c, ax, ay, wx, wy, k * 4, colour);
+      chevron(c, ax, ay, wx, wy, k * 4, PAL.yellow);
     }
   }
   // The sleeve reaches the top of the picture.
@@ -66,6 +66,13 @@ export function hand(c: C, cue: Cue | null, t: number, cx: number, cy: number, f
   rect(c, x - 4 * k, -4, 8 * k, y - 8 * k + 4, PAL.blue);
   if (cue) outlined(c, cue.treat ? BONE : CUCUMBER, x - 8 * k, y + k, k);
   outlined(c, HAND, x - 8 * k, y - 9 * k, k);
+  if (cue && !cue.treat) cross(c, x, y + 5 * k, 5 * k, k);
+}
+// "No": a cross over the cucumber.
+function cross(c: C, x: number, y: number, r: number, k: number): void {
+  for (const [grow, colour] of [[1, PAL.ink], [0, PAL.white]] as const) {
+    for (let i = -r; i <= r; i++) for (const s of [1, -1]) rect(c, x + i - k / 2 - grow, y + s * i - k / 2 - grow, k + 2 * grow, k + 2 * grow, colour);
+  }
 }
 function chevron(c: C, x: number, y: number, wx: number, wy: number, r: number, colour: string): void {
   for (let i = -r; i <= r; i++) {
@@ -88,10 +95,10 @@ export function swipeHint(c: C, act: Act, x: number, y: number, t: number): void
   rect(c, px - 4, py - 4, 9, 9, PAL.white);
 }
 
-// The living room: a wall with a skirting board, floorboards and a rug.
-export function room(c: C, w: number, h: number, floorY: number, rug: { x: number; y: number; w: number; h: number }): void {
-  rect(c, 0, 0, w, floorY, PAL.indigo);
-  for (let x = 6; x < w; x += 16) rect(c, x, 0, 1, floorY, PAL.navy);
+// The living room (its wall goes red for a cucumber): a wall with a skirting board, floorboards and a rug.
+export function room(c: C, w: number, h: number, floorY: number, rug: { x: number; y: number; w: number; h: number }, no = false): void {
+  rect(c, 0, 0, w, floorY, no ? PAL.bad : PAL.indigo);
+  for (let x = 6; x < w; x += 16) rect(c, x, 0, 1, floorY, no ? PAL.trackD : PAL.navy);
   rect(c, 0, floorY - 5, w, 5, PAL.lavender);
   rect(c, 0, floorY - 1, w, 1, PAL.ink);
   rect(c, 0, floorY, w, h - floorY, PAL.woodD);

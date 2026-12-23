@@ -2,17 +2,16 @@
 // 'good' creeps only while the cook works and lets go when he stops; 'poor' never lets go; 'idle' never touches.
 
 export const game = {
-  ms: 40000,
-  dir: 'higher',
-  mid: 12000,
+  ms: 30000,
+  dir: 'lower',
+  mid: 7000,
   order: [['good'], ['poor'], ['idle']],
   sports: { debug: '__roast', stage: '__roastStage' },
 };
 
 // Mirrors formatScore in src/minigames/meta.ts.
 export function scoreText(score) {
-  const n = Math.floor(score / 1000);
-  return `${n} ${n === 1 ? 'bite' : 'bites'}`;
+  return score <= 30000 ? `${(score / 1000).toFixed(2)}s` : `${Math.floor((32000 - score) / 20)}% there`;
 }
 
 // Runs INSIDE the phone page (serialised by Playwright: self-contained, no imports).

@@ -18,6 +18,7 @@ export interface ShowOptions {
   debug: string;                                    // window[debug] while the view is up
   draw(c: C, t: number): void;
   score(id: string): number;
+  lowest?: boolean;                                 // the lowest score is the best
   status(): string;
 }
 
@@ -26,7 +27,7 @@ export function mountShow(container: HTMLElement, ctx: StageContext, o: ShowOpti
   const px = createPixelCanvas(container, SHOW_W, o.h);
   const w = window as unknown as Record<string, unknown>;
   const standings = (): { id: string; score: number }[] =>
-    ctx.players.map((p) => ({ id: p.id, score: o.score(p.id) })).sort((a, b) => b.score - a.score);
+    ctx.players.map((p) => ({ id: p.id, score: o.score(p.id) })).sort((a, b) => (o.lowest ? a.score - b.score : b.score - a.score));
   let raf = 0;
   const frame = (): void => {
     raf = requestAnimationFrame(frame);

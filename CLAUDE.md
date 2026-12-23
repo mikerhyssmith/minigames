@@ -204,7 +204,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   score text or debug object, means updating both scripts and `scripts/bots.mjs`.
 
 - The `animals` pack (`docs/animals.md`): `roast` (Sunday Roast), `goodboy` (Good Boy), `poodle` (Poodle Parlour) and
-  `bowls` (Feeding Time, three or more players). Unparked at the owner's request (2026-12-23), who did not say they had played them; to play just these:
+  `bowls` (Feeding Time, three or more players). Unparked and commented on by the owner (2026-12-23): Poodle Parlour is "great as is", so leave it alone. To play just these:
   `npm run party:tunnel -- --pack animals`. Their TV views share `src/minigames/animals/show.ts`. Debug objects:
   `window.__roast`, `__goodboy`, `__poodle`, `__bowls`, and the same with `Stage`. Its twelve animals are characters
   in every party, on the picker's second tab (`CHARACTER_PAGES`).
@@ -257,8 +257,8 @@ entry. To build one without colliding with other work:
   question was fact-checked (2026-12-23) from web search summaries, not by opening the sources, and the
   weights, lengths and egg sizes of animals are typical figures that vary by source.
 - The animals pack and the twelve animal characters have run only in headless Chromium, with scripted players and up to
-  12 bots. Nobody has played them: whether they are fun, the pace of Good Boy, the clippers under a real finger, and
-  whether a TV's lag makes Sunday Roast unfair are all unknown.
+  12 bots, as far as is known: the owner commented on the first build (2026-12-23) without saying what it was tried on. Not
+  yet played by anyone: Sunday Roast as a race, the red room for Good Boy's cucumber, and the read-outs of the four games' rules.
 
 - The TV title screen, the host's party menu, the host's tab and sheet during a party and the finale's two buttons have
   been used only in headless Chromium (320x568 and 390x844): nobody has tapped

@@ -3,9 +3,9 @@
 import type { StageContext, StageViewInstance } from '../types';
 import type { CharacterId } from '../../shared/characters';
 import { GhostBook } from '../kit/ghosts';
-import { PAL, drawCharacter, rect, text } from '../pixel';
-import { TIMED_H, SHOW_W, label, leader, mountShow } from '../animals/show';
-import { MODES, TRIP, cookAt, makeShift, scoreOf } from './logic';
+import { ICON, PAL, drawCharacter, rect, text } from '../pixel';
+import { TIMED_H, SHOW_W, label, mountShow } from '../animals/show';
+import { MODES, TRIP, cookAt, makeShift, scoreShort, there } from './logic';
 import { cook, counter, drumstick, floor, roast, wall } from './draw';
 
 const DOOR_X = 62;
@@ -25,16 +25,20 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       spot.set(m.from, a);
     } else if (tag === 'r') told.set(m.from, a);
   });
-  const bites = (id: string): number => Math.floor((told.get(id) ?? 0) / TRIP);
+  const score = (id: string): number => told.get(id) ?? scoreShort(spot.get(id) ?? 0);
+  // Who is there, the first first.
+  const home = () => ctx.players.filter((p) => there(score(p.id))).sort((a, b) => score(a.id) - score(b.id));
   const over = (): boolean => ctx.now() >= ctx.durationMs;
 
   return mountShow(container, ctx, {
     h: TIMED_H,
     debug: '__roastStage',
-    score: (id) => told.get(id) ?? scoreOf(0, spot.get(id) ?? 0),
+    score,
+    lowest: true,
     status: () => {
       const b = cookAt(shift, Math.max(0, ctx.now()));
-      return over() ? 'Dinner time!' : b.kind === 'look' ? 'FREEZE!' : leader(ctx.players, bites) || 'Shhh...';
+      const first = home()[0];
+      return over() ? 'Dinner time!' : b.kind === 'look' ? 'FREEZE!' : first ? `${first.name} got there first!` : 'Shhh...';
     },
     draw(c, now) {
       const t = Math.max(0, now);
@@ -51,24 +55,30 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
         const y = Math.round(top + i * pitch);
         rect(c, 0, y, COUNTER_X + 10, 1, PAL.dirtD);
         const g = ghosts.pose(p.id, now);
-        const mode = MODES[g?.s ?? 0] ?? 'still';
-        const x = DOOR_X + (COUNTER_X - DOOR_X) * ((g?.x ?? spot.get(p.id) ?? 0) / TRIP);
-        const home = mode === 'dash' || (mode === 'seen' && (g?.x ?? 0) > 0);
+        const done = there(score(p.id));
+        const mode = done ? 'done' : MODES[g?.s ?? 0] ?? 'still';
+        const x = DOOR_X + (COUNTER_X - DOOR_X) * (done ? 1 : (g?.x ?? spot.get(p.id) ?? 0) / TRIP);
+        const back = mode === 'seen' && (g?.x ?? 0) > (spot.get(p.id) ?? 0) + 1; // still running
         drawCharacter(c, x, y, {
-          character: p.character as CharacterId, colour: p.colour, facing: home ? 'left' : 'right',
-          anim: home || mode === 'creep' ? 'run' : mode === 'seen' ? 'slump' : 'idle', t: mode === 'creep' ? t / 2 : home ? t : 0,
+          character: p.character as CharacterId, colour: p.colour, facing: back ? 'left' : 'right',
+          anim: done ? 'cheer' : back || mode === 'creep' ? 'run' : mode === 'seen' ? 'slump' : 'idle', t: mode === 'creep' ? t / 2 : back || done ? t : 0,
           size: n > 7 ? 'far' : 'normal',
         });
-        if (mode === 'dash') drumstick(c, x - 12, y - (n > 7 ? 10 : 18));
+        if (done) drumstick(c, x - 12, y - (n > 7 ? 10 : 18));
         if (mode === 'seen') text(c, '!', x + 8, y - 16, { colour: PAL.bad, scale: 2, shadow: true });
       });
-      // Names and bites over everything, so a tall neighbour hides neither.
+      // Names and times over everything, so a tall neighbour hides neither.
       ctx.players.forEach((p, i) => {
         const y = Math.round(top + i * pitch);
         // A full room is faces only, in three columns, so none covers another.
         if (pitch < 13) label(c, p, 12 + (i % 3) * 14, y - 11, 13);
         else label(c, p, 26, y - 11, 50);
-        for (let k = 0; k < bites(p.id); k++) drumstick(c, COUNTER_X + 14 + k * 9, y - 9);
+      });
+      home().forEach((p, place) => {
+        const i = ctx.players.indexOf(p);
+        const y = Math.round(top + i * pitch) - 9;
+        const tx = COUNTER_X + 13 + (pitch < 13 ? (i % 2) * 32 : 0);
+        text(c, `${place === 0 ? ICON.crown : ''}${(score(p.id) / 1000).toFixed(1)}`, tx, y, { colour: place === 0 ? PAL.yellow : PAL.white, shadow: true });
       });
       if (beat.kind === 'look' && now >= 0 && !over()) for (const r of [[0, 0, SHOW_W, 2], [0, TIMED_H - 2, SHOW_W, 2], [0, 0, 2, TIMED_H], [SHOW_W - 2, 0, 2, TIMED_H]] as const) rect(c, r[0], r[1], r[2], r[3], PAL.bad);
     },
