@@ -26,4 +26,5 @@ export const stageViews: Record<string, () => Promise<StageViewModule>> = {
   goodboy: () => import('./goodboy/stage'),
   poodle: () => import('./poodle/stage'),
   bowls: () => import('./bowls/stage'),
+  headcount: () => import('./headcount/stage'),
 };

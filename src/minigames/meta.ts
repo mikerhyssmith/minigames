@@ -484,6 +484,21 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoreRange: [0, 60],
     ownClock: true,
   },
+  headcount: {
+    id: 'headcount',
+    pack: 'animals',
+    title: 'Head Count',
+    instruction: 'Watch the TV. Count the right animal with plus and minus!',
+    rules: 'Count the animal the TV asks for. Tap plus for each one, and minus if you slip. Closest wins.',
+    icon: '🐾',
+    durationMs: 63800, // the show's length (logic.ts, ROUND_MS)
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    gesture: 'tap-spot',
+    scoreRange: [0, 300],
+    ownClock: true,
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -557,6 +572,7 @@ export function formatScore(gameId: string, score: number): string {
       return score <= 30000 ? `${(score / 1000).toFixed(2)}s` : `${Math.floor((32000 - score) / 20)}% there`;
     }
     case 'goodboy':
+    case 'headcount':
       return `${score} pts`;
     case 'poodle':
       return `${Math.round(score / 10)}% neat`;

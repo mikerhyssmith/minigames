@@ -157,7 +157,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - A new room has no games chosen: the host's first screen is the menu, before the
   characters, and Start needs a choice (the owner's call); others go straight to the characters. A party is then the chosen number of rounds, drawn at random from the choice by the
   Director (README: "How a party is chosen"). Only games without `parked` in
-  their meta are on the menu, among them the four animal games and the eight sports games (`curling`, `skiing`, `rugby`,
+  their meta are on the menu, among them the five animal games and the eight sports games (`curling`, `skiing`, `rugby`,
   `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
   `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
@@ -204,9 +204,9 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   score text or debug object, means updating both scripts and `scripts/bots.mjs`.
 
 - The `animals` pack (`docs/animals.md`): `roast` (Sunday Roast), `goodboy` (Good Boy), `poodle` (Poodle Parlour) and
-  `bowls` (Feeding Time, three or more players). Unparked and commented on by the owner (2026-12-23): Poodle Parlour is "great as is", so leave it alone. To play just these:
+  `bowls` (Feeding Time, three or more players) and `headcount` (Head Count). Unparked and commented on by the owner (2026-12-23): Poodle Parlour is "great as is", so leave it alone. To play just these:
   `npm run party:tunnel -- --pack animals`. Their TV views share `src/minigames/animals/show.ts`. Debug objects:
-  `window.__roast`, `__goodboy`, `__poodle`, `__bowls`, and the same with `Stage`. Its twelve animals are characters
+  `window.__roast`, `__goodboy`, `__poodle`, `__bowls`, `__headcount`, and the same with `Stage`. Its twelve animals are characters
   in every party, on the picker's second tab (`CHARACTER_PAGES`).
 - `imposter` is a pack of one game: a round of Imposter is one game, so a party
   of several rounds names it several times
@@ -258,7 +258,8 @@ entry. To build one without colliding with other work:
   weights, lengths and egg sizes of animals are typical figures that vary by source.
 - The animals pack and the twelve animal characters have run only in headless Chromium, with scripted players and up to
   12 bots, as far as is known: the owner commented on the first build (2026-12-23) without saying what it was tried on. Not
-  yet played by anyone: Sunday Roast as a race, the red room for Good Boy's cucumber, and the read-outs of the four games' rules.
+  yet played by anyone: Sunday Roast as a race, the red room for Good Boy's cucumber, and the read-outs of the games' rules, and all of Head Count (its
+  buzz has never been felt: browsers here only show that it was asked for, and iPhones do not let a web page vibrate).
 
 - The TV title screen, the host's party menu, the host's tab and sheet during a party and the finale's two buttons have
   been used only in headless Chromium (320x568 and 390x844): nobody has tapped

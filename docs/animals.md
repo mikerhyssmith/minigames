@@ -1,16 +1,16 @@
 # The animals pack
 
-Pack `animals`: Sunday Roast (`roast`), Good Boy (`goodboy`), Poodle Parlour (`poodle`) and Feeding Time
-(`bowls`). Unparked at the owner's request (2026-12-23), so on the host's menu. The numbers below are starting points, checked by
+Pack `animals`: Sunday Roast (`roast`), Good Boy (`goodboy`), Poodle Parlour (`poodle`), Feeding Time
+(`bowls`) and Head Count (`headcount`). Unparked at the owner's request (2026-12-23), so on the host's menu. The numbers below are starting points, checked by
 simulation and scripted players only.
 
 ```
 npm run party:tunnel -- --pack animals
 ```
 
-One phone is enough for the first three; Feeding Time needs three players (bots can fill the room).
+One phone is enough for all but Feeding Time, which needs three players (bots can fill the room).
 What the announcer reads out is each game's `rules` in `meta.ts`. Each game is `logic.ts` (rules, no DOM, also run by the bots), `index.ts` (phone), `stage.ts` (TV) and `draw.ts` (what both
-draw). `src/minigames/animals/show.ts` is what the four TV views share.
+draw). `src/minigames/animals/show.ts` is what the five TV views share.
 
 ## Sunday Roast (hold)
 
@@ -59,6 +59,19 @@ the lot; share it and you fight, and nobody eats. Six meals, three or more playe
 - A meal closes 0.9 s after the last player has picked, 7 s at most; a pick can be changed until then.
 - The biggest bowl is always 10. In half the meals the others are much smaller, in half nearly as good.
 - The phone holds back the outcome 0.5 s so the TV shows it first.
+
+## Head Count (plus and minus)
+
+The TV names an animal and a herd runs by. The phone is a clicker, as in Mario Party (the owner's ask, 2026-12-23): a big
+plus and a smaller minus, found without looking, with one buzz for plus and two for minus. Then the TV lines up the
+ones that counted, counts them out, and turns over everyone's answer.
+
+- Three herds: 5 to 8 of the animal among a few others; 7 to 11 among more, with lookalikes (`ALIKE`); 9 to 14, faster, with
+  lookalikes, and lanes running both ways.
+- Spot on 100, one out 50, two out 20. A clicker nobody touched is no answer.
+- Clicks count from the call until 2.2 s after the herd has gone. Nobody's count is shown before the reveal.
+- Everyone in a lane runs at the lane's pace and lanes are 24 px apart, so no head is ever hidden (`headcount.test.ts`).
+- `navigator.vibrate` does the buzz: Android only. On an iPhone the button's drop and the number's jump stand in.
 
 ## The characters
 
