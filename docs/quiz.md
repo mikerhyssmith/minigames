@@ -40,6 +40,9 @@ the round.
   with a date carries `asOf`.
 - A ranked list has 14 items with clear gaps. Leave out what is disputed (the USA's area, the longest river's
   rivals).
+- Check each fact, and each wrong answer, against a source. What went wrong the first time: a wrong option that is
+  also right (a Komodo dragon is a monitor), neighbours in a list that swap with how they are measured (land or total
+  area, longest cut of a film, UK or US launch), and animals whose usual ranges overlap.
 - Mixed ages, leaning to the UK. Level 1 is for anyone, 3 is hard; a round runs from easy to hard.
 - Only characters the pixel font has: no accents, `&` or currency signs.
 - `test/minigames/quiz-bank.test.ts` checks length, glyphs, order, ties, and that a place is on its map.

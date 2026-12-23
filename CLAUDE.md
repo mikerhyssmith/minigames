@@ -230,9 +230,9 @@ entry. To build one without colliding with other work:
 
 - The quiz pack has been played only by scripted players and bots in headless Chromium (390x844 with
   three players, 320x568 with twelve). Nobody has played it: the times, the difficulty, whether Bagsy's
-  rush is fun and whether a finger can place a pin are untested. Capitals, city positions, country areas and
-  distances from London were compared with open data; the other facts are from the author's knowledge
-  and have not been checked against a source.
+  rush is fun and whether a finger can place a pin are untested. Every
+  question was fact-checked (2026-12-23) from web search summaries, not by opening the sources, and the
+  weights, lengths and egg sizes of animals are typical figures that vary by source.
 
 - Sneak Peek: the owner approved it (2026-12-23) after being shown how to play it in browser
   windows on one computer, without saying what it was tried on. A finger on a real phone, and a
