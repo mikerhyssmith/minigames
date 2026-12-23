@@ -159,9 +159,10 @@ function pick<T>(options: T[], n: number): T {
   return options[n % options.length]!;
 }
 
-export function introSpeech(round: number, totalRounds: number, title: string): string {
+// Then the rules, every time: someone may be new to the game (the owner's call).
+export function introSpeech(round: number, totalRounds: number, title: string, rules: string): string {
   const label = round === totalRounds - 1 && totalRounds > 1 ? 'Final round' : `Round ${numberWord(round + 1)}`;
-  return pick([`${label}. ${title}.`, `${label}. Up next, ${title}.`, `${label} is ${title}. Here we go.`], round);
+  return `${pick([`${label}. ${title}.`, `${label} is ${title}.`], round)} ${rules}`.trim();
 }
 
 export function winsSpeech(names: string[], round: number): string {

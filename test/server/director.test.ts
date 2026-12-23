@@ -17,7 +17,7 @@ import {
 } from '../../src/shared/constants';
 import type { Beat } from '../../src/shared/protocol';
 import { DEFAULT_PACK, GAME_IDS, MINIGAMES, packOf } from '../../src/minigames/meta';
-import { packGames, setupOf } from '../../src/minigames/setup';
+import { introMs, packGames, setupOf } from '../../src/minigames/setup';
 
 let h: Harness;
 beforeEach(() => {
@@ -276,7 +276,7 @@ describe('show flow', () => {
     // Round 1 timing (lower wins): a 10, b 50, c 300 -> a wins
     h.advance(STANDINGS_MS);
     expect(beat()).toMatchObject({ kind: 'intro', round: 1, game: 'timing' });
-    h.advance(INTRO_MS + COUNTDOWN_MS);
+    h.advance(introMs('timing') + COUNTDOWN_MS);
     playRound({ a: 10, b: 50, c: 300 });
     reveal = beat() as typeof reveal;
     expect(reveal.results.map((r) => r.playerId)).toEqual([A, B, C]);
@@ -289,7 +289,7 @@ describe('show flow', () => {
     expect(st.awards[0]).toMatchObject({ playerId: A, detail: 'Up 2 places' });
 
     // Round 2 memory (higher wins): a 500, b 700, c 100 -> b wins, a no result
-    h.advance(STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    h.advance(STANDINGS_MS + introMs('memory') + COUNTDOWN_MS);
     expect(beat()).toMatchObject({ kind: 'live', round: 2, game: 'memory' });
     h.send('b', { type: 'result', round: 2, score: 700 });
     h.send('c', { type: 'result', round: 2, score: 100 });
@@ -318,12 +318,12 @@ describe('show flow', () => {
     h.send('a', { type: 'start', playlist: CLASSIC });
     h.advance(INTRO_MS + COUNTDOWN_MS);
     playRound({ a: 10, b: 20, c: 90 });
-    h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    h.advance(revealDurationMs(3) + STANDINGS_MS + introMs('timing') + COUNTDOWN_MS);
     playRound({ a: 300, b: 200, c: 5 }); // c wins again (lower)
     h.advance(revealDurationMs(3));
     const st = beat() as Extract<ReturnType<typeof beat>, { kind: 'standings' }>;
     expect(st.awards.map((a) => [a.id, a.playerId])).toEqual([['on-a-roll', C]]);
-    h.advance(STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    h.advance(STANDINGS_MS + introMs('memory') + COUNTDOWN_MS);
     playRound({ a: 900, b: 100, c: 200 }); // a wins memory
     h.advance(revealDurationMs(3) + STANDINGS_MS);
     const fin = beat() as Extract<ReturnType<typeof beat>, { kind: 'finale' }>;
@@ -357,7 +357,7 @@ describe('show flow', () => {
     expect(beat().kind).toBe('live');
     h.advance(1);
     expect(beat().kind).toBe('reveal');
-    h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    h.advance(revealDurationMs(3) + STANDINGS_MS + introMs('timing') + COUNTDOWN_MS);
     h.advance(MINIGAMES[(beat() as { game: string }).game]!.durationMs + RESULT_GRACE_MS - 1000);
     for (const id of ['a', 'b', 'c']) h.send(id, { type: 'result', round: 1, score: 50 });
     h.advance(1000);
@@ -399,7 +399,7 @@ describe('show flow', () => {
     const st = beat() as Extract<ReturnType<typeof beat>, { kind: 'standings' }>;
     expect(st.standings).toHaveLength(4);
     expect(st.standings.find((s) => s.playerId === did)).toMatchObject({ score: 0, rank: 4 });
-    h.advance(STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    h.advance(STANDINGS_MS + introMs('timing') + COUNTDOWN_MS);
     expect(h.state('a').roundPlayers).toContain(did);
   });
 
@@ -408,7 +408,7 @@ describe('show flow', () => {
     toLive();
     playRound({ a: 1, b: 2, c: 3 });
     h.director.onDisconnect('c');
-    h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+    h.advance(revealDurationMs(3) + STANDINGS_MS + introMs('timing') + COUNTDOWN_MS);
     const s = h.state('a');
     expect(s.roundPlayers).toHaveLength(2);
     expect(s.players[2]).toMatchObject({ connected: false, score: 10 });
@@ -418,7 +418,7 @@ describe('show flow', () => {
     setupThree();
     h.send('a', { type: 'start', playlist: CLASSIC });
     for (let r = 0; r < 3; r++) {
-      h.advance(INTRO_MS + COUNTDOWN_MS);
+      h.advance(introMs(CLASSIC[r]!) + COUNTDOWN_MS);
       playRound({ a: 1, b: 2, c: 3 });
       h.advance(revealDurationMs(3) + STANDINGS_MS);
     }
@@ -531,9 +531,9 @@ describe('choosing the playlist', () => {
   function playParty(playlistToPlay?: string[]): string[] {
     h.send('p0', { type: 'start', ...(playlistToPlay ? { playlist: playlistToPlay } : {}) });
     const games = playlist();
-    h.advance(INTRO_MS + COUNTDOWN_MS);
+    h.advance(introMs(games[0]!) + COUNTDOWN_MS);
     for (let round = 0; round < games.length; round++) {
-      if (round > 0) h.advance(STANDINGS_MS + INTRO_MS + COUNTDOWN_MS);
+      if (round > 0) h.advance(STANDINGS_MS + introMs(games[round]!) + COUNTDOWN_MS);
       for (const id of ['p0', 'p1', 'p2']) h.send(id, { type: 'result', round, score: 1 });
       h.advance(revealDurationMs(3));
     }
@@ -680,13 +680,13 @@ describe('choosing the playlist', () => {
     freshRoom(3, 0.25);
     const seeds: number[] = [];
     h.send('p0', { type: 'start', playlist: Array(9).fill('doodle') });
-    h.advance(INTRO_MS);
+    h.advance(introMs('doodle'));
     for (let round = 0; round < 9; round++) {
       seeds.push((beat() as { seed: number }).seed);
       h.randomValue = 0.75;
       h.advance(COUNTDOWN_MS);
       for (const id of ['p0', 'p1', 'p2']) h.send(id, { type: 'result', round, score: 1 });
-      h.advance(revealDurationMs(3) + STANDINGS_MS + INTRO_MS);
+      h.advance(revealDurationMs(3) + STANDINGS_MS + introMs('doodle'));
     }
     const deck = (r: number) => Math.floor(r * 2 ** 29) * 8;
     expect(seeds).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((n) => deck(0.25) + n).concat(deck(0.75)));

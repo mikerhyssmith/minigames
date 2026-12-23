@@ -89,12 +89,12 @@ describe('stage helpers', () => {
 
 describe('announcer lines', () => {
   it('varies the intro by round and calls the last one the final round', () => {
-    const lines = [0, 1, 2, 3].map((r) => introSpeech(r, 5, 'Beam Jump'));
-    expect(lines[0]).toBe('Round one. Beam Jump.');
+    const lines = [0, 1, 2, 3].map((r) => introSpeech(r, 5, 'Beam Jump', 'Jump!'));
+    expect(lines[0]).toBe('Round one. Beam Jump. Jump!');
     expect(new Set(lines).size).toBeGreaterThan(2);
-    expect(introSpeech(4, 5, 'Beam Jump')).toMatch(/^Final round/);
-    expect(introSpeech(0, 1, 'Beam Jump')).toMatch(/^Round one/);
-    expect(introSpeech(1, 5, 'Beam Jump')).toBe(introSpeech(1, 5, 'Beam Jump'));
+    expect(introSpeech(4, 5, 'Beam Jump', '')).toMatch(/^Final round/);
+    expect(introSpeech(0, 1, 'Beam Jump', '')).toMatch(/^Round one/);
+    expect(introSpeech(1, 5, 'Beam Jump', '')).toBe(introSpeech(1, 5, 'Beam Jump', ''));
   });
 
   it('names winners, singly and tied', () => {
