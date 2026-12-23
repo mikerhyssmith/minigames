@@ -62,6 +62,8 @@ the lot; share it and you fight, and nobody eats. Six meals, three or more playe
 
 ## Head Count (plus and minus)
 
+The owner called it "perfect" (2026-12-23): leave it alone.
+
 The TV names an animal and a herd runs by. The phone is a clicker, as in Mario Party (the owner's ask, 2026-12-23): a big
 plus and a smaller minus, found without looking, with one buzz for plus and two for minus. Then the TV lines up the
 ones that counted, counts them out, and turns over everyone's answer.

@@ -1,7 +1,8 @@
 # Making a minigame the owner will keep
 
 Read this before designing, building or changing a minigame. It is what the
-sports pack taught, at the cost of about ten rounds of rework per game. The
+sports pack taught, at the cost of about ten rounds of rework per game, and what
+the animals pack added about games played on the TV. The
 platform's own rules (seeded randomness, the kit, the pixel library, the game
 channel) are in `CLAUDE.md`, `README.md` and `docs/minigames.md`; this file is
 about getting to a game the owner likes in two or three rounds, not ten.
@@ -16,7 +17,9 @@ Each rule is followed by what happened when it was broken.
 
 1. **One input, one idea.** A stranger must get it from the title, one line
    and the hand. If the design needs a second mechanic, a meter to read, or a
-   phase, cut it. *Keirin (surges, drafting, hold windows), a batting game
+   phase, cut it. A race is one trip and the fastest wins, not laps to collect
+   (*Sunday Roast counted bites; the owner cut it to "you get there once"*).
+   *Keirin (surges, drafting, hold windows), a batting game
    with pitch types, and archery with wind and sway were all called "way too
    complicated" and rebuilt as tap, tap, and pull-and-release.*
 
@@ -48,9 +51,11 @@ Each rule is followed by what happened when it was broken.
    three times with a ball that grew towards the camera behind the batter; it
    worked once the ball slid down an empty lane into a box.*
 
-6. **No waiting and no windows.** The player acts whenever they like. No
+6. **No dead time and no turns.** The player acts whenever they like. No
    pause between goes, no "wait for your turn", no cooldown longer than the
-   animation. If a round needs a limit, make it a time limit.
+   animation. If a round needs a limit, make it a time limit. A moment the
+   whole room watches together on the TV is not waiting, if it is short and is
+   the payoff (*Head Count lines the animals up and counts them out*).
 
 7. **Almost no text.** During play: one small readout, the kit's rival strip,
    and at most one short word at a time. No par, labels, legends, chips or
@@ -80,7 +85,9 @@ Each rule is followed by what happened when it was broken.
 
 12. **Rivals in the picture.** Other players are visible in the game as
     dithered figures in their true order. If the scale would push them off
-    screen, compress their gaps or show an edge marker; never drop them.
+    screen, compress their gaps or show an edge marker; never drop them. The
+    exception is an answer others could copy: hide it until the reveal, then
+    show everyone's at once.
 
 13. **Pick the view that shows the key motion literally.** The thing the game
     is about should travel along the screen's long axis in plain sight.
@@ -91,9 +98,41 @@ Each rule is followed by what happened when it was broken.
 
 15. **Each game in a pack feels different.** Check the new game against its
     neighbours: two tap-fast games or two drag-to-steer games is one too many.
+    Check the kind of fun as well as the gesture: tension, speed, making
+    something, outguessing friends. *The first four animal ideas were all
+    "watch, then react"; Poodle Parlour was added to break that up.*
+
+16. **"Go" and "don't" look nothing alike.** Change the whole screen, on the
+    phone and the TV, not just the object, and show a "don't" in the demo before
+    go. *Good Boy's bone and cucumber were two small things in the same hand,
+    both with arrows; the owner could not tell when to leave it. Now the room
+    turns red.*
+
+17. **When the action is on the TV, the phone is a controller.** Buttons big
+    enough to find without looking, and every press answered by a buzz and a
+    movement (`navigator.vibrate`; a different buzz for a different button).
+    iPhones do not let a page vibrate, so the game must work without it. Give a
+    little grace for a TV that lags, and never let the phone show a result
+    before the TV does.
+
+18. **Try to beat it lazily.** Simulate never letting go, doing nothing and
+    always picking the same thing against careful play, over many seeds. If one
+    comes close, the penalty is too small. *In the first Sunday Roast, never
+    letting go scored almost as well as playing it properly.*
+
+19. **Start from a game that is known to be fun, and keep the reason.** Name the
+    feeling first, then fit the theme. *A treat under a cup suited the animals
+    but turned the dread of Bowser's Big Blast into watching a cup.* Borrow the
+    mechanic, never the names, characters or art.
 
 ## 2. Hearing the owner
 
+- **Talk before building.** An idea, or "could we", gets a straight view on
+  whether it would be fun by the rules above, with better versions where it
+  would not. Build when the owner says to.
+- **Write down the ideas set aside**, in the pack's doc, and say which were not
+  built. *The counting game was suggested, not picked and forgotten until the
+  owner asked where it was; it became Head Count.*
 - **Take the words literally first.** "Make them move faster" meant move
   faster. Do the plain thing asked before any clever reading of it.
 - **Find the cause in the code before changing the picture.** Read the game's
@@ -146,7 +185,8 @@ Each rule is followed by what happened when it was broken.
   conflicted across eight files.
 - **Do not edit the tree while an end-to-end run is using it.** The local
   server reloads and the run is void ("Reloading local server" in the log).
-  Give every builder its own e2e and Vite ports.
+  Give every builder its own e2e and Vite ports. Two end-to-end runs in one
+  folder break each other too (both rebuild `dist`): run the second from a copy.
 - **A rebuild makes old tests false.** Restate them for the new rules in the
   same change; do not leave tests describing the previous game.
 - **Players and meta move with the rules.** A rules change means the game's
@@ -161,17 +201,22 @@ Each rule is followed by what happened when it was broken.
 
 ## 5. Before the owner sees a game
 
-- [ ] The intro card is the title, one line and the hand, and is enough.
+- [ ] The intro card is the title, one line and the hand, and is enough. The
+      announcer's `rules` line fits the ten seconds (`setup.test.ts` checks) and
+      is not there to excuse an unclear game.
 - [ ] One input. Every `pointerdown` counts.
 - [ ] Nothing to read during play beyond the readout, the strip and one word.
 - [ ] A first-timer succeeds in the first ten seconds; a careless one still
       finishes.
 - [ ] Trying harder is visibly and really better, across 3 to 10 taps a
       second or gentle to hard swipes.
+- [ ] No lazy way of playing comes close to playing properly, in a simulation.
+- [ ] "Go" and "don't" cannot be mixed up at a glance.
+- [ ] A game on the TV can be played without looking at the phone.
 - [ ] Every failure can be pointed at on the screen. Outcome and picture come
       from the same function, with a test.
 - [ ] The key motion is literal: measured in pixels a second, not implied.
-- [ ] Rivals are visible. The character is the usual size.
+- [ ] Rivals are visible, unless seeing them gives the answer away. The character is the usual size.
 - [ ] Typecheck, the game's unit tests, and its end-to-end run (good, clumsy,
       idle in order) pass.
 - [ ] You opened a screenshot of play and it matches what you are about to
