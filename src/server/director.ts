@@ -37,6 +37,10 @@ export interface DirectorDeps {
   // After the last result the round waits this long before the reveal, so phones can show how the game
   // ended and their Done card. Off when not given.
   roundEndHoldMs?: number;
+  // A lobby or finale nobody has touched for this long is closed: every connection is told room-closed
+  // and closed, then onIdleClose is called. The Director must not be used after that. Off when not given.
+  idleCloseMs?: number;
+  onIdleClose?(): void;
 }
 
 export const LOBBY_REMOVE_AFTER_MS = 15_000;
@@ -91,12 +95,14 @@ export class Director {
   private relay: GameRelay;
   private seenVariants = new Map<string, Set<number>>(); // game -> contents this room has had (meta.variants)
   private sweepTimer: unknown = null;
+  private lastActivity: number; // when a person last did something here (not a ping, not a reconnect)
 
   // History of the current party, for awards and the finale.
   private winnersByRound: string[][] = [];
   private lastStandings: ReturnType<typeof computeStandings> = [];
 
   constructor(private deps: DirectorDeps) {
+    this.lastActivity = deps.now();
     this.relay = new GameRelay({
       now: () => deps.now(),
       setTimer: (fn, ms) => deps.setTimer(fn, ms),
@@ -175,10 +181,11 @@ export class Director {
   // A phone whose socket died without a close (it left the wifi, its battery died) would otherwise
   // hold its seat, and the host's role, until the platform noticed, which can take minutes.
   // A connection that never says hello is closed too, so idle sockets cannot pile up in a room.
+  // The same sweep closes a room left open with nobody using it (idleCloseMs).
   private armSweep(): void {
     const silent = this.deps.silentPlayerMs ?? Infinity;
     const hello = this.deps.helloTimeoutMs ?? Infinity;
-    const every = Math.min(silent, hello) / 3;
+    const every = Math.min(silent, hello, this.deps.idleCloseMs ?? Infinity) / 3;
     if (!Number.isFinite(every) || this.sweepTimer || this.conns.size === 0) return;
     this.sweepTimer = this.deps.setTimer(() => {
       this.sweepTimer = null;
@@ -191,8 +198,29 @@ export class Director {
           this.deps.close(id);
         }
       }
+      if (this.closeIfIdle(now)) return;
       this.armSweep();
     }, every);
+  }
+
+  // A stage left on the TV, or a phone left on a table, keeps its socket open and pings for ever, and an
+  // open room costs the free plan's quota by the hour (docs/netcode.md). A party always runs itself to
+  // the finale, so only the lobby and the finale can go quiet.
+  private closeIfIdle(now: number): boolean {
+    if (this.beat.kind !== 'lobby' && this.beat.kind !== 'finale') {
+      this.lastActivity = now;
+      return false;
+    }
+    if (now - this.lastActivity < (this.deps.idleCloseMs ?? Infinity)) return false;
+    const ids = [...this.conns.keys()];
+    this.conns.clear();
+    this.dispose();
+    for (const id of ids) {
+      this.deps.send(id, { type: 'error', code: 'room-closed', message: 'This party closed because nobody was playing.' });
+      this.deps.close(id);
+    }
+    this.deps.onIdleClose?.();
+    return true;
   }
 
   // ---- message handling --------------------------------------------------
@@ -209,6 +237,7 @@ export class Director {
     }
     if (!conn.role) throw new BadMessage('Send hello first.');
     if (conn.role === 'stage') return; // the stage only watches
+    this.lastActivity = this.deps.now();
 
     const player = this.playerById(conn.playerId)!;
     switch (msg.type) {
@@ -286,6 +315,7 @@ export class Director {
         lastEmoteAt: -Infinity,
       };
       this.players.push(player);
+      this.lastActivity = this.deps.now(); // someone new; a known phone reconnecting may be nobody's doing
     }
     const wasAway = player.connId === null;
     player.connId = connId;

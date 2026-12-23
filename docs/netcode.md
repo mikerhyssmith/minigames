@@ -332,11 +332,12 @@ Rejected, with the evidence:
   room with sockets open: a non-hibernating object is billed for wall-clock
   time while any socket is open, 128 MB x 3600 s = 450 GB-s an hour against
   the free plan's 13,000 GB-s a day, so a stage left open on the TV overnight
-  (12 h) uses about 40 % of a day's free quota. Accepted for now and recorded
-  as the main cost risk; the cheap fix is a server-side idle close (lobby or
-  finale with no player message for 30 minutes) with a new error code that the
-  stage treats as "stop" rather than "make a new room", which needs a protocol
-  addition and the stage's UI, so it is left to the stage's owners.
+  (12 h) uses about 40 % of a day's free quota. So a room closes itself:
+  a lobby or finale that no person has touched for 30 minutes
+  (`ROOM_IDLE_CLOSE_MS`; pings and reconnects do not count) sends every
+  connection the error `room-closed`, closes it and frees the code. Clients
+  stop there: a phone goes back to the join form, the stage to its start
+  button. A forgotten stage therefore costs about 225 GB-s, under 2 % of a day.
 - **Where the room lives.** Through `npm run party:tunnel` the Worker runs on
   the laptop, so every message crosses the home uplink twice (phone, Cloudflare
   edge, tunnel, laptop, and back). A deploy puts the Durable Object in a

@@ -27,14 +27,15 @@ function roomFromUrl(): string | null {
   return code ? code.toUpperCase() : null;
 }
 
-function setUrlRoom(code: string): void {
+function setUrlRoom(code: string | null): void {
   const url = new URL(location.href);
-  url.searchParams.set('room', code);
+  if (code) url.searchParams.set('room', code);
+  else url.searchParams.delete('room');
   history.replaceState(null, '', url);
 }
 
 export function App() {
-  const urlRoom = useRef(roomFromUrl()).current;
+  const [urlRoom, setResumeRoom] = useState(roomFromUrl);
   const [phase, setPhase] = useState<Phase>('start');
   const [state, setState] = useState<RoomState | null>(null);
   const [progress, setProgress] = useState<{ round: number; values: Record<string, number> }>({ round: -1, values: {} });
@@ -117,6 +118,17 @@ export function App() {
       setEmotes((e) => ({ ...e, [msg.playerId]: { at, n: (e[msg.playerId]?.n ?? 0) + 1 } }));
     } else if (msg.type === 'error' && msg.code === 'room-not-found') {
       void createRoom();
+    } else if (msg.type === 'error' && msg.code === 'room-closed') {
+      // Nobody was playing. Wait for a person: a new room made here by itself would only sit open too.
+      conn.current = null;
+      channel.current?.close();
+      channel.current = null;
+      stateRef.current = null;
+      setState(null);
+      setUrlRoom(null);
+      setResumeRoom(null);
+      setError('Party closed: nobody was playing');
+      setPhase('start');
     } else if (msg.type === 'error') {
       setError(msg.message);
       setPhase('start');
