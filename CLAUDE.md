@@ -146,7 +146,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   not activity.
 - The announcer reads each game's rules out over its intro, every round (the owner's call, 2026-12-23): `rules` in
   the meta, or the `instruction`. The intro lasts as long as the recording needs (`introMs` in `setup.ts`, from 6 s to
-  about 9), so in a test use `introMs(game)`, not `INTRO_MS`.
+  about 8.5), so in a test use `introMs(game)`, not `INTRO_MS`.
 - Sound is in `docs/sound.md`. The announcer is recorded clips, a player's name being one of them, so a stage
   view's `ctx.say` takes a `SpokenLine` (`{ say: ['Closest was...', { name }], plain: [...] }`), not a string.
 - The Director hands the Durable Object a `Snapshot` whenever something worth keeping changes, and `restore`

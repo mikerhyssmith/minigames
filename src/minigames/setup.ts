@@ -57,10 +57,10 @@ export function describeSetup(setup: PartySetup, max = 30): string {
   return whole && named.length <= max ? named : `${rounds}, ${n} ${n === 1 ? 'game' : 'games'}`;
 }
 
-// How long a game's intro lasts: INTRO_MS, or longer if the announcer needs it to read the rules out. A speech
-// engine at an ordinary pace took 70 to 90 ms a character over every game's line; a slower voice runs on
-// into the countdown's first second.
-const SPEECH_MS_PER_CHAR = 75;
+// How long a game's intro lasts: INTRO_MS, or longer if the announcer needs it to read the rules out. The recorded
+// voice takes 49 to 60 ms a character over every game's line (69 for the shortest, which fits INTRO_MS easily), so
+// this leaves a second or so to take in the picture. test/stage/speech.test.ts holds it against the recordings.
+const SPEECH_MS_PER_CHAR = 65;
 export function introMs(game: string): number {
   const line = `Final round is ${MINIGAMES[game]?.title ?? ''}. ${rulesOf(game)}`;
   return Math.max(INTRO_MS, line.length * SPEECH_MS_PER_CHAR);
