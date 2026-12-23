@@ -251,7 +251,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 
 - Phones need iOS 16+ or a 2022+ browser (the games use CSS container queries); older ones get a "browser too old" message.
 - Scores are self-reported: each phone computes its own score and sends it, so a determined player can cheat. The server only clamps the number to a sane range.
-- Rooms live in memory. If the server (or the Durable Object) restarts, the party is lost; the room code stays reserved but is empty. Rooms with nobody connected are freed after 10 minutes.
+- Rooms live in memory. If the server (or the Durable Object) restarts, the party is lost; the room code stays reserved but is empty. Rooms with nobody connected are freed after 10 minutes, and a lobby or finale nobody has touched for 30 minutes closes itself even with a stage or phones still open (`ROOM_IDLE_CLOSE_MS`), so a forgotten TV does not use up the free plan's quota.
 - Music and the announcer (Web Audio and speech synthesis) played on the stage during one real party. They have not been tried in a TV's own browser.
 - Barely tested on real devices: one full party has been played on one Android phone through the tunnel route. Everything else is headless Chromium (desktop, emulated touch and phone viewport), so iPhones, a real TV, real-device timing, multi-touch and wifi behaviour are unknown.
 - The deploy to Cloudflare has not been run.
