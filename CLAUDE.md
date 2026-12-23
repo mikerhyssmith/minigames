@@ -128,6 +128,8 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   (`character`, `colour`); whole-number scales only, and other players are
   dithered (`ghost: true`), never drawn with alpha. `/dev-gallery.html` shows
   every character, pose, view and UI piece.
+- Each character has its own resting animation (`anim: 'rest'`, `rig/rests.ts`) on the character screen, in the
+  lobby and on the TV's title screen; in games they stand in `idle`. They are listed in `docs/art.md`.
 - `PlayerInfo.character`, `hello.character` and the `{ type: 'character' }`
   message are the character choice, which the server owns; the ids are in
   `src/shared/characters.ts`.
@@ -313,6 +315,7 @@ entry. To build one without colliding with other work:
   were tuned on a simulated network, `docs/netcode.md`) on wifi or mobile data, and the stage view has not
   been seen on a real TV. Bandwidth is computed (about 5.5 KB/s to a phone and
   6 KB/s to the stage with 12 players in Last Tile), not measured on a device.
+- The resting animations (2026-12-23) have been seen only in headless Chromium.
 - The music and the recorded announcer (2026-12-23) have been heard by nobody: they were checked by
   measurement and by speech recognition. The restart of a room was tried with a killed local server, not a
   real deploy.
