@@ -3,13 +3,15 @@
 // lane lines, plank seams, boards and posts are layers of it at their own fractions), and the rider sits further up
 // the screen the faster they go, so a burst surges up the track. The rivals are placed at POS_PPM pixels a metre
 // from the rider (a wider span than the ground's), dithered ghosts up the banking; one out of the span is a small
-// marker at the edge. Speed also shows in the cadence of the legs and the speed lines, effort in the stance (head
+// marker at the edge. The race has a shape to see: a line across the top with everyone's face on the way to the flag,
+// a halfway arch and a LAST 100 M arch to ride under, a crowd that thickens towards the end and the finish line itself.
+// Speed also shows in the cadence of the legs and the speed lines, effort in the stance (head
 // down above half the bar, sagging when spent) and sweat in the red. The one extra thing on screen is the bar.
 
 import type { MinigamePlayer } from '../types';
-import { PAL, PX_W, dither, drawCharacter, rect, shadow, teamRamp, text, textHeight, textWidth } from '../pixel';
+import { PAL, PX_W, dither, drawCharacter, drawHead, rect, shadow, teamRamp, text, textHeight, textWidth } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
-import { LAPS, LAP_M, RACE_M, RED_AT, SPENT_MS, gapText, lapOf, type VeloState } from './logic';
+import { HALF_M, LAST_M, RACE_M, RED_AT, SPENT_MS, gapText, inLast, type VeloState } from './logic';
 
 type C = CanvasRenderingContext2D;
 
@@ -54,7 +56,7 @@ export interface PhoneView {
   rows: RivalRow[];
   ghosts: GhostRider[];
   word: Word | null;
-  bellAt: number;         // game ms the last lap began (-1 until it does)
+  bellAt: number;         // game ms the last 100 m began (-1 until it does)
   gear: number;           // 0 to 4: the speed step reached (logic.ts gearOf)
   gearAt: number;         // game ms it was reached
 }
@@ -105,13 +107,17 @@ const CROWD = [PAL.pink, PAL.lavender, PAL.teal, PAL.slate, PAL.mist, PAL.yellow
 const BOARDS = [PAL.pink, PAL.blue, PAL.yellow, PAL.teal, PAL.orange, PAL.white] as const;
 
 // ---------------------------------------------------------------- the venue
+// How full the stands are at a place in the race, out of 100: thin at the start, packed at the line.
+export const crowdAt = (m: number): number => Math.round(30 + 70 * clamp01(m / RACE_M));
 // A row of heads in the stands, on a layer of the world k times the ground's pace. Flat out they smear into bands.
-function drawCrowdRow(c: C, y: number, k: number, gap: number, seed: number, me: number, cam: Cam, gear: number): void {
+// `from`: the share of the race before which this row is empty (the rows that fill the stands towards the end).
+function drawCrowdRow(c: C, y: number, k: number, gap: number, seed: number, me: number, cam: Cam, gear: number, from = 0): void {
   const lo = Math.floor((me - RIDER_X / (GROUND_PPM * k)) / gap) - 1;
   const hi = Math.ceil((me + (PX_W - RIDER_X) / (GROUND_PPM * k)) / gap) + 1;
   for (let n = lo; n <= hi; n++) {
     const h = hash(n * 13 + seed);
-    if (h % 7 > 4) continue;
+    const full = from > 0 ? clamp01((n * gap / RACE_M - from) / (1 - from)) * 100 : crowdAt(n * gap);
+    if ((h >>> 3) % 100 >= full) continue;
     const x = xAt(n * gap, me, k);
     const col = CROWD[h % CROWD.length]!;
     if (gear >= 4) rect(c, x - 6, y, 14 + (h % 3) * 8, 2, col);
@@ -123,7 +129,7 @@ function drawCrowdRow(c: C, y: number, k: number, gap: number, seed: number, me:
   }
 }
 
-function drawVenue(c: C, me: number, cam: Cam, gear: number, lastLap: boolean): void {
+function drawVenue(c: C, me: number, cam: Cam, gear: number, lastStretch: boolean): void {
   // the stands: two layers of crowd, the far one slow
   rect(c, 0, WALL_TOP, PX_W, STANDS_BOT - WALL_TOP, PAL.navy);
   rect(c, 0, WALL_TOP, PX_W, 1, PAL.slate);
@@ -132,6 +138,7 @@ function drawVenue(c: C, me: number, cam: Cam, gear: number, lastLap: boolean): 
   const near = [WALL_TOP + 24, WALL_TOP + 30];
   far.forEach((y, i) => drawCrowdRow(c, y, 0.16, 6, 7 + i * 5, me, cam, gear));
   near.forEach((y, i) => drawCrowdRow(c, y, 0.3, 4, 31 + i * 9, me, cam, gear));
+  [...far, ...near].forEach((y, i) => drawCrowdRow(c, y + 3, i < far.length ? 0.16 : 0.3, i < far.length ? 6 : 4, 71 + i * 11, me, cam, gear, 0.5 + (i % 3) * 0.08));
   // the hoardings along the wall: advertising boards, a different colour and mark each
   rect(c, 0, STANDS_BOT, PX_W, 16, PAL.night);
   const bw = 6;
@@ -188,22 +195,56 @@ function drawVenue(c: C, me: number, cam: Cam, gear: number, lastLap: boolean): 
       for (let n = s0; n <= s1; n++) rect(c, xAt(n * sgap, me, k), y + 1, 1, y2 - y - 1, PAL.woodD);
     }
   });
-  if (lastLap) rect(c, 0, TRACK_TOP - 8, PX_W, 2, PAL.bad);
+  if (lastStretch) rect(c, 0, TRACK_TOP - 8, PX_W, 2, PAL.bad);
 }
 
-// A chequered line across the track at every lap; the last one has a banner over it.
-function drawLines(c: C, me: number): void {
-  for (let k = 0; k <= LAPS; k++) {
-    const x = xOf(k * LAP_M, me);
+// Where a place in the race is drawn across the track: under the front wheel as the rider gets there, wherever on the
+// screen the rider is.
+export const FRONT_WHEEL = 24;
+export const lineX = (at: number, me: number, riderAt: number): number => xOf(at, me) + (riderAt - RIDER_X) + FRONT_WHEEL;
+
+// A chequered line across the track at the start and at the finish.
+function drawLines(c: C, me: number, cam: Cam): void {
+  for (const at of [0, RACE_M]) {
+    const x = lineX(at, me, cam.x);
     if (x < -40 || x > PX_W + 4) continue;
     const w = Math.max(4, Math.round(GROUND_PPM * 0.8));
     for (let y = TRACK_TOP; y < TRACK_BOT; y += 2) {
       for (let j = 0; j * 2 < w; j++) rect(c, x + j * 2, y, 2, 2, ((y - TRACK_TOP) / 2 + j) % 2 === 0 ? PAL.ink : PAL.snow);
     }
-    if (k > 0) {
-      rect(c, x, TRACK_TOP - 32, 4, 32, PAL.snow);
-      rect(c, x + 4, TRACK_TOP - 32, k === LAPS ? 22 : 12, 8, k === LAPS ? PAL.yellow : PAL.snow);
-      if (k === LAPS) for (let i = 0; i < 6; i++) rect(c, x + 4 + i * 4, TRACK_TOP - 32 + (i % 2) * 4, 4, 4, PAL.ink);
+  }
+}
+
+// The arches over the track: two posts and a banner above the rider's head, so you ride under it.
+const ARCH = { w: 108, top: 150, h: 20 }; // w: the least it spans; a longer label widens it
+const ARCHES = [
+  { at: HALF_M, label: 'HALF WAY', face: PAL.yellow, ink: PAL.ink },
+  { at: RACE_M - LAST_M, label: `LAST ${LAST_M} M`, face: PAL.bad, ink: PAL.white },
+  { at: RACE_M, label: 'FINISH', face: PAL.white, ink: PAL.ink },
+] as const;
+
+function drawArches(c: C, me: number, cam: Cam): void {
+  for (const a of ARCHES) {
+    const mid = lineX(a.at, me, cam.x);
+    const w = Math.max(ARCH.w, a.at === RACE_M ? 0 : textWidth(a.label, 2) + 12);
+    const x = mid - Math.round(w / 2);
+    if (x > PX_W + 4 || x + w < -4) continue;
+    for (const px of [x, x + w - 4]) {
+      rect(c, px - 1, ARCH.top, 6, TRACK_BOT - ARCH.top, PAL.ink);
+      rect(c, px, ARCH.top, 4, TRACK_BOT - ARCH.top, PAL.silver);
+    }
+    rect(c, x - 2, ARCH.top - 1, w + 4, ARCH.h + 2, PAL.ink);
+    rect(c, x - 1, ARCH.top, w + 2, ARCH.h, a.face);
+    if (a.at === RACE_M) {
+      for (let i = 0; i * 4 < w; i++) {
+        rect(c, x + i * 4, ARCH.top + (i % 2) * 4, 4, 4, PAL.ink);
+        rect(c, x + i * 4, ARCH.top + ARCH.h - 8 + (i % 2) * 4, 4, 4, PAL.ink);
+      }
+      const tw = textWidth(a.label, 1) + 6;
+      rect(c, mid - Math.round(tw / 2), ARCH.top + 5, tw, 10, a.face);
+      text(c, a.label, mid, ARCH.top + 6, { align: 'center', colour: a.ink });
+    } else {
+      text(c, a.label, mid, ARCH.top + Math.round((ARCH.h - textHeight(2)) / 2), { scale: 2, align: 'center', colour: a.ink });
     }
   }
 }
@@ -393,15 +434,22 @@ function drawBand(c: C, v: PhoneView): void {
   rect(c, 0, 0, PX_W, WALL_TOP, PAL.night);
   drawRivalStrip(c, 4, 3, v.rows, v.me.id, { direction: 'lower-wins', gapText, w: 172, tieWithin: 'text' });
   const secs = (Math.max(0, s.timeMs ?? v.t) / 1000).toFixed(1);
-  const lap = s.timeMs !== null ? LAPS : lapOf(s.x);
-  if (v.phase !== 'ready') text(c, `LAP ${lap}/${LAPS}  ${secs}`, 176, 17, { align: 'right', colour: PAL.white });
-  // the race along the top: a line in three laps, you and the rivals on it
-  const at = (m: number): number => 4 + Math.round(171 * Math.max(0, Math.min(1, m / RACE_M)));
-  rect(c, 4, 31, 172, 1, PAL.slate);
-  for (let k = 0; k <= LAPS; k++) rect(c, at(k * LAP_M), 29, 1, 5, PAL.mist);
-  for (const g of v.ghosts) rect(c, at(g.x) - 1, 30, 3, 3, teamRamp(g.player.colour).mid);
-  rect(c, at(s.x) - 2, 29, 5, 5, PAL.ink);
-  rect(c, at(s.x) - 1, 30, 3, 3, teamRamp(v.me.colour).light);
+  if (v.phase !== 'ready') text(c, secs, 176, 17, { align: 'right', colour: PAL.white });
+  drawCourse(c, v);
+}
+
+// The race as one slim line along the top: everyone's face on it, on the way to the chequered flag. Yours is on top.
+const COURSE = { x0: 9, x1: 162, y: 34 };
+function drawCourse(c: C, v: PhoneView): void {
+  const at = (m: number): number => COURSE.x0 + Math.round((COURSE.x1 - COURSE.x0) * clamp01(m / RACE_M));
+  rect(c, COURSE.x0, COURSE.y, COURSE.x1 - COURSE.x0, 2, PAL.slate);
+  rect(c, COURSE.x0, COURSE.y, at(v.s.x) - COURSE.x0, 2, teamRamp(v.me.colour).mid);
+  for (const m of [HALF_M, RACE_M - LAST_M]) rect(c, at(m), COURSE.y - 2, 1, 6, PAL.mist);
+  // the flag
+  rect(c, COURSE.x1 + 6, COURSE.y - 9, 1, 14, PAL.snow);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) rect(c, COURSE.x1 + 7 + i * 2, COURSE.y - 9 + j * 2, 2, 2, (i + j) % 2 === 0 ? PAL.snow : PAL.slate);
+  for (const g of v.ghosts) drawHead(c, at(g.x) - 5, COURSE.y - 7, { character: g.player.character as never, colour: g.player.colour });
+  drawHead(c, at(v.s.x) - 5, COURSE.y - 7, { character: v.me.character as never, colour: v.me.colour });
 }
 
 function drawBell(c: C, v: PhoneView): void {
@@ -430,11 +478,12 @@ function drawWord(c: C, w: Word): void {
 
 export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
-  const lastLap = s.timeMs === null && lapOf(s.x) === LAPS && s.x > 0;
+  const lastStretch = s.timeMs === null && inLast(s.x);
   const cam = stepCam(v);
   rect(c, 0, 0, PX_W, 320, PAL.night);
-  drawVenue(c, s.x, cam, v.gear, lastLap);
-  drawLines(c, s.x);
+  drawVenue(c, s.x, cam, v.gear, lastStretch);
+  drawLines(c, s.x, cam);
+  drawArches(c, s.x, cam);
   drawEffects(c, v, cam);
   drawGearFlash(c, v);
   drawGhosts(c, v, cam);

@@ -1,12 +1,14 @@
-// Velodrome on the stage: the race as one long strip of track with a chequered line at each lap, and every rider as their head
+// Velodrome on the stage: the race as one long strip of track from the start line to the finish, under a halfway arch and
+// a LAST 100 M arch, the crowd thickening towards the flag, and every rider as their head
 // on it at the place their phone says (from the ghost messages), the leader ringed. The order is on the board from the
 // same ResultBook as the phones. All of it comes from the seed, ctx.now() and the stream, so a stage that reloads in the
 // middle of a round draws the same picture.
 
 import type { StageContext, StageViewInstance } from '../types';
 import { GHOST_DELAY_MS, GhostBook, ResultBook, mountSportsStage, type RivalRow } from '../kit';
-import { PAL, drawHead, rect } from '../pixel';
-import { DNF_BASE, DURATION_MS, LAPS, RACE_M, boardEntry, resultSpec } from './logic';
+import { PAL, drawHead, rect, text, textWidth } from '../pixel';
+import { crowdAt } from './draw';
+import { DNF_BASE, DURATION_MS, HALF_M, LAST_M, RACE_M, boardEntry, resultSpec } from './logic';
 
 declare global {
   interface Window {
@@ -70,19 +72,39 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
         }
       }
       rect(c, 0, 34, STAGE_WORLD.w, TOP - 34, PAL.sky);
+      // the stand behind the track, fuller towards the finish
+      const CROWD = [PAL.pink, PAL.lavender, PAL.teal, PAL.slate, PAL.mist, PAL.yellow, PAL.indigo, PAL.blue] as const;
+      rect(c, 0, 44, STAGE_WORLD.w, TOP - 44, PAL.navy);
+      for (let row = 0; row < 5; row++) {
+        for (let x = (row % 2) * 2; x < STAGE_WORLD.w; x += 4) {
+          const h = (Math.imul(x * 31 + row * 977 + 5, 2654435761) >>> 0) >>> 8;
+          const m = ((x - X0) / (X1 - X0)) * RACE_M;
+          if (h % 100 >= crowdAt(m) - (row < 2 ? 40 : 0)) continue; // the back rows fill last
+          rect(c, x, 47 + row * 4, 2, 2, PAL.skin1);
+          rect(c, x, 49 + row * 4, 2, 2, CROWD[(h >>> 8) % CROWD.length]!);
+        }
+      }
       rect(c, 0, TOP - 3, STAGE_WORLD.w, 3, PAL.navy);
       rect(c, X0, TOP, X1 - X0, BOT - TOP, PAL.woodD);
       rect(c, X0, TOP, X1 - X0, 2, PAL.wood);
-      // a chequered line at every lap (the last one is the finish, with its banner)
-      for (let k = 0; k < LAPS; k++) {
-        const lx = Math.round(px((k * RACE_M) / LAPS));
+      // the start and the finish, chequered
+      const fx = Math.round(px(RACE_M));
+      for (const lx of [X0, fx]) {
         for (let y = TOP; y < BOT; y += 2) rect(c, lx, y, 2, 2, (y / 2) % 2 === 0 ? PAL.ink : PAL.snow);
       }
-      // the finish
-      const fx = Math.round(px(RACE_M));
-      for (let y = TOP; y < BOT; y += 2) rect(c, fx, y, 2, 2, (y / 2) % 2 === 0 ? PAL.ink : PAL.snow);
       rect(c, fx, 40, 2, TOP - 40, PAL.snow);
       rect(c, fx + 2, 40, 9, 6, PAL.yellow);
+      // the two arches: a line across the track under a banner
+      for (const [at, label, face, ink] of [[HALF_M, 'HALF', PAL.yellow, PAL.ink], [RACE_M - LAST_M, `LAST ${LAST_M} M`, PAL.bad, PAL.white]] as const) {
+        const ax = Math.round(px(at));
+        const w = textWidth(label, 1) + 6;
+        for (let y = TOP + 2; y < BOT; y += 4) rect(c, ax, y, 1, 2, face);
+        rect(c, ax - Math.round(w / 2), 50, 1, TOP - 50, PAL.silver);
+        rect(c, ax - Math.round(w / 2) + w - 1, 50, 1, TOP - 50, PAL.silver);
+        rect(c, ax - Math.round(w / 2) - 1, 41, w + 2, 11, PAL.ink);
+        rect(c, ax - Math.round(w / 2), 42, w, 9, face);
+        text(c, label, ax, 43, { align: 'center', colour: ink });
+      }
       // the riders: finished ones at the line, the rest by distance, in lanes so nobody hides
       const rs = ctx.players
         .map((p) => {

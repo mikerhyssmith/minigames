@@ -1,11 +1,11 @@
 // cycling (Velodrome): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // One input: a tap anywhere is a pedal stroke. 'good' reads the game's debug object (window.__cycling) and rides well
 // paced: fills the bar to the edge of the red, holds it there and bursts so the bar fills as the line arrives (about
-// 28 s); 'poor' mashes ten strokes a second the whole way and keeps blowing up (about 34 s); 'idle' never touches the
-// screen and does not finish in the round's 44 s (a did-not-finish score of 44 001 and more).
+// 24 s); 'poor' mashes ten strokes a second the whole way and keeps blowing up (about 31 s); 'idle' never touches the
+// screen and does not finish in the round's 40 s (a did-not-finish score of 40 001 and more).
 
 export const game = {
-  ms: 44000,
+  ms: 40000,
   dir: 'lower',
   dnf: true,
   mid: 12000,
@@ -15,7 +15,7 @@ export const game = {
 
 // Mirrors formatScore in src/minigames/meta.ts.
 export function scoreText(score) {
-  return score > 44000 ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
+  return score > 40000 ? 'Did not finish' : `${(score / 1000).toFixed(2)}s`;
 }
 
 // Runs INSIDE the phone page (serialised by Playwright: self-contained, no imports). role is
@@ -38,7 +38,7 @@ export async function play({ role }) {
     return;
   }
 
-  const RACE = 615; // mirrors logic.ts
+  const RACE = 500; // mirrors logic.ts
   const PER_TAP = 0.07;
   const DRAIN = 0.28;
   // Strokes a second now: the well-paced rider reads the bar, the speed and the distance left.
