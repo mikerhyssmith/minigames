@@ -201,7 +201,7 @@ function build(kit: Kit, ctx: MinigameContext): Game {
       // The readout: burgers served.
       bunBottom(c, 154, 162, 22, 6);
       burger(c, 154, 168, ['patty', 'lettuce'], 22, 4, true);
-      text(c, String(m.served), 154, 172, { scale: 3, align: 'center', shadow: true });
+      text(c, String(m.served), 154, 172, { scale: 3, align: 'center', colour: PAL.bad, shadow: true });
       if (t - m.wrongAt < 600) text(c, 'NOPE!', 92, 138, { scale: 2, align: 'center', colour: PAL.bad, shadow: true });
       else if (cheer) text(c, 'YUM!', 92, 138, { scale: 2, align: 'center', colour: PAL.pink, shadow: true });
 
