@@ -1,3 +1,4 @@
+import { createRng } from '../../src/shared/rng';
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { hasGlyph } from '../../src/minigames/pixel/font';
@@ -58,6 +59,19 @@ describe('the score', () => {
       expect(back, coat.style).toBeGreaterThan(far);
       expect(nicked, coat.style).toBeGreaterThan(back + 100);
     }
+  });
+  it('a shaky hand that goes in close does about as well as a steady one that hangs back, or better', () => {
+    const mean = (f: (coat: Coat) => string): number => coats.reduce((n, coat) => {
+      const g = new Groom(coat);
+      g.add(0, f(coat));
+      return n + g.score;
+    }, 0) / coats.length;
+    const shaky = (coat: Coat): string => {
+      const rng = createRng(7);
+      const off = (): number => Math.round((rng.next() - 0.5) * 6);
+      return clip(coat, BLADE - 3).replace(/../gs, (p) => (p === LIFT ? p : point(p.charCodeAt(0) - 35 + off(), p.charCodeAt(1) - 35 + off())));
+    };
+    expect(mean(shaky)).toBeGreaterThan(mean((coat) => clip(coat, BLADE + 3)));
   });
   it('the clippers cut between two points, and not across a lift', () => {
     const joined = new Groom(coats[0]!);

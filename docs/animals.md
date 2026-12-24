@@ -55,7 +55,7 @@ A haircut buried in fluff. Clip the grey, leave the white; a cut into the white 
 the round. The clippers sit above the finger so the cut can be seen. Six haircuts (`variants`).
 
 - 26 s of clipping, then the TV parades every poodle, worst first, and names the best in show.
-- Score: the share of the grey that is gone, less twice the share of the white. The grey within 8 cells of the haircut
+- Score: the share of the grey that is gone, less 1.4 times the share of the white. The grey within 8 cells of the haircut
   counts four times, and the outer two cells of the white can be nicked for nothing, so going in close wins: hanging back
   about 500, close with a shaky hand about 900, right along the line about 980. Only a real bite shows as a pink patch.
 - The cuts go to the TV as text (`['c', offset, text]`) and every screen runs them over the same grid. A part that

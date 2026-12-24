@@ -1,6 +1,6 @@
 // poodle (Poodle Parlour): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // 'good' clips in rows and lifts the clippers over the white fur; 'poor' runs them down the two sides and once
-// across the middle, through everything; 'idle' never touches the screen.
+// halfway across the middle, into the white; 'idle' never touches the screen.
 
 export const game = {
   ms: 41000,
@@ -58,7 +58,7 @@ export async function play({ role }) {
       for (let y = 4; y < H; y += 3) await go(x, y);
       lift();
     }
-    for (let x = 4; x < W; x += 3) await go(x, 50);
+    for (let x = 4; x < W / 2; x += 3) await go(x, 50);
     lift();
   }
   if (role !== 'idle') {

@@ -18,7 +18,7 @@ export const FUZZ = 1;             // overgrowth this close to the haircut may s
 export const NICK = 2;             // the outer cells of the haircut: cut into them and it is a slightly smaller poodle
 export const CLOSE = 8;            // overgrowth within this many cells of the haircut...
 export const CLOSE_WORTH = 4;      // ...counts this many times
-export const BALD = 2;             // a bald patch costs this much more than the same share of overgrowth
+export const BALD = 1.4;           // a bald patch costs this much more than the same share of overgrowth
 
 export const STYLES = ['classic', 'heart', 'mohawk', 'tree', 'bunny', 'star'] as const;
 export type Style = (typeof STYLES)[number];
