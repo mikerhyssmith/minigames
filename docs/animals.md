@@ -10,7 +10,7 @@ npm run party:tunnel -- --pack animals
 
 One phone is enough for all but Feeding Time, which needs three players (bots can fill the room).
 What the announcer reads out is each game's `rules` in `meta.ts`. Each game is `logic.ts` (rules, no DOM, also run by the bots), `index.ts` (phone), `stage.ts` (TV) and `draw.ts` (what both
-draw). `src/minigames/animals/show.ts` is what the five TV views share.
+draw; Head Count's is the TV's scenes). `src/minigames/animals/show.ts` is what the five TV views share.
 
 ## Sunday Roast (hold)
 
@@ -64,17 +64,29 @@ the lot; share it and you fight, and nobody eats. Six meals, three or more playe
 
 ## Head Count (plus and minus)
 
-The owner called it "perfect" (2026-12-23): leave it alone.
+The owner called it "perfect" (2026-12-23), then after the first family play: "needs more variety. In the Mario Party game
+sometimes they are on top of each other or partially obscured - round 1 and 2 are too similar". The clicker, the call, the
+count-out and the scoring are as they were; the herds changed.
 
-The TV names an animal and a herd runs by. The phone is a clicker, as in Mario Party (the owner's ask, 2026-12-23): a big
+The TV names an animal and a herd passes. The phone is a clicker, as in Mario Party (the owner's ask, 2026-12-23): a big
 plus and a smaller minus, found without looking, with one buzz for plus and two for minus. Then the TV lines up the
 ones that counted, counts them out, and turns over everyone's answer.
 
-- Three herds: 5 to 8 of the animal among a few others; 7 to 11 among more, with lookalikes (`ALIKE`); 9 to 14, faster, with
-  lookalikes, and lanes running both ways.
+- Three herds, each a different kind of scene, dealt from the seed: the first is run, drop or popups; the other two are
+  later in this list than the first, in this order.
+  - `run`: lanes running across. Only ever the first herd.
+  - `drop`: drifting down under umbrellas and parachutes.
+  - `popups`: up out of burrows for about a second, then hop out and run off (so none can be read as the same one again).
+  - `hedges`: lanes past a hedge (ears show), washing (feet show) and a tree (gone for a blink).
+  - `stacks`: towers of two to four on trolleys.
+  - `stampede`: bunches at different depths, running over one another.
+- 5 to 8 of the animal among a few others; 7 to 11 among more, with lookalikes (`ALIKE`); 9 to 14, faster, with
+  lookalikes. Popups have about a third fewer others.
 - Spot on 100, one out 50, two out 20. A clicker nobody touched is no answer.
 - Clicks count from the call until 2.2 s after the herd has gone. Nobody's count is shown before the reveal.
-- Everyone in a lane runs at the lane's pace and lanes are 24 px apart, so no head is ever hidden (`headcount.test.ts`).
+- Fairness: every animal to be counted shows at least 70% of its head for at least 600 ms in all (`headShows` in
+  `logic.ts`; a herd that fails is placed again, with the same animals). The boxes it judges by are the ones `draw.ts`
+  fills for scenery, and generous ones for animals.
 - `navigator.vibrate` does the buzz: Android only. On an iPhone the button's drop and the number's jump stand in.
 
 ## The characters

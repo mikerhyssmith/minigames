@@ -6,10 +6,10 @@ import type { StageContext, StageViewInstance } from '../types';
 import { PLAYER_COLOURS } from '../../shared/constants';
 import { ICON, PAL, drawCharacter, drawHead, rect, text } from '../pixel';
 import { SHOW_H, SHOW_W, label, leader, mountShow } from '../animals/show';
-import { COUNT_MS, HERDS, MANY, type Phase, Tally, phaseAt, runnerX } from './logic';
+import { drawScene, meadow } from './draw';
+import { COUNT_MS, HERDS, MANY, type Phase, Tally, phaseAt, signWidth } from './logic';
 
 type C = CanvasRenderingContext2D;
-const laneY = (lane: number): number => 61 + lane * 24;
 
 export function mountStage(container: HTMLElement, ctx: StageContext): StageViewInstance {
   const tally = new Tally(ctx.seed, ctx.players.map((p) => p.id));
@@ -21,16 +21,11 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     return 'herd' in p ? tally.score(id, p.herd + (p.kind === 'show' && ctx.now() - p.start > COUNT_MS + 300 ? 1 : 0)) : tally.score(id);
   };
 
-  function field(c: C): void {
-    rect(c, 0, 0, SHOW_W, 26, PAL.sky);
-    rect(c, 0, 26, SHOW_W, SHOW_H - 26, PAL.grassD);
-    for (let i = 0; i < 80; i++) rect(c, (i * 97) % SHOW_W, 29 + ((i * 53) % (SHOW_H - 30)), 3, 1, PAL.grass);
-  }
   // What to count, always in sight.
   function sign(c: C, herd: number): void {
     const { target } = tally.herds[herd]!;
     const name = MANY[target];
-    const w = 22 + name.length * 12 + 8;
+    const w = signWidth(target);
     const x = Math.round((SHOW_W - w) / 2);
     rect(c, x, 0, w, 21, PAL.ink);
     rect(c, x + 1, 0, w - 2, 20, PAL.navy);
@@ -89,15 +84,10 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     },
     draw(c, now) {
       const p = phase();
-      field(c);
+      if (p.kind === 'run') drawScene(c, tally.herds[p.herd]!, now - p.start);
+      else meadow(c);
       if (!('herd' in p)) return result(c, now);
       if (p.kind === 'call') return call(c, p.herd, now);
-      if (p.kind === 'run') {
-        for (const r of tally.herds[p.herd]!.runners) { // lane by lane, the far ones first
-          const x = runnerX(r, now - p.start);
-          if (x !== null) drawCharacter(c, x, laneY(r.lane), { character: r.kind, colour: PLAYER_COLOURS[r.shirt]!, facing: r.dir === 1 ? 'right' : 'left', anim: 'run', t: now + r.at });
-        }
-      }
       if (p.kind === 'last') text(c, 'HOW MANY?', SHOW_W / 2, 66, { scale: 3, align: 'center', shadow: true });
       if (p.kind === 'show') reveal(c, p.herd, now - p.start);
       sign(c, p.herd);
