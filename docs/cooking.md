@@ -29,11 +29,18 @@ the first layer. Eight ingredients, always in the same places. Tap them from the
 Vegetables slide down the board to a knife, with dotted lines across them. Tap as a line reaches the blade.
 
 - 40 s. The beat is the TV's tune (`dash`, 148 beats a minute, which `cues.ts` plays for this game): lines fall only on its
-  beats and half beats, and the speed they come at never changes; the patterns get fuller. First four slow single chops.
-- The vegetables move down the screen's long axis at a steady speed, in a lane with nothing drawn over it.
-- Each line is worth the same, in full within 50 ms, down to nothing at 150 ms. A chop with no line near it costs half a line.
-  The score is the share of the total, out of 1000.
-- Each cut is drawn where it was really made, so a late chop leaves a fat slice and a thin one.
+  beats and half beats, and the speed they come at never changes (120 art px a second); the patterns get fuller: four slow
+  single chops, one a beat, pairs, runs of three. About 97 lines, the first at 1.7 s, the last at 38.6 s. Never more than
+  three half beats running.
+- The vegetables move down the screen's long axis at a steady speed, in a lane with nothing drawn over it. On the TV each
+  cook's board runs across, the vegetables coming from the right.
+- Each line is worth the same, in full within 25 ms, down to nothing at 140 ms ("PERFECT" within 45). A chop with no line
+  that near costs three quarters of a line. The score is the share of the total, out of 1000.
+- Each cut is drawn where it was really made, so a late chop leaves a fat slice and a thin one; a missed line leaves two
+  slices in one.
+- Simulated over 200 seeds (timing errors are guesses): good (25 ms) 963, ordinary (55 ms, 20 late) 742, clumsy (110 ms)
+  405; mashing at 3 to 12 a second under 250 (5 and up: 0), tapping every beat without looking 517, every half beat 237,
+  idle 0.
 
 ## Spud Bash (swipe): effort
 
