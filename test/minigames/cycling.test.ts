@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { STEP_MS as KIT_STEP_MS } from '../../src/minigames/kit/session';
 import { ResultBook } from '../../src/minigames/kit/sports';
+import { FRONT_WHEEL, RIDER_X, crowdAt, lineX } from '../../src/minigames/cycling/draw';
 import {
-  BAR_DRAIN, BAR_PER_TAP, DNF_BASE, DURATION_MS, KICK, LAPS, MAX_SPEED, RACE_M, RED_AT, SPENT_MS, STEP_MS, TAP_HOLD,
-  boardEntry, checkMessage, createState, dnfScore, finishMessage, inRed, lapOf, parseFinish, press, resultSpec, restoreFrom, step,
+  BAR_DRAIN, BAR_PER_TAP, DNF_BASE, DURATION_MS, HALF_M, KICK, LAST_M, MAX_SPEED, RACE_M, RED_AT, SPENT_MS, STEP_MS, TAP_HOLD,
+  boardEntry, checkMessage, createState, dnfScore, finishMessage, inLast, inRed, parseFinish, press, resultSpec, restoreFrom, step,
   type VeloEvent, type VeloState,
 } from '../../src/minigames/cycling/logic';
 
@@ -45,7 +46,7 @@ describe('meta and score text', () => {
     expect(MINIGAMES['cycling']!.scoreRange).toEqual([expect.any(Number), DNF_BASE + RACE_M]);
     expect(formatScore('cycling', 28450)).toBe('28.45s');
     expect(formatScore('cycling', dnfScore(400))).toBe('Did not finish');
-    expect(RACE_M).toBe(LAPS * 205);
+    expect([RACE_M, DURATION_MS, DNF_BASE]).toEqual([500, 40000, 40001]);
   });
 });
 
@@ -173,9 +174,10 @@ describe('the race', () => {
     expect(ride(paced, 4).s.timeMs).not.toBeNull();
   });
 
-  it('is three laps, and every rider races the same distance', () => {
+  it('is one race to one line, with arches at halfway and 100 m out', () => {
     const s = createState(1);
-    expect([0, 204, 205, 409, 410, 614, 615].map(lapOf)).toEqual([1, 1, 2, 2, 3, 3, 3]);
+    expect([HALF_M, LAST_M]).toEqual([250, 100]);
+    expect([0, 399, 400, 500].map(inLast)).toEqual([false, false, true, true]);
     s.x = RACE_M - 0.0001;
     s.v = 20;
     expect(step(s).map((e) => e.kind)).toContain('finish');
@@ -187,8 +189,9 @@ describe('the race', () => {
     const m = times(masher);
     const g = times(steady(3));
     const f = times(steady(4));
-    for (const t of p) expect(t).toBeGreaterThan(26000), expect(t).toBeLessThan(30000);
-    for (const t of g) expect(t).toBeGreaterThan(38000), expect(t).toBeLessThan(42000);
+    for (const t of p) expect(t).toBeGreaterThan(22000), expect(t).toBeLessThan(26000);
+    for (const t of g) expect(t).toBeGreaterThan(31000), expect(t).toBeLessThan(35000);
+    for (const t of times(steady(2.5))) expect(t).toBeLessThan(40000); // a slow family member still gets home
     expect(Math.max(...times(idle))).toBe(Infinity);
     // pacing is the point: the well-paced rider beats the masher by 3 s and a steady 4 a second by 2 s, on every seed
     for (let i = 0; i < SEEDS.length; i++) {
@@ -203,6 +206,19 @@ describe('the race', () => {
     expect(s.timeMs).toBeNull();
     expect(dnfScore(s.x)).toBeGreaterThan(DNF_BASE);
     expect(dnfScore(s.x)).toBeLessThan(DNF_BASE + RACE_M);
+  });
+});
+
+describe('the shape of the race', () => {
+  it('a line is under the front wheel as the rider gets there, wherever the rider is on the screen', () => {
+    for (const riderAt of [RIDER_X, RIDER_X + 30, RIDER_X + 60]) expect(lineX(RACE_M, RACE_M, riderAt)).toBe(riderAt + FRONT_WHEEL);
+  });
+
+  it('the crowd thickens all the way to the line', () => {
+    const c = [0, 100, 250, 400, 500].map(crowdAt);
+    for (let i = 1; i < c.length; i++) expect(c[i]!).toBeGreaterThan(c[i - 1]!);
+    expect(c[0]).toBeLessThan(40);
+    expect(c[4]).toBe(100);
   });
 });
 
@@ -227,8 +243,8 @@ describe('the channel and a reload', () => {
     expect(book.get('a')?.score).toBe(28500);
     expect(book.get("b") ?? null).toBeNull();
     expect(boardEntry(28500, null, 0)).toMatchObject({ score: 28500, text: '28.50', tentative: false });
-    const e = boardEntry(null, 307.5, 14000);
+    const e = boardEntry(null, 250, 14000);
     expect(e).toMatchObject({ score: 28000, text: '50%', tentative: true });
-    expect(boardEntry(null, 300, 44000, true).score).toBe(dnfScore(300));
+    expect(boardEntry(null, 300, 40000, true).score).toBe(dnfScore(300));
   });
 });

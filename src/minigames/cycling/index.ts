@@ -7,7 +7,7 @@ import { ResultBook, mountGame, type RivalRow } from '../kit';
 import { PAL } from '../pixel';
 import { drawPhone, type GhostRider, type Word } from './draw';
 import {
-  CHECK_EVERY_MS, DNF_BASE, END_HOLD_MS, LAPS, POSE, RACE_M, boardEntry, checkMessage, createState, dnfScore, finishMessage, gearOf, lapOf, poseCode, press,
+  CHECK_EVERY_MS, DNF_BASE, END_HOLD_MS, POSE, RACE_M, boardEntry, checkMessage, createState, dnfScore, finishMessage, gearOf, inLast, poseCode, press,
   resultSpec, restoreFrom, step, type VeloEvent,
 } from './logic';
 
@@ -93,9 +93,9 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
 
       return {
         update() {
-          const lap = lapOf(s.x);
+          const was = inLast(s.x);
           handle(step(s));
-          if (lap < LAPS && lapOf(s.x) === LAPS && s.timeMs === null) bellAt = s.t;
+          if (!was && inLast(s.x) && s.timeMs === null) bellAt = s.t;
           const g = gearOf(s.v, gear); // a tick for each speed step reached
           if (g > gear && s.timeMs === null) {
             gearAt = s.t;

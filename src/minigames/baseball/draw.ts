@@ -3,14 +3,14 @@
 // clock.
 //
 // Layout of the phone (px, 180 x 320; logic units are twice that): the readout and the rival strip y 0..22; the word
-// y 25..54; the crowd and the fence y 58..86; the pitcher at y 130; the lane down to the plate at y 262; the batter to
-// the left of the plate.
+// y 25..54; the crowd and the fence y 58..86; the pitcher at y 132; the lane down to the plate at y 250, with the hitting zone
+// round it; the batter to the left of the plate.
 
 import type { MinigamePlayer } from '../types';
 import { PAL, PX_W, circle, dither, drawCharacter, handAt, line, panel, rect, shadow, teamRamp, text, textWidth } from '../pixel';
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
-  PITCHES, SWING_MS, WINDUP_MS, arrivalAt, hrOf, isHr, pitchAt, releaseAt, wordsOf,
+  HR_EARLY_MS, HR_LATE_MS, PITCHES, SWING_MS, WINDUP_MS, arrivalAt, hrOf, isHr, pitchAt, releaseAt, wordsOf,
   type BaseballState, type Hit, type Outcome, type Swing,
 } from './logic';
 
@@ -56,21 +56,22 @@ function drawFan(c: C, m: MapXf, top: number): void {
 
 // ---------------------------------------------------------------- the phone's view
 // From high behind home plate, looking down a dirt lane: the pitcher on the mound at the top, the plate in a marked
-// hit box near the bottom, the batter standing to the left of the plate. The ball moves down the lane at one steady
-// screen speed from the release to the plate, so its position says exactly when it arrives; it is in the box when the
-// tap should land. Struck balls fly back up the lane, shrinking; a miss thuds into the catcher's mitt.
+// hitting zone near the bottom, the batter standing to the left of the plate. The ball moves down the lane at one steady
+// screen speed from the release on, so its position says exactly when it arrives; while its middle is in the zone a tap
+// is a home run (the zone's size comes from the same window as the judging), and the zone lights. A swing that is early
+// or late freezes the ball where it was, for a moment. A ball nobody hits thuds into the catcher's mitt.
 const LANE_X = 100;
-const BAR_Y = 262;                    // the hit box's centre: the ball is here at the perfect moment
-const BALL_Y0 = 112;                  // the ball at the pitcher's hand
-const MITT_Y = 290;                   // where a missed ball stops
-const PITCHER = { x: 92, y: 136 };    // feet (the sprite is 32 wide; the hand is placed to meet BALL_Y0)
-const BATTER = { x: 56, y: 284 };
+const BAR_Y = 250;                    // the plate: the ball is here when it arrives
+const BALL_Y0 = 108;                  // the ball at the pitcher's hand
+const MITT_Y = 298;                   // where a missed ball stops
+const PITCHER = { x: 92, y: 132 };    // feet (the sprite is 32 wide; the hand is placed to meet BALL_Y0)
+const BATTER = { x: 56, y: 272 };
 const BATTER_SCALE = 2;
 const BAT_LEN = 38;
 const CROWD_Y = 58;
 const FENCE_Y = 80;
-const BOX_W = 40;
-const BOX_H = 16;
+const BOX_W = 44;
+export const FREEZE_MS = 550;         // an early or late swing holds the ball where it was this long
 
 export interface PhoneView {
   s: BaseballState;
@@ -114,12 +115,12 @@ function drawScene(c: C, now: number, jump: boolean): void {
     h += 1 + (i % 2);
   }
   // the dirt around the plate, and the lane from the mound: a strip that widens towards the camera
-  rect(c, 38, 246, 124, 80, PAL.dirt);
-  dither(c, 38, 242, 124, 4, PAL.grass, PAL.dirt);
-  dither(c, 34, 250, 4, 76, PAL.grass, PAL.dirt);
-  dither(c, 162, 250, 4, 76, PAL.grass, PAL.dirt);
-  for (let yy = 124; yy < 250; yy++) {
-    const hw = 8 + Math.round((yy - 124) * 0.115);
+  rect(c, 38, 234, 124, 92, PAL.dirt);
+  dither(c, 38, 230, 124, 4, PAL.grass, PAL.dirt);
+  dither(c, 34, 238, 4, 88, PAL.grass, PAL.dirt);
+  dither(c, 162, 238, 4, 88, PAL.grass, PAL.dirt);
+  for (let yy = 120; yy < 238; yy++) {
+    const hw = 8 + Math.round((yy - 120) * 0.12);
     rect(c, LANE_X - hw, yy, hw * 2, 1, PAL.dirt);
     rect(c, LANE_X - hw - 1, yy, 1, 1, PAL.dirtD);
     rect(c, LANE_X + hw, yy, 1, 1, PAL.dirtD);
@@ -130,10 +131,10 @@ function drawScene(c: C, now: number, jump: boolean): void {
   rect(c, PITCHER.x - 10, PITCHER.y + 4, 30, 1, PAL.dirtD);
   rect(c, LANE_X - 4, PITCHER.y + 1, 9, 2, PAL.snow);   // the rubber
   // the batter's box, left of the plate
-  rect(c, 50, 248, 1, 36, PAL.snow);
-  rect(c, 77, 248, 1, 36, PAL.snow);
-  rect(c, 50, 248, 28, 1, PAL.snow);
-  rect(c, 50, 283, 28, 1, PAL.snow);
+  rect(c, 50, 236, 1, 36, PAL.snow);
+  rect(c, 77, 236, 1, 36, PAL.snow);
+  rect(c, 50, 236, 28, 1, PAL.snow);
+  rect(c, 50, 271, 28, 1, PAL.snow);
   // the plate
   rect(c, LANE_X - 6, BAR_Y - 4, 13, 4, PAL.snow);
   rect(c, LANE_X - 6, BAR_Y, 13, 2, PAL.snow);
@@ -141,29 +142,36 @@ function drawScene(c: C, now: number, jump: boolean): void {
   rect(c, LANE_X - 2, BAR_Y + 4, 5, 1, PAL.snow);
 }
 
-// The hit box: a bright outline round the plate. It pulses once as each pitch is released.
-function drawBox(c: C, pulse: number): void {
+// The hitting zone: where the ball's middle is while a tap is a home run, for a pitch with this flight. A quicker ball
+// covers more ground in the same window, so its zone is taller.
+export function zoneOf(flight: number): { top: number; bottom: number } {
+  return { top: approach(1 - HR_EARLY_MS / flight).y, bottom: approach(1 + HR_LATE_MS / flight).y };
+}
+
+// A bright frame round the zone; the whole of it lights while the ball is in it. It pulses once at each release.
+function drawZone(c: C, flight: number, lit: boolean, pulse: number): void {
   const grow = pulse > 0 ? Math.round(pulse * 3) : 0;
-  const colour = pulse > 0.5 ? PAL.white : PAL.yellow;
+  const { top, bottom } = zoneOf(flight);
+  const colour = lit || pulse > 0.5 ? PAL.white : PAL.yellow;
   const x = LANE_X - BOX_W / 2 - grow;
-  const y = BAR_Y - BOX_H / 2 - grow;
+  const y = top - 2 - grow;
   const w = BOX_W + grow * 2;
-  const h = BOX_H + grow * 2;
-  rect(c, x - 1, y - 1, w + 2, 4, PAL.ink); rect(c, x - 1, y + h - 3, w + 2, 4, PAL.ink);
-  rect(c, x, y, w, 2, colour); rect(c, x, y + h - 2, w, 2, colour);
-  rect(c, x, y, 2, h, colour); rect(c, x + w - 2, y, 2, h, colour);
+  const h = bottom - top + 5 + grow * 2;
+  rect(c, x - 1, y - 1, w + 2, h + 2, PAL.ink);
+  rect(c, x, y, w, h, colour);
+  rect(c, x + 2, y + 2, w - 4, h - 4, lit ? PAL.yellow : PAL.dirtD);
 }
 
 // ---------------------------------------------------------------- the ball
 interface Ball { x: number; y: number; size: number; gy: number }
 
-// Where the pitch is when a fraction f of its flight has passed: steady down the lane (the position is linear in f),
+// Where the pitch is when a fraction f of its flight has passed: big, steady down the lane (the position is linear in f),
 // a pixel or two bigger at the plate. Past 1 it keeps going at the same speed until the mitt stops it.
 export function approach(f: number): Ball {
   const g = Math.max(0, f);
   const y = Math.min(MITT_Y, BALL_Y0 + (BAR_Y - BALL_Y0) * g);
   const air = 4 + 14 * Math.max(0, 1 - g);          // how high it is above its shadow
-  return { x: LANE_X, y: Math.round(y), size: 8 + Math.round(Math.min(1, g) * 2), gy: Math.round(y + air) };
+  return { x: LANE_X, y: Math.round(y), size: 12 + Math.round(Math.min(1, g) * 2), gy: Math.round(y + air) };
 }
 
 function drawBall(c: C, b: { x: number; y: number; size: number }): void {
@@ -179,7 +187,7 @@ function drawBall(c: C, b: { x: number; y: number; size: number }): void {
   rect(c, x0 + 1, y0 + 2, 1, s - 4, PAL.bad); rect(c, x0 + s - 2, y0 + 2, 1, s - 4, PAL.bad);
 }
 
-// A ball struck from the point s: it flies back up the screen, shrinking. A home run clears the fence into the crowd; a
+// A ball struck from the point s: it flies back up the screen, shrinking. A home run goes off the top of the screen; a
 // hit comes down in the outfield (the farther the deeper); a foul peels off to dir's side.
 type Flight = 'hr' | 'hit' | 'foul';
 function outPos(kind: Flight, s: { x: number; y: number }, feet: number, angle: number, dir: number, g: number): Ball {
@@ -192,13 +200,13 @@ function outPos(kind: Flight, s: { x: number; y: number }, feet: number, angle: 
     lift = 36;
   } else {
     ex = LANE_X + Math.sin(deg(angle)) * feet * 0.3;
-    ey = kind === 'hr' ? CROWD_Y + 6 : Math.round(220 - (220 - (FENCE_Y + 22)) * Math.pow(feet / 400, 0.8));
-    lift = kind === 'hr' ? 34 : 18 + feet / 25;
+    ey = kind === 'hr' ? -24 : Math.round(220 - (220 - (FENCE_Y + 22)) * Math.pow(feet / 400, 0.8));
+    lift = kind === 'hr' ? 30 : 18 + feet / 25;
   }
   const x = Math.round(s.x + (ex - s.x) * g);
   const gy = Math.round(s.y + (ey - s.y) * g);
   const y = Math.round(gy - Math.sin(g * Math.PI) * lift);
-  return { x, y, size: Math.max(3, Math.round(10 - 7 * g)), gy };
+  return { x, y, size: Math.max(3, Math.round(kind === 'hr' ? 14 - 5 * g : 12 - 8 * g)), gy };
 }
 
 // A rival's ball: dithered (every other pixel), in their colour.
@@ -208,8 +216,8 @@ function drawGhostBall(c: C, b: { x: number; y: number }, colour: string): void 
 }
 
 // ---------------------------------------------------------------- the pitcher and the batter
-const DEMO_LOOP = 2600;   // the ready state's ghost pitch: set, leg up, throw, a ball
-const DEMO_FLIGHT = 640;
+const DEMO_LOOP = 3200;   // the ready state's ghost pitch: set, leg up, throw, a ball
+const DEMO_FLIGHT = 1100;
 const THROW_LEAD = 360;   // the pitch animation's release frame is this far into it
 const PITCH_ANIM_MS = 720;
 
@@ -253,13 +261,17 @@ function handsAt(p: number): { x: number; y: number } {
   return pivotAt(p < 70 ? 1 : p < 210 ? 2 : 3);
 }
 
-// Where the ball is, on the lane, when the swing meets it: this is where the bat points at contact. A tap that is
-// early or late meets the lane ahead of or behind the box (or nothing at all, on a miss: the bat goes to the box).
+// Where the ball was, on the lane, when the finger landed: where an early or late ball is frozen.
+export function swungAtY(flight: number, e: number): number {
+  return approach(1 + e / flight).y;
+}
+// Where the bat points at contact: at the ball, or at the plate on a miss.
 function contactY(s: BaseballState, i: number, sw: Swing): number {
   if (sw.e === null || sw.kind === 'miss') return BAR_Y;
-  const f = (arrivalAt(s.round, i) + sw.e - releaseAt(s.round, i)) / s.round.pitches[i]!.flight;
-  return approach(f).y;
+  return swungAtY(s.round.pitches[i]!.flight, sw.e);
 }
+// How long a swing's ball hangs before it goes on: not at all for a home run.
+const freezeOf = (sw: Swing): number => (sw.kind === 'hr' ? 0 : FREEZE_MS);
 
 interface BatPose { a: number; pivot: { x: number; y: number }; since: number; kind: Outcome | null }
 function batPose(s: BaseballState, vnow: number): BatPose {
@@ -301,22 +313,25 @@ function drawBat(c: C, a: number, pivot: { x: number; y: number }, sweep: number
 
 // ---------------------------------------------------------------- the word, the star, the shake
 const WORD_SHOW_MS = 1200;
+const HR_WORD_AFTER_MS = 450;   // the ball is seen off first
 const ARC_MS = 800;
+const HR_ARC_MS = 1000;
 const FOUL_MS = 600;
 const RIVAL_ARC_MS = 900;
 
-// The word, at the top of the field: never over the batter or the ball's path.
+// The word, at the top of the field; a home run's comes once the ball has passed, over the empty lane.
 function drawWord(c: C, sw: Swing, now: number): void {
-  const age = now - sw.resolveAt;
+  const age = now - sw.resolveAt - (sw.kind === 'hr' ? HR_WORD_AFTER_MS : 0);
   if (age < 0 || age > WORD_SHOW_MS) return;
   const w = wordsOf(sw);
   const colour = sw.kind === 'hr' ? PAL.good : sw.kind === 'hit' ? PAL.yellow : PAL.bad;
-  const width = Math.max(textWidth(w.top, 2), textWidth(w.side, 1)) + 10;
-  const h = w.side ? 29 : 18;
+  const width = Math.max(textWidth(w.top, 2), textWidth(w.side, 2)) + 10;
+  const h = w.side ? 35 : 18;
   const x = Math.round((PX_W - width) / 2);
-  panel(c, x, 25, width, h, { raised: true });
-  text(c, w.top, 90, 28, { scale: 2, colour, align: 'center' });
-  if (w.side) text(c, w.side, 90, 44, { colour: PAL.white, align: 'center' });
+  const y = sw.kind === 'hr' ? 148 : 25;
+  panel(c, x, y, width, h, { raised: true });
+  text(c, w.top, 90, y + 3, { scale: 2, colour, align: 'center' });
+  if (w.side) text(c, w.side, 90, y + 20, { scale: 2, colour: PAL.white, align: 'center' });
 }
 
 // A white star where the bat meets the ball.
@@ -373,16 +388,17 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   c.save();
   c.translate(shake.dx, shake.dy);
-  drawScene(c, v.now, hrAge >= 0 && hrAge < 900);
+  drawScene(c, v.now, hrAge >= 0 && hrAge < 1600);
 
-  // the hit box, pulsing once at the release
-  drawBox(c, rel >= 0 && rel < 180 ? 1 - rel / 180 : 0);
-
-  // the catcher behind the plate, and his mitt
+  // the hitting zone, pulsing once at the release and lit while the ball is in it
   const sw = k >= 0 ? s.swings[k] : null;
   const f = rel / flight;
-  const struck = !!sw && contact(sw) && v.now >= sw.resolveAt;
-  const thud = !struck && f >= 1 + (MITT_Y - BAR_Y) / (BAR_Y - BALL_Y0) ? (f - (1 + (MITT_Y - BAR_Y) / (BAR_Y - BALL_Y0))) * flight : -1;
+  const swung = !!sw && sw.touch !== null && v.now >= sw.touch; // this pitch has been swung at: the pitched ball is gone
+  const lit = !swung && rel >= flight - HR_EARLY_MS && rel <= flight + HR_LATE_MS;
+  drawZone(c, flight, lit, rel >= 0 && rel < 180 ? 1 - rel / 180 : 0);
+
+  // the catcher behind the plate, and his mitt
+  const thud = !swung && f >= 1 + (MITT_Y - BAR_Y) / (BAR_Y - BALL_Y0) ? (f - (1 + (MITT_Y - BAR_Y) / (BAR_Y - BALL_Y0))) * flight : -1;
   shadow(c, LANE_X, 326, 26);
   drawCharacter(c, LANE_X, 326, { character: 'npc', colour: PAL.charcoal, anim: 'catcherCrouch', t: v.clock, view: 'back', scale: 2 });
   void tag;
@@ -392,8 +408,8 @@ export function drawPhone(c: C, v: PhoneView): void {
   shadow(c, PITCHER.x + 1, PITCHER.y + 1, 14);
   drawCharacter(c, PITCHER.x, PITCHER.y, { character: 'batter', colour: PAL.snow, anim: pa.anim, t: pa.t, view: 'side', facing: 'right', prop: 'none', scale: 2 });
 
-  // the ball coming down the lane with its shadow, until it is struck (or has settled in the mitt)
-  if (rel >= 0 && f <= 1.9 && !struck && !(thud > 380)) {
+  // the ball coming down the lane with its shadow, until it is swung at (or has settled in the mitt)
+  if (rel >= 0 && f <= 1.9 && !swung && !(thud > 380)) {
     const b = approach(f);
     shadow(c, b.x, b.gy, b.size + 4);
     drawBall(c, b);
@@ -413,20 +429,28 @@ export function drawPhone(c: C, v: PhoneView): void {
   if (!cheer) drawBat(c, bp.a, bp.pivot, bp.since >= 0 && bp.since < 200 ? 1 : 0);
 
   if (live) {
+    // an early or late swing: the ball stays where it was when the finger landed, for a moment
+    for (let i = 0; i < s.swings.length; i++) {
+      const w = s.swings[i];
+      if (!w || w.touch === null || w.e === null || w.kind === 'hr') continue;
+      if (v.now < w.touch || v.now >= w.resolveAt + FREEZE_MS) continue;
+      const y = swungAtY(s.round.pitches[i]!.flight, w.e);
+      drawBall(c, { x: LANE_X, y, size: 14 });
+    }
     // my struck balls fly back up the lane
     for (let i = 0; i < s.swings.length; i++) {
       const w = s.swings[i];
       if (!w || !(contact(w) && w.touch !== null && w.resolved)) continue;
-      const age = vnow - w.resolveAt;
+      const age = vnow - w.resolveAt - freezeOf(w);
       const kind = w.kind as Flight;
       const dir = w.e !== null && w.e < 0 ? -1 : 1;
       const st = { x: LANE_X, y: contactY(s, i, w) };
-      const dur = kind === 'foul' ? FOUL_MS : ARC_MS;
+      const dur = kind === 'foul' ? FOUL_MS : kind === 'hr' ? HR_ARC_MS : ARC_MS;
       if (age < 0 || age > dur + 450) continue;
       const g = Math.min(1, age / dur);
       if (age <= 0) {
-        drawStar(c, st.x, st.y, kind === 'hr' ? 11 : kind === 'hit' ? 8 : 5);
-        drawBall(c, { ...st, size: 10 });
+        if (age + freezeOf(w) >= 0) drawStar(c, st.x, st.y, kind === 'hr' ? 11 : kind === 'hit' ? 8 : 5);
+        if (kind === 'hr') drawBall(c, { ...st, size: 14 });
         continue;
       }
       if (age < 90) drawStar(c, st.x, st.y, kind === 'hr' ? 8 : kind === 'hit' ? 6 : 4);
@@ -446,10 +470,6 @@ export function drawPhone(c: C, v: PhoneView): void {
         } else drawBall(c, bp);
       } else if (kind === 'hit' && age < dur + 250) {
         rect(c, bp.x - 3, bp.y, 7, 1, PAL.dirt); rect(c, bp.x - 2, bp.y - 1, 5, 1, PAL.snow); // lands: a puff of chalk
-      } else if (kind === 'hr' && age < dur + 450) {
-        for (const [dx, dy] of [[-6, -2], [5, -5], [-3, 4], [7, 2], [0, -7], [-8, 3]] as const) {
-          rect(c, bp.x + dx, bp.y + dy, 2, 2, (Math.floor(age / 60) + dx) % 2 ? PAL.yellow : PAL.white); // the crowd goes up
-        }
       }
     }
   }

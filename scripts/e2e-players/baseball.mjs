@@ -1,10 +1,10 @@
 // baseball: the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
 // Ten pitches on a shared schedule. 'good' reads the pitch (window.__baseball.pitch(): its arrival time) and taps on
-// time with a little error; 'poor' is off by 30 to 70 ms; 'idle' never touches the screen (and the phone still sends
+// time with a little error; 'poor' is mostly well off; 'idle' never touches the screen (and the phone still sends
 // one result a pitch).
 
 export const game = {
-  ms: 35000,
+  ms: 38000,
   dir: 'higher',
   mid: 12000,
   order: [['good'], ['poor'], ['idle']],
@@ -34,11 +34,10 @@ export async function play({ role }) {
     return;
   }
 
-  const SWING = 33;
-  // good taps on the arrival with a little error (about 8 home runs); poor is off by 30 to 70 ms on most pitches
-  // (hits and fouls, an occasional home run). The errors are fixed per pitch so a run is steady.
-  const goodErr = [8, -14, 12, -9, 55, 6, -12, 10, -60, 7];
-  const poorErr = [68, -90, 57, -112, 82, 60, -105, 99, -52, 75];
+  // The errors are from the ball reaching the plate (a home run is -55 to +85 ms). good gets about 8 home runs; poor is
+  // well off on most pitches (hits, an occasional home run). The errors are fixed per pitch so a run is steady.
+  const goodErr = [18, -4, 22, 1, 130, 16, -2, 20, -110, 17];
+  const poorErr = [140, -130, 40, -150, 160, 50, -140, 170, -120, 150];
   let stamp = 0;
   window.addEventListener('pointerdown', (e) => { stamp = e.timeStamp; }, true);
   const log = [];
@@ -70,7 +69,7 @@ export async function play({ role }) {
     }
     // LEAD: a tap is only ever late (the page's own long frames delay the dispatch, never advance it), so both players
     // aim 8 ms early to centre the delays on the window.
-    const aim = p.windupEnd + p.flight - SWING + (role === 'good' ? goodErr[p.k] : poorErr[p.k]) - 8;
+    const aim = p.windupEnd + p.flight + (role === 'good' ? goodErr[p.k] : poorErr[p.k]) - 8;
     while (!T.gone() && dbg() && dbg().t() < aim - 150) await T.sleep(5);
     if (T.gone() || !dbg()) break;
     done.add(p.k);

@@ -6,11 +6,12 @@
 
 const PITCHES = 10;
 const FIRST = 800;
-const GAP = 1200;      // from a ball being dealt with (arrival + CATCH) to the next wind-up
+const GAP = 900;       // from the swing window closing (arrival + CATCH) to the next wind-up
 const WINDUP = 1000;
 const SWING = 33;
-const CATCH = 70;
-const BASE = { slow: 900, medium: 750, fast: 620 };
+const CATCH = 320;
+const SLOW = 1300;                                              // the first three pitches
+const RAMP = [1200, 1130, 1060, 1000, 950, 900, 850];           // then by number, give or take 50 ms
 
 // mulberry32, as src/shared/rng.ts
 function rng(seed) {
@@ -29,33 +30,33 @@ function hash(seed) {
   return a || 1;
 }
 
-// Mirrors buildRound in logic.ts: one draw a pitch, the first two pitches slow. Returns each pitch's arrival time.
+// Mirrors buildRound in logic.ts: one draw a pitch. Returns each pitch's arrival time.
 function arrivals(seed) {
   const r = rng(Number(seed) >>> 0);
   const out = [];
   let start = FIRST;
   for (let k = 0; k < PITCHES; k++) {
-    const u = r();
-    const speed = k < 2 ? 'slow' : u < 1 / 3 ? 'slow' : u < 2 / 3 ? 'medium' : 'fast';
-    out.push(start + WINDUP + BASE[speed]);
-    start += WINDUP + BASE[speed] + CATCH + GAP;
+    const jitter = Math.round((r() * 2 - 1) * 50);
+    const flight = k < 3 ? SLOW : Math.max(800, RAMP[k - 3] + jitter);
+    out.push(start + WINDUP + flight);
+    start += WINDUP + flight + CATCH + GAP;
   }
   return out;
 }
 
-// Mirrors judge in logic.ts.
+// Mirrors judge in logic.ts: e is touch - arrival.
 function judge(e) {
-  const a = Math.abs(e);
-  const ang = Math.sign(e) * Math.min(45, Math.round((a / 180) * 45)) + 0;
-  if (a <= 60) return { feet: Math.round(470 - (70 * a) / 60), angle: ang };
-  if (a <= 120) return { feet: Math.round(380 - (180 * (a - 60)) / 60), angle: ang };
+  const d = e - 15;
+  const angle = Math.sign(d) * Math.min(45, Math.round((Math.abs(d) / 285) * 45)) + 0;
+  if (e >= -55 && e <= 85) return { feet: Math.round(470 - (70 * Math.abs(d)) / 70), angle };
+  if (e >= -190 && e <= 220) return { feet: Math.round(380 - 180 * (e < 0 ? (-e - 55) / 135 : (e - 85) / 135)), angle };
   return { feet: 0, angle: 0 };
 }
 
 export function plan(durationMs, { rand, randInt }) {
   const skill = rand(0, 1);
   const hr = Math.round(1 + skill * 7);
-  const at = Math.min(durationMs - 300, FIRST + 9 * (WINDUP + 900 + CATCH + GAP) + WINDUP + 900 + CATCH + 600 + randInt(0, 400));
+  const at = Math.min(durationMs - 300, 34500 + randInt(0, 800));
   return { at, score: hr * 10000 + hr * 430 + randInt(0, 600), progress: 1 };
 }
 
@@ -64,12 +65,12 @@ function makeResults(seed, score) {
   const r = rng(hash(seed));
   const gauss = (sd) => sd * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
   const arr = arrivals(seed.split(':')[0]);
-  const sd = 70 - 45 * skill;
+  const sd = 110 - 70 * skill;
   const out = [];
   let total = 0;
   for (let k = 0; k < PITCHES; k++) {
     const arrival = arr[k];
-    const e = gauss(sd);
+    const e = 30 + gauss(sd);
     const swung = r() > 0.04 * (1 - skill);
     const j = swung ? judge(e) : { feet: 0, angle: 0 };
     total += (j.feet >= 400 ? 10000 : 0) + j.feet;

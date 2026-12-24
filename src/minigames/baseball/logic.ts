@@ -1,6 +1,7 @@
 // Home Run Derby rules: pure, seeded, no DOM. Ten pitches on a shared schedule, one tap a pitch, judged at the touch.
-// The seed gives each pitch a speed (slow, medium, fast); everything else is the clock, so every phone faces the same
-// pitch at the same moment and a tap at the same time gives the same result.
+// The first three pitches are slow, then each is quicker than a slow one by its number, with a little seeded
+// variation; everything else is the clock, so every phone faces the same pitch at the same moment and a tap at the
+// same time gives the same result.
 
 import { createRng } from '../../shared/rng';
 import type { GameMessage } from '../types';
@@ -8,25 +9,33 @@ import type { PlayerResult, ResultSpec } from '../kit/sports';
 
 // ---------------------------------------------------------------- the schedule (game time, ms)
 // Every pitch has the same beats: SET (the pitcher stands still), WIND-UP (WINDUP_MS, the same every time), RELEASE, the
-// flight. The next wind-up starts GAP_MS after the ball is dealt with, so the round has a steady groove.
+// flight. The next wind-up starts GAP_MS after the swing window closes, so the round has a steady groove.
 export const PITCHES = 10;
 export const FIRST_WINDUP_MS = 800;
 export const WINDUP_MS = 1000;      // from the start of the wind-up to the release: the same for every pitch
-export const GAP_MS = 1200;         // from the ball being dealt with to the next wind-up
-export const SWING_MS = 33;         // from the touch to the bat across the plate: two frames, and it is drawn there
-export const HR_WINDOW_MS = 60;     // |e| up to this: a home run
-export const HIT_WINDOW_MS = 120;   // up to this: a hit
-export const FOUL_WINDOW_MS = 180;  // up to this: a foul; beyond it a miss
-export const CATCH_MS = 70;         // a pitch nobody swung at is decided this long after it arrives
-export const WORD_MS = 1000;        // the last word stays up this long before the round is reported finished
+export const GAP_MS = 900;          // from the swing window closing to the next wind-up
+export const SWING_MS = 33;         // from the touch to the bat across the plate: two frames (picture and result only)
+// The windows are on e = touch - arrival (negative is early). They lean late because a phone shows the ball and hears
+// the finger a little late.
+export const HR_EARLY_MS = 55;      // this early to HR_LATE_MS late: a home run
+export const HR_LATE_MS = 85;
+export const HIT_EARLY_MS = 190;    // beyond that, this far: a hit
+export const HIT_LATE_MS = 220;
+export const FOUL_EARLY_MS = 270;   // beyond that, this far: a foul; further still a miss
+export const FOUL_LATE_MS = 300;
+export const BEST_MS = (HR_LATE_MS - HR_EARLY_MS) / 2; // the middle of the home run window: the longest hit
+export const CATCH_MS = 320;        // the swing window closes this long after the ball arrives
+export const WORD_MS = 1500;        // the last word stays up this long before the round is reported finished
 export const STEP_MS = 1000 / 60;   // the kit's fixed step (the test checks)
 export const EPS = 1e-6;
 
-export type Speed = 'slow' | 'medium' | 'fast';
-export const FLIGHT: Record<Speed, number> = { slow: 900, medium: 750, fast: 620 };
+export const SLOW_FLIGHT_MS = 1300; // the first SLOW_PITCHES take this long from the hand to the plate
+export const SLOW_PITCHES = 3;
+export const RAMP_FLIGHT_MS = [1200, 1130, 1060, 1000, 950, 900, 850] as const; // pitches 4 to 10, before the variation
+export const FLIGHT_JITTER_MS = 50; // the seed moves each of those up or down by this much at most
+export const MIN_FLIGHT_MS = 800;   // no pitch is quicker
 
 export interface PitchSpec {
-  speed: Speed;
   flight: number;
   start: number;   // when this pitch's wind-up starts
 }
@@ -34,16 +43,14 @@ export interface Round {
   pitches: PitchSpec[];
 }
 
-// The first two pitches are slow; the others are drawn from the seed, a third each. No pitch is quicker for being late.
 export function buildRound(seed: number): Round {
   const rng = createRng(seed);
   const pitches: PitchSpec[] = [];
   let start = FIRST_WINDUP_MS;
   for (let k = 0; k < PITCHES; k++) {
-    const u = rng.next();
-    const speed: Speed = k < 2 ? 'slow' : u < 1 / 3 ? 'slow' : u < 2 / 3 ? 'medium' : 'fast';
-    const flight = FLIGHT[speed];
-    pitches.push({ speed, flight, start });
+    const jitter = Math.round((rng.next() * 2 - 1) * FLIGHT_JITTER_MS);
+    const flight = k < SLOW_PITCHES ? SLOW_FLIGHT_MS : Math.max(MIN_FLIGHT_MS, RAMP_FLIGHT_MS[k - SLOW_PITCHES]! + jitter);
+    pitches.push({ flight, start });
     start += WINDUP_MS + flight + CATCH_MS + GAP_MS;
   }
   return { pitches };
@@ -52,7 +59,7 @@ export function buildRound(seed: number): Round {
 export const windupStart = (round: Round, k: number): number => round.pitches[k]!.start;
 export const releaseAt = (round: Round, k: number): number => windupStart(round, k) + WINDUP_MS;
 export const arrivalAt = (round: Round, k: number): number => releaseAt(round, k) + round.pitches[k]!.flight;
-// A tap counts from the release until the ball is in the catcher's mitt.
+// A tap counts from the release until CATCH_MS after the ball arrives.
 export const swingCloseAt = (round: Round, k: number): number => arrivalAt(round, k) + CATCH_MS;
 
 // The last pitch whose wind-up has started (-1 before the first).
@@ -80,19 +87,27 @@ export interface Judged {
   angle: number;   // whole degrees, negative is pulled to the left; 0 for a foul or a miss
 }
 
-export const angleOf = (e: number): number => Math.sign(e) * Math.min(45, Math.round((Math.abs(e) / FOUL_WINDOW_MS) * 45)) + 0;
+export const angleOf = (e: number): number => {
+  const d = e - BEST_MS;
+  return Math.sign(d) * Math.min(45, Math.round((Math.abs(d) / (FOUL_LATE_MS - BEST_MS)) * 45)) + 0;
+};
 
-// e = touch + the swing - arrival: the bat is across the plate at touch + SWING_MS, and e is how far from the ball's
-// arrival that is. Home run: |e| up to 60 ms, 470 ft at e = 0 falling to 400 ft at its edge.
-// Hit: up to 120 ms, 380 ft falling to 200 ft. Foul: up to 180 ms, no distance. Beyond that a miss.
+const within = (e: number, early: number, late: number): boolean => e >= -early - EPS && e <= late + EPS;
+
+// e = touch - arrival: how far from the ball reaching the plate the finger landed.
+// Home run: -55 to +85 ms, 470 ft in the middle falling to 400 ft at the edges.
+// Hit: out to -190 / +220, 380 ft falling to 200 ft. Foul: out to -270 / +300, no distance. Beyond that a miss.
 export function judge(touch: number, arrival: number): Judged {
-  const e = touch + SWING_MS - arrival;
-  const a = Math.abs(e);
-  if (a <= HR_WINDOW_MS + EPS) return { kind: 'hr', e, feet: Math.round(470 - (70 * a) / HR_WINDOW_MS), angle: angleOf(e) };
-  if (a <= HIT_WINDOW_MS + EPS) {
-    return { kind: 'hit', e, feet: Math.round(380 - (180 * (a - HR_WINDOW_MS)) / (HIT_WINDOW_MS - HR_WINDOW_MS)), angle: angleOf(e) };
+  const e = touch - arrival;
+  if (within(e, HR_EARLY_MS, HR_LATE_MS)) {
+    const half = (HR_EARLY_MS + HR_LATE_MS) / 2;
+    return { kind: 'hr', e, feet: Math.round(470 - (70 * Math.abs(e - BEST_MS)) / half), angle: angleOf(e) };
   }
-  if (a <= FOUL_WINDOW_MS + EPS) return { kind: 'foul', e, feet: 0, angle: 0 };
+  if (within(e, HIT_EARLY_MS, HIT_LATE_MS)) {
+    const u = e < 0 ? (-e - HR_EARLY_MS) / (HIT_EARLY_MS - HR_EARLY_MS) : (e - HR_LATE_MS) / (HIT_LATE_MS - HR_LATE_MS);
+    return { kind: 'hit', e, feet: Math.round(380 - 180 * u), angle: angleOf(e) };
+  }
+  if (within(e, FOUL_EARLY_MS, FOUL_LATE_MS)) return { kind: 'foul', e, feet: 0, angle: 0 };
   return { kind: 'miss', e, feet: 0, angle: 0 };
 }
 
@@ -119,7 +134,7 @@ export interface Swing {
   e: number | null;
   feet: number;
   angle: number;
-  resolveAt: number;     // when the pitch is decided: the bat meets the ball, or the ball passes
+  resolveAt: number;     // when the pitch is decided: the bat across the plate, or the window closing with no swing
   resolved: boolean;
 }
 
@@ -150,7 +165,7 @@ export const finishAt = (s: BaseballState): number => Math.max(...s.swings.map((
 export const allDecided = (s: BaseballState): boolean => decided(s) === PITCHES;
 
 // Finger down at game time t, judged at the touch. The first tap after a release is the swing; one swing a pitch; a
-// tap in a windup, or after the ball has passed, does nothing.
+// tap in a windup, or after the swing window has closed, does nothing.
 export function pressDown(s: BaseballState, t: number): void {
   if (t < 0) return;
   for (let k = 0; k < PITCHES; k++) {
@@ -158,9 +173,8 @@ export function pressDown(s: BaseballState, t: number): void {
     if (t + EPS >= swingCloseAt(s.round, k)) continue;
     if (s.swings[k]) return; // already swung
     const j = judge(t, arrivalAt(s.round, k));
-    // a hit is decided when the bat meets the ball; a miss when the ball has passed
-    const resolveAt = j.kind === 'hr' || j.kind === 'hit' ? t + SWING_MS : Math.max(t + SWING_MS, arrivalAt(s.round, k));
-    s.swings[k] = { touch: t, kind: j.kind, e: j.e, feet: j.feet, angle: j.angle, resolveAt, resolved: false };
+    // decided as the bat comes across, so EARLY or LATE is said at once
+    s.swings[k] = { touch: t, kind: j.kind, e: j.e, feet: j.feet, angle: j.angle, resolveAt: t + SWING_MS, resolved: false };
     return;
   }
 }
@@ -237,11 +251,12 @@ export function adoptOwn(s: BaseballState, r: ParsedResult, at: number): void {
 }
 
 // ---------------------------------------------------------------- the word
-// What a decided pitch says: HOME RUN!, or HIT, FOUL, MISS with EARLY or LATE beside it when there was a tap.
+// What a decided pitch says: HOME RUN! and the distance, or EARLY or LATE for a swing that was not one, or MISS for a
+// pitch nobody swung at.
 export function wordsOf(sw: Swing): { top: string; side: string } {
-  const top = sw.kind === 'hr' ? 'HOME RUN!' : sw.kind.toUpperCase();
-  const side = sw.kind === 'hr' || sw.e === null ? '' : sw.e < 0 ? 'EARLY' : 'LATE';
-  return { top, side };
+  if (sw.kind === 'hr') return { top: 'HOME RUN!', side: `${sw.feet} FT` };
+  if (sw.e === null) return { top: sw.kind.toUpperCase(), side: '' };
+  return { top: sw.e < BEST_MS ? 'EARLY' : 'LATE', side: '' };
 }
 
 // ---------------------------------------------------------------- what everyone has hit (pictures only)

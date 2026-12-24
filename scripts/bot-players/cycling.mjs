@@ -1,22 +1,22 @@
 // cycling (Velodrome): the bots' entry for this game (scripts/bots.mjs loads every file in this folder).
 // A bot rides the same physics as the phones (a copy of src/minigames/cycling/logic.ts's step, self-contained) with a
-// scripted tapper: a well-paced rider (about 28 s), a steady one (4 strokes a second, 31 s), a masher (10 a second,
-// blows up now and then, about 34 s) or a gentle one (3 a second, about 40 s); one in ten barely pedals and does not
-// reach the line in the round's 44 s. It says where it is while it rides (['g', bar, metres, pose code], volatile; 0
+// scripted tapper: a well-paced rider (about 24 s), a steady one (4 strokes a second, 27 s), a masher (10 a second,
+// blows up now and then, about 31 s) or a gentle one (3 a second, about 33 s); one in ten barely pedals and does not
+// reach the line in the round's 40 s. It says where it is while it rides (['g', bar, metres, pose code], volatile; 0
 // riding, 1 spent, 2 done) and at the line the result the phones fold into their strips (['f', ms]).
 
-const RACE = 615;
-const KICK = 6.9;
-const DRAG = 1.2;
-const DRAG_V = 0.00563;
-const SPENT_DRAG = 4;
-const BLOWUP_KEEP = 0.4;
+const RACE = 500;
+const KICK = 2.76;
+const DRAG = 0.48;
+const DRAG_V = 0.00225;
+const SPENT_DRAG = 2.5;
+const BLOWUP_KEEP = 0.7;
 const MAX_V = 54;
 const PER_TAP = 0.07;
 const DRAIN = 0.28;
 const SPENT_MS = 2500;
-const DNF_BASE = 44001;
-const DURATION = 44000;
+const DNF_BASE = 40001;
+const DURATION = 40000;
 const DT = 1000 / 60;
 
 const rules = {
@@ -28,7 +28,7 @@ const rules = {
   steady: (s, k) => 4.1 * k,
   masher: (s, k) => 10 * k,
   gentle: (s, k) => 3 * k,
-  slow: (s, k) => 2.2 * k,
+  slow: (s, k) => 2 * k,
 };
 
 function newSim() {

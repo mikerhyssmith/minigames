@@ -1,5 +1,5 @@
 // Velodrome rules: pure, seeded (there is nothing to randomise: every phone races the same track), no DOM and no kit.
-// A straight-out race over LAPS laps. One input: every pointerdown is a pedal stroke that adds speed, and speed bleeds
+// One race of RACE_M to one finish line. One input: every pointerdown is a pedal stroke that adds speed, and speed bleeds
 // off steadily when you stop. One idea: every stroke also fills the exhaustion bar, which drains at a fixed rate, so
 // about TAP_HOLD strokes a second hold it level, more fills it and fewer empty it. A full bar spends the rider for
 // SPENT_MS: strokes hardly count and the bar empties over that time. The score is the time to the line in ms (lower
@@ -9,11 +9,11 @@ import type { GameMessage } from '../types';
 import type { PlayerResult, ResultSpec } from '../kit/sports';
 
 export const STEP_MS = 1000 / 60;      // the kit's fixed step (the test checks)
-export const DURATION_MS = 44000;
-export const DNF_BASE = 44001;         // the did-not-finish scores start here (formatScore in meta.ts)
-export const LAPS = 3;
-export const LAP_M = 205;              // one lap of the track, in game metres
-export const RACE_M = LAP_M * LAPS;
+export const DURATION_MS = 40000;
+export const DNF_BASE = 40001;         // the did-not-finish scores start here (formatScore in meta.ts)
+export const RACE_M = 500;             // the race, in game metres: a well-paced rider takes about 23.5 s
+export const HALF_M = RACE_M / 2;      // the halfway arch
+export const LAST_M = 100;             // the second arch stands this far from the line, and the bell rings under it
 export const KICK = 2.76;              // m/s a stroke adds to the speed
 export const DRAG = 0.48;              // 1/s: the share of the speed that bleeds off every second ...
 export const DRAG_V = 0.00225;        // ... plus this much more for every m/s already held, so speed climbs with effort but less than pro rata
@@ -62,7 +62,7 @@ export function gearOf(v: number, prev: number): number {
   return g;
 }
 
-export const lapOf = (x: number): number => Math.min(LAPS, Math.floor(Math.max(0, x) / LAP_M) + 1);
+export const inLast = (x: number): boolean => x >= RACE_M - LAST_M;
 export const isSpent = (s: VeloState): boolean => s.spentLeft > 0;
 export const inRed = (s: VeloState): boolean => s.bar >= RED_AT && s.spentLeft <= 0;
 

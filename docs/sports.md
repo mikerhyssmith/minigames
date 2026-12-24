@@ -13,13 +13,41 @@
 | `rugby` | Breakaway | Drag to sidestep defenders who show a lane before they dive; the ball is kicked in at each restart. | tries, then metres |
 | `football` | Penalty Kick | Flick the ball: the swipe's direction and length set the shot. 8 balls; a save is given only where the keeper is drawn. | goals |
 | `archery` | Archery | Pull back, aim, let go. Unlimited arrows for 30 s; the target drifts faster as your score climbs. | points |
-| `baseball` | Home Run Derby | One tap per pitch as the ball slides down the lane into the box at the plate. 10 pitches, three speeds. | home runs, then distance |
-| `cycling` | Velodrome | Tap to pedal over 3 laps. Each tap fills the exhaustion bar; fill it and you are spent for 2.5 s. | time, lower wins |
+| `baseball` | Home Run Derby | One tap per pitch as the ball slides down the lane into the zone at the plate. 10 pitches, three slow then quicker. | home runs, then distance |
+| `cycling` | Velodrome | Tap to pedal through one race to one finish line. Each tap fills the exhaustion bar; fill it and you are spent for 2.5 s. | time, lower wins |
 | `sprint` | 100 Metres | Tap as fast as you can from the countdown's GO; speed keeps building to the line. | time, lower wins |
 
 No game has a par. The intro card is the title, one instruction and the hand. Cycling was a keirin,
 then a slot-car track, a winding road and a BMX jump game before Velodrome; football was Penalty
 Save (you were the keeper) before Penalty Kick.
+
+## After the first family play (2026-12)
+
+### Home Run Derby
+
+The owner: "this just isn't good at all - maybe the window is just too small to hit it or it just isn't clear".
+The cause: the home run window, in finger time, ran from 93 ms before the ball reached the plate to only 27 ms after,
+and a phone shows and hears a finger late.
+
+- The judged error is the touch against the ball reaching the plate. Home run -55 to +85 ms, hit -190 to +220, foul
+  -270 to +300, beyond that a miss. The longest hit is in the middle of the home run window.
+- The hitting zone on screen is that window (`zoneOf` uses the same numbers; a test holds them together) and it lights
+  while the ball is in it. A quicker pitch has a taller zone.
+- Three pitches take 1300 ms from hand to plate, then 1200 falling to 850, give or take 50 by the seed, never under 800.
+- An early or late swing holds the ball where it was for 550 ms under the one word EARLY or LATE. A home run goes off
+  the top of the screen and then shows its distance. A pitch nobody swung at says MISS. 38 s.
+- Simulated home runs of 10 (late by 40 ms, scatter 70 ms sd): about 6.5 for a typical finger, 4 for a clumsy one
+  (80, 110), 9 for an expert (0, 40), none for mashing. Nobody has tried it with a real finger. Wider windows
+  (-100 to +130) were considered and not used: they give the clumsy finger 6 and the typical one nearly 9.
+
+### Velodrome
+
+The owner: "It's ok but not quite right, three laps just feels off". Tapping and the exhaustion bar are unchanged.
+
+- One race of 500 m, no laps. A well-paced rider takes about 23.5 s, a steady 4 a second 26 s, 3 a second 33 s;
+  2.5 a second just gets home in the 40 s the round lasts.
+- A line across the top carries everyone's face to a chequered flag. A HALF WAY arch and a LAST 100 M arch (with the
+  bell) are ridden under, the finish has its own, and the crowd thickens all the way. The stage shows the same.
 
 
 The design and build plan for the next pool: eight sports minigames that
