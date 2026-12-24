@@ -14,7 +14,7 @@ npm run party:tunnel -- --pack quiz
 
 | Game | A round | You | Score |
 |---|---|---|---|
-| Quick Fire (`quickfire`) | 6 questions, 12 s each | tap one of four | 1000 for right, up to 100 for speed: six quick answers never make up for a wrong one |
+| Quick Fire (`quickfire`) | 10 questions, 12 s each | tap one of four | 1000 for right, up to 100 for speed: quickness never makes up for a wrong one |
 | Bagsy (`bagsy`) | 3 lists, 15 s each | take one item; each can be had by one player only | 100 for the top of the list down to 10 for the bottom |
 | Pin Drop (`pindrop`) | 4 places, 20 s each | touch the map, slide, lock | 1000 on the spot, about a third left for every 30 map px off |
 
@@ -34,7 +34,7 @@ npm run party:tunnel -- --pack quiz
 
 ## Themes
 
-Geography, History, Film and TV, Animals: 40 questions, 20 ranked lists and 12 places each. A hand takes the
+Geography, History, Film and TV, Animals: 90 or more questions, 20 ranked lists and 38 places each. A hand takes the
 themes in turn, so every round is mixed. The Director deals rounds from one deck (`dealt`), so nothing is
 asked twice in eight rounds of a game.
 
@@ -43,6 +43,10 @@ later: `dealHand` already takes a list of themes, and `PartySetup` (`docs/flow.m
 the phones and the stage.
 
 ## Writing questions
+
+- It is a party game: nothing grim. No bombs, wars or battles, killing, death, disasters, executions or
+  illness, in a question, a right answer or a wrong one. `test/minigames/quiz-tone.test.ts` catches the
+  obvious words in Quick Fire and Pin Drop; the rest is for whoever writes them.
 
 - One right answer that nobody at the table can argue with. Nothing that changes from month to month; a figure
   with a date carries `asOf`.

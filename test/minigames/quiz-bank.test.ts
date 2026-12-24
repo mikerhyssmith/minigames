@@ -13,11 +13,12 @@ const drawable = (s: string): void => {
 const fitsAt = (s: string, w: number, h: number, scale: number): void => expect(fit(s, w, h).scale, s).toBeGreaterThanOrEqual(scale);
 
 describe('the quiz bank', () => {
-  it('has 40 questions, at least 20 lists and 12 places in each theme', () => {
+  it('has at least 90 questions, 20 lists and 32 places in each theme', () => {
     for (const t of THEMES) {
       drawable(THEME_TITLE[t]);
-      expect([t, QUICK[t].length, PINS[t].length]).toEqual([t, 40, 12]);
+      expect(QUICK[t].length, t).toBeGreaterThanOrEqual(90);
       expect(LISTS[t].length, t).toBeGreaterThanOrEqual(20);
+      expect(PINS[t].length, t).toBeGreaterThanOrEqual(32);
     }
     const prompts = THEMES.flatMap((t) => LISTS[t].map((l) => l.prompt));
     expect(new Set(prompts).size).toBe(prompts.length);
@@ -72,6 +73,12 @@ describe('the quiz bank', () => {
     expect(label('The highest mountain', 'Everest')).toBe('8,849 m');
     expect(label('Which was built first?', 'Tower of London')).toBe('1078');
     expect(label('Which was built first?', 'Parthenon')).toBe('432 BC');
+  });
+
+  it('Pin Drop: no question twice, no place twice in a theme', () => {
+    const all = THEMES.flatMap((t) => [...PINS[t]]);
+    expect(new Set(all.map((p) => p.question)).size).toBe(all.length);
+    for (const t of THEMES) expect(new Set(PINS[t].map((p) => p.answer)).size, t).toBe(PINS[t].length);
   });
 
   it('Pin Drop: every place is on its map, clear of the edge, on or by land', () => {

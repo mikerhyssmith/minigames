@@ -372,16 +372,16 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     id: 'quickfire',
     pack: 'quiz',
     title: 'Quick Fire',
-    instruction: 'Six questions. Tap the right answer!',
-    rules: 'Six questions. Tap the right answer. Being right beats being fast, but speed breaks ties.',
+    instruction: 'Ten questions. Tap the right answer!',
+    rules: 'Ten questions. Tap the right answer. Being right beats being fast, but speed breaks ties.',
     icon: '❓',
-    durationMs: 93000, // the longest it can take (logic.ts, MAX_ROUND_MS); a question ends once everyone is in
+    durationMs: 153000, // the longest it can take (logic.ts, MAX_ROUND_MS); a question ends once everyone is in
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
     howTo: 'Right first, then fast.',
     gesture: 'tap-spot',
-    scoreRange: [0, 6600], // six right answers at 1000, up to 100 each for speed
+    scoreRange: [0, 11000], // ten right answers at 1000, up to 100 each for speed
     ownClock: true,
     ownHeader: true,
     dealt: true,
@@ -567,7 +567,7 @@ export function formatScore(gameId: string, score: number): string {
     case 'pindrop':
       return `${score} pts`;
     case 'quickfire':
-      return `${Math.floor(score / 1000)} right`; // the rest is speed
+      return `${Math.min(10, Math.floor(score / 1000))} right`; // the rest is speed (10 instant answers reach 11000)
     case 'roast': {
       return score <= 30000 ? `${(score / 1000).toFixed(2)}s` : `${Math.floor((32000 - score) / 20)}% there`;
     }

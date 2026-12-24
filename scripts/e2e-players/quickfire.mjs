@@ -2,7 +2,7 @@
 // 'good' answers everything right, 'poor' only the first question, 'idle' never touches the screen.
 
 export const game = {
-  ms: 93000,
+  ms: 153000,
   dir: 'higher',
   mid: 5000,
   order: [['good'], ['poor'], ['idle']],
@@ -11,14 +11,14 @@ export const game = {
 
 // Mirrors formatScore in src/minigames/meta.ts.
 export function scoreText(score) {
-  return `${Math.floor(score / 1000)} right`;
+  return `${Math.min(10, Math.floor(score / 1000))} right`;
 }
 
 // Runs INSIDE the phone page (serialised by Playwright: self-contained, no imports).
 export async function play({ role }) {
   const T = window.__e2eTouch;
   const dbg = () => window.__quiz;
-  const deadline = Date.now() + 108000;
+  const deadline = Date.now() + 168000;
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
     if (Date.now() > deadline) return { error: 'quickfire: no debug object' };
