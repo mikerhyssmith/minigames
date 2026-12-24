@@ -29,7 +29,7 @@ describe('party setup', () => {
   });
 
   it('lists every pack with an unparked game, and plays a lone pack at its own length', () => {
-    expect(menuPacks(sports)).toEqual(['sports', 'drawing', 'imposter', 'quiz', 'animals']);
+    expect(menuPacks(sports)).toEqual(['sports', 'drawing', 'imposter', 'quiz', 'animals', 'cooking']);
     expect(setupOf(['drawing'])).toEqual({ games: packGames('drawing'), rounds: 3 });
     expect(setupOf(['sports', 'drawing']).rounds).toBe(PARTY_LENGTH);
   });

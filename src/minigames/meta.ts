@@ -516,7 +516,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     howTo: 'Bottom to top.',
     gesture: 'tap-spot',
     scoreRange: [0, 6000], // 100 a burger, plus the layers on the one being built
-    parked: true, // until the owner has played it
   },
   chop: {
     id: 'chop',
@@ -531,7 +530,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     gesture: 'tap-timing',
     scoreRange: [0, 1000],
-    parked: true, // until the owner has played it
   },
   spud: {
     id: 'spud',
@@ -546,7 +544,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     gesture: 'drag',
     scoreRange: [0, 10000], // 100 a potato, plus the percent peeled of the last one
-    parked: true, // until the owner has played it
   },
   tray: {
     id: 'tray',
@@ -561,7 +558,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     minPlayers: 1,
     gesture: 'drag',
     scoreRange: [0, 60], // plates
-    parked: true, // until the owner has played it
   },
   halves: {
     id: 'halves',
@@ -577,7 +573,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'drag',
     scoreRange: [0, 500], // five foods, 100 each
     ownClock: true,
-    parked: true, // until the owner has played it
   },
   hotpot: {
     id: 'hotpot',
@@ -593,7 +588,6 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     gesture: 'tap-spot',
     scoreRange: [0, 25], // five pots, up to 5 each
     ownClock: true,
-    parked: true, // until the owner has played it
   },
 };
 

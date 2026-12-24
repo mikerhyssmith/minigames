@@ -1,7 +1,8 @@
 # The cooking pack
 
 Pack `cooking`: Order Up (`orderup`), Chop Chop (`chop`), Spud Bash (`spud`), Full Tray (`tray`), Fair Shares (`halves`)
-and Hot Pot (`hotpot`). The owner asked for the pack and chose all six (2026-12-24). Parked until they have played them.
+and Hot Pot (`hotpot`). The owner asked for the pack and chose all six (2026-12-24). On the host's menu at their word the same day,
+before anyone had played them.
 The numbers are starting points.
 
 ```

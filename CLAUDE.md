@@ -167,7 +167,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
 - A new room has no games chosen: the host's first screen is the menu, before the
   characters, and Start needs a choice (the owner's call); others go straight to the characters. A party is then the chosen number of rounds, drawn at random from the choice by the
   Director (README: "How a party is chosen"). Only games without `parked` in
-  their meta are on the menu, among them the five animal games and the eight sports games (`curling`, `skiing`, `rugby`,
+  their meta are on the menu, among them the five animal games, the six cooking games and the eight sports games (`curling`, `skiing`, `rugby`,
   `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
   `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice, but weaving now costs forward speed (their note, 2026-12-24). The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
@@ -239,8 +239,8 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   is whether it is true.
 
 - The `cooking` pack (`docs/cooking.md`): `orderup` (Order Up), `chop` (Chop Chop), `spud` (Spud Bash), `tray` (Full Tray),
-  `halves` (Fair Shares) and `hotpot` (Hot Pot, three or more players). The owner asked for all six (2026-12-24); parked until
-  they have played them: `npm run party:tunnel -- --pack cooking`. Their room is `src/minigames/cooking/kitchen.ts`, their TV
+  `halves` (Fair Shares) and `hotpot` (Hot Pot, three or more players). The owner asked for all six and put them on the
+  menu (2026-12-24) before anyone had played them: `npm run party:tunnel -- --pack cooking`. Their room is `src/minigames/cooking/kitchen.ts`, their TV
   views share `animals/show.ts`. `chop` keeps to the beat of the tune `dash`, which `cues.ts` plays for it in every round
   (`OWN_TUNE`): change that tune's `bpm` and its lines must follow. Debug objects: `window.__<id>`, and with `Stage` on the TV.
 - The kitchen (`characters/kitchen.ts`): two chefs, a waiter, a waitress and eight foods, the picker's third tab.
