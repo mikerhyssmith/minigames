@@ -2,8 +2,8 @@
 
 How Pixel Party could go from a family game to something strangers pay for, and when to stop trying.
 Written 2026-12-24. **A proposal: the owner has not agreed it yet**, except the market: English speakers everywhere (their
-call, 2026-12-24). The decisions still to make are in section 12. Money is in US dollars. Where the owner lives has been assumed
-to be the UK and not confirmed; it decides the tax and company rules, not who the game is for.
+call, 2026-12-24). The decisions still to make are in section 12. Money is in US dollars. The owner lives in
+the UK, which decides the tax and company rules, not who the game is for.
 
 It was argued over three rounds by a board of five simulated directors (AI agents briefed as commercial, growth,
 technology, product, and legal and safety). They checked claims against this repository and the web, but they are not
@@ -235,7 +235,7 @@ If Steam is chosen, a game enters Next Fest once, and needs its page up months b
 **Test households**
 - Six for phase 1: friends of friends the owner has never hosted, at most two per introducer.
 - Thirty for phase 2: recruit 45 to allow for dropouts, from parent and community groups (with permission) and board-game
-  clubs, at least 12 of them outside the owner's country and from two or more others: the UK, Ireland, Canada, Australia or New Zealand. None in the US yet. No more than ten from one source, none who know the owner, all of whom had people round twice in the last two months.
+  clubs, at least 12 of them outside the UK, from two or more of Ireland, Canada, Australia and New Zealand. None in the US yet. No more than ten from one source, none who know the owner, all of whom had people round twice in the last two months.
 - Thank them for the survey, never for a second party. If 45 cannot be found in six weeks, that is itself a warning.
 
 **Thanksgiving and Christmas 2027: two bets only**
@@ -327,4 +327,3 @@ The first version was for the UK. When the owner chose English speakers everywhe
 4. **"First party" button:** may a stranger's first party be chosen for them?
 5. **A new name:** Everybody In, Everybody Go or All At Once?
 6. **Play Iron Thumbs with the family first.** Is this game clearly better? This costs an evening and could settle the rest.
-7. **Where do you live?** It decides tax, company and insurance advice. If it is the US, the order of countries has to change.
