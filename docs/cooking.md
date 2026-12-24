@@ -52,7 +52,12 @@ Swipe strips of skin off a potato. When it is nearly bare the last scraps fly of
 - 30 s, no waiting between potatoes. A good strip is as wide as the peeler, along the finger's real path. Nothing to avoid.
 - A potato takes four to six honest swipes and is done at 88 % bare: nobody hunts for the last speck. Lumpier and different
   every time, from the seed, and the same for everyone.
-- Faster swiping peels more across 3 to 10 swipes a second. One finger peels at a time (the newest).
+- Faster swiping peels more across 3 to 10 swipes a second. One finger peels at a time (the newest). A tap nicks only
+  its own spot, and a finger must travel 6 px to cut, so trembling in one place peels nothing more.
+- 100 a potato, plus how far through the one in hand (0 to 99).
+- Simulated (potatoes in 30 s): swiping at the skin that is left, 20 / 33 / 47 / 66 at 3 / 5 / 7 / 10 a second; straight
+  swipes without looking, 13 / 22 / 30 / 43, and 5 at one a second; slow tidy lanes at 2 a second, 14; tapping, under 1;
+  rubbing small circles or the same line over and over, under half a potato; nothing, 0. No person has tried it.
 
 ## Full Tray (slide): balance
 
