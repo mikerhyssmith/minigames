@@ -133,11 +133,13 @@ function play(seed: number, style: Style): { score: number; firstSix: number } {
 }
 
 describe('over 200 seeds', () => {
+  it('every round has enough cucumbers for swiping at everything to lose', () => {
+    for (const seed of SEEDS) expect(makeThrows(seed).filter((c) => !c.treat).length, String(seed)).toBeGreaterThanOrEqual(5);
+  });
   const styles: Style[] = ['good', 'clumsy', 'everything', 'left', 'idle'];
   const runs = Object.fromEntries(styles.map((s) => [s, SEEDS.map((seed) => play(seed, s))]));
   const mean = (s: Style): number => runs[s]!.reduce((n, r) => n + r.score, 0) / SEEDS.length;
   it('good beats clumsy beats biting everything beats doing nothing or one thing', () => {
-    console.log(styles.map((s) => `${s} ${Math.round(mean(s))} (${Math.min(...runs[s]!.map((r) => r.score))}..${Math.max(...runs[s]!.map((r) => r.score))}, first six ${(runs[s]!.reduce((n, r) => n + r.firstSix, 0) / SEEDS.length).toFixed(1)})`).join('; '));
     expect(mean('good')).toBeGreaterThan(mean('clumsy') * 1.15);
     expect(mean('clumsy')).toBeGreaterThan(mean('everything') * 1.25);
     expect(mean('everything')).toBeGreaterThan(mean('left') * 2);

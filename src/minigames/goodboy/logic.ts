@@ -36,13 +36,14 @@ export function makeThrows(seed: number): Throw[] {
   const rng = createRng(seed);
   const throws: Throw[] = [];
   let at = FIRST_AT;
-  let cucumberLast = false;
+  let cucumber = 3; // the next one: two to five throws apart, so that no round is short of them
   let pairs = 0;
   // Left, right, above to start with; the fourth is the first cucumber.
   for (let n = 0; ; n++) {
     const k = Math.min(1, at / (DURATION_MS - 8000));
     const fly = lerp(SLOW_FLY, FAST_FLY, k);
-    const treat: boolean = n !== 3 && (n < 6 || cucumberLast || rng.next() >= 0.3);
+    const treat = n !== cucumber;
+    if (!treat) cucumber = Math.max(6, n + 2 + rng.int(4));
     // A cucumber has the air to itself.
     if (!treat && throws.length > 0) at = Math.max(at, throws.at(-1)!.end);
     if (at + fly + AFTER_MS > DURATION_MS - 100) return throws;
@@ -65,7 +66,6 @@ export function makeThrows(seed: number): Throw[] {
     // ...and the beat is not to be trusted.
     if (n >= 9) gap = Math.max(FAST_GAP, Math.round(gap * rng.pick([0.8, 1, 1, 1.35])));
     at = treat ? from + gap : Math.max(from + gap, throws.at(-1)!.end + 100);
-    cucumberLast = !treat;
   }
 }
 
