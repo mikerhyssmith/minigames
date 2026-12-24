@@ -101,13 +101,13 @@ function build(kit: Kit, ctx: MinigameContext): Game {
         drawGestureHint(c, 'tap-spot', 90, 266, ((t + 300) % DEMO_EVERY) + 300);
         return;
       }
-      text(c, percent(mine.score()), 179, 14, { scale: 2, align: 'right', shadow: true });
+      text(c, percent(mine.score()), 179, 52, { scale: 2, align: 'right', shadow: true });
       // The others, best first, down the side of the board.
       const rows = ctx.players.filter((p) => p.id !== me)
         .map((p) => ({ p, score: handed.get(p.id) ?? others.get(p.id)!.score() }))
         .sort((a, b) => b.score - a.score);
       rows.forEach(({ p, score }, i) => {
-        const y = 20 + i * 14;
+        const y = 52 + i * 14;
         drawHead(c, 3, y, { character: p.character as CharacterId, colour: p.colour });
         text(c, percent(score), 16, y + 2, { shadow: true });
       });
