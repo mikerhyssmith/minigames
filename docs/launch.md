@@ -72,15 +72,15 @@ Web searches on 2026-12-24:
 
 | Name | Found | View |
 |---|---|---|
-| **Everybody In** | No game. "Everybody Up!", for board and card games, was a US application reported abandoned in 2016 | **First choice:** warm, clear in every country, says who plays. Hard to search for: try finding it by typing and by voice |
-| **All At Once** | No game | Second: says how it plays, but a common phrase, hard to search for or protect |
-| **Everybody Go** | No game; near Nintendo's "Everybody 1-2-Switch!" | Third: more energy, less meaning |
+| **Everybody In** | No game. "Everybody Up!", for board and card games, was a US application reported abandoned in 2016 | **First choice:** warm, clear in every country, says who plays. Hard to search for: try finding it by typing and by voice. `everybodyin.com` is taken; `everybodyingame.com` and `playeverybodyin.com` are not registered |
+| **Everybody Go** | No game; near Nintendo's "Everybody 1-2-Switch!" | Second: more energy, less meaning. `everybodygo.com` is taken; `everybodygogame.com` and `playeverybodygo.com` are not registered |
+| **All At Once** | No game, but `allatoncegame.com` was registered in May 2026, so one may be coming | Third: says how it plays, but a common phrase, hard to search for or protect |
 | Big Little Games | No exact match; near BIG Games, a large Roblox studio | Weak |
 | Whole Room | Rivals already use "for the whole room" as a slogan | No |
 | Roomful | A phone party-game project with an Imposter game | No |
 | Rumpus | Two Steam titles, one a local multiplayer game | No |
 
-"Nothing found" is not clearance. Trademark registers (US, UK, EU, Canada, Australia; classes 9, 28 and 41), app stores and domains have not been searched.
+"Nothing found" is not clearance. Trademark registers (US, UK, EU, Canada, Australia; classes 9, 28 and 41), and app stores have not been searched; only `.com` addresses were looked up (Verisign's registry, 2026-12-24).
 Try the top three on ten people in at least two countries before choosing.
 
 ## 4. What is sold
@@ -325,6 +325,6 @@ The first version was for the UK. When the owner chose English speakers everywhe
 2. **Hours and money:** are 10 hours a week, and at most $1,900 plus $480 held back, right?
 3. **Stop making new games** until Gate A?
 4. **"First party" button:** may a stranger's first party be chosen for them?
-5. **A new name:** Everybody In, All At Once or Everybody Go?
+5. **A new name:** Everybody In, Everybody Go or All At Once?
 6. **Play Iron Thumbs with the family first.** Is this game clearly better? This costs an evening and could settle the rest.
 7. **Where do you live?** It decides tax, company and insurance advice. If it is the US, the order of countries has to change.
