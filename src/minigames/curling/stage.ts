@@ -5,13 +5,17 @@
 import type { StageContext, StageViewInstance } from '../types';
 import { ResultBook, mountSportsStage, type RivalRow } from '../kit';
 import { STAGE_WORLD, drawStageWorld } from './draw';
-import { BUTTON, HOUSE_REACH, HouseBook, buildRound, parseThrow, resultSpec, trajectory, trajectoryAt, type Point } from './logic';
+import { BUTTON, HOUSE_REACH, HouseBook, POP_MS, buildRound, parseChange, parseThrow, resultSpec, trajectory, trajectoryAt, type Point } from './logic';
 
 declare global {
   interface Window {
     __curlingStage?: { standings(): Array<{ id: string; score: number | null }>; status(): string };
   }
 }
+
+// Up to this many players, every stone of everyone's is on the big screen with its number; with more, the leader's
+// every stone and each other player's best, or the house could not be read.
+const ALL_STONES_PLAYERS = 3;
 
 // The stone closest to the button that touches the house (at most one).
 function bestOf(stones: Point[]): Point[] {
@@ -32,6 +36,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
   const book = new ResultBook(ctx.players, resultSpec);
   const houses = new HouseBook();
   const replays = new Map<string, { path: Point[]; at: number }>();
+  const changes = new Map<string, { list: Array<Point & { delta: number }>; at: number }>(); // the last throw that changed a number
 
   ctx.onMessage((m) => {
     const d = m.data;
@@ -42,6 +47,8 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
     } else if (d[0] === 'r') {
       book.push(m);
       houses.push(m);
+    } else if (d[0] === 'k') {
+      changes.set(m.from, { list: parseChange(d), at: m.at });
     }
   });
 
@@ -66,10 +73,16 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
         const r = replays.get(player.id);
         const pose = r ? trajectoryAt(r.path, t - r.at) : null;
         const all = houses.stones(player.id);
-        const stones = leader && leader.id === player.id ? all : bestOf(all);
-        return { player, stones, leader: !!leader && leader.id === player.id, at: houses.updatedAt(player.id), moving: pose ? { x: pose.x, y: pose.y } : null };
+        const isLeader = !!leader && leader.id === player.id;
+        const stones = isLeader || ctx.players.length <= ALL_STONES_PLAYERS ? all : bestOf(all);
+        return { player, stones, total: isLeader ? (leader!.score ?? 0) : 0, leader: isLeader, at: houses.updatedAt(player.id), moving: pose ? { x: pose.x, y: pose.y } : null };
       });
-      drawStageWorld(c, { t, round, players, guard: true });
+      const pops = ctx.players.flatMap((who) => {
+        const ch = changes.get(who.id);
+        const age = ch ? t - ch.at : -1;
+        return ch && age >= 0 && age < POP_MS ? ch.list.map((p) => ({ ...p, age, who })) : [];
+      });
+      drawStageWorld(c, { t, round, players, guard: true, pops });
     },
   });
 

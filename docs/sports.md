@@ -289,8 +289,30 @@ button. It keeps everything that made Slide good: the slingshot pull, judging
 power with no path shown, the power ring and percentage, three-plus attempts,
 the pop-up points.
 
-**Intro card.** Title `Curling`. Instruction: `Pull back, let go. Every
-stone in the house scores; closer scores more.` How: `Hold to sweep: goes further.` Gesture icon: pull-release.
+**The numbers (owner's note, 2026-12-24: "make it clearer that you want to keep
+your stones on the target for the total score").** The rules did not change;
+the screen now says them. This replaces anything below that differs (the
+section below also still describes sweeping, curl and four stones, which the
+built game does not have: it is five straight stones).
+
+- Every one of your stones in the house wears its current points on it, live
+  while stones are moving. Plates of touching stones step apart.
+- One big total above the house. A settled stone's number flies into it.
+- A stone that is knocked out, or moved, pops `-60` (or `+8`) at the spot as
+  everything comes to rest. The five pips take the colour of what each stone is
+  worth now.
+- After the fifth stone: a count-up of at most 1.8 s, stone by stone into the
+  total (350 ms, then 220 ms a stone, then 350 ms), and only then does the game
+  finish. At time-up there is no count: the house as it lies is the score.
+- Stage: numbers rimmed in the owner's colour. Up to three players, everyone's
+  every stone; with more, the leader's every stone and each other player's best
+  (a number where there is room, else an initial). The leader's name and total
+  stand above the house. The phone sends `['k', x, y, delta, ...]` after a
+  result that changed numbers, so the stage can pop them.
+
+**Intro card.** Title `Curling`. Instruction: `Pull back and let go. Keep them
+all on the target!` How: `Every stone on it scores.` Gesture icon: pull-release.
+Announcer: `Get all five on the target. They all count, so don't knock any off!`
 
 **Control.** Exactly Slide's slingshot: press anywhere, drag back (relative,
 so the finger never covers the stone), drag length is power (full at 130 u),
