@@ -169,7 +169,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   Director (README: "How a party is chosen"). Only games without `parked` in
   their meta are on the menu, among them the five animal games and the eight sports games (`curling`, `skiing`, `rugby`,
   `football`, `archery`, `baseball`, `cycling`, `sprint`). `cycling` is Velodrome and
-  `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice. The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
+  `football` is Penalty Kick. `rugby` (Breakaway) keeps its fix-8 rules by the user's choice, but weaving now costs forward speed (their note, 2026-12-24). The fourteen older games are parked: an explicit playlist can still name them, and the e2e test
   does. Sports games are specified in `docs/sports.md`; each has a player in
   `scripts/e2e-players/<id>.mjs` and `scripts/bot-players/<id>.mjs`. `?pack=a,b` (tunnel: `--pack a,b`) puts
   those packs on the host's menu, switched on, even wholly parked ones; the bots'
