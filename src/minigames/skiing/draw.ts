@@ -2,29 +2,28 @@
 // course scrolls up past it. Everything is whole art pixels from the pixel kit's palette (docs/art.md) and a function
 // of the state and the game clock.
 //
-// Layout (px on the 180 x 320 buffer; 1 px across = 2 u, 1 px down the course = 5 u):
-//   HUD and rival strip 0-29 | the slope 30-319, the skier's skis on row 110: 400 u of course behind it, 1050 u ahead
-//   (three gates, so the next two can be planned) | the rail down the right edge, over the nets.
+// Layout (px on the 180 x 320 buffer; 1 px across = 2 u, 1 px down the course = 3.7 u):
+//   HUD and rival strip 0-29 | the slope 30-319, the skier's skis on row 92: 230 u of course behind it, 840 u ahead
+//   (three gates) | the rail down the right edge, over the nets.
 
 import type { MinigamePlayer } from '../types';
 import {
-  PAL, PX_W, PX_H, CELL_W, dither, drawCharacter, line, panel, rect, shadow, teamRamp, text, textWidth,
+  PAL, PX_W, PX_H, CELL_W, dither, drawCharacter, drawGestureHint, line, panel, rect, shadow, teamRamp, text, textWidth,
 } from '../pixel';
 import { STRIP_H, rivalStripParts, type RivalRow } from '../kit';
 import {
-  FINISH_D, FINAL_GATE, FLASH_MS, MISS_MS, NET_FALL_MS, NET_L, NET_R, STEP_MS, poseView,
-  LABEL_KEEP_MS, type Gate, type Label, type SkiState,
+  CARVE, FLASH_MS, NET_L, NET_R, PUSH_MS, START_X, STEP_MS, STUMBLE_MS, TURN_MS, poseView, stumbling,
+  type Gate, type SkiState,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
 
-export const SKIER_Y = 110;          // px: the skier's skis (feet)
-export const PX_PER_D = 0.2;         // px down the screen per u down the course
+export const SKIER_Y = 92;           // px: the skier's skis (feet)
+export const PX_PER_D = 0.27;        // px down the screen per u down the course
 export const PX_PER_X = 0.5;         // px across per u
 export const TOP = 30;               // the slope starts under the HUD and the strip
 export const HEAD_TOP = SKIER_Y - 31;
 const LABEL_H = 21;
-export const NOTE_Y = TOP + 11;      // the 1x line's row: in the course already skied, over the skier's head
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
 export const xPx = (x: number): number => Math.round(x * PX_PER_X);
@@ -33,7 +32,7 @@ export const yPx = (d: number, me: number): number => Math.round(SKIER_Y + (d - 
 export interface RivalView {
   player: MinigamePlayer;
   x: number;               // u
-  d: number;               // u down the course (FINISH_D once finished)
+  d: number;               // u down the course (the finish line once finished)
   code: number;            // pose code
   finished: boolean;
   kind: 'figure' | 'marker' | 'edge' | 'mark';
@@ -55,8 +54,6 @@ export interface PhoneView {
   readyMs: number;         // wall ms since the countdown began (0 from go): the drift demo loops
 }
 
-const TONE = { good: PAL.good, warn: PAL.yellow, bad: PAL.bad } as const;
-
 // ---------------------------------------------------------------- small pieces
 const marker = (c: C, x: number, y: number, colour: string): void => {
   rect(c, x - 2, y - 2, 5, 5, PAL.ink);
@@ -72,24 +69,16 @@ function callout(c: C, cx: number, top: number, str: string, colour: string, sca
   return { x, y: top, w, h };
 }
 
-// A 1x line on a panel, centred on cx.
-function note(c: C, cx: number, top: number, str: string, colour: string): void {
-  const w = textWidth(str) + 6;
-  const x = clamp(Math.round(cx - w / 2), 1, PX_W - w - 1);
-  panel(c, x, top, w, 11);
-  text(c, str, x + 3, top + 2, { colour });
-}
-
 // ---------------------------------------------------------------- the slope
 // Flat snow with a few specks, which scroll with the course (a function of the distance only).
 export function drawSnow(c: C, me: number, y0: number, y1: number, x0 = 0, x1 = PX_W, ky = PX_PER_D): void {
   rect(c, x0, y0, x1 - x0, y1 - y0, PAL.snow);
-  const rowD = 120;
+  const rowD = 80;
   const first = Math.floor((me - (SKIER_Y - y0) / ky) / rowD) - 1;
   const last = Math.ceil((me + (y1 - SKIER_Y) / ky) / rowD) + 1;
   for (let r = first; r <= last; r++) {
-    for (let k = 0; k < 2; k++) {
-      const h = Math.imul(r * 2 + k + 7, 2654435761) >>> 0;
+    for (let k = 0; k < 3; k++) {
+      const h = Math.imul(r * 3 + k + 7, 2654435761) >>> 0;
       const sx = x0 + 12 + (h % (x1 - x0 - 24));
       const sy = Math.round(SKIER_Y + (r * rowD + ((h >>> 12) % rowD) - me) * ky);
       if (sy >= y0 && sy < y1) rect(c, sx, sy, 3, 1, PAL.snowShade);
@@ -174,7 +163,7 @@ function gateState(s: SkiState, g: Gate, now: number): GateState {
   return g.n - 1 === s.next ? 'next' : 'future';
 }
 
-function gateXs(g: Gate): [number, number] {
+export function gateXs(g: Gate): [number, number] {
   return [xPx(g.cx - g.gap / 2), xPx(g.cx + g.gap / 2)];
 }
 
@@ -194,16 +183,11 @@ function drawGates(c: C, s: SkiState, me: number, clock: number, now: number): v
     const st = gateState(s, g, now);
     const fl = s.flashes.find((f) => f.gate === g.n && now - f.at >= 0 && now - f.at < FLASH_MS);
     drawGate(c, g, xl, xr, y, st, clock, fl?.ok ? (now - fl.at) / FLASH_MS : 0);
-    const cx = Math.round((xl + xr) / 2);
-    if (fl?.ok) drawBurst(c, cx, y, now - fl.at, 7 + Math.min(6, streakAt(s, g.n) >> 1), g.n);
-    if (fl && !fl.ok) {
-      const rise = Math.round(((now - fl.at) / FLASH_MS) * 4);
-      text(c, '+2s', cx, y - 12 - rise, { align: 'center', colour: PAL.silver, shadow: true });
-    }
+    if (fl?.ok) drawBurst(c, Math.round((xl + xr) / 2), y, now - fl.at, 7 + Math.min(6, streakAt(s, g.n) >> 1), g.n);
   }
 }
 
-function drawStartAndFinish(c: C, me: number): void {
+function drawStartAndFinish(c: C, me: number, end: number): void {
   // the start gate: a bar across the slope at d = 0 with the two posts
   const ys = yPx(0, me);
   if (ys > TOP - 12 && ys < PX_H) {
@@ -214,7 +198,7 @@ function drawStartAndFinish(c: C, me: number): void {
     }
     rect(c, xPx(NET_L) + 4, ys - 14, xPx(NET_R) - xPx(NET_L) - 7, 5, PAL.ink);
   }
-  const yf = yPx(FINISH_D, me);
+  const yf = yPx(end, me);
   if (yf > TOP - 6 && yf < PX_H + 6) {
     for (let x = xPx(NET_L); x < xPx(NET_R); x += 3) {
       for (let k = 0; k < 2; k++) rect(c, x, yf + k * 2, 3, 2, ((x - xPx(NET_L)) / 3 + k) % 2 === 0 ? PAL.ink : PAL.white);
@@ -238,76 +222,60 @@ export interface SkierBox { x: number; y: number; w: number; h: number }
 // The box a skier at arena x covers (feet on SKIER_Y): the figure's frame, a little generous.
 export const skierBox = (x: number): SkierBox => ({ x: xPx(x) - 14, y: SKIER_Y - 31, w: 28, h: 33 });
 
-function myAnim(s: SkiState, clock: number, t: number, overMs: number): { anim: 'skiTuck' | 'skiLeanLeft' | 'skiPushOff' | 'fall' | 'cheer'; at: number } {
+function myAnim(s: SkiState, clock: number, t: number, overMs: number): { anim: 'skiLeanLeft' | 'skiPushOff' | 'fall' | 'cheer'; at: number } {
   if (s.crossed) return { anim: 'cheer', at: Math.max(0, s.t - s.finishedAt) + overMs + 1 };
   const sinceNet = (s.step - s.netAt) * STEP_MS;
-  if (sinceNet < NET_FALL_MS) return { anim: 'fall', at: sinceNet };
-  if (s.hold !== 0) return { anim: 'skiLeanLeft', at: clock };
-  if (t < 1000) return { anim: 'skiPushOff', at: t };
-  return { anim: 'skiTuck', at: clock };
+  if (sinceNet < STUMBLE_MS) return { anim: 'fall', at: sinceNet };
+  if (s.taps === 0 && t < PUSH_MS / 2) return { anim: 'skiPushOff', at: t };
+  return { anim: 'skiLeanLeft', at: clock };
 }
 
-// The countdown's drift demo, looping every second: the skier carves (lean) for 0.3 s, then lets go (tuck) and drifts on a
-// little way past the mark where the finger came up, then waits. Same numbers as the rules (1200 u/s^2 up to 240, 900 down).
-export const DEMO_MS = 1000;
-export const DEMO_HOLD_MS = 300;
-export function driftDemo(readyMs: number): { dx: number; hold: boolean; release: number | null; side: 1 | -1 } {
-  const loop = Math.floor(readyMs / DEMO_MS);
-  const side: 1 | -1 = loop % 2 === 0 ? 1 : -1;
-  const t = (readyMs % DEMO_MS) / 1000;
-  const th = DEMO_HOLD_MS / 1000;
-  const vMax = 240;
-  const tUp = Math.min(t, th);
-  const vHold = Math.min(vMax, 1200 * tUp);
-  const xHold = tUp <= vMax / 1200 ? 0.5 * 1200 * tUp * tUp : (0.5 * vMax * vMax) / 1200 + vMax * (tUp - vMax / 1200);
-  let dx = xHold;
-  if (t > th) {
-    const td = Math.min(t - th, vHold / 900);
-    dx += vHold * td - 0.5 * 900 * td * td;
-  }
-  return { dx: dx * side, hold: t < th, release: t >= th ? xHold * side : null, side };
+// The countdown's demo: a finger taps and the skier swaps sides, every DEMO_MS. The same swing as the rules (TURN_MS
+// from one carve to the other), at a gentle speed. Returns where the skier is (u off the start), its carve (-1..1) and
+// the time on the hand's clock: the 'tap-spot' hand presses 600 ms into its loop, here as the skier starts to swing.
+export const DEMO_MS = 900;
+export const DEMO_V = 150; // u/s down the hill in the demo
+export function tapDemo(readyMs: number): { dx: number; lean: number; hand: number } {
+  const n = Math.floor(readyMs / DEMO_MS);
+  const into = readyMs - n * DEMO_MS;
+  const to = n % 2 === 0 ? 1 : -1; // the way this tap sends the skier
+  const side = CARVE * DEMO_V;     // u/s sideways at a full carve
+  const r = TURN_MS / 1000;
+  const t = into / 1000;
+  const lean = t < r ? -to + (2 * to * t) / r : to;
+  const half = (side * (DEMO_MS / 1000 - r)) / 2; // on a little, back, and across to the other side
+  const x = t < r ? -to * half - to * side * t * (1 - t / r) : -to * half + to * side * (t - r);
+  return { dx: x, lean, hand: 600 + into };
 }
 
-// The streak, without words: speed lines streaming up the snow past the skier and spray thrown off the skis, both
-// growing with the number of clean gates in a row. Functions of the distance and the clock only.
-function drawSpeed(c: C, s: SkiState, clock: number): void {
-  const k = s.streak;
-  if (k <= 0 || s.finished) return;
-  const x0 = xPx(s.x);
-  for (let i = 0; i < 3 + k * 2; i++) {
-    const h = Math.imul(i + 11, 2654435761) >>> 0;
-    const sx = xPx(NET_L) + 6 + (h % (xPx(NET_R) - xPx(NET_L) - 12));
-    const len = 4 + k * 2 + ((h >>> 8) % 5);
-    const span = 260;
-    const sy = TOP + 20 + ((((h >>> 14) % span) - Math.round(s.d * PX_PER_D * 2.4)) % span + span) % span;
-    rect(c, sx, sy, 1, len, i % 2 === 0 ? PAL.mist : PAL.snowShade);
-  }
-  for (let i = 0; i < k + 1; i++) {
-    const age = ((Math.floor(clock / 40) + i * 5) % 8) / 8;
-    const h = Math.imul(i + 3 + Math.floor(clock / 40 / 8) * 7, 2654435761) >>> 0;
-    const side = i % 2 === 0 ? -1 : 1;
-    const px = x0 + side * (4 + Math.round(age * (3 + k * 2)) + (h % 3));
-    const py = SKIER_Y - 1 - Math.round(age * (6 + k * 2));
-    rect(c, px, py, 2, 2, age < 0.5 ? PAL.white : PAL.steel);
+// Snow thrown off the skis at a turn (to the side the skier was going) and, bigger, the plume of a miss or the netting.
+export const SPRAY_MS = 300;
+function drawSpray(c: C, x: number, y: number, age: number, life: number, dirs: number[], n: number, reach: number): void {
+  if (age < 0 || age >= life) return;
+  const k = age / life;
+  for (let i = 0; i < n; i++) {
+    const h = Math.imul(i + 7, 2654435761) >>> 0;
+    const side = dirs[i % dirs.length]!;
+    const px = x + side * Math.round(3 + k * (reach * 0.4 + (h % reach)));
+    const py = y - Math.round(k * ((h >>> 8) % (reach + 4)) - k * k * 6);
+    const big = i % 3 === 0 ? 3 : 2;
+    rect(c, px - 1, py - 1, big + 2, big + 2, k < 0.6 ? PAL.steel : PAL.mist);
+    rect(c, px - 1, py - 1, big, big, PAL.white);
   }
 }
 
-function drawMe(c: C, v: PhoneView): void {
+function drawMe(c: C, v: PhoneView, now: number): void {
   const { s } = v;
-  const demo = v.phase === 'ready' ? driftDemo(v.readyMs) : null;
-  const x = xPx(s.x + (demo ? demo.dx : 0));
-  const { anim, at } = demo
-    ? { anim: (demo.hold ? 'skiLeanLeft' : 'skiTuck') as 'skiLeanLeft' | 'skiTuck', at: v.clock }
-    : myAnim(s, v.clock, v.phase === 'ready' ? 0 : v.t, v.overMs);
-  if (demo?.release !== null && demo) {
-    // where the finger came up: a yellow tick on the snow; the skier goes on past it
-    const rx = xPx(s.x + demo.release!);
-    rect(c, rx, SKIER_Y + 3, 1, 5, PAL.yellow);
-    rect(c, rx - 1, SKIER_Y + 8, 3, 1, PAL.yellow);
-  }
+  const demo = v.phase === 'ready' ? tapDemo(v.readyMs) : null;
+  const stumble = !demo && !s.finished && stumbling(s);
+  const x = xPx(s.x + (demo ? demo.dx : 0)) + (stumble ? (Math.floor(v.clock / 60) % 2 === 0 ? -2 : 2) : 0); // the wobble
+  const { anim, at } = demo ? { anim: 'skiLeanLeft' as const, at: v.clock } : myAnim(s, v.clock, v.phase === 'ready' ? 0 : v.t, v.overMs);
+  const facing = (demo ? demo.lean : s.dir) > 0 ? 'right' : 'left';
   shadow(c, x, SKIER_Y + 1, 20);
-  const crouch = demo || s.hold !== 0 ? 0 : s.streak >= 6 ? 2 : s.streak >= 3 ? 1 : 0; // the skier tucks lower at speed
-  drawCharacter(c, x, SKIER_Y + crouch, { character: v.me.character as never, colour: v.me.colour, anim, t: at, view: 'side', facing: demo ? (demo.side > 0 ? 'right' : 'left') : s.facing });
+  drawCharacter(c, x, SKIER_Y, { character: v.me.character as never, colour: v.me.colour, anim, t: at, view: 'side', facing });
+  if (demo) return;
+  drawSpray(c, x, SKIER_Y, now - s.turnAt, SPRAY_MS, [-s.dir], 14, 18);
+  drawSpray(c, x, SKIER_Y, (s.step - Math.max(s.missAt, s.netAt)) * STEP_MS, STUMBLE_MS, [-1, 1], 22, 22);
 }
 
 function drawRival(c: C, r: RivalView, me: number, ghostClock: number): void {
@@ -331,7 +299,7 @@ function drawRail(c: C, v: PhoneView): void {
   const top = TOP + 12;
   const bot = PX_H - 16;
   rect(c, x0 + 2, top, 1, bot - top, PAL.slate);
-  const at = (d: number): number => Math.round(top + (bot - top) * clamp(d / FINISH_D, 0, 1));
+  const at = (d: number): number => Math.round(top + (bot - top) * clamp(d / v.s.end, 0, 1));
   for (const r of v.rivals) {
     rect(c, x0, at(r.d) - 2, 5, 5, PAL.ink);
     rect(c, x0 + 1, at(r.d) - 1, 3, 3, teamRamp(r.player.colour).mid);
@@ -343,43 +311,12 @@ function drawRail(c: C, v: PhoneView): void {
 }
 
 // ---------------------------------------------------------------- the words
-export interface LabelBox { label: Label; x: number; y: number; w: number; h: number; small?: boolean }
-export const LAST_LABEL_MS = 1000;
-
-// Where the words for what just happened stand: in the empty snow above the skier's head, centred on the skier,
-// the newest lowest. Never over the skier, the gates ahead or the next gate (they are all below the skier's head). A rival
-// ghost in the way moves the label along the row to a clear spot, or shrinks it to a 1x note, rather than cover it.
-export function labelBoxes(s: SkiState, now: number, skierX = xPx(s.x), avoid: Array<{ x: number; y: number; w: number; h: number }> = [], finalUp = false): LabelBox[] {
-  const live = s.labels.filter((l) => now - l.at >= 0 && now - l.at < (l.text === 'FINISHED' ? 99999 : LABEL_KEEP_MS));
-  const out: LabelBox[] = [];
-  live.forEach((l, i) => {
-    const row = live.length - 1 - i;
-    const y = HEAD_TOP - 4 - LABEL_H - row * (LABEL_H + 2) + (finalUp ? 3 : 0); // FINAL GATES above: a gap under it
-    for (const small of [false, true]) {
-      const w = small ? textWidth(l.text) + 6 : textWidth(l.text, 2) + 8;
-      const h = small ? 11 : LABEL_H;
-      const yy = small ? y + LABEL_H - h : y;
-      const hit = (x0: number): boolean => avoid.some((o) => x0 < o.x + o.w && x0 + w > o.x && yy < o.y + o.h && yy + h > o.y);
-      const x = clamp(Math.round(skierX - w / 2), 1, PX_W - w - 1);
-      const found = [x, ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].flatMap((k) => [x - 8 * k, x + 8 * k]), 1, PX_W - w - 1]
-        .map((x0) => clamp(x0, 1, PX_W - w - 1))
-        .find((x0) => !hit(x0));
-      if (found !== undefined || small) {
-        out.push({ label: l, x: found ?? x, y: yy, w, h, ...(small ? { small: true } : {}) });
-        break;
-      }
-    }
+// The one word, FINISHED: above the skier's head, over course already skied.
+export function labelBoxes(s: SkiState): Array<{ text: string; x: number; y: number; w: number; h: number }> {
+  return s.labels.map((l) => {
+    const w = textWidth(l.text, 2) + 8;
+    return { text: l.text, x: clamp(Math.round(xPx(s.x) - w / 2), 1, PX_W - w - 1), y: HEAD_TOP - 4 - LABEL_H, w, h: LABEL_H };
   });
-  return out;
-}
-
-function drawLabels(c: C, s: SkiState, now: number, rivals: RivalView[]): void {
-  const ghosts = rivals.filter((r) => r.kind === 'figure').map((r) => ({ x: xPx(r.x) - 14, y: yPx(r.d, s.d) - 31, w: 28, h: 33 }));
-  const boxes = labelBoxes(s, now, xPx(s.x), ghosts);
-  for (const b of boxes) {
-    if (b.small) note(c, b.x + b.w / 2, b.y, b.label.text, TONE[b.label.tone]);
-    else callout(c, b.x + b.w / 2, b.y, b.label.text, TONE[b.label.tone]);
-  }
 }
 
 const fmt = (ms: number): string => (ms / 1000).toFixed(2);
@@ -408,7 +345,7 @@ function drawHud(c: C, v: PhoneView): void {
   const { s } = v;
   rect(c, 0, 0, PX_W, TOP, PAL.night);
   const shown = s.crossed ? s.finishedAt : v.t;
-  const clock = fmt(v.phase === 'ready' ? 0 : s.finished ? (s.crossed ? s.score! - s.missed * MISS_MS : s.finishedAt) : shown);
+  const clock = fmt(v.phase === 'ready' ? 0 : s.finished ? (s.crossed ? s.score! : s.finishedAt) : shown);
   if (v.phase !== 'ready') text(c, clock, 176, 21, { align: 'right', colour: PAL.yellow, shadow: true });
   drawStrip(c, 4, 6, v.rows, v.me.id, 172);
 }
@@ -417,18 +354,14 @@ function drawHud(c: C, v: PhoneView): void {
 export function drawPhone(c: C, v: PhoneView): void {
   const { s } = v;
   const me = s.d;
-  const lift = Math.round(s.cam);
   const now = v.phase === 'over' ? s.t + v.overMs : v.t;
-  c.save();
-  c.translate(0, -lift); // the camera leads the skier at speed: the course ahead is seen a little further
-  drawSnow(c, me, TOP, PX_H + lift);
-  drawNets(c, me, TOP, PX_H + lift);
-  drawStartAndFinish(c, me);
+  drawSnow(c, me, TOP, PX_H);
+  drawNets(c, me, TOP, PX_H);
+  drawStartAndFinish(c, me, s.end);
 
   // rivals' tracks, behind everything that stands on the snow
   for (const r of v.rivals) if (r.kind === 'figure' || r.kind === 'marker') drawTrail(c, r.trail, me, teamRamp(r.player.colour).mid);
 
-  drawSpeed(c, s, v.clock);
   drawGates(c, s, me, v.clock, now);
 
   // rivals, the lowest on the screen last; then your own tracks and your skier over all of them
@@ -439,15 +372,19 @@ export function drawPhone(c: C, v: PhoneView): void {
   }
   figs.sort((a, b) => a.y - b.y);
   for (const f of figs) f.draw();
-  drawTrail(c, s.trail, me, PAL.mist, { x: s.x, d: s.d });
-  drawMe(c, v);
-  c.restore();
+  if (v.phase === 'ready') {
+    // the demo: the S the skier is drawing, and the finger that swaps it
+    const pts: Array<{ x: number; d: number }> = [];
+    for (let age = 450; age >= 0; age -= 30) pts.push({ x: START_X + tapDemo(Math.max(0, v.readyMs - age)).dx, d: -(age / 1000) * DEMO_V });
+    drawTrail(c, pts, 0, PAL.steel);
+  } else {
+    drawTrail(c, s.trail, me, PAL.steel, { x: s.x, d: s.d });
+  }
+  drawMe(c, v, now);
+  if (v.phase === 'ready') drawGestureHint(c, 'tap-spot', 90, 180, tapDemo(v.readyMs).hand);
   drawRail(c, v);
   drawHud(c, v);
 
   // the one short message: FINISHED
-  if (v.phase !== 'ready') drawLabels(c, s, now, v.rivals);
+  if (v.phase !== 'ready') for (const b of labelBoxes(s)) callout(c, b.x + b.w / 2, b.y, b.text, PAL.good);
 }
-
-export { PX_H };
-export { FINAL_GATE };
