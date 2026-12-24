@@ -7,7 +7,7 @@ import { QUICK } from '../../src/minigames/quiz/bank-quick';
 
 const GRIM = /\b(bomb(s|ed|ing)?|nuclear|atomic|wars?|kill(s|ed|ing)?|murder(s|ed)?|massacre[ds]?|die[ds]?|dying|dead|death(s)?|plague|execut(e|ed|ion|ions))\b/i;
 // Names that only sound grim. Keep it short.
-const ALLOWED = [/Star Wars/g, /\bDead Sea\b/g];
+const ALLOWED = [/Star Wars/g, /\bWar Horse\b/g, /\bDead Sea\b/g];
 
 const texts = (): string[] => [
   ...Object.values(QUICK).flat().flatMap(([, ...words]) => words),
