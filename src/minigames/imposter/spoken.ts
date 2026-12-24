@@ -1,21 +1,23 @@
-// What the announcer says in Imposter. Recorded: see docs/sound.md.
+// What the announcer says in Imposter. Recorded: see docs/sound.md. The secret word is never one of the
+// lines: the screen shows it.
 import type { SpokenLine } from '../types';
-import { QUESTIONS } from './questions';
+import { CARDS } from './cards';
 
-const REAL = 'The real question was...';
-const WHO = 'So... who is the imposter?';
+const TOPIC = 'The topic is...';
 const CAUGHT = 'Caught!';
 const AWAY = 'And they got away with it!';
 
 export const HURRY = 'Ten seconds!';
+export const CLUES = 'The clues are in! So... who is the imposter?';
 export const HALF = 'Thirty seconds left!';
 export const LATE = 'Time\'s up! Vote now!';
 export const VOTES = 'The votes are in!';
 export const WAS = 'The imposter was...';
-const ON_SCREEN = 'The real question is on the screen. So... who is the imposter?';
+export const STEAL = 'Can they steal it?';
+export const STOLE = 'They stole it!';
+export const FAILED = 'Wrong! Busted!';
 
-// A question about somebody in the room has their name in the middle of it, so it is left to the screen.
-export const questionLine = (real: string): SpokenLine => ({ say: [REAL, real, WHO], plain: [ON_SCREEN] });
+export const topicLine = (topic: string): SpokenLine => ({ say: [TOPIC, topic] });
 
 export function verdictLine(name: string, caught: boolean): SpokenLine {
   const verdict = caught ? CAUGHT : AWAY;
@@ -24,8 +26,5 @@ export function verdictLine(name: string, caught: boolean): SpokenLine {
 
 // Everything there is to record.
 export function imposterLines(): string[] {
-  return [
-    REAL, WHO, CAUGHT, AWAY, HURRY, HALF, LATE, VOTES, WAS, ON_SCREEN,
-    ...QUESTIONS.flatMap((q) => q.pair).filter((q) => !q.includes('{name}')),
-  ];
+  return [TOPIC, CAUGHT, AWAY, HURRY, CLUES, HALF, LATE, VOTES, WAS, STEAL, STOLE, FAILED, ...CARDS.map((c) => c.topic)];
 }

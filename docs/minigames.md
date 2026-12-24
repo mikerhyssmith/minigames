@@ -555,25 +555,43 @@ export function mountStage(container: HTMLElement, ctx: StageContext) {
 
 ### Imposter (`imposter`), 3+ players
 
-Everyone answers a question about themselves or each other; one player, drawn
-at random every round (so it can be the same person twice), was asked a
-slightly different one. A round is one game, so several rounds is a party that
-plays it several times.
+A secret word. A topic card of twelve words is dealt; everyone's phone shows the
+card with the same word lit, except one player's, which says they are the
+imposter. The imposter is drawn at random every round (so it can be the same
+person twice). A round is one game, so several rounds is a party that plays it
+several times.
 
-1. **Answer** (60 s, or once everyone has). Nobody is told they are the
-   imposter: they find out when the real question goes up.
-2. **Discuss** (2 min). The stage shows the real question and every answer.
-   Voting is open throughout and a vote can be changed; two seconds after the
-   last vote is in, the round moves on.
+It replaced pairs of near-alike questions, which the owner's family found too
+alike for anyone to be caught or to argue about.
+
+1. **Clue** (45 s, or once everyone has). One word, at most 14 letters. No word
+   on the card, nor a form of one ("toaster", "cupcake"): every card word is
+   refused, not only the secret one, so a refusal tells an imposter nothing. The
+   TV shows the topic, the card and who is in; the clues are turned over together.
+2. **Discuss** (90 s). The TV shows every clue beside the card. Voting is open
+   throughout and a vote can be changed; two seconds after the last vote is in,
+   the round moves on.
 3. **Last call** (15 s) for whoever has not voted when the time is up.
-4. **Verdict**: the votes, a pause, then the imposter and their question.
+4. **Verdict**: the votes, a pause, then the imposter's face.
+5. **Steal** (15 s, only if caught): the imposter's phone shows the twelve words
+   and they tap the one they think is secret.
+6. **Reveal**: the secret word. Neither the TV nor the announcer gives it before this.
 
 The imposter is caught only if they have more votes than anyone else; a tie or
-no votes lets them off. Getting away with it is worth 10 points; catching them
-is worth 5 to every other player, whoever they voted for.
+no votes lets them off.
 
-The questions are pairs in `src/minigames/imposter/questions.ts`. Either half
-may be the real one, so both must read well on the stage, and an answer to one
-must be believable for the other. `logic.ts` folds the seed and the ordered
-channel into the whole round, on phones, stage and bots alike. The secret is
-only as safe as the honour system: the seed is on every phone.
+| Outcome | Imposter | Everyone else |
+|---|---|---|
+| Got away | 10 | 0 |
+| Caught, then named the word | 5 | 2 |
+| Caught, and did not | 0 | 5 |
+
+The cards are in `src/minigames/imposter/cards.ts`. Words on a card should be
+close enough that one careful clue fits three or four of them, so a bluff can
+pass and a vague clue looks suspicious, yet each different enough to have clues
+of its own. `logic.ts` folds the seed and the ordered channel into the whole
+round, on phones, stage and bots alike. The secret is only as safe as the honour
+system: the seed and the clues are on every phone.
+
+Set aside, not built: keeping the question format with more different questions
+(the owner chose the secret word over it).

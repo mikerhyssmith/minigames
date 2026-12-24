@@ -46,7 +46,7 @@ describe('presence', () => {
   });
 });
 
-it('never repeats a question in a room until all have been used, across parties', () => {
+it('never repeats a card in a room until all have been used, across parties', () => {
   const n = MINIGAMES.imposter!.variants!;
   const seen: number[] = [];
   let r = 7;
@@ -74,10 +74,10 @@ it('never repeats a question in a room until all have been used, across parties'
 
 it('gives the points of the outcome, not of the place', () => {
   toLive();
-  h.send('a', { type: 'result', round: 0, score: 2 });
-  h.send('b', { type: 'result', round: 0, score: 0 });
+  h.send('a', { type: 'result', round: 0, score: 3 });
+  h.send('b', { type: 'result', round: 0, score: 1 });
   h.advance(1000);
-  h.send('c', { type: 'result', round: 0, score: 2 });
+  h.send('c', { type: 'result', round: 0, score: 3 });
   const beat = h.state('stage').beat;
   if (beat.kind !== 'reveal') throw new Error(beat.kind);
   expect(beat.results.map((x) => [x.playerId, x.place, x.points])).toEqual([['p1', 1, 5], ['p3', 1, 5], ['p2', 3, 0]]);

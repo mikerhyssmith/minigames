@@ -1,14 +1,18 @@
-// Imposter on the phone: your question and a box to answer in, then the list of suspects. DOM, not a
+// Imposter on the phone: the card with the secret word (or the news that you are the imposter), a box for
+// your clue, the list of suspects, and for a caught imposter the twelve words to pick from. DOM, not a
 // canvas, because it needs a real text field; the look is the shell's (docs/art.md), sized in --px.
 // Everything shown comes from the state folded in logic.ts and ctx.now(), so a reloaded phone picks up where it was.
+//
+// The imposter's screen and everyone else's are built from the same parts in the same colours and sizes,
+// so a glance from across the sofa does not tell them apart.
 
 import './style.css';
 import type { MinigameContext, MinigameInstance, MinigamePlayer } from '../types';
 import { PAL, drawHead, teamRamp, text, textHeight, textWidth } from '../pixel';
 import { isCharacterId } from '../../shared/characters';
 import {
-  ANSWER_MS, ANSWER_TAG, MAX_ANSWER, MIN_PLAYERS, UNMASK_AT, VOTE_TAG,
-  apply, caught, cleanAnswer, clockText, phaseAt, questionFor, scoreOf, setup, start as startState, timeLeft, wrap, type State,
+  CLUE_MS, CLUE_TAG, GUESS_TAG, MAX_CLUE, MIN_PLAYERS, SCORE, UNMASK_AT, VOTE_TAG,
+  apply, caught, cleanClue, clockText, clueProblem, phaseAt, scoreOf, setup, start as startState, timeLeft, wrap, type State,
 } from './logic';
 
 const TICK_MS = 100;      // a timer, not animation frames: a phone lying dark on the table must still finish the round
@@ -16,7 +20,7 @@ const RESEND_MS = 1500;   // the echo is the truth; if it has not come by then t
 const TOO_FEW_MS = 4000;
 const W = 176;            // art px of text across
 
-type Scene = 'ready' | 'tooFew' | 'answer' | 'answered' | 'vote' | 'suspense' | 'unmasked';
+type Scene = 'ready' | 'tooFew' | 'clue' | 'clued' | 'vote' | 'suspense' | 'face' | 'steal' | 'guessed' | 'reveal';
 
 export interface ImposterDebug {
   me: string;
@@ -67,7 +71,8 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
   const me = ctx.me.id;
   const enough = ctx.players.length >= MIN_PLAYERS;
   let state = startState(setup(ctx.seed, ctx.players));
-  const mine = questionFor(state.setup, me);
+  const { card, secret, imposter } = state.setup;
+  const isImposter = imposter === me;
   const nameOf = (id: string): string => ctx.players.find((p) => p.id === id)?.name ?? '?';
 
   let live = false;
@@ -75,6 +80,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
   let sceneKey = '';
   let scene: Scene = 'ready';
   let input: HTMLInputElement | null = null;
+  let note: HTMLElement | null = null;
   let clock: HTMLElement | null = null;
   let clockShown = '';
   const pending = new Map<string, { value: string; at: number }>(); // tag -> sent, and not echoed yet
@@ -103,14 +109,39 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     if (!live) return 'ready';
     if (!enough) return 'tooFew';
     switch (phaseAt(state, t)) {
-      case 'answer': return state.answers.has(me) || pending.has(ANSWER_TAG) ? 'answered' : 'answer';
+      case 'clue': return state.clues.has(me) || pending.has(CLUE_TAG) ? 'clued' : 'clue';
       case 'discuss':
       case 'lastCall': return 'vote';
-      default: return t < state.voteEnd + UNMASK_AT ? 'suspense' : 'unmasked';
+      case 'verdict': return t < state.voteEnd + UNMASK_AT ? 'suspense' : 'face';
+      case 'steal': return !isImposter ? 'face' : state.guess || pending.has(GUESS_TAG) ? 'guessed' : 'steal';
+      default: return 'reveal';
     }
   }
 
-  function playerButton(p: MinigamePlayer, sub: string | null, on: boolean, pick: () => void): HTMLElement {
+  // Your part in this round, on every screen until the vote is over.
+  function banner(): HTMLElement {
+    return el('div', 'im-banner',
+      label(isImposter ? 'YOU ARE' : 'SECRET WORD', 1, PAL.mist),
+      label(isImposter ? 'THE IMPOSTER' : secret.toUpperCase(), 2, PAL.yellow, true));
+  }
+
+  function cardGrid(pick?: (word: string) => void): HTMLElement {
+    const cells = card.words.map((w) => {
+      const lit = !pick && !isImposter && w === secret;
+      const cell = document.createElement(pick ? 'button' : 'div');
+      cell.className = lit ? 'im-word lit' : 'im-word';
+      cell.dataset.word = w;
+      cell.append(label(w, 1, lit ? PAL.yellow : PAL.white));
+      if (pick) {
+        (cell as HTMLButtonElement).type = 'button';
+        cell.addEventListener('click', () => pick(w));
+      }
+      return cell;
+    });
+    return el('div', pick ? 'im-card pick' : 'im-card', ...cells);
+  }
+
+  function playerButton(p: MinigamePlayer, clue: string, big: boolean, on: boolean, pick: () => void): HTMLElement {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = on ? 'im-pick on' : 'im-pick';
@@ -119,92 +150,102 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
     const ramp = teamRamp(p.colour);
     b.style.setProperty('--dark', ramp.dark);
     b.style.setProperty('--mid', ramp.mid);
-    const words = el('span', 'im-pick-text', label(p.name));
-    if (sub !== null) words.append(label(sub, 1, on ? PAL.white : PAL.mist));
-    b.append(head(p), words);
+    const scale = big && textWidth(clue, 2) <= 130 ? 2 : 1;
+    b.append(head(p), el('span', 'im-pick-text', label(p.name, 1, on ? PAL.white : PAL.mist), label(clue, scale, PAL.yellow)));
     if (on) b.append(label('✓', 2, PAL.yellow, true));
     b.addEventListener('click', pick);
     return b;
+  }
+
+  function outcome(): { title: string; colour: string; sub: string } {
+    const name = nameOf(imposter);
+    switch (scoreOf(state, me)) {
+      case SCORE.busted: return { title: 'Busted!', colour: PAL.bad, sub: 'You were the imposter' };
+      case SCORE.stole_it: return { title: 'You stole it!', colour: PAL.good, sub: 'Caught, but you knew the word' };
+      case SCORE.got_away: return { title: 'You got away with it!', colour: PAL.good, sub: 'You were the imposter' };
+      case SCORE.nice_catch: return { title: 'You got them!', colour: PAL.good, sub: `${name} was the imposter` };
+      case SCORE.so_close: return { title: 'They stole it!', colour: PAL.bad, sub: `${name} guessed the word` };
+      default: return { title: 'Fooled!', colour: PAL.bad, sub: `${name} was the imposter` };
+    }
   }
 
   function build(): Node[] {
     clock = null;
     clockShown = '';
     input = null;
+    note = null;
     const timer = (): HTMLElement => (clock = el('div', 'im-clock'));
+    const mid = (...kids: Node[]): HTMLElement => el('div', 'im-mid', ...kids);
     switch (scene) {
       case 'ready':
-        return [el('div', 'im-mid', lines('Hide your screen', 2, PAL.yellow, true), lines('One of you is about to get a different question.', 1, PAL.mist))];
+        return [mid(lines('Hide your screen', 2, PAL.yellow, true), lines('One of you will not get the secret word.', 1, PAL.mist))];
       case 'tooFew':
-        return [el('div', 'im-mid', lines('This one needs three players', 2, PAL.white, true))];
-      case 'answer': {
-        const big = wrap(mine, Math.floor(W / 12)).length <= 5;
-        const question = lines(mine, big ? 2 : 1, PAL.white, true);
-        question.classList.add('im-question');
-        if (state.setup.kind === 'who') {
-          return [timer(), question, el('div', 'im-list', ...ctx.players.map((p) => playerButton(p, null, false, () => send(ANSWER_TAG, p.id))))];
-        }
+        return [mid(lines('This one needs three players', 2, PAL.white, true))];
+      case 'clue': {
         const field = document.createElement('input');
         field.className = 'im-field';
-        if (state.setup.kind !== 'number') field.maxLength = MAX_ANSWER;
-        field.inputMode = state.setup.kind === 'number' ? 'numeric' : 'text';
+        field.maxLength = MAX_CLUE;
         field.autocomplete = 'off';
         field.setAttribute('enterkeyhint', 'done');
-        field.setAttribute('aria-label', 'Your answer');
-        field.placeholder = state.setup.kind === 'number' ? 'A number' : 'Your answer';
-        // Some keyboards offer more than digits: drop the rest as it is typed, so what shows is what is sent.
-        if (state.setup.kind === 'number') field.addEventListener('input', () => {
-          const digits = cleanAnswer(field.value, 'number');
-          if (field.value !== digits) field.value = digits;
-        });
+        field.setAttribute('aria-label', 'Your one word clue');
+        field.placeholder = 'One word';
         // Android and iOS scroll the page to show a field over the keyboard; put it back afterwards.
         field.addEventListener('blur', () => window.scrollTo(0, 0));
+        field.addEventListener('input', () => note?.replaceChildren());
         input = field;
         const go = document.createElement('button');
         go.type = 'submit';
         go.className = 'im-go';
-        go.append(label('Lock it in', 2, PAL.ink));
+        go.append(label('Give clue', 2, PAL.ink));
         const form = document.createElement('form');
         form.className = 'im-form';
-        form.append(field, go);
+        note = el('div', 'im-note');
+        form.append(field, note, go);
         form.addEventListener('submit', (e) => {
           e.preventDefault();
           submitDraft();
         });
-        return [timer(), question, form];
+        return [timer(), banner(), form, cardGrid()];
       }
-      case 'answered':
-        return [timer(), el('div', 'im-mid', lines('Locked in', 2, PAL.good, true), lines('Keep a straight face', 1, PAL.mist))];
+      case 'clued':
+        return [timer(), banner(), mid(lines('Clue locked in', 2, PAL.good, true), lines('Keep a straight face', 1, PAL.mist)), cardGrid()];
       case 'vote': {
         const vote = myVote();
-        const rows = ctx.players.filter((p) => p.id !== me).map((p) => playerButton(p, answerText(p.id), vote === p.id, () => send(VOTE_TAG, p.id)));
+        const others = ctx.players.filter((p) => p.id !== me);
+        const rows = others.map((p) => playerButton(p, state.clues.get(p.id) ?? '...', others.length <= 5, vote === p.id, () => send(VOTE_TAG, p.id)));
         const late = phaseAt(state, ctx.now()) === 'lastCall';
         const title = vote ? 'Voted. Tap to change' : late ? 'Vote now!' : 'Who is the imposter?';
-        return [timer(), lines(title, 1, vote ? PAL.good : late ? PAL.bad : PAL.yellow), el('div', 'im-list', ...rows)];
+        const mine = lines(`Your clue: ${state.clues.get(me) ?? '...'}`, 1, PAL.mist);
+        return [timer(), banner(), lines(title, 1, vote ? PAL.good : late ? PAL.bad : PAL.yellow), el('div', 'im-list', ...rows), mine];
       }
       case 'suspense':
-        return [el('div', 'im-mid', lines('Look at the TV', 2, PAL.white, true))];
-      case 'unmasked': {
-        const got = caught(state);
-        const isMe = state.setup.imposter === me;
-        const [title, colour] = isMe
-          ? got ? ['Busted!', PAL.bad] : ['You got away with it!', PAL.good]
-          : got ? ['You got them!', PAL.good] : ['Fooled!', PAL.bad];
-        return [el('div', 'im-mid', lines(title, 3, colour, true), lines(isMe ? 'You were the imposter' : `${nameOf(state.setup.imposter)} was the imposter`, 1, PAL.white))];
+        return [mid(lines('Look at the TV', 2, PAL.white, true))];
+      case 'face': {
+        if (!caught(state)) return [mid(lines('Look at the TV', 2, PAL.white, true))];
+        return [mid(
+          lines(isImposter ? 'Caught!' : 'Got them!', 3, isImposter ? PAL.bad : PAL.good, true),
+          lines(isImposter ? 'Get ready to guess the word' : 'Can they steal it?', 1, PAL.white),
+        )];
+      }
+      case 'steal':
+        return [timer(), lines('Steal it!', 2, PAL.yellow, true), lines('Tap the secret word', 1, PAL.white), cardGrid((w) => send(GUESS_TAG, w))];
+      case 'guessed':
+        return [mid(lines(state.guess?.word ?? pending.get(GUESS_TAG)?.value ?? '', 2, PAL.yellow, true), lines('Look at the TV', 1, PAL.white))];
+      case 'reveal': {
+        const o = outcome();
+        return [mid(lines(o.title, 3, o.colour, true), lines(o.sub, 1, PAL.white), el('div', 'im-banner', label('SECRET WORD', 1, PAL.mist), label(secret.toUpperCase(), 2, PAL.yellow, true)))];
       }
     }
   }
 
   const myVote = (): string | undefined => pending.get(VOTE_TAG)?.value ?? state.votes.get(me);
-  function answerText(id: string): string {
-    const a = state.answers.get(id);
-    return a === undefined ? 'No answer' : state.setup.kind === 'who' ? nameOf(a) : a;
-  }
 
   function submitDraft(): void {
-    const value = cleanAnswer(input?.value ?? '', state.setup.kind);
-    if (value) send(ANSWER_TAG, value);
-    else input?.focus();
+    const raw = input?.value ?? '';
+    const problem = clueProblem(raw, card);
+    if (!problem) return send(CLUE_TAG, cleanClue(raw));
+    note?.replaceChildren(lines(problem, 1, PAL.bad));
+    input?.focus();
   }
 
   // Rebuilds the screen only when it would differ, so the text field and its keyboard are left alone.
@@ -244,10 +285,11 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       if (t >= TOO_FEW_MS) finish();
       return;
     }
-    // Time is up with something typed but not sent: hand it in.
-    if (scene === 'answer' && t >= ANSWER_MS && input && cleanAnswer(input.value, state.setup.kind)) submitDraft();
+    // Time is up with a good clue typed but not sent: hand it in.
+    if (scene === 'clue' && t >= CLUE_MS && input && !clueProblem(input.value, card)) submitDraft();
+    const phase = phaseAt(state, t);
     for (const [tag, p] of pending) {
-      const open = tag === ANSWER_TAG ? t < state.answerEnd : t < state.voteEnd;
+      const open = tag === CLUE_TAG ? phase === 'clue' : tag === VOTE_TAG ? t < state.voteEnd : phase === 'steal' && !state.guess;
       if (!open) pending.delete(tag);
       else if (t - p.at >= RESEND_MS) {
         p.at = t;
@@ -255,7 +297,7 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
       }
     }
     render();
-    ctx.reportProgress(state.votes.has(me) ? 1 : state.answers.has(me) ? 0.5 : 0); // the stage's bars, should its view not load
+    ctx.reportProgress(state.votes.has(me) ? 1 : state.clues.has(me) ? 0.5 : 0); // the stage's bars, should its view not load
     if (phaseAt(state, t) === 'over') finish();
   }
 

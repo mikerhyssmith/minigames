@@ -339,16 +339,18 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     id: 'imposter',
     pack: 'imposter',
     title: 'Imposter',
-    instruction: 'Everyone gets the same question, except one of you. Find the imposter!',
+    instruction: 'One of you does not know the secret word. Find them!',
+    rules: 'Everyone gets the same secret word, except the imposter. Give a one word clue, then vote for who is bluffing.',
     icon: '🕵️',
-    durationMs: 212000, // the longest it can run; every phase ends early once everyone is in (imposter/logic.ts)
+    durationMs: 183000, // the longest it can run; every phase ends early once everyone is in (imposter/logic.ts)
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 3,
-    goWord: '', // the question appears at go, and nothing should cover it
-    scoreRange: [0, 3],
-    points: { 3: 10, 2: 5, 1: 0, 0: 0 }, // got away / team caught them / team fooled / imposter caught
-    variants: 72,
+    goWord: '', // the card appears at go, and nothing should cover it
+    scoreRange: [0, 5],
+    // busted / fooled / team so close (word stolen) / team nice catch / imposter stole it / got away
+    points: { 5: 10, 4: 5, 3: 5, 2: 2, 1: 0, 0: 0 },
+    variants: 65,
     ownClock: true,
     ownHeader: true,
     presence: true,
@@ -579,7 +581,7 @@ export function formatScore(gameId: string, score: number): string {
     case 'bowls':
       return `${score} ${score === 1 ? 'treat' : 'treats'}`;
     case 'imposter':
-      return ['Busted', 'Fooled', 'Nice catch', 'Got away'][score] ?? String(score);
+      return ['Busted', 'Fooled', 'So close', 'Nice catch', 'Stole it', 'Got away'][score] ?? String(score);
     default:
       return String(score);
   }
