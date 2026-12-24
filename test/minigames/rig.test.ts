@@ -199,8 +199,8 @@ describe('resting animations', () => {
     }
     expect(out).toEqual([]);
   });
-  it('shuts the eyes of every animal', () => {
-    for (const { id } of CHARACTERS.slice(12)) {
+  it('shuts the eyes of every animal and every food', () => {
+    for (const { id } of CHARACTERS.slice(12).filter((c) => c.sport === 'Animal' || c.sport === 'Food')) {
       const def = getCharacterDef(id);
       const open = rasterise(def, A, '#4d8dff');
       const shut = rasterise(def, { ...A, shut: true }, '#4d8dff');

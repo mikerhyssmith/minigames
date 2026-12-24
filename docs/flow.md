@@ -37,9 +37,9 @@ flowchart TD
 
 | Screen | What it does |
 |---|---|
-| TV title | Twelve characters in a line (the athletes, then the animals), waving in turn; one button. Enter or Space presses it. |
+| TV title | Twelve characters in a line (the athletes, the animals, then the kitchen), waving in turn; one button. Enter or Space presses it. |
 | Phone front door | On a screen at least 700 px wide with no room in the address, a button opens the big screen instead. |
-| Phone lobby (host) | Only after Choose games. Characters (tabs: Athletes, Animals), Start the game, and a button that says what was chosen ("5 rounds of Sports") and reopens the menu. |
+| Phone lobby (host) | Only after Choose games. Characters (tabs: Athletes, Animals, Kitchen), Start the game, and a button that says what was chosen ("5 rounds of Sports") and reopens the menu. |
 | Phone lobby (others) | "Mum is choosing the games", then what was chosen. |
 | Choose games (host) | 3, 5, 8 or 12 rounds and the longest that can take; each pack on or off; each game on or off. |
 | TV lobby | "Mum is choosing the games", then what was chosen, updated as the host changes it. |

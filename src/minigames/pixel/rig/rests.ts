@@ -297,6 +297,102 @@ function monkey(): Anim {
   return loop([p({}), 550], [p(OUT, { tail: 1 }), 450], [p({}, { shut: true }), 130], ...bout(0), ...bout(1), ...bout(0), [p(OUT), 350]);
 }
 
+// ---------------------------------------------------------------- the kitchen
+
+// Tastes the soup off a ladle, thinks about it, approves.
+function gus(): Anim {
+  const ladle = bit(['....ss', 'ssssro', '....ss'], { s: 'silver', r: 'track', o: 'orange' }, 'handFront', -5, -2);
+  const sip = (hf: XY, nod: number, shut = 0): Pose => p({ ...OUT, head: [16, 7 + nod - shut], hf, hb: [11, 18], elbowF: [1, 0.8], elbowB: [-1, 0.5] }, { bits: [ladle] });
+  const nice = (y: number): Pose => p({ head: [16, 6 + (y > 12 ? 1 : 0)], hf: [23, y], elbowF: [0, 1] }, { bits: [bit(['s', 's', 'ss'], { s: 'skin1' }, 'handFront', -1, -3)] });
+  return loop([p({}), 600], [p(OUT), 500], [sip([24, 17], 0), 300], [sip([24, 13], 0), 220], [sip([23, 11], 0), 500], ...times(2, [sip([23, 12], 1), 170], [sip([23, 12], 0), 170]), [sip([24, 17], 0), 220], ...times(2, [nice(12), 240], [nice(13), 160]), [nice(12), 400]);
+}
+
+// A pinch of salt from on high.
+function rosa(): Anim {
+  const salt = (n: number): PoseBit => bit([['.w.', '...', 'w..', '..w', '...', '.w.', '...', 'w.w'], ['...', 'w..', '..w', '...', '.w.', 'w..', '..w', '...']][n]!, { w: 'white' }, 'handFront', -1, 1);
+  const shake = (n: number): Pose => p({ chest: [15, 11], head: [15, 6], hf: [24, 7 + n], hb: [11, 17], elbowF: [1, -0.4], elbowB: [-1, 0.5] }, { bits: [salt(n)] });
+  const raise = p({ hf: [22, 12], elbowF: [1, 0.3], hb: [11, 17], elbowB: [-1, 0.5] });
+  return loop([p({}), 700], [p(OUT), 500], [raise, 160], ...times(6, [shake(0), 130], [shake(1), 130]), [raise, 160], [p(OUT), 260]);
+}
+
+// Holds a tray up on his fingertips; the glass slides, and he saves it.
+function waiter(): Anim {
+  const tray = (glass: number, tip: number): PoseBit => {
+    const g = (row: string): string => '.'.repeat(glass) + row + '.'.repeat(7 - glass);
+    return bit([g('ww'), g('rr'), g('.w'), tip < 0 ? 'sss......' : tip > 0 ? '......sss' : '.........', tip < 0 ? '...ssssss' : tip > 0 ? 'ssssss...' : 'sssssssss'], { s: 'silver', w: 'ice', r: 'bad' }, 'handFront', -4, -6);
+  };
+  const at = (x: number, y: number, glass: number, tip: number, lean = 0): Pose => p({ chest: [15 + lean, 12], hip: [15, 20], head: [15 + lean, 7], hf: [23 + x, 11 + y], hb: [12, 18], ff: [18 + lean, G], fb: [12, G], elbowF: [0.4, 1], elbowB: [-1, 0.5] }, { bits: [tray(glass, tip)] });
+  return loop([at(0, 0, 4, 0), 900], [at(0, 1, 4, 0), 500], [at(0, 0, 4, 1), 140], [at(1, 0, 5, 1), 130], [at(2, 0, 6, 1, 1), 160], [at(3, 0, 6, 0, 1), 200], [at(3, 0, 5, -1, 1), 140], [at(2, 0, 3, -1, 1), 140], [at(1, 0, 2, -1), 160], [at(0, 0, 2, 0), 160], [at(0, 0, 3, 1), 140], [at(0, 0, 4, 0), 600]);
+}
+
+// Takes an order down on her pad.
+function waitress(): Anim {
+  const pad = (n: number): PoseBit => bit(['wwww', n > 0 ? 'wkkw' : 'wwww', 'wwww', n > 1 ? 'wkkw' : 'wwww', 'wwww'], { w: 'white', k: 'lavender' }, 'handBack', 0, -4);
+  const pencil = bit(['.y', 'y.', 'k.'], { y: 'yellow', k: 'ink' }, 'handFront', -1, -2);
+  const write = (n: number, x: number): Pose => p({ ...OUT, head: [17, 7], hf: [23 + x, 14], hb: [20, 17], elbowF: [0.6, 1], elbowB: [0, 1] }, { bits: [pad(n), pencil] });
+  const look = p({ head: [16, 6], hf: [24, 16], hb: [20, 17], elbowF: [0.5, 1], elbowB: [0, 1] }, { bits: [pad(2), pencil] });
+  const line = (n: number): Step[] => times(3, [write(n, 0), 100], [write(n, 1), 100]);
+  return loop([p({}), 550], [p(OUT), 450], [write(0, 0), 260], ...line(0), [write(1, 0), 320], ...line(1), [look, 750]);
+}
+
+// Tips its bun like a hat, twice.
+function burger(): Anim {
+  const tip = (ears: number, y: number): Pose => p({ ...OUT, head: [16, 7 + y], hf: [23, 6], elbowF: [1, 0.4] }, { ears });
+  return loop([p({}), 600], [p(OUT), 450], [p({}, { shut: true }), 130], [p({}), 250], ...times(2, [tip(0, 0), 160], [tip(1, 0), 120], [tip(2, 1), 380], [tip(1, 0), 120]), [p(OUT), 300]);
+}
+
+// Its cheese drips, stretches and snaps back up.
+function pizza(): Anim {
+  const drip = (n: number): PoseBit[] => (n ? [bit(Array.from({ length: n }, (_, i) => (i === n - 1 ? 'yy' : 'y.')), { y: 'yellow' }, 'head', -4, 0)] : []);
+  const at = (n: number, y = 0): Pose => p(y ? { chest: [16, 11 + y] } : {}, { bits: drip(n) });
+  return loop([at(0), 700], [at(0, 1), 500], [at(1), 260], [at(2), 260], [at(3), 240], [at(5), 200], [at(7), 200], [at(9), 420], [at(4), 70], [at(0), 90], [p(OUT, { shut: true }), 160], [p({}), 290]);
+}
+
+// Sways its greens and touches its toes.
+function carrot(): Anim {
+  const bend = p({ chest: [20, 17], hip: [14, 20], head: [23, 19], hf: [23, 27], hb: [21, 27], ff: [17, G], fb: [12, G], elbowF: [0, 1], elbowB: [0, 1] });
+  const half = p({ chest: [18, 13], hip: [15, 19], head: [20, 9], hf: [23, 18], hb: [21, 18] });
+  const reach = p({ hf: [21, 4], hb: [12, 4], elbowF: [1, 0], elbowB: [-1, 0] }, { shut: true });
+  return loop([p({}, { ears: 0 }), 500], ...times(3, [p({}, { ears: 1 }), 200], [p(OUT, { ears: -1 }), 200]), ...times(2, [reach, 360], [half, 110], [bend, 320], [half, 110]), [p({}), 270]);
+}
+
+// Shows you its muscles.
+function broccoli(): Anim {
+  const flex = (y: number, shut = false): Pose => p({ chest: [16, 11 + (y > 8 ? 1 : 0)], armF: [[22, 13], [22, y]], armB: [[10, 13], [10, y]], ff: [19, G], fb: [13, G] }, { shut });
+  const one = (y: number): Pose => p({ chest: [16, 12], hip: [15, 20], armF: [[23, 14], [22, y]], hb: [11, 18], elbowB: [-1, 0.5], ff: [20, G], fb: [12, G], kneeF: [1, 0] });
+  return loop([p({}), 600], [p(OUT), 450], ...times(3, [flex(8), 170], [flex(9, true), 170]), [p(OUT), 200], ...times(3, [one(8), 180], [one(9), 160]), [p({}, { shut: true }), 230]);
+}
+
+// A slow hula.
+function pineapple(): Anim {
+  const sway = (x: number, y: number): Pose => p({
+    chest: [16 - x, 12], hip: [16 + x * 2, 19], head: [16 - x, 7], hf: [23, 13 + y], hb: [19, 15 - y], ff: [18, G], fb: [13, G], elbowF: [0, 1], elbowB: [0, 1], kneeF: [1, 0], kneeB: [1, 0],
+  }, { ears: -x });
+  return loop([p({}), 550], [p(OUT), 450], ...times(4, [sway(1, 1), 230], [sway(0, 0), 110], [sway(-1, -1), 230], [sway(0, 0), 110]), [p({}, { shut: true }), 310]);
+}
+
+// Feels the heat: hops from foot to foot, sizzling.
+function egg(): Anim {
+  const steam = (n: number): PoseBit => bit(n ? ['m....m', '.m..m.', 'm....m'] : ['.m..m.', 'm....m', '.m..m.'], { m: 'mist' }, 'head', -3, -8);
+  const hot = (n: number): Pose => p({ chest: [16, 11], hip: [16, 18], hf: [22, n ? 12 : 15], hb: [10, n ? 15 : 12], ff: [18, G - (n ? 3 : 0)], fb: [14, G - (n ? 0 : 3)], elbowF: [1, 0.3], elbowB: [-1, 0.3] }, { bits: [steam(n)] });
+  return loop([p({}), 650], [p(OUT), 500], [p({}, { shut: true }), 130], [p({}), 350], ...times(6, [hot(0), 110], [hot(1), 110]), [p(OUT, { shut: true }), 480]);
+}
+
+// Pats its tummy and sheds a few sprinkles.
+function doughnut(): Anim {
+  const fall = (n: number): PoseBit => bit([...Array.from({ length: n * 3 }, () => '.'), 't...y', '..w..'], { t: 'teal', y: 'yellow', w: 'white' }, 'head', 3, 3);
+  const pat = (hf: XY, n: number): Pose => p({ ...OUT, hf, hb: [12, 18], elbowF: [1, 0.6] }, n < 5 ? { bits: [fall(n)] } : {});
+  return loop([p({}), 700], [p(OUT), 450], ...times(2, [pat([19, 16], 5), 130], [pat([21, 17], 0), 130], [pat([19, 16], 1), 130], [pat([21, 17], 2), 130], [pat([19, 16], 3), 130], [pat([21, 17], 5), 200]), [p({}, { shut: true }), 200], [p({}), 210]);
+}
+
+// Blows a kiss.
+function strawberry(): Anim {
+  const heart = (x: number, y: number): PoseBit => bit(['p.p', 'ppp', '.p.'], { p: 'pink' }, 'head', x, y);
+  const lips = p({ head: [16, 6], hf: [22, 9], elbowF: [0.5, 1] }, { shut: true });
+  const blow = (bits: PoseBit[]): Pose => p({ chest: [16, 11], head: [17, 6], hf: [25, 12], elbowF: [0, 1], hb: [12, 18] }, { bits });
+  return loop([p({}), 600], [p(OUT), 480], [lips, 420], [blow([heart(6, -1)]), 170], [blow([heart(7, -3)]), 170], [blow([heart(9, -4)]), 170], [blow([heart(10, -6)]), 260], [blow([]), 200], [p({}, { ears: 1 }), 170], [p({}, { ears: -1 }), 170], [p(OUT), 260]);
+}
+
 // The quiet part twice over: with twelve on screen, most should be standing still at any moment.
 function settle(a: Anim): Anim {
   return { ...a, frames: [...a.frames.slice(0, 2), ...a.frames], ms: [...a.ms.slice(0, 2), ...a.ms] };
@@ -307,4 +403,6 @@ export const RESTS: Record<CharacterId, Anim> = {
   archer: settle(archer()), batter: settle(batter()), cyclist: settle(cyclist()), sprinter: settle(sprinter()), tennis: tennis(), hoops: settle(hoops()),
   dog: settle(dog()), cat: settle(cat()), rabbit: settle(rabbit()), fox: settle(fox()), bear: settle(bear()), panda: settle(panda()),
   pig: settle(pig()), frog: settle(frog()), duck: settle(duck()), penguin: settle(penguin()), raccoon: settle(raccoon()), monkey: settle(monkey()),
+  gus: settle(gus()), rosa: settle(rosa()), waiter: waiter(), waitress: settle(waitress()), burger: settle(burger()), pizza: settle(pizza()),
+  carrot: settle(carrot()), broccoli: settle(broccoli()), pineapple: settle(pineapple()), egg: settle(egg()), doughnut: settle(doughnut()), strawberry: settle(strawberry()),
 };

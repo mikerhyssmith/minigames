@@ -1,5 +1,5 @@
 // The registry of character data (docs/art.md, "Characters and the rig").
-// One data file per athlete in this folder (the animals share animals.ts); each adds one import and one
+// One data file per athlete in this folder (the animals share animals.ts, the kitchen kitchen.ts); each adds one import and one
 // line below. Characters not added yet are simply missing: use getCharacterDef,
 // which falls back to the first one that exists.
 
@@ -20,6 +20,7 @@ import { SPRINTER } from './sprinter';
 import { TENNIS } from './tennis';
 import { HOOPS } from './hoops';
 import { ANIMALS } from './animals';
+import { FOODS, STAFF } from './kitchen';
 import { NPC } from './npc';
 
 // The opponent's data lives beside the twelve but is not a CharacterId (never selectable, never on the wire).
@@ -39,6 +40,8 @@ export const CHARACTER_DEFS: Partial<Record<CharacterId, CharacterDef>> = {
   tennis: TENNIS,
   hoops: HOOPS,
   ...ANIMALS,
+  ...STAFF,
+  ...FOODS,
 };
 
 // A character's data, or the first registered one if this id has none yet

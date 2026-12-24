@@ -152,7 +152,7 @@ All in the kit (canvas) and mirrored in CSS for the shell (`--px` based):
 
 ## Characters and the rig
 
-Twenty-four characters: twelve animals (below) and twelve athletes, one per sport, each in its own unmistakable kit and
+Thirty-six characters: twelve animals and the kitchen's twelve (below), and twelve athletes, one per sport, each in its own unmistakable kit and
 silhouette. The player's colour is the team colour of the kit. Ids are in
 `src/shared/characters.ts`; the art in `src/minigames/pixel/characters/`.
 
@@ -174,7 +174,11 @@ silhouette. The player's colour is the team colour of the kit. Ids are in
 The animals (`characters/animals.ts`, all made by `animal()`) use the same skeleton, so they do every pose and play every
 game. Three fields of `CharacterDef` are theirs: `fur` (hands and arms in the coat's colour), `tall` (ears above the
 head) and `tail` (a bitmap behind the hips, with its own place in the back view). They have to be told apart by ears and
-head shape alone. The phone's picker shows twelve at a time under two tabs (`CHARACTER_PAGES`).
+head shape alone. The phone's picker shows twelve at a time under three tabs (`CHARACTER_PAGES`).
+
+The kitchen (`characters/kitchen.ts`): two chefs (`gus`, `rosa`) in white jackets, a `waiter` and a `waitress` in long aprons,
+and eight foods. A food is made by the animals' `animal()` from one picture of its head without a face; `food()` puts the
+eyes and mouth on by view, so side, front and back always match. Its limbs are its own colour, its jersey the team's.
 
 Skin tones and builds vary across the athletes (see each character file), and
 the cast is mixed.
@@ -226,8 +230,17 @@ leaves the 32 x 32 frame. In games they stand in the plain `idle`.
 | `tennis` | Bounces a ball | `raccoon` | Rubs its paws together |
 | `hoops` | Spins the ball on a finger | `monkey` | Scratches its head and its side |
 
+| Kitchen | | | |
+|---|---|---|---|
+| `gus` | Tastes the soup, thumbs up | `carrot` | Reaches up, touches its toes |
+| `rosa` | Salt from on high | `broccoli` | Shows its muscles |
+| `waiter` | Saves a sliding glass | `pineapple` | A slow hula |
+| `waitress` | Writes an order down | `egg` | Hops on the hot pan |
+| `burger` | Tips its bun | `doughnut` | Sheds sprinkles |
+| `pizza` | Drips cheese | `strawberry` | Blows a kiss |
+
 They use five optional fields of a side-view `Pose`: `headFlip` (looks back), `shut`
-(eyes shut, animals only), `ears` and `tail` (px of movement) and `bits` (small
+(eyes shut, animals and food), `ears` and `tail` (px of movement) and `bits` (small
 drawings hung from the head or a hand: a carrot, a drinks bottle, a tongue).
 
 ### Views: side, back and front

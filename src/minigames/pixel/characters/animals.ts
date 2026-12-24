@@ -27,7 +27,8 @@ interface Look {
   tail?: { side: string[]; dx: number; dy: number; back: string[]; backDy: number };
 }
 
-function animal(id: AnimalId, l: Look): CharacterDef {
+// Also makes the food (kitchen.ts): whatever has a head, coloured limbs and perhaps something on top.
+export function animal(id: CharacterId, l: Look): CharacterDef {
   const keys: Keys = { k: 'ink', w: 'snow', ...l.keys };
   const bm = (rows: string[]): Bitmap => ({ rows, keys });
   const above = (rows: string[] | undefined): CharacterDef['headExtra'] => (rows ? { bitmap: bm(rows), dx: 0, dy: -rows.length } : undefined);

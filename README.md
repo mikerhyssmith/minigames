@@ -169,7 +169,7 @@ For games that use the game channel there is a split-screen mode: `dev-games.htm
 
 ## Characters
 
-Each player is one of 24 characters, twelve athletes and twelve animals (`src/shared/characters.ts`), picked from two tabs in the phone lobby. The server owns the choice: a new player gets the character their phone remembers if it is free, otherwise the first free one, and a pick in the lobby is first come, first served (a taken or unknown id is ignored). The room holds 12 players and there are 24 characters, so nobody is ever without one. A rejoining player keeps theirs. The stage plays a player's signature wave when they press Wave, and each character has a resting animation of its own on the character screen, in the lobby and on the title screen ([docs/art.md](docs/art.md#resting-animations)). Bots take `--character ID`.
+Each player is one of 36 characters, twelve athletes, twelve animals and the kitchen's twelve (`src/shared/characters.ts`), picked from three tabs in the phone lobby. The server owns the choice: a new player gets the character their phone remembers if it is free, otherwise the first free one, and a pick in the lobby is first come, first served (a taken or unknown id is ignored). The room holds 12 players and there are 36 characters, so nobody is ever without one. A rejoining player keeps theirs. The stage plays a player's signature wave when they press Wave, and each character has a resting animation of its own on the character screen, in the lobby and on the title screen ([docs/art.md](docs/art.md#resting-animations)). Bots take `--character ID`.
 
 ## How a party is chosen
 

@@ -160,7 +160,7 @@ export function Backdrop() {
 // ---------------------------------------------------------------- title
 
 // The front of the show: twelve characters in a line, waving in turn, over one button. Once all of them
-// have waved, the other twelve take their place.
+// have waved, the next twelve take their place.
 const PARADE_STEP_MS = 700;
 export function Title({ label, busy, error, onStart }: { label: string; busy: boolean; error: string; onStart: () => void }) {
   const now = useNow();

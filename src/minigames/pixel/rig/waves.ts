@@ -6,7 +6,7 @@
 import type { CharacterId } from '../../../shared/characters';
 import { GROUND_ANKLE, pedalFeet } from './geometry';
 import { ANIMS, pose } from './poses';
-import type { Anim, Pose, PropPlacement, XY } from './types';
+import type { Anim, Bitmap, Pose, PoseBit, PropPlacement, XY } from './types';
 
 const G = GROUND_ANKLE;
 
@@ -164,7 +164,7 @@ function hoopsWave(): Anim {
   return loopAnim(frames, [85, 85, 85, 85, 85, 85, 85, 85, 140, 100, 200, 260]);
 }
 
-// ---- the animals share four: a big wave, a hop, a beat on the chest and a flap
+// ---- the animals and the food share four: a big wave, a hop, a beat on the chest and a flap
 
 const stand = { ff: [18, G] as XY, fb: [14, G] as XY };
 function pawWave(): Anim {
@@ -195,6 +195,55 @@ const HOP = hopWave();
 const CHEST = chestWave();
 const FLAP = flapWave();
 
+// ---- the kitchen: what they carry is drawn as bits hung from a hand
+
+const PAN: PoseBit = { bitmap: { rows: ['..c......c', 'wwcssssssc', '...cccccc.'], keys: { c: 'charcoal', s: 'steel', w: 'woodD' } }, from: 'handFront', dx: 0, dy: -2 };
+const from = (rows: string[], keys: Bitmap['keys'], dx: number, dy: number, hand: PoseBit['from'] = 'handFront'): PoseBit => ({ bitmap: { rows, keys }, from: hand, dx, dy });
+
+// Gus flips a pancake, high, and catches it.
+function gusWave(): Anim {
+  const flat = ['dyyyyd', '.dddd.'];
+  const edge = ['dd', 'yy', 'yy', 'dd'];
+  const at = (hand: number, cake: string[], dy: number, look = 0): Pose => ({
+    ...pose({ chest: [15, 12], hip: [15, 20], head: [15, 7 - look], hf: [21, hand], hb: [11, 19], ff: [18, G], fb: [12, G], elbowF: [0, 1], elbowB: [-1, 0.5] }),
+    bits: [PAN, from(cake, { y: 'hairBlond', d: 'wood' }, cake === edge ? 5 : 3, dy)],
+  });
+  return loopAnim([at(17, flat, -3), at(19, flat, -3), at(14, flat, -7, 1), at(15, edge, -14, 1), at(15, flat, -17, 1), at(15, edge, -12, 1), at(17, flat, -3), at(18, flat, -3)], [180, 150, 90, 130, 180, 130, 140, 280]);
+}
+
+// Rosa spins a pizza base on her fingertips and throws it up.
+function rosaWave(): Anim {
+  const keys: Bitmap['keys'] = { c: 'hairBlond', d: 'wood' };
+  const wide = ['.cccccccccc.', 'cdccccdccccd'];
+  const slim = ['..cccccccc..', '.ccdccccdcc.'];
+  const at = (base: string[], up: number, bob: number): Pose => ({
+    ...pose({ chest: [16, 12 + bob], hip: [16, 20], head: [15, 7 + bob], hf: [21, 5 + bob], hb: [12, 18], ff: [18, G], fb: [13, G], elbowF: [1, 0.3], elbowB: [-1, 0.5] }),
+    bits: [from(base, keys, -6, -3 - up)],
+  });
+  return loopAnim([at(wide, 0, 0), at(slim, 0, 0), at(wide, 0, 1), at(slim, 3, 0), at(wide, 6, 0), at(slim, 3, 0), at(wide, 0, 1), at(slim, 0, 0)], [130, 130, 180, 110, 170, 110, 180, 130]);
+}
+
+// The waiter bows, his tray held high and level.
+function waiterWave(): Anim {
+  const tray = from(['...ggg...', '...ggg...', 'sssssssss', '.ddddddd.'], { s: 'silver', d: 'steel', g: 'pink' }, -4, -5, 'handBack');
+  const up: Pose = { ...pose({ chest: [16, 11], hip: [16, 19], hf: [19, 19], hb: [9, 7], ff: [18, G], fb: [14, G], elbowB: [-1, 0.4] }), bits: [tray] };
+  const bow = (x: number): Pose => ({ ...pose({ chest: [19 + x, 14], hip: [14, 19], head: [23 + x, 11], hf: [17, 17], hb: [10, 8], ff: [18, G], fb: [13, G], elbowF: [1, 0.6], elbowB: [-1, 0.4] }), bits: [tray] });
+  return loopAnim([up, bow(-1), bow(0), bow(-1), up], [280, 120, 480, 120, 300]);
+}
+
+// The waitress whips the lid off a dish: a roast, steaming.
+function waitressWave(): Anim {
+  const dish = (open: boolean, puff: number): PoseBit => from(
+    open ? [puff ? '..m..m...' : '...m..m..', puff ? '...m..m..' : '..m..m...', '...bbbb..', '..bbbbbb.', 'sssssssss'] : ['....y....', '..ssssss.', '.swssssss', '.swssssss', 'sssssssss'],
+    { s: 'silver', w: 'white', y: 'gold', m: 'mist', b: 'wood' }, -4, -5);
+  const lid = from(['...y...', '.sssss.', 'swsssss', 'sssssss'], { s: 'silver', w: 'white', y: 'gold' }, -3, -4, 'handBack');
+  const at = (open: boolean, hb: XY, puff = 0): Pose => ({
+    ...pose({ chest: [15, 11], hip: [15, 19], head: [16, 6], hf: [24, 17], hb, ff: [18, G], fb: [12, G], elbowF: [0, 1], elbowB: [-1, 0.4] }),
+    bits: open ? [dish(true, puff), lid] : [dish(false, 0)],
+  });
+  return loopAnim([at(false, [22, 13]), at(true, [12, 8]), at(true, [9, 5], 1), at(true, [9, 6]), at(true, [9, 5], 1), at(false, [22, 13])], [300, 110, 220, 220, 220, 200]);
+}
+
 export const WAVES: Record<CharacterId, Anim> = {
   swimmer: swimmerWave(),
   hockey: hockeyWave(),
@@ -220,5 +269,17 @@ export const WAVES: Record<CharacterId, Anim> = {
   penguin: FLAP,
   raccoon: PAW,
   monkey: CHEST,
+  gus: gusWave(),
+  rosa: rosaWave(),
+  waiter: waiterWave(),
+  waitress: waitressWave(),
+  burger: CHEST,
+  pizza: HOP,
+  carrot: PAW,
+  broccoli: CHEST,
+  pineapple: FLAP,
+  egg: HOP,
+  doughnut: FLAP,
+  strawberry: PAW,
 };
 

@@ -82,7 +82,7 @@ function useStableNow(fn: () => number): () => number {
 }
 
 // The 7-letter grid cells hold 42 px of text; one name is longer.
-const CELL_NAME: Record<string, string> = { sprinter: 'Sprint' };
+const CELL_NAME: Record<string, string> = { sprinter: 'Sprint', broccoli: 'Broc', pineapple: 'Pine', doughnut: 'Donut', strawberry: 'Berry' };
 
 function charOf(p: PlayerInfo | undefined): CharacterId {
   return p && isCharacterId(p.character) ? p.character : CHARACTERS[0].id;
@@ -262,7 +262,7 @@ function startPlaylist(): string[] | undefined {
   }
 }
 
-// Twelve characters at a time, each passing the time in its own way: the athletes on one page, the animals on the other, which opens on
+// Twelve characters at a time, each passing the time in its own way: the athletes, the animals and the kitchen, a page each. It opens on
 // the page your character is on. A taken one is a ghost with its taker's name; yours wears your colour.
 // The room state decides who has what: a tap only asks.
 function CharacterPicker(props: { rowGap: number; players: PlayerInfo[]; me: PlayerInfo | undefined; now: () => number; onPick: (id: string) => void }) {
