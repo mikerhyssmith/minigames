@@ -138,7 +138,7 @@ describe('every animation', () => {
         }
       }
     }
-  });
+  }, 30_000); // every character in every frame: near 5 s on a slow machine with 36 of them
   it('mirrors for facing left', () => {
     const r = rasterise(getCharacterDef('hockey'), A, '#ff5a5f');
     const m = r.mirror();
