@@ -238,6 +238,13 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   Check every new question with `npx vitest run test/minigames/quiz`; what the tests cannot check
   is whether it is true.
 
+- The `cooking` pack (`docs/cooking.md`): `orderup` (Order Up), `chop` (Chop Chop), `spud` (Spud Bash), `tray` (Full Tray),
+  `halves` (Fair Shares) and `hotpot` (Hot Pot, three or more players). The owner asked for all six (2026-12-24); parked until
+  they have played them: `npm run party:tunnel -- --pack cooking`. Their room is `src/minigames/cooking/kitchen.ts`, their TV
+  views share `animals/show.ts`. `chop` keeps to the beat of the tune `dash`, which `cues.ts` plays for it in every round
+  (`OWN_TUNE`): change that tune's `bpm` and its lines must follow. Debug objects: `window.__<id>`, and with `Stage` on the TV.
+- The kitchen (`characters/kitchen.ts`): two chefs, a waiter, a waitress and eight foods, the picker's third tab.
+
 ## Building another pack alongside this one
 
 A pack is a themed set of games: the same `pack` value on each game's meta
@@ -305,6 +312,8 @@ entry. To build one without colliding with other work:
   were tuned on a simulated network, `docs/netcode.md`) on wifi or mobile data, and the stage view has not
   been seen on a real TV. Bandwidth is computed (about 5.5 KB/s to a phone and
   6 KB/s to the stage with 12 players in Last Tile), not measured on a device.
+- The cooking pack and the kitchen characters (2026-12-24) have been seen and played only in headless Chromium, by scripted players:
+  no finger, no real TV, and nobody has heard whether Chop Chop's lines fall on the TV's beat.
 - The resting animations (2026-12-23) have been seen only in headless Chromium.
 - The music and the recorded announcer (2026-12-23) have been heard by nobody: they were checked by
   measurement and by speech recognition. The restart of a room was tried with a killed local server, not a
