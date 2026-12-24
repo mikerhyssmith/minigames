@@ -2,7 +2,7 @@
 .im-root {
   position: absolute; inset: 0; width: calc(var(--px, 2px) * 180); margin: 0 auto;
   padding: calc(var(--px, 2px) * 5) calc(var(--px, 2px) * 2) calc(var(--px, 2px) * 3);
-  display: flex; flex-direction: column; align-items: center; gap: calc(var(--px, 2px) * 5);
+  display: flex; flex-direction: column; align-items: center; gap: calc(var(--px, 2px) * 4);
   background: #15132e;
 }
 .im-label { position: relative; display: inline-block; flex: none; vertical-align: top; line-height: 0; }
@@ -12,7 +12,22 @@
 .im-lines { display: flex; flex-direction: column; align-items: center; gap: calc(var(--px, 2px) * 2); flex: none; }
 .im-clock { height: calc(var(--px, 2px) * 18); flex: none; }
 .im-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--px, 2px) * 8); }
-.im-form { width: calc(var(--px, 2px) * 172); display: flex; flex-direction: column; gap: calc(var(--px, 2px) * 4); }
+.im-form { width: calc(var(--px, 2px) * 172); flex: none; display: flex; flex-direction: column; gap: calc(var(--px, 2px) * 2); }
+.im-note { min-height: calc(var(--px, 2px) * 9); display: flex; justify-content: center; }
+/* The same box for the secret word and for "the imposter": neither may stand out from across the room. */
+.im-banner {
+  width: calc(var(--px, 2px) * 172); flex: none; display: flex; flex-direction: column; align-items: center; gap: calc(var(--px, 2px) * 3);
+  padding: calc(var(--px, 2px) * 4) 0 calc(var(--px, 2px) * 2); background: #2f2b63; border-bottom: calc(var(--px, 2px) * 2) solid #0d0b1e;
+}
+.im-card { width: calc(var(--px, 2px) * 172); flex: none; margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--px, 2px) * 2); }
+.im-word {
+  height: calc(var(--px, 2px) * 14); display: flex; align-items: center; justify-content: center;
+  background: #221f47; border: var(--px, 2px) solid #221f47; border-radius: 0; padding: 0;
+}
+.im-word.lit { border-color: #ffd23f; }
+.im-card.pick { margin-top: 0; }
+.im-card.pick .im-word { height: calc(var(--px, 2px) * 30); min-height: 40px; background: #2f2b63; border: 0; border-bottom: calc(var(--px, 2px) * 2) solid #0d0b1e; cursor: pointer; }
+.im-card.pick .im-word:active { transform: translateY(var(--px, 2px)); }
 .im-field {
   width: 100%; height: calc(var(--px, 2px) * 22); min-height: 44px; padding: 0 calc(var(--px, 2px) * 3);
   border: var(--px, 2px) solid #0d0b1e; border-bottom-width: calc(var(--px, 2px) * 2); border-radius: 0;
@@ -22,7 +37,7 @@
 .im-field:focus { outline: none; border-color: #ffd23f; }
 .im-field::placeholder { color: #8a86b8; opacity: 1; }
 .im-go {
-  height: calc(var(--px, 2px) * 28); border: var(--px, 2px) solid #0d0b1e; border-bottom-width: calc(var(--px, 2px) * 2); border-radius: 0;
+  flex: none; height: calc(var(--px, 2px) * 28); border: var(--px, 2px) solid #0d0b1e; border-bottom-width: calc(var(--px, 2px) * 2); border-radius: 0;
   background: #ffd23f; display: flex; align-items: center; justify-content: center; cursor: pointer;
 }
 .im-go:active { transform: translateY(var(--px, 2px)); }
