@@ -1,8 +1,7 @@
-// The pixel grid and how a low-resolution buffer reaches the screen
-// (docs/art.md, "The pixel grid" and "Scaling"). Art is drawn into a buffer at
-// the grid size and copied to the screen canvas with smoothing off, at a whole
-// number of device pixels per art pixel where that is not much smaller than the
-// best fit.
+// The pixel grid and how a low-resolution picture reaches the screen
+// (docs/art.md, "The pixel grid" and "Scaling"). Art is drawn on a canvas of the
+// grid's size, which the browser enlarges with smoothing off, at a whole number
+// of device pixels per art pixel where that is not much smaller than the best fit.
 
 import { PAL } from './palette';
 
@@ -62,10 +61,9 @@ export function artContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D 
 }
 
 export interface PixelCanvas {
-  canvas: HTMLCanvasElement;           // the screen canvas, filling the container
-  c: CanvasRenderingContext2D;         // draws in art pixels on a w x h buffer
+  canvas: HTMLCanvasElement;           // fills the container
+  c: CanvasRenderingContext2D;         // draws in art pixels, w x h
   layout(): PixelLayout & { dpr: number }; // the current layout (device pixels)
-  present(): void;                     // copy the buffer to the screen
   // Pointer event -> art pixels (fractional; floor it for a cell, unclamped in the letterbox).
   toPx(e: { clientX: number; clientY: number }): { x: number; y: number };
   destroy(): void;
@@ -74,20 +72,23 @@ export interface PixelCanvas {
 // A pixel canvas inside `container` (position it yourself). Used by the kit's
 // pixel mode and by stage views and the shell; `onResize` is called after the
 // layout changes (redraw then).
+//
+// The canvas holds the art at its own size (w x h) and CSS enlarges it: a phone's screen is 40 times as many
+// pixels, and filling them from here every frame was what ate its battery. The element still covers the
+// container, with the letterbox as padding, so a finger in the letterbox counts.
 export function createPixelCanvas(
   container: HTMLElement,
   w: number,
   h: number,
   onResize?: () => void,
 ): PixelCanvas {
-  const canvas = document.createElement('canvas');
+  const canvas = makeCanvas(w, h);
   canvas.style.cssText =
-    'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:pixelated;' +
-    'user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:none';
+    'position:absolute;left:0;top:0;width:100%;height:100%;box-sizing:border-box;display:block;touch-action:none;image-rendering:pixelated;' +
+    `user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:none;background:${PAL.night}`;
   container.appendChild(canvas);
-  const g = artContext(canvas);
-  const buffer = makeCanvas(w, h);
-  const c = artContext(buffer);
+  const c = canvas.getContext('2d', { alpha: false })!;
+  c.imageSmoothingEnabled = false;
 
   let lay: PixelLayout & { dpr: number } = { ...choosePixelScale(w, h, w, h), dpr: 1 };
   const measure = (): void => {
@@ -95,10 +96,10 @@ export function createPixelCanvas(
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const devW = Math.max(1, Math.round(box.width * dpr));
     const devH = Math.max(1, Math.round(box.height * dpr));
-    if (canvas.width !== devW) canvas.width = devW;
-    if (canvas.height !== devH) canvas.height = devH;
-    g.imageSmoothingEnabled = false;
     lay = { ...choosePixelScale(devW, devH, w, h), dpr };
+    const right = Math.max(0, box.width - (lay.offX + lay.destW) / dpr);
+    const bottom = Math.max(0, box.height - (lay.offY + lay.destH) / dpr);
+    canvas.style.padding = `${lay.offY / dpr}px ${right}px ${bottom}px ${lay.offX / dpr}px`;
   };
   measure();
 
@@ -116,14 +117,6 @@ export function createPixelCanvas(
     canvas,
     c,
     layout: () => lay,
-    present() {
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalAlpha = 1;
-      g.imageSmoothingEnabled = false;
-      g.fillStyle = PAL.night;
-      g.fillRect(0, 0, canvas.width, canvas.height);
-      g.drawImage(buffer, 0, 0, w, h, lay.offX, lay.offY, lay.destW, lay.destH);
-    },
     toPx(e) {
       const box = canvas.getBoundingClientRect();
       const k = lay.scale / lay.dpr; // CSS px per art px

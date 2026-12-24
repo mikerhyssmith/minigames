@@ -74,7 +74,7 @@ export function mountQuiz(id: string, container: HTMLElement, ctx: MinigameConte
         score: () => show.score(ctx.me.id),
       };
     },
-    { pixel: true },
+    { pixel: true, calm: true },
   );
   return {
     ...game,

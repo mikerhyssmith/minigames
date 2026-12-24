@@ -40,7 +40,6 @@ function section(label: string, height: number, draw: (c: CanvasRenderingContext
     pc.c.clearRect(0, 0, 180, height);
     rect(pc.c, 0, 0, 180, height, PAL.night);
     draw(pc.c);
-    pc.present();
   };
   paint();
 }

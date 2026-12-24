@@ -23,7 +23,7 @@ declare global {
 }
 
 export function mount(container: HTMLElement, ctx: MinigameContext): MinigameInstance {
-  const game = mountGame(container, ctx, (kit) => build(kit, ctx), { pixel: true });
+  const game = mountGame(container, ctx, (kit) => build(kit, ctx), { pixel: true, calm: true });
   return { ...game, destroy() { delete window.__headcount; game.destroy(); } };
 }
 

@@ -21,8 +21,9 @@ one px, nothing sits between px, and nothing is scaled by a fraction of a px.
 
 ### Scaling: crisp on every screen
 
-- Art is drawn into a low-resolution buffer at the grid size (180 x 320 for a
-  game) and copied to the screen canvas with `imageSmoothingEnabled = false`.
+- Art is drawn on a canvas of the grid's own size (180 x 320 for a game), which CSS enlarges
+  (`image-rendering: pixelated`). Never copy it to a full-size canvas: filling a phone's three million pixels
+  every frame emptied everyone's battery at the family party (2026-12-24). See "Battery".
   This is what keeps every game at one pixel density: a game cannot draw a
   half-px line even by accident.
 - The copy uses the largest **whole number of device pixels** per px that
@@ -381,6 +382,19 @@ lanes and numbers, photo-finish strip, starter's flash. Scenery has no
 outline; anything a player must judge (a gate gap, a target ring, the house)
 gets the strongest value contrast on screen.
 
+## Battery
+
+Redrawing is what costs a phone. On the test machine a quiz question that did not move took 58 % of a processor core, as
+much as a sprint; it takes 11 % since (a game in motion: 56 to 60 % before, 15 to 17 % now). What keeps it so:
+
+- The canvas is the size of the art (above).
+- `src/client/frames.ts` sets the pace: a game is drawn at most 60 times a second even on a 120 Hz screen. A game where
+  little moves passes `calm: true` to `mountGame` and is drawn 30 times a second, but at the full rate while touched.
+- The menus' characters, the time bar and the countdown share one slow clock (`onShellFrame`): no
+  `requestAnimationFrame` loops of their own.
+
+The screen itself has to stay on for the whole party (`keepScreenAwake`), so a phone still uses some.
+
 ## The pixel kit
 
 `src/minigames/pixel/` is the pixel kit: pure drawing, no game lifecycle. The
@@ -398,7 +412,7 @@ mountGame(container, ctx, build, { pixel: true })
 // Grid
 PX_W, PX_H                 // 180, 320
 toPx(logical): number      // Math.round(logical / 2)
-createPixelCanvas(container, w, h): { canvas, c, present(), toPx(e) }  // outside mountGame (stage views)
+createPixelCanvas(container, w, h): { canvas, c, toPx(e) }  // outside mountGame (stage views)
 
 // Shapes (all round to whole px)
 rect(c, x, y, w, h, colour)

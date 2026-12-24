@@ -10,6 +10,7 @@ import { createArena, type Arena } from './arena';
 import { bindInput, type InputHandlers } from './input';
 import { inputLag } from './geometry';
 import { Session, type Phase } from './session';
+import { CALM_FPS, FAST_FPS, frameDue } from '../../client/frames';
 
 export interface Frame {
   t: number;       // game time in ms, a whole number of 1/60 s steps
@@ -69,16 +70,21 @@ export function setKitClock(now: (() => number) | null): void {
 }
 const clockNow = (): number => (kitClock ? kitClock() : performance.now());
 
+const TOUCHED_MS = 400; // a calm game is drawn at full rate this long after a touch
 export const AFTERGLOW_MS = 1200; // how long to keep animating after the game ends
 
 export function mountGame(
   container: HTMLElement,
   ctx: MinigameContext,
   build: (kit: Kit) => Game,
-  opts: { pixel?: boolean } = {},
+  // calm: little moves (a quiz, a clicker, a sheet of paper), so it is drawn less often, except while it is touched.
+  opts: { pixel?: boolean; calm?: boolean } = {},
 ): MinigameInstance {
   let game: Game;
   let raf = 0;
+  let wait: ReturnType<typeof setTimeout> | null = null;
+  let drawnAt = -Infinity;
+  let touchedAt = -Infinity;
   let overAt = 0;
   const mountedAt = clockNow();
   let destroyed = false;
@@ -124,6 +130,10 @@ export function mountGame(
   });
 
   const arena = createArena(container, () => render(), { pixel: opts.pixel });
+  if (opts.calm) {
+    const touched = (): void => void (touchedAt = performance.now());
+    for (const type of ['pointerdown', 'pointermove'] as const) arena.canvas.addEventListener(type, touched);
+  }
 
   const render = (): void => {
     if (destroyed) return;
@@ -135,14 +145,30 @@ export function mountGame(
   };
 
   const loop = (): void => {
-    if (raf || destroyed) return;
+    if (raf || wait || destroyed) return;
     const frame = (): void => {
       raf = 0;
       if (destroyed) return;
+      // The dev page's step mode runs its own clock and wants every frame.
+      const now = performance.now();
+      const fps = opts.calm && now - touchedAt > TOUCHED_MS ? CALM_FPS : FAST_FPS;
+      if (!kitClock && !frameDue(now, drawnAt, fps)) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      drawnAt = now;
       session.advance();
       render();
       const animating = session.phase !== 'over' || clockNow() - overAt < AFTERGLOW_MS;
-      if (animating) raf = requestAnimationFrame(frame);
+      if (!animating) return;
+      if (kitClock || fps === FAST_FPS) raf = requestAnimationFrame(frame);
+      else {
+        // Asleep until the next frame is nearly due, so the screen can slow down too.
+        wait = setTimeout(() => {
+          wait = null;
+          raf = requestAnimationFrame(frame);
+        }, 1000 / CALM_FPS - 16);
+      }
     };
     raf = requestAnimationFrame(frame);
   };
@@ -216,6 +242,8 @@ export function mountGame(
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      if (wait) clearTimeout(wait);
+      wait = null;
       unbind.forEach((u) => u());
       arena.destroy();
       container.innerHTML = '';

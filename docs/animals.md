@@ -40,14 +40,16 @@ and has a cross on it, only treats have arrows, the demo before go shows one bei
 
 ## Poodle Parlour (drag)
 
-The owner called it "great as is" (2026-12-23): leave it alone.
+The owner first called it "great as is" (2026-12-23); the family play-through (2026-12-24) found that the way to win was to
+stay well clear of the white and leave loads of grey. In simulation it was: hanging back 924, going in close by hand 906.
 
 A haircut buried in fluff. Clip the grey, leave the white; a cut into the white is a bald patch, pink for the rest of
 the round. The clippers sit above the finger so the cut can be seen. Six haircuts (`variants`).
 
 - 26 s of clipping, then the TV parades every poodle, worst first, and names the best in show.
-- Score: the share of the grey that is gone, less 1.7 times the share of the white. Grey within two cells of
-  the haircut is not counted, because nobody clips that finely.
+- Score: the share of the grey that is gone, less twice the share of the white. The grey within 8 cells of the haircut
+  counts four times, and the outer two cells of the white can be nicked for nothing, so going in close wins: hanging back
+  about 500, close with a shaky hand about 900, right along the line about 980. Only a real bite shows as a pink patch.
 - The cuts go to the TV as text (`['c', offset, text]`) and every screen runs them over the same grid. A part that
   does not come back is sent again, and a reloaded phone gets its cuts back.
 

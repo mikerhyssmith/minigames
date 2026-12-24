@@ -163,7 +163,6 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
       else if (t < state.voteEnd + SUSPENSE_AT) drawVotes();
       else drawUnmasking(t - state.voteEnd);
     }
-    px.present();
   }
 
   // The announcer: each line once, and only if its moment has just come (not on a reload in the middle of the round).

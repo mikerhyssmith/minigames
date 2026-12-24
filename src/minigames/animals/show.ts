@@ -34,7 +34,6 @@ export function mountShow(container: HTMLElement, ctx: StageContext, o: ShowOpti
     px.c.globalAlpha = 1;
     rect(px.c, 0, 0, SHOW_W, o.h, PAL.night);
     o.draw(px.c, ctx.now());
-    px.present();
   };
   frame();
   w[o.debug] = { standings, status: o.status };

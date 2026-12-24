@@ -6,6 +6,7 @@ import type { Award, Beat, PartySetup, PlayerInfo, RoomState, Standing } from '.
 import { MINIGAMES, formatScore, goWordOf } from '../minigames/meta';
 import { describeSetup, inOrder, menuPacks, packGames, packTitle, sameSetup, setupMinutes, setupOf, setupProblem } from '../minigames/setup';
 import { PAL, animLength, drawHead, inkOn, teamRamp, textWidth } from '../minigames/pixel';
+import { onShellFrame } from '../client/frames';
 import { CharacterSprite } from '../ui/character';
 import { GestureHint } from '../ui/gesture';
 import { PixelText } from '../ui/pixel-text';
@@ -521,12 +522,11 @@ function Intro({ beat, serverNow }: { beat: Extract<Beat, { kind: 'intro' }>; se
 
 // ---- rounds -------------------------------------------------------------
 
-// Redraws every frame, but only touches the DOM when a whole art px changes.
+// Looks a few times a second, and only touches the DOM when a whole art px changes.
 const BAR_PX = SHELL_W - 4;
 function TimeBar({ beat, serverNow }: { beat: { goAt: number; durationMs: number }; serverNow: () => number }) {
   const fill = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    let raf = 0;
     let shown = -1;
     const frame = (): void => {
       const n = Math.floor(timeLeftFraction(serverNow(), beat.goAt, beat.durationMs) * BAR_PX);
@@ -534,10 +534,9 @@ function TimeBar({ beat, serverNow }: { beat: { goAt: number; durationMs: number
         shown = n;
         fill.current.style.width = `calc(var(--px) * ${n})`;
       }
-      raf = requestAnimationFrame(frame);
     };
     frame();
-    return () => cancelAnimationFrame(raf);
+    return onShellFrame(frame);
   }, [beat.goAt, beat.durationMs]);
   return (
     <div class="timebar" aria-hidden="true">
@@ -552,13 +551,9 @@ function CountdownOverlay({ goAt, serverNow, goWord }: { goAt: number; serverNow
   const box = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<CountdownSpot>({ place: 'above', top: 0, right: 0 });
   useEffect(() => {
-    let raf = 0;
-    const frame = (): void => {
-      setLabel(countdownLabel(goAt, serverNow(), goWord));
-      raf = requestAnimationFrame(frame);
-    };
+    const frame = (): void => setLabel(countdownLabel(goAt, serverNow(), goWord));
     frame();
-    return () => cancelAnimationFrame(raf);
+    return onShellFrame(frame);
   }, [goAt, goWord]);
   // The overlay covers the game's box exactly, so the game's picture sits in it as it does in its own canvas.
   useLayoutEffect(() => {

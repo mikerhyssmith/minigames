@@ -302,7 +302,6 @@ export function mountSportsStage(
     drawBoard(c, ranked(), now);
     const banner = opts.banner?.();
     if (banner) drawBanner(c, banner);
-    px.present();
   }
 
   let raf = 0;

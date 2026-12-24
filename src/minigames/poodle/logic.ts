@@ -1,6 +1,6 @@
 // The rules of Poodle Parlour, with no DOM. A poodle is a grid of fur: some of it should stay, the rest is
 // overgrown. The clippers take off everything under them. The score is how much of the overgrowth is gone,
-// less the bald patches. Every phone and the TV run the same cuts over the same grid, so they agree.
+// the grey next to the haircut above all, less the bald patches. Every phone and the TV run the same cuts over the same grid, so they agree.
 //
 //   ['c', offset, text]   the next part of my cuts, from character `offset` on (see point and LIFT)
 
@@ -12,8 +12,13 @@ export const BLADE = 5;            // the clippers' radius, in cells
 export const TRIM_MS = 26000;
 export const SETTLE_MS = 1500;     // the last cuts arrive
 export const FINALE_MS = 3200;     // best in show
-export const FUZZ = 2;             // overgrowth this close to the haircut may stay: nobody clips that finely
-export const BALD = 1.7;           // a bald patch costs this much more than the same share of overgrowth
+// Going in close is the game: the grey next to the haircut is worth the most, and brushing the edge of the
+// white costs nothing. Only a real bite out of it does.
+export const FUZZ = 1;             // overgrowth this close to the haircut may stay: nobody clips that finely
+export const NICK = 2;             // the outer cells of the haircut: cut into them and it is a slightly smaller poodle
+export const CLOSE = 8;            // overgrowth within this many cells of the haircut...
+export const CLOSE_WORTH = 4;      // ...counts this many times
+export const BALD = 2;             // a bald patch costs this much more than the same share of overgrowth
 
 export const STYLES = ['classic', 'heart', 'mohawk', 'tree', 'bunny', 'star'] as const;
 export type Style = (typeof STYLES)[number];
@@ -49,8 +54,8 @@ export const CUTS: Record<Style, { name: string; face: number; parts: Shape[] }>
   star: { name: 'THE STAR', face: 40, parts: [poly(...STAR)] },
 };
 
-// extra: 1 where the overgrowth has to go.
-export interface Coat { style: Style; keep: Uint8Array; fluff: Uint8Array; extra: Uint8Array; keepN: number; extraN: number }
+// extra: what clipping a cell of the overgrowth is worth. edge: 1 where the haircut may be nicked.
+export interface Coat { style: Style; keep: Uint8Array; edge: Uint8Array; fluff: Uint8Array; extra: Uint8Array; keepN: number; extraN: number }
 
 export function styleOf(seed: number): Style {
   return STYLES[(seed >>> 0) % STYLES.length]!;
@@ -78,18 +83,29 @@ export function makeCoat(seed: number): Coat {
       if (keep[i]) keepN++;
     }
   }
-  const extra = new Uint8Array(GW * GH);
-  for (let i = 0; i < extra.length; i++) {
-    if (!fluff[i] || keep[i]) continue;
+  // Whether a cell with this in it (`what`) lies within r of cell i.
+  const near = (i: number, r: number, what: 0 | 1): boolean => {
     const x = i % GW;
     const y = (i - x) / GW;
-    let fuzz = false;
-    for (let yy = Math.max(0, y - FUZZ); yy <= Math.min(GH - 1, y + FUZZ); yy++) for (let xx = Math.max(0, x - FUZZ); xx <= Math.min(GW - 1, x + FUZZ); xx++) if (keep[yy * GW + xx]) fuzz = true;
-    if (fuzz) continue;
-    extra[i] = 1;
-    extraN++;
+    for (let yy = Math.max(0, y - r); yy <= Math.min(GH - 1, y + r); yy++) {
+      for (let xx = Math.max(0, x - r); xx <= Math.min(GW - 1, x + r); xx++) if (keep[yy * GW + xx] === what) return true;
+    }
+    return false;
+  };
+  const extra = new Uint8Array(GW * GH);
+  const edge = new Uint8Array(GW * GH);
+  for (let i = 0; i < extra.length; i++) {
+    if (keep[i]) {
+      if (near(i, NICK, 0)) {
+        edge[i] = 1;
+        keepN--;
+      }
+    } else if (fluff[i] && !near(i, FUZZ, 1)) {
+      extra[i] = near(i, CLOSE, 1) ? CLOSE_WORTH : 1;
+      extraN += extra[i]!;
+    }
   }
-  return { style, keep, fluff, extra, keepN, extraN };
+  return { style, keep, edge, fluff, extra, keepN, extraN };
 }
 
 // Cuts as text: two characters a point, and LIFT where the clippers leave the fur.
@@ -103,8 +119,8 @@ export function point(x: number, y: number): string {
 export class Groom {
   readonly fur: Uint8Array;
   text = '';
-  gone = 0;                        // overgrowth cut off, in cells
-  bald = 0;                        // cells cut that should have stayed
+  gone = 0;                        // overgrowth cut off, by what it is worth
+  bald = 0;                        // cells cut out of the haircut, its edge aside
   private at: [number, number] | null = null;
   private read = 0;
 
@@ -144,8 +160,8 @@ export class Groom {
         const i = y * GW + x;
         if (!this.fur[i]) continue;
         this.fur[i] = 0;
-        if (this.coat.keep[i]) this.bald++;
-        else if (this.coat.extra[i]) this.gone++;
+        if (!this.coat.keep[i]) this.gone += this.coat.extra[i]!;
+        else if (!this.coat.edge[i]) this.bald++;
       }
     }
   }

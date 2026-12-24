@@ -58,7 +58,7 @@ function build(kit: Kit, ctx: MinigameContext): Game {
   const cut = (): void => {
     const was = mine.gone + mine.bald;
     mine.add(mine.text.length, point((blade.x - X) / K, (blade.y - Y) / K));
-    if (mine.gone + mine.bald - was > 6) tufts = [...tufts.slice(-14), { x: blade.x, y: blade.y, at: now(), dx: ((tufts.length * 7) % 5) - 2 }];
+    if (mine.gone + mine.bald - was > 15) tufts = [...tufts.slice(-14), { x: blade.x, y: blade.y, at: now(), dx: ((tufts.length * 7) % 5) - 2 }];
   };
   const lift = (): void => {
     if (cutting && !mine.text.endsWith(LIFT)) mine.add(mine.text.length, LIFT);

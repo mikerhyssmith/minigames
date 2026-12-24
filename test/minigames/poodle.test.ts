@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MINIGAMES, formatScore } from '../../src/minigames/meta';
 import { hasGlyph } from '../../src/minigames/pixel/font';
-import { BLADE, CUTS, type Coat, GH, GW, Groom, LIFT, MAX_ROUND_MS, Parlour, STYLES, TRIM_MS, makeCoat, overAt, phaseAt, point } from '../../src/minigames/poodle/logic';
+import { BLADE, CUTS, type Coat, GH, GW, Groom, LIFT, MAX_ROUND_MS, NICK, Parlour, STYLES, TRIM_MS, makeCoat, overAt, phaseAt, point } from '../../src/minigames/poodle/logic';
 
 // Clips every spot whose blade stays `margin` cells off the fur to keep.
 function clip(coat: Coat, margin: number): string {
@@ -23,7 +23,7 @@ describe('the coats', () => {
     expect(coats.map((c) => c.style)).toEqual([...STYLES]);
     expect(MINIGAMES.poodle!.variants).toBe(STYLES.length);
     for (const c of coats) {
-      expect(c.keepN).toBeGreaterThan(1500);
+      expect(c.keepN).toBeGreaterThan(1000);
       expect(c.extraN).toBeGreaterThan(1200);
       // The face is on fur that stays.
       expect(c.keep[CUTS[c.style].face * GW + 36]).toBe(1);
@@ -43,6 +43,20 @@ describe('the score', () => {
       for (let y = 0; y < GH; y += 4) scalped.add(scalped.text.length, point(0, y) + point(GW - 1, y) + LIFT);
       expect(scalped.score).toBe(0);
       expect(new Groom(coat).score).toBe(0);
+    }
+  });
+  // The owner's play test: staying well clear of the white used to win.
+  it('going in close wins, even with a nick here and there; hanging back does not', () => {
+    for (const coat of coats) {
+      const at = (margin: number): number => {
+        const g = new Groom(coat);
+        g.add(0, clip(coat, margin));
+        return g.score;
+      };
+      const [nicked, close, back, far] = [at(BLADE - NICK), at(BLADE), at(BLADE + 3), at(BLADE + 5)];
+      expect(close, coat.style).toBeGreaterThan(back + 100);
+      expect(back, coat.style).toBeGreaterThan(far);
+      expect(nicked, coat.style).toBeGreaterThan(back + 100);
     }
   });
   it('the clippers cut between two points, and not across a lift', () => {

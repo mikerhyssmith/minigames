@@ -108,9 +108,7 @@ function createPixelArena(container: HTMLElement, onResize: () => void): Arena {
       c.fillRect(0, 0, PX_W, PX_H);
       return c;
     },
-    end() {
-      pc.present();
-    },
+    end() {}, // the canvas is the picture
     destroy() {
       pc.destroy();
     },

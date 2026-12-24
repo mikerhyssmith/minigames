@@ -16,7 +16,7 @@ const TONES = {
 };
 
 // One player's poodle, redrawn only when it has been cut. The fur that should stay is white, the
-// overgrowth is grey and tufty, a bald patch is pink.
+// overgrowth is grey and tufty, a bald patch is pink; a nick in the edge (which costs nothing) is just gone.
 export class Portrait {
   private canvas = makeCanvas(GW + 2, GH + 2);
   private seen = -1;
@@ -39,8 +39,8 @@ export class Portrait {
     const g = this.canvas.getContext('2d')!;
     const img = g.createImageData(GW + 2, GH + 2);
     const { fur, coat } = this.groom;
-    const { keep } = coat;
-    const solid = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < GW && y < GH && (fur[y * GW + x] === 1 || keep[y * GW + x] === 1);
+    const { keep, edge } = coat;
+    const solid = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < GW && y < GH && (fur[y * GW + x] === 1 || (keep[y * GW + x] === 1 && !edge[y * GW + x]));
     for (let y = -1; y <= GH; y++) {
       for (let x = -1; x <= GW; x++) {
         let tone: [number, number, number] | null = null;

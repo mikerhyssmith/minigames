@@ -1,10 +1,12 @@
 // <CharacterSprite>: a character as a canvas of art pixels for the DOM (the
 // shell, the lobby, the stage). Its time comes from a passed clock, never from
 // a timer of its own: the pose is a function of `now() - startAt`, so a phone
-// and the stage show the same frame. It repaints only when the frame changes.
+// and the stage show the same frame. It looks at the clock a few times a second
+// and repaints only when the frame changes.
 
 import { useEffect, useRef } from 'preact/hooks';
 import type { CharacterId } from '../shared/characters';
+import { onShellFrame } from '../client/frames';
 import { drawCharacter, frameAt, resolveAnim } from '../minigames/pixel/rig/render';
 import type { Anim, AnimName, PropKind, View } from '../minigames/pixel/rig/types';
 
@@ -41,7 +43,6 @@ export function CharacterSprite(p: CharacterSpriteProps) {
     const c = cv?.getContext('2d');
     if (!cv || !c) return;
     const anim = resolveAnim(p.anim ?? 'idle', p.character, p.view ?? 'side');
-    let raf = 0;
     let lastKey = '';
     const paint = (): void => {
       const o = live.current;
@@ -55,10 +56,9 @@ export function CharacterSprite(p: CharacterSpriteProps) {
           view: o.view, ghost: o.ghost || undefined, size: o.size,
         });
       }
-      if (anim.frames.length > 1) raf = requestAnimationFrame(paint);
     };
     paint();
-    return () => cancelAnimationFrame(raf);
+    return anim.frames.length > 1 ? onShellFrame(paint) : undefined;
   }, [p.character, p.colour, p.anim, p.view, p.startAt, p.facing, p.prop, p.ghost, p.size, scale, side, far]);
 
   const css = p.unit === 'css' ? `${side}px` : `calc(var(--px, 1px) * ${side})`;

@@ -179,7 +179,6 @@ export function startStep(o: StepOptions): StepHandle {
   function drawIntro(): void {
     if (!intro) return;
     drawIntroCard(intro.c, meta, clock.t);
-    intro.present();
   }
 
   const finalize = (value: number, early: boolean): void => {
