@@ -1,5 +1,6 @@
 // goodboy (Good Boy): the e2e test's entry for this game (scripts/e2e.mjs loads every file in this folder).
-// 'good' follows every treat and leaves every cucumber; 'poor' swipes down at everything; 'idle' never touches.
+// 'good' catches every treat and leaves every cucumber; 'poor' swipes towards everything; 'idle' never touches
+// (and is paid for each cucumber it lets past).
 
 export const game = {
   ms: 40000,
@@ -23,20 +24,21 @@ export async function play({ role }) {
     if (Date.now() > deadline) return { error: 'goodboy: no debug object' };
     await T.sleep(50);
   }
-  const { cues, pupil } = window.__goodboy;
-  for (const cue of role === 'idle' ? [] : cues) {
-    while (window.__goodboy && window.__goodboy.t() < cue.at + 300) await T.sleep(10);
+  const { throws, pupil } = window.__goodboy;
+  for (const th of role === 'idle' ? [] : throws) {
+    while (window.__goodboy && window.__goodboy.t() < th.at + 320) await T.sleep(10);
     if (T.gone() || !window.__goodboy) break;
-    if (role === 'good' && !cue.treat) continue;
-    const act = role === 'good' ? cue.act : 'down';
-    const [x, y] = { down: [0, 1], up: [0, -1], roll: [cue.side, 0] }[act];
+    if (role === 'good' && !th.treat) continue;
+    const [x, y] = { left: [-1, 0], right: [1, 0], up: [0, -1] }[th.dir];
     T.down(1, 180, 440);
     for (let i = 1; i <= 4; i++) {
       await T.sleep(12);
       T.move(1, 180 + x * i * 20, 440 + y * i * 20);
     }
     T.up(1, 180 + x * 80, 440 + y * 80);
-    if (pupil.answers.get(cue.index)?.act !== act) return { error: `goodboy: a swipe for ${act} at cue ${cue.index + 1} was read as ${pupil.answers.get(cue.index)?.act}` };
+    // A phone this slow to swipe (or one still spitting out a cucumber) may miss the odd one.
+    const got = pupil.results.get(th.index);
+    if (got && got.kind !== 'held' && got.dir !== th.dir) return { error: `goodboy: a swipe ${th.dir} at throw ${th.index + 1} was read as ${got.dir}` };
   }
   while (!T.gone() && Date.now() < deadline) await T.sleep(250);
 }

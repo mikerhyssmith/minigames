@@ -28,15 +28,23 @@ back a quarter of the way.
 
 ## Good Boy (swipe)
 
-A hand moves a treat: down, up or sideways. Swipe the same way and your character lies down, begs or rolls
-over. When the hand holds a cucumber, do nothing.
+Catch what's thrown. Your animal sits in the middle; a bone flies in from the left, the right or above. Swipe towards
+it and your animal leaps and catches it. A cucumber is let past.
 
-The owner found it OK, but not obvious enough when to leave it (2026-12-23). So a cucumber now turns the whole room red
-and has a cross on it, only treats have arrows, the demo before go shows one being left alone, and the rules are read out.
+The owner said twice that it was not clear what to do (2026-12-23, then after the first family play-through: "the idea
+is good but the execution isn't ... rethink what's on the screen"). Offered three pictures, they chose this one: no
+hand, no tricks to decode. The old game (a hand moving a treat; lie down, beg, roll over) is gone.
 
-- 40 s, a cue every 2.0 s falling to 0.95 s. The first cucumber is the fourth cue, the first roll the sixth.
-- 100 points up to 0.35 s, down to 40 at the end of the cue; the wrong way 0; a cucumber costs 60. One answer a cue.
-- A swipe in the first 0.13 s of a cue answers the one before: nobody is that quick.
+- 40 s. Left, right, above, then the first cucumber; never two cucumbers running, and one has the air to itself. From
+  the eleventh throw some bones come in pairs, half a second apart from different sides, and the beat varies.
+- A bone takes 1.1 s to reach the animal at the start, 0.75 s at the end, then 0.35 s more to the floor. It is in reach
+  from 0.22 s after it appears until it lands. One go at each.
+- 100 points up to 0.4 s, down to 40 from 0.9 s. The wrong way or no swipe: nothing. A cucumber let past: 40. Bitten:
+  -150 and 0.55 s without leaping. Swiping away from a cucumber costs only its 40.
+- A swipe goes to the bone in reach on that side, else to the oldest thing in the air.
+- A cucumber turns the room red, is long, dark and tumbling, and the animals shake their heads.
+- Simulated over 200 sets of throws: good 2577, clumsy 1953, swiping at everything 1493, always left 531, idle 229.
+- The TV shows every animal with the same throw coming at all of them at once, two rows from five players up.
 
 ## Poodle Parlour (drag)
 
@@ -82,5 +90,5 @@ Twelve animals beside the twelve athletes (`docs/art.md`), in every party. Any c
 ## Worth asking after the first play
 
 - Sunday Roast and Good Boy: does the TV lag behind the phone enough to feel unfair?
-- Good Boy: are the last ten seconds too fast?
+- Good Boy: are the last ten seconds too fast, and is a side throw (a short way on a phone) long enough to see?
 - Feeding Time: with a small group, is there enough reason not to take the biggest bowl?
