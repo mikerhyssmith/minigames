@@ -13,12 +13,24 @@ const LINE = penToken(0) + pointToken(5, 5) + pointToken(60, 60);
 describe('the words', () => {
   it('are all different, fit the buttons and the TV, and use characters the font has', () => {
     const all = ROWS.flat();
-    expect(ROWS).toHaveLength(24);
-    expect(new Set(all).size).toBe(96);
+    expect(ROWS.length).toBeGreaterThanOrEqual(70);
+    expect(ROWS.length % 2).toBe(0); // answers come from one half, red herrings from the other
+    for (const row of ROWS) expect(row).toHaveLength(4);
     for (const w of all) {
       expect(w.length, w).toBeLessThanOrEqual(11);
       for (const ch of w + w.toUpperCase()) expect(ch === ' ' || hasGlyph(ch), `"${ch}" in ${w}`).toBe(true);
     }
+  });
+
+  it('has no word twice, whatever the case', () => {
+    const all = ROWS.flat().map((w) => w.toLowerCase());
+    expect(all.filter((w, i) => all.indexOf(w) !== i)).toEqual([]);
+  });
+
+  it('gets every word drawn sooner or later, across decks', () => {
+    const answers = new Set<string>();
+    for (let seed = 0; seed < 300 * HANDS; seed++) for (const s of makeSlots(seed, ids(12))) answers.add(s.word);
+    expect(answers.size).toBe(ROWS.length * 4);
   });
 
   it('no answer comes back in a deck, and no word is seen twice in a round, whatever the room', () => {
@@ -30,7 +42,7 @@ describe('the words', () => {
         const options = slots.flatMap((s) => s.options);
         expect(new Set(options).size).toBe(options.length); // or a word already seen as a red herring gives itself away
       }
-      expect(new Set(answers).size).toBe(96);
+      expect(new Set(answers).size).toBe(HANDS * 12);
     }
   });
 });

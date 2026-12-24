@@ -66,7 +66,19 @@ describe('the prompts', () => {
       }
       for (const ch of [p.short, p.text, ...p.hints].join('')) expect(hasGlyph(ch), `"${ch}" in ${p.text}`).toBe(true);
     }
-    expect(new Set(PROMPTS.map((p) => p.short)).size).toBe(PROMPTS.length);
+  });
+
+  it('are plenty, with no short name or prompt twice, whatever the case', () => {
+    expect(PROMPTS.length).toBeGreaterThanOrEqual(130);
+    for (const all of [PROMPTS.map((p) => p.short), PROMPTS.map((p) => p.text)]) {
+      expect(new Set(all.map((s) => s.toLowerCase())).size).toBe(all.length);
+    }
+  });
+
+  it('all get dealt sooner or later, across decks', () => {
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 300 * HANDS; seed++) for (const p of dealPrompts(seed, 4)) seen.add(p.short);
+    expect(seen.size).toBe(PROMPTS.length);
   });
 
   it('do not come back within a deck', () => {
