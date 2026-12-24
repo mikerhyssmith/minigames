@@ -63,10 +63,14 @@ Swipe strips of skin off a potato. When it is nearly bare the last scraps fly of
 
 Your character carries a tray of plates through the restaurant, and more plates keep landing on the pile.
 
-- 35 s, a plate about every 0.9 s. The pile leans, and leans faster the more it leans: slide the tray under it.
+- 35 s, a plate about every 0.9 s on top of two, 40 in all. The pile leans, and leans faster the more it leans: slide
+  the tray under it (the drag is relative, and moving under the lean takes it out there and then, with no momentum to
+  catch). One swipe cannot take the tray far ahead of the waiter.
 - Lean too far and the top three plates go and smash where they fall; the rest stands up again. Never the whole pile.
-- Taller is harder, gently. The first ten seconds are easy. The plates standing at the end are the score.
-- Doing nothing, and shaking the tray about, must come nowhere near balancing.
+- Taller is harder, gently. The first ten seconds are easy: a short pile rights itself. A plate's nudge leans back
+  towards the middle of the screen when the tray is far to one side. The plates standing at the end are the score.
+- Doing nothing, and shaking the tray about, must come nowhere near balancing. Simulated over 200 seeds: a good player
+  (0.22 s behind) about 32 plates, a clumsy one (0.38 s, unsteady) about 16, doing nothing about 7, shaking 0 to 6.
 
 ## Fair Shares (one swipe): precision
 
