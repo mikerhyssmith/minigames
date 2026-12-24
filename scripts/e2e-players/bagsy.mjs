@@ -2,7 +2,7 @@
 // 'good' bagsies the best item left, 'poor' the worst (after trying one that is taken), 'idle' nothing.
 
 export const game = {
-  ms: 74000,
+  ms: 95000,
   dir: 'higher',
   mid: 5000,
   order: [['good'], ['poor'], ['idle']],
@@ -18,7 +18,7 @@ export function scoreText(score) {
 export async function play({ role }) {
   const T = window.__e2eTouch;
   const dbg = () => window.__quiz;
-  const deadline = Date.now() + 89000;
+  const deadline = Date.now() + 110000;
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
     if (Date.now() > deadline) return { error: 'bagsy: no debug object' };

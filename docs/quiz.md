@@ -20,14 +20,21 @@ npm run party:tunnel -- --pack quiz
 
 - **The rules are read out** as each game starts (`rules` in the meta), and the intro waits for them.
 - **Bagsy**: every item is right. The server's order of taps decides who was first, and whoever was beaten goes
-  again at once. The room size sets how many items show (players + 3, from 6 to 14). The ranking is turned
-  over from the bottom.
+  again at once. The room size sets how many items show (players + 3, from 6 to 14).
+- **Bagsy's reveal** (the owner: "a little more time showing the result"): the board holds still for 1.2 s, then
+  the ranking turns over from the bottom, 0.65 s an item and 1.1 s before each of the top three, and the finished
+  list stays for 5.5 s (16.5 s at most; `turnAt` in `logic.ts` is the one clock). On the TV the taken items then
+  change from their figure to who took each and for how many points.
+- **Losing an item** (the owner: "make it more obvious"): the phone's cell flashes red with the taker's face and
+  name, a red band says `SAM GOT IT! PICK AGAIN!` for 1.2 s over the question (the list stays clear and a tap
+  counts at once), and the phone buzzes. An item someone else has stays pressed in and dark. On the TV an item
+  jumps out with its taker's name as it is bagsied.
 - **Pin Drop**: the pin counts where it stands when time is up, locked or not. A big place (`within`, km) is a
   full score anywhere inside it.
 
 ## Themes
 
-Geography, History, Film and TV, Animals: 40 questions, 8 ranked lists and 12 places each. A hand takes the
+Geography, History, Film and TV, Animals: 40 questions, 20 ranked lists and 12 places each. A hand takes the
 themes in turn, so every round is mixed. The Director deals rounds from one deck (`dealt`), so nothing is
 asked twice in eight rounds of a game.
 
@@ -44,6 +51,7 @@ the phones and the stage.
 - Check each fact, and each wrong answer, against a source. What went wrong the first time: a wrong option that is
   also right (a Komodo dragon is a monitor), neighbours in a list that swap with how they are measured (land or total
   area, longest cut of a film, UK or US launch), and animals whose usual ranges overlap.
+- Lists are cheerful: no wars, disasters, deaths or weapons (the owner, after the atomic bomb question).
 - Mixed ages, leaning to the UK. Level 1 is for anyone, 3 is hard; a round runs from easy to hard.
 - Only characters the pixel font has: no accents, `&` or currency signs.
 - `test/minigames/quiz-bank.test.ts` checks length, glyphs, order, ties, and that a place is on its map.
