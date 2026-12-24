@@ -6,7 +6,7 @@ import { createRng } from '../../src/shared/rng';
 import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
   ATTACK_LEN, COMMIT_TTC, COMMIT_BURST, COMMIT_BURST_MS, BODY_W, TARGET_PAD, TACKLE_RESTART, COMMIT_WARN_MS, timeToContact, DRAG_CAP, FIRST_LINE_AHEAD, lineGapOf, TRY_CLEAR, depthOf, spawnLine, DURATION_MS, DRIVE_BACK, FIELD_L, FIELD_R, LINE_GAP, RECYCLE_MS, RUN_SPEED, RUN_UP_MS, SCORE_MAX,
-  STEP_MS, TRY_PAUSE_MS, rivalSpot, rivalRise, totalGround, LAST_TEN_MS, bannerAt, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
+  STEP_MS, TRY_PAUSE_MS, START_X, swerveSlow, rivalSpot, rivalRise, totalGround, LAST_TEN_MS, bannerAt, dLineOf, progressMessage, parseProgress, restoreTarget, shortText, addDrag, liveScore, createState, lineSpecs, metresOf, parseResult, resultMessage, resultSpec, restoreFromResult,
   runSpeed, scoreOf, scoreText, step, type RugbyState,
 } from '../../src/minigames/rugby/logic';
 
@@ -686,6 +686,74 @@ describe('Breakaway: the skill test (40 seeds)', () => {
     expect(early.length).toBeGreaterThan(20);
     expect(late.length).toBeGreaterThan(10);
     expect(mean(late) / mean(early)).toBeGreaterThanOrEqual(1.2); // measured 1.236 at the build in the pool
+  });
+});
+
+// The owner's family (2026-12-24) found it could be beaten by going left to right, over and over. Weaving now costs
+// forward speed; a single step does not, to speak of.
+describe('Breakaway: going left to right does not pay', () => {
+  // the thumb flicks the target from one side of the middle to the other, `width` u apart, every half period
+  const zigzag = (periodMs: number, width: number): Policy => {
+    let t = 0;
+    return (s) => {
+      t += STEP_MS;
+      return START_X + (Math.floor(t / (periodMs / 2)) % 2 === 0 ? -width / 2 : width / 2) - s.tx;
+    };
+  };
+  const runAll = (mk: (seed: number) => Policy): { tries: number; metres: number } => {
+    const res = SEEDS.map((seed) => {
+      const s = createState(seed);
+      const policy = mk(seed);
+      for (let i = 0; i < Math.round(DURATION_MS / STEP_MS); i++) { addDrag(s, policy(s)); step(s); }
+      return { tries: s.tries, metres: metresOf(s) };
+    });
+    return { tries: mean(res.map((r) => r.tries)), metres: mean(res.map((r) => r.metres)) };
+  };
+  const person2 = (kind: 'strong' | 'weak'): { tries: number; metres: number } =>
+    runAll((seed) => { const rng = createRng(seed * 77 + 5); return POLICIES[kind]!(() => rng.next()); });
+
+  it('no zigzag comes near a player who steps into the gap', () => {
+    const strong = person2('strong');
+    const weak = person2('weak');
+    const rows: string[] = [];
+    const all: number[] = [];
+    for (const period of [400, 700, 1000, 1500]) {
+      for (const width of [60, 120, 200, 280]) {
+        const z = runAll(() => zigzag(period, width));
+        rows.push(`${period} ms ${width} u: ${z.tries.toFixed(2)} tries ${z.metres.toFixed(0)} m`);
+        all.push(z.metres);
+        // one narrow weave in step with the lines (1.5 s, 120 u) still gets about two thirds of the way
+        const cap = period === 1500 && width === 120 ? 0.72 : 0.6;
+        expect(z.metres, `${period} ms ${width} u`).toBeLessThanOrEqual(cap * strong.metres);
+        expect(z.tries, `${period} ms ${width} u`).toBeLessThanOrEqual(cap * strong.tries + 0.05);
+      }
+    }
+    console.log(`zigzag against strong ${strong.tries.toFixed(2)} tries ${strong.metres.toFixed(0)} m, weak ${weak.tries.toFixed(2)} tries ${weak.metres.toFixed(0)} m\n${rows.join('\n')}`);
+    expect(mean(all)).toBeLessThanOrEqual(0.5 * weak.metres);
+    expect(strong.tries).toBeGreaterThanOrEqual(3.5); // 3.88 before the change: within 10%
+  });
+
+  it('one sidestep slows him for a moment and then not at all; weaving keeps him slow', () => {
+    const open = (): RugbyState => {
+      const s = createState(1);
+      s.defenders = [];
+      for (let i = 0; i < 60; i++) { s.defenders = []; step(s); }
+      return s;
+    };
+    const go = (s: RugbyState, ms: number, dx: (i: number) => number = () => 0): number => {
+      let slowest = RUN_SPEED;
+      for (let i = 0; i < Math.round(ms / STEP_MS); i++) { s.defenders = []; addDrag(s, dx(i)); step(s); slowest = Math.min(slowest, runSpeed(s)); }
+      return slowest;
+    };
+    const one = open();
+    expect(go(one, 200, (i) => (i === 0 ? 80 : 0))).toBeGreaterThan(RUN_SPEED * 0.9);
+    const big = open();
+    go(big, 1000, (i) => (i === 0 ? 150 : 0));
+    expect(runSpeed(big)).toBeCloseTo(RUN_SPEED, 0);
+    const weave = open();
+    expect(go(weave, 3000, (i) => (i % 30 === 0 ? (i % 60 === 0 ? 140 : -140) : 0))).toBeLessThan(RUN_SPEED * 0.5);
+    expect(swerveSlow(weave)).toBeGreaterThan(0.4);
+    expect(weave.skids.length).toBeGreaterThan(10); // the zigzag is drawn on the turf
   });
 });
 

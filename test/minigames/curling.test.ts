@@ -6,7 +6,8 @@ import type { GameMessage, MinigamePlayer } from '../../src/minigames/types';
 import {
   BACK_Y, BUTTON, FRICTION, GUARD_ID, HACK, HOUSE_REACH, HouseBook, MAX_PULL, POWER, READY_MS, SHEET_L, SHEET_R, STEP_MS,
   STONES, STONE_R, addPull, buildRound, createState, houseScore, isMoving, parseResult, parseThrow, predict, pressDown,
-  releaseFinger, restBody, restoreFromResult, resultMessage, resultSpec, step, stepBodies, stoneValue, throwBody,
+  releaseFinger, restBody, COUNT_EACH_MS, COUNT_FLY_MS, COUNT_LEAD_MS, COUNT_TAIL_MS, FLY_MS, changeMessage, countMs, countStones,
+  parseChange, shownTotal, restoreFromResult, resultMessage, resultSpec, step, stepBodies, stoneValue, throwBody,
   throwMessage, trajectory, trajectoryAt,
   type Body, type CurlingEvent, type CurlingState, type Point,
 } from '../../src/minigames/curling/logic';
@@ -26,7 +27,7 @@ function throwStone(s: CurlingState, pull: Point): CurlingEvent[] {
   addPull(s, pull.x, pull.y);
   releaseFinger(s, s.t);
   const events: CurlingEvent[] = [];
-  for (let i = 0; i < 4000 && s.phase !== 'result' && s.phase !== 'done'; i++) events.push(...step(s));
+  for (let i = 0; i < 4000 && s.phase !== 'result' && s.phase !== 'count' && s.phase !== 'done'; i++) events.push(...step(s));
   return events;
 }
 
@@ -139,7 +140,11 @@ describe('curling scoring', () => {
     const r = ev.find((e) => e.kind === 'result')!;
     expect(r).toMatchObject({ kind: 'result', outcome: 'rest' });
     expect(s.total).toBeGreaterThan(80);
-    expect(s.labels[0]!.text).toBe(`+${s.points[0]}`);
+    // its points go on the stone and fly to the total, not in a word of their own
+    expect(s.labels).toEqual([]);
+    expect(s.fly).toMatchObject({ value: s.points[0] });
+    expect(shownTotal(s, s.t)).toBe(0);
+    expect(shownTotal(s, s.t + FLY_MS)).toBe(s.total);
     waitReady(s);
     throwStone(s, pullOf(30)); // stops short of the hog line
     expect(s.outcomes[1]).toBe('hog');
@@ -187,7 +192,7 @@ describe('curling pace: no waiting', () => {
     expect(s.k).toBe(0);
   });
 
-  it('the round ends when the last stone stops, with no wait after it, and a pull under the minimum cancels', () => {
+  it('the round ends with a count-up of under 2 s after the last stone stops, and a pull under the minimum cancels', () => {
     const s = createState(2);
     pressDown(s);
     addPull(s, 0, 5);
@@ -199,7 +204,13 @@ describe('curling pace: no waiting', () => {
       throwStone(s, pullOf(pullForRange(HACK.y - BUTTON.y)));
       if (k < STONES - 1) waitReady(s);
     }
+    expect(s.phase).toBe('count');
+    expect(countMs(s)).toBeLessThanOrEqual(2000);
+    const stopped = s.t;
+    const events = runFor(s, countMs(s) + 2 * STEP_MS);
+    expect(events).toEqual([{ kind: 'done' }]);
     expect(s.phase).toBe('done');
+    expect(s.t - stopped).toBeLessThanOrEqual(2000 + 2 * STEP_MS);
     expect(step(s)).toEqual([]);
     expect(s.k).toBe(STONES - 1);
   });
@@ -214,6 +225,54 @@ describe('curling pace: no waiting', () => {
       return { t: s.t, bodies: s.bodies, total: s.total, points: s.points };
     };
     expect(run()).toEqual(run());
+  });
+});
+
+describe('curling: the numbers on the stones', () => {
+  it('a knocked-out stone says what was lost where it was, and the total is the sum of what is left', () => {
+    const s = createState(1);
+    s.bodies.push(restBody(0, BUTTON.x, BUTTON.y)); // your stone on the button, worth 100
+    s.k = 1;
+    s.total = 100;
+    throwStone(s, pullOf(pullForRange(HACK.y - BUTTON.y + 30))); // straight through it
+    const lost = s.pops.find((p) => p.delta < 0)!;
+    expect(lost).toBeDefined();
+    expect(s.total).toBe(houseScore(s.bodies.filter((b) => b.id !== GUARD_ID)));
+    const gained = s.pops.reduce((n, p) => n + p.delta, 0) + s.points[1]!;
+    expect(s.total - 100).toBe(gained);
+    expect(parseChange(changeMessage(s))).toEqual(s.pops.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), delta: p.delta })));
+    expect(parseResult(changeMessage(s))).toBeNull();
+  });
+
+  it('nothing pops when no number changed', () => {
+    const s = createState(1);
+    throwStone(s, pullOf(pullForRange(HACK.y - BUTTON.y)));
+    expect(s.pops).toEqual([]);
+    waitReady(s);
+    throwStone(s, pullOf(30));
+    expect(s.pops).toEqual([]);
+  });
+
+  it('the final count starts from nothing and adds stone by stone to the sum of the numbers', () => {
+    const s = createState(2);
+    for (let k = 0; k < STONES; k++) {
+      throwStone(s, { x: (k - 2) * 7, y: pullForRange(HACK.y - BUTTON.y - 30) });
+      if (k < STONES - 1) waitReady(s);
+    }
+    const stones = countStones(s);
+    expect(stones.length).toBeGreaterThan(1);
+    const at = (ms: number): number => shownTotal(s, s.countAt! + ms);
+    expect(at(0)).toBe(s.total);
+    expect(at(COUNT_LEAD_MS)).toBe(0);
+    let sum = 0;
+    stones.forEach((b, i) => {
+      sum += stoneValue(b);
+      expect(at(COUNT_LEAD_MS + i * COUNT_EACH_MS + COUNT_FLY_MS)).toBe(sum);
+    });
+    expect(sum).toBe(s.total);
+    expect(at(countMs(s))).toBe(s.total);
+    // the worst case, five in the house, is under 2 s
+    expect(COUNT_LEAD_MS + STONES * COUNT_EACH_MS + COUNT_TAIL_MS).toBeLessThanOrEqual(2000);
   });
 });
 

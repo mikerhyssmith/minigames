@@ -191,7 +191,37 @@ const mine = (bodies: Body[]): Body[] => bodies.filter((b) => !isGuard(b.id));
 
 
 // ---------------------------------------------------------------- the round's state
-export type Phase = 'aim' | 'travel' | 'result' | 'done';
+export type Phase = 'aim' | 'travel' | 'result' | 'count' | 'done';
+
+// The count-up after the last stone: a moment to see where everything lies, then each stone in the house sends its
+// number into the total, one after another. About 1.8 s with all five in.
+export const COUNT_LEAD_MS = 350;
+export const COUNT_EACH_MS = 220;
+export const COUNT_FLY_MS = 220;
+export const COUNT_TAIL_MS = 350;
+export const FLY_MS = 350;          // a settled stone's number on its way to the total (stones 1 to 4)
+export const POP_MS = 1200;         // a `-60` at the spot
+
+// What one of your stones gained or lost by the last throw: `-60` where it was knocked from, or where it now lies.
+export interface Pop {
+  x: number;
+  y: number;
+  delta: number;
+  at: number;
+}
+
+// The new stone's number, on its way from the stone to the total.
+export interface Fly {
+  x: number;
+  y: number;
+  value: number;
+  at: number;
+}
+
+interface Held extends Point {
+  id: number;
+  value: number;
+}
 export type Outcome = 'rest' | 'hog' | 'out';
 export type Tone = 'good' | 'warn' | 'bad';
 
@@ -223,11 +253,16 @@ export interface CurlingState {
   points: Array<number | null>;
   outcomes: Array<Outcome | null>;
   labels: Label[];
+  held: Held[];            // your stones and their points as they lay at the last throw
+  pops: Pop[];             // what that throw changed
+  fly: Fly | null;
+  countAt: number | null;  // when the final count-up began
 }
 
 export type CurlingEvent =
   | { kind: 'launch'; k: number; pull: Point }
-  | { kind: 'result'; k: number; outcome: Outcome; value: number };
+  | { kind: 'result'; k: number; outcome: Outcome; value: number }
+  | { kind: 'done' };      // the count-up after the last stone has finished
 
 export function createState(seed: number): CurlingState {
   const round = buildRound(seed);
@@ -238,7 +273,7 @@ export function createState(seed: number): CurlingState {
     launchedAt: 0, readyAt: 0, inputAt: 0, everThrown: false, total: 0,
     points: Array<number | null>(STONES).fill(null),
     outcomes: Array<Outcome | null>(STONES).fill(null),
-    labels: [],
+    labels: [], held: [], pops: [], fly: null, countAt: null,
   };
 }
 
@@ -285,8 +320,6 @@ function label(s: CurlingState, text: string, tone: Tone, x: number): void {
   s.labels = [{ text, tone, x: lx, at: s.t }];
 }
 
-const toneOf = (value: number): Tone => (value >= 50 ? 'good' : value > 0 ? 'warn' : 'bad');
-
 // What became of the thrown stone, once everything on the sheet is still. Removes it on a hog.
 export function settle(bodies: Body[], thrown: Body | null): { outcome: Outcome; value: number } {
   if (!thrown || !bodies.includes(thrown)) return { outcome: 'out', value: 0 };
@@ -299,14 +332,26 @@ export function settle(bodies: Body[], thrown: Body | null): { outcome: Outcome;
 
 function resolve(s: CurlingState, outcome: Outcome, value: number, at: Point): CurlingEvent {
   s.points[s.k] = value;
+  // the numbers that changed: a stone of yours that was knocked out of the house, or moved within it
+  s.pops = [];
+  for (const h of s.held) {
+    const b = s.bodies.find((x) => x.id === h.id);
+    const now = b ? stoneValue(b) : 0;
+    if (now === h.value) continue;
+    const spot = b && now > 0 ? b : h;
+    s.pops.push({ x: spot.x, y: spot.y, delta: now - h.value, at: s.t });
+  }
   s.outcomes[s.k] = outcome;
   s.total = houseScore(mine(s.bodies));
   s.thrown = null;
   s.pulling = false;
   s.readyAt = s.t + READY_MS;
-  if (outcome === 'rest') label(s, `+${value}`, toneOf(value), at.x);
-  else label(s, 'MISS', 'bad', at.x);
-  s.phase = s.k === STONES - 1 ? 'done' : 'result';
+  const last = s.k === STONES - 1;
+  s.fly = value > 0 && !last ? { x: at.x, y: at.y, value, at: s.t } : null;
+  if (value === 0) label(s, outcome === 'rest' ? '+0' : 'MISS', 'bad', at.x);
+  else s.labels = [];
+  s.phase = last ? 'count' : 'result';
+  s.countAt = last ? s.t : null;
   return { kind: 'result', k: s.k, outcome, value };
 }
 
@@ -327,6 +372,8 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
       if (body) {
         s.bodies.push(body);
         s.thrown = body;
+        s.held = mine(s.bodies).filter((b) => b !== body).map((b) => ({ id: b.id, x: b.x, y: b.y, value: stoneValue(b) }));
+        s.fly = null;
         s.phase = 'travel';
         s.launchedAt = s.t;
         s.everThrown = true;
@@ -346,6 +393,14 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
     return events;
   }
 
+  if (s.phase === 'count') {
+    if (s.t + EPS >= s.countAt! + countMs(s)) {
+      s.phase = 'done';
+      events.push({ kind: 'done' });
+    }
+    return events;
+  }
+
   // result: the next stone is ready a moment after everything has stopped
   if (s.t + EPS >= s.readyAt) {
     s.k++;
@@ -356,6 +411,39 @@ export function step(s: CurlingState, dtMs = STEP_MS): CurlingEvent[] {
     s.inputAt = s.t;
   }
   return events;
+}
+
+// ---------------------------------------------------------------- the total on screen
+// Your stones that are worth something, in the order they were thrown: what the final count goes through.
+export const countStones = (s: CurlingState): Body[] => mine(s.bodies).filter((b) => stoneValue(b) > 0).sort((a, b) => a.id - b.id);
+
+export const countMs = (s: CurlingState): number => COUNT_LEAD_MS + countStones(s).length * COUNT_EACH_MS + COUNT_TAIL_MS;
+
+// The total as the screen shows it at game time `now`: a number still flying to it is not in it yet, and the final
+// count starts again from 0 and adds stone by stone. At rest it is always the sum of the numbers on your stones.
+export function shownTotal(s: CurlingState, now: number): number {
+  if (s.countAt !== null) {
+    const age = now - s.countAt;
+    if (age < COUNT_LEAD_MS) return s.total;
+    return countStones(s).reduce((n, b, i) => (age >= COUNT_LEAD_MS + i * COUNT_EACH_MS + COUNT_FLY_MS ? n + stoneValue(b) : n), 0);
+  }
+  return s.fly && now - s.fly.at < FLY_MS ? s.total - s.fly.value : s.total;
+}
+
+// ---------------------------------------------------------------- what changed, for the stage
+// ['k', x, y, delta, ...]: sent with a result when a throw changed the points of stones already in the house.
+export const CHANGE_TAG = 'k';
+
+export const changeMessage = (s: CurlingState): unknown[] => [CHANGE_TAG, ...s.pops.flatMap((p) => [Math.round(p.x), Math.round(p.y), p.delta])];
+
+export function parseChange(data: unknown): Array<Point & { delta: number }> {
+  if (!Array.isArray(data) || data[0] !== CHANGE_TAG) return [];
+  const out: Array<Point & { delta: number }> = [];
+  for (let i = 1; i + 2 < data.length; i += 3) {
+    const [x, y, delta] = data.slice(i, i + 3) as unknown[];
+    if (typeof x === 'number' && typeof y === 'number' && typeof delta === 'number') out.push({ x, y, delta });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- prediction (for scripted players and tests)

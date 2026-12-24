@@ -28,6 +28,15 @@ export const START_X = 180;
 export const RUN_SPEED = 190;
 export const RUN_UP_MS = 400;           // he sets off from standing (the mark, or getting up) and reaches full speed in this long
 export const DRAG_CAP = 450;            // u/s: how fast the runner moves to where the thumb has taken the target
+// Swerving costs forward speed. `swerve` is the sideways ground he has covered lately (it fades over SWERVE_FADE_S):
+// one sidestep barely passes SWERVE_FREE and he is away again at once, while weaving from side to side piles it up until
+// he is running across the pitch instead of up it. The defenders close on him as before.
+export const SWERVE_FADE_S = 0.7;
+export const SWERVE_FREE = 75;          // u: about one small step, free
+export const SWERVE_FULL = 160;         // u: at or past this he loses SWERVE_SLOW
+export const SWERVE_SLOW = 0.7;         // the most it takes off his forward speed
+export const SKID_FROM = 0.15;          // slowed by more than this, his boots tear up the turf behind him
+export const SKID_STEPS = 60;           // how long a mark is drawn (one a step)
 export const LINE_GAP = 220;            // a new line sets up this far in front of the runner
 export const TACKLE_R = 22;
 export const DRIVE_BACK = 4 * M;        // 120 u
@@ -189,6 +198,8 @@ export interface RugbyState {
   vx: number;               // lateral speed applied in the last step, u/s
   vxs: number;              // the same, smoothed over about 0.08 s (the sidestep pose)
   vxl: number;              // the same, smoothed over about 0.2 s (what the defenders lead by)
+  swerve: number;           // sideways ground covered lately, u (see SWERVE_FREE)
+  skids: Array<{ x: number; y: number; step: number }>; // where weaving has torn up the turf (a picture only)
   tx: number;               // the target x: moves with the thumb 1:1, the runner goes to it at up to DRAG_CAP
   xs: number[];             // his x over the last AVG_S, one per step
   attack: number;
@@ -222,7 +233,7 @@ export interface RugbyState {
 export function createState(seed: number): RugbyState {
   const s: RugbyState = {
     seed, t: 0, steps: 0, mode: 'run', modeAt: 0, runFrom: 0, resumeAt: 0,
-    x: START_X, y: 0, vx: 0, vxs: 0, vxl: 0, tx: START_X, xs: [START_X], attack: 1, line: 1, tries: 0,
+    x: START_X, y: 0, vx: 0, vxs: 0, vxl: 0, swerve: 0, skids: [], tx: START_X, xs: [START_X], attack: 1, line: 1, tries: 0,
     defenders: [], gone: [], nextId: 1, bumpUntil: -1e9, tackler: null, tackleSide: 1, tackleY: 0, backU: 0, phaseStartY: 0,
     draggedThisPhase: false, everDragged: false, lastDragAt: 0, hint: true, labels: [], moreAt: null,
     attacks: [{ attack: 1, startedAt: 0, triedAt: null }], tackles: 0, touches: 0, lastEventAt: -1e9, redHintDue: 0, redHintAt: -1e9, lastTenSaid: false, commitTimes: [],
@@ -289,8 +300,11 @@ export function poseOf(s: RugbyState): PoseName {
   return 'carryRun';
 }
 
+// How much of his forward speed the weaving is taking, 0 to SWERVE_SLOW.
+export const swerveSlow = (s: RugbyState): number => SWERVE_SLOW * Math.max(0, Math.min(1, (s.swerve - SWERVE_FREE) / (SWERVE_FULL - SWERVE_FREE)));
+
 // His speed now: 190 u/s, built up over RUN_UP_MS from the moment he sets off.
-export const runSpeed = (s: RugbyState): number => RUN_SPEED * Math.max(0, Math.min(1, (s.t - s.runFrom) / RUN_UP_MS)) * (s.t < s.bumpUntil ? 0.5 : 1);
+export const runSpeed = (s: RugbyState): number => RUN_SPEED * Math.max(0, Math.min(1, (s.t - s.runFrom) / RUN_UP_MS)) * (s.t < s.bumpUntil ? 0.5 : 1) * (1 - swerveSlow(s));
 
 // ---------------------------------------------------------------- input
 // Relative drag: the target x moves by the thumb's horizontal movement, 1:1, clamped to the touchlines (the movement past
@@ -394,7 +408,7 @@ export function stepDefender(d: Defender, q: Quarry, dt: number, chase: boolean,
   if (d.fixed) return;
   if (chase) {
     const tx = d.committed ? q.x + q.vxl * LEAD_S : q.avgX;
-    const ty = q.y + RUN_SPEED * LEAD_S;
+    const ty = q.y + q.vy * LEAD_S;
     const dy = d.y - ty;
     if (dy > 4) {
       const want = Math.atan2(tx - d.x, dy);
@@ -442,6 +456,8 @@ function beginRecycle(s: RugbyState, touch: boolean): void {
   s.vx = 0;
   s.vxs = 0;
   s.vxl = 0;
+  s.swerve = 0;
+  s.skids = [];
   s.tx = s.x;
   s.xs = [s.x];
   s.mode = 'recycle';
@@ -509,6 +525,8 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
       s.tx = START_X;
       s.xs = [START_X];
       s.vx = s.vxs = s.vxl = 0;
+      s.swerve = 0;
+      s.skids = [];
       s.mode = 'run';
       s.modeAt = s.t;
       s.runFrom = s.t;
@@ -533,14 +551,17 @@ export function step(s: RugbyState, dtMs: number = STEP_MS): RugbyEvent[] {
     s.hint = false;
   }
   s.x = Math.max(FIELD_L, Math.min(FIELD_R, s.x + move));
+  s.swerve = s.swerve * Math.exp(-dt / SWERVE_FADE_S) + Math.abs(move);
   s.vx = move / dt;
   s.vxs += (s.vx - s.vxs) * (1 - Math.exp(-dt / POSE_SMOOTH_S));
   s.vxl += (s.vx - s.vxl) * (1 - Math.exp(-dt / LEAD_SMOOTH_S));
   s.y += runSpeed(s) * dt;
+  if (swerveSlow(s) > SKID_FROM) s.skids.push({ x: s.x, y: s.y, step: s.steps });
+  if (s.skids.length > 0 && s.steps - s.skids[0]!.step > SKID_STEPS) s.skids.shift();
 
   s.xs.push(s.x);
   if (s.xs.length > Math.round(AVG_S * 1000 / STEP_MS)) s.xs.shift();
-  const q: Quarry = { x: s.x, y: s.y, vxl: s.vxl, avgX: s.xs.reduce((a, b) => a + b, 0) / s.xs.length, vx: s.vx, vy: RUN_SPEED, t: s.t };
+  const q: Quarry = { x: s.x, y: s.y, vxl: s.vxl, avgX: s.xs.reduce((a, b) => a + b, 0) / s.xs.length, vx: s.vx, vy: RUN_SPEED * (1 - swerveSlow(s)), t: s.t };
   const gate: CommitGate = { times: s.commitTimes };
   // those who are nearest to contact first, so a burst's two commits go to the two who are closest
   for (const d of [...s.defenders].sort((p, r) => timeToRow(p, q) - timeToRow(r, q))) stepDefender(d, q, dt, !d.passed, gate);

@@ -13,7 +13,7 @@ import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   ATTACK_LEN, FIELD_L, FIELD_R, FORM_MS, LANE_LEN, rivalRise, START_X,
   nearTouch, totalGround, pickedOut, poseName, triesWord, viewBack, metresOf,
-  GETUP_AT_MS, DIVE_MS, BUMP_MS, BUMP_LATE_MS, RECYCLE_MS, TRY_PAUSE_MS, STEP_MS, type Defender, type Label, type PoseName, type RugbyState,
+  SKID_FROM, SKID_STEPS, swerveSlow, GETUP_AT_MS, DIVE_MS, BUMP_MS, BUMP_LATE_MS, RECYCLE_MS, TRY_PAUSE_MS, STEP_MS, type Defender, type Label, type PoseName, type RugbyState,
 } from './logic';
 
 type C = CanvasRenderingContext2D;
@@ -330,6 +330,32 @@ function drawSlowed(c: C, rx: number, now: number): void {
   }
 }
 
+// ---------------------------------------------------------------- weaving
+// What weaving costs, on the grass: the zigzag he has run is torn into the turf behind him, and clods fly off his
+// boots for as long as it is slowing him (the pitch is going by slower too).
+function drawSkids(c: C, s: RugbyState, cam: number): void {
+  for (const k of s.skids) {
+    if (s.steps - k.step > SKID_STEPS) continue;
+    const x = wx(k.x);
+    const y = wy(k.y, cam);
+    rect(c, x - 4, y - 1, 3, 2, PAL.dirtD);
+    rect(c, x + 3, y - 1, 3, 2, PAL.dirtD);
+  }
+}
+
+function drawClods(c: C, rx: number, vx: number, slow: number, now: number): void {
+  const away = vx > 20 ? -1 : vx < -20 ? 1 : 0; // thrown out behind the way he is cutting
+  const n = Math.round(3 + 8 * slow);
+  for (let k = 0; k < n; k++) {
+    const ph = ((now / 260 + k * 0.37) % 1);
+    const side = away !== 0 ? away : k % 2 === 0 ? -1 : 1;
+    const x = rx + side * Math.round(7 + ph * (12 + (k % 3) * 4));
+    const y = RUNNER_FEET - Math.round(Math.sin(Math.PI * ph) * (7 + (k % 4) * 3)) + Math.round(ph * 6);
+    rect(c, x - 1, y - 1, 4, 4, PAL.ink);
+    rect(c, x, y, 2, 2, k % 3 === 0 ? PAL.grass : PAL.dirt); // clods of turf
+  }
+}
+
 // ---------------------------------------------------------------- the words (T5)
 const TONE = { good: PAL.good, warn: PAL.yellow, bad: PAL.bad } as const;
 const LABEL_TOP = RUNNER_FEET + 9;
@@ -373,6 +399,8 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // ---- the red lanes of the defenders who have committed, on the grass under everyone
   if (v.phase !== 'ready' && !cut) for (const dd of s.defenders) if (dd.committed && !dd.passed) drawLane(c, dd, cam);
+
+  if (playing && s.mode === 'run') drawSkids(c, s, cam);
 
   // ---- every figure, far to near; the runner is drawn last, over everyone
   const items: Item[] = [];
@@ -464,6 +492,8 @@ export function drawPhone(c: C, v: PhoneView): void {
     shadow(c, rx + (hit ? -3 * side : 0), feetY + 1, 14);
     whiteFigure(c, rx + (hit ? -3 * side : 0), feetY, runnerOpts);
   } else figure(c, rx + (hit ? -3 * side : 0), feetY, runnerOpts);
+  const slow = playing && s.mode === 'run' ? swerveSlow(s) : 0;
+  if (slow > SKID_FROM) drawClods(c, rx, s.vxs, slow, now);
   if (kick.p >= 0) drawKick(c, rx, kick.p);
   if (bump?.by && bump.age < BURST_MS) {
     const cy0 = Math.round((feetY + wy(bump.by.y, cam)) / 2) - 14;

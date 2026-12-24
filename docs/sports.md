@@ -317,8 +317,30 @@ button. It keeps everything that made Slide good: the slingshot pull, judging
 power with no path shown, the power ring and percentage, three-plus attempts,
 the pop-up points.
 
-**Intro card.** Title `Curling`. Instruction: `Pull back, let go. Every
-stone in the house scores; closer scores more.` How: `Hold to sweep: goes further.` Gesture icon: pull-release.
+**The numbers (owner's note, 2026-12-24: "make it clearer that you want to keep
+your stones on the target for the total score").** The rules did not change;
+the screen now says them. This replaces anything below that differs (the
+section below also still describes sweeping, curl and four stones, which the
+built game does not have: it is five straight stones).
+
+- Every one of your stones in the house wears its current points on it, live
+  while stones are moving. Plates of touching stones step apart.
+- One big total above the house. A settled stone's number flies into it.
+- A stone that is knocked out, or moved, pops `-60` (or `+8`) at the spot as
+  everything comes to rest. The five pips take the colour of what each stone is
+  worth now.
+- After the fifth stone: a count-up of at most 1.8 s, stone by stone into the
+  total (350 ms, then 220 ms a stone, then 350 ms), and only then does the game
+  finish. At time-up there is no count: the house as it lies is the score.
+- Stage: numbers rimmed in the owner's colour. Up to three players, everyone's
+  every stone; with more, the leader's every stone and each other player's best
+  (a number where there is room, else an initial). The leader's name and total
+  stand above the house. The phone sends `['k', x, y, delta, ...]` after a
+  result that changed numbers, so the stage can pop them.
+
+**Intro card.** Title `Curling`. Instruction: `Pull back and let go. Keep them
+all on the target!` How: `Every stone on it scores.` Gesture icon: pull-release.
+Announcer: `Get all five on the target. They all count, so don't knock any off!`
 
 **Control.** Exactly Slide's slingshot: press anywhere, drag back (relative,
 so the finger never covers the stone), drag length is power (full at 130 u),
@@ -536,9 +558,28 @@ late sidestep and the run to the line. It is a sustained contest: tackled is
 not out, the ball is recycled and you go again, so 40 s is a whole passage
 of play with several tries in it.
 
+**Weaving costs speed (owner's note, 2026-12-24: "you can gamify it just by
+going left to right until it just gets too hard").** Defenders aim at where the
+runner has been on average over 0.5 s until they commit, so swinging from side
+to side had them all aim at the middle, and sideways movement was free. Now the
+sideways ground of the last moments (`swerve`: fades over 0.7 s) takes up to
+70% off his forward speed: nothing under 75 u (about one step), all of it from
+160 u. A single step is over at once; steady weaving keeps him slow. It shows as
+the zigzag torn into the turf behind him, clods off his boots and the pitch
+going by slower. Simulated, mean over seeds (tries, metres):
+
+| player | before | after |
+| --- | --- | --- |
+| steps into the gap, 200 ms reactions | 3.88, 170 | 3.68, 162 |
+| clumsy | 2.04, 94 | 2.02, 92 |
+| zigzag, every 1.5 s, 200 u wide | 3.60, 156 | 0.43, 33 |
+| zigzag, every 1.5 s, 120 u wide (the best weave left) | 3.23, 147 | 2.29, 110 |
+| zigzag, every 1.5 s, 60 u wide | 2.02, 88 | 2.02, 88 |
+
 **Intro card.** Title `Breakaway`. Instruction: `Drag to sidestep. Score
 tries; metres break ties!` How: `Step late, into the gap.`
-Gesture icon: drag.
+Gesture icon: drag. (The card's How line now reads `Weaving slows you. Step
+late.`)
 
 **Control.** Relative drag anywhere, sideways only: a target x moves with
 the thumb's horizontal movement 1:1, and the runner moves to it at up to

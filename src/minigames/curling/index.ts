@@ -6,7 +6,7 @@ import type { MinigameContext, MinigameInstance } from '../types';
 import { ResultBook, STEP_MS, mountGame, type RivalRow } from '../kit';
 import { drawPhone, type RivalView } from './draw';
 import {
-  STONES, addPull, buildRound, createState, parseResult, parseThrow, predict, pressDown, releaseFinger, restoreFromResult,
+  STONES, addPull, buildRound, changeMessage, createState, parseResult, parseThrow, predict, pressDown, releaseFinger, restoreFromResult,
   resultMessage, resultSpec, step, throwMessage, trajectory, trajectoryAt, type Point,
 } from './logic';
 
@@ -88,11 +88,15 @@ export function mount(container: HTMLElement, ctx: MinigameContext): MinigameIns
               } catch {
                 // not supported
               }
-            } else {
+            } else if (e.kind === 'result') {
               // After every stone, whatever happened: the total and every stone of yours still in play.
               kit.send(resultMessage(s, e.k));
-              kit.progress((e.k + 1) / STONES);
-              if (s.phase === 'done') kit.finish(s.total);
+              if (s.pops.length > 0) kit.send(changeMessage(s));
+              if (s.phase !== 'count') kit.progress((e.k + 1) / STONES);
+            } else {
+              // the count-up has been seen
+              kit.progress(1);
+              kit.finish(s.total);
             }
           }
         },

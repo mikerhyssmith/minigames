@@ -10,7 +10,8 @@ import { PAL, PX_H, PX_W, circle, drawGestureHint, drawProp, line, panel, rect, 
 import { drawRivalStrip, type RivalRow } from '../kit';
 import {
   AIM_LINE, BACK_Y, BUTTON, BUTTON_R, HACK, HOG_Y, LABEL_MS, MIN_PULL, RING_INNER, RING_MID, RING_OUTER, SHEET_L,
-  SHEET_R, STONES, STONE_R, aimDirection, isGuard, pullLength, pullPower,
+  SHEET_R, STONES, STONE_R, COUNT_EACH_MS, COUNT_FLY_MS, COUNT_LEAD_MS, FLY_MS, POP_MS, aimDirection, countStones, isGuard,
+  pullLength, pullPower, shownTotal, stoneValue,
   type CurlingState, type Label, type Point, type Round,
 } from './logic';
 
@@ -76,6 +77,121 @@ function drawHack(c: C, xf: Xf): void {
 
 export function drawStone(c: C, xf: Xf, x: number, y: number, colour: string, ghost = false): void {
   drawProp(c, X(xf, x), Y(xf, y), { kind: 'curlingStone', view: 'top', size: stonePx(xf), colour, ...(ghost ? { ghost: true as const } : {}) });
+}
+
+// ---------------------------------------------------------------- the numbers on the stones
+// Every stone of yours in the house wears what it is worth now, on a dark plate on the stone itself (two stones
+// that touch are 12 px apart on the phone, so their plates never cover each other's figures).
+// `edge` is a 1 px rim in the owner's colour, for the stage, where everyone's stones are on one sheet.
+export function drawTag(c: C, cx: number, cy: number, value: number, lit = false, edge?: string): void {
+  const str = String(value);
+  const w = textWidth(str) + 2;
+  const x = Math.round(cx - w / 2);
+  const y = Math.round(cy) - 4;
+  if (edge) rect(c, x - 1, y - 1, w + 2, 11, edge);
+  rect(c, x, y, w, 9, lit ? PAL.yellow : PAL.ink);
+  text(c, str, x + 1, y + 1, { colour: lit ? PAL.ink : PAL.white });
+}
+
+// Plates for stones side by side: one that would run into another moves down a line (up if that is taken too), so
+// two numbers never read as one ("30" and "33" as "3033").
+export function placeTags<T extends { x: number; y: number; value: number }>(tags: T[]): T[] {
+  const done: T[] = [];
+  for (const t of [...tags].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const hit = (y: number): boolean => done.some((o) => Math.abs(o.y - y) < 10 && Math.abs(o.x - t.x) < (tagWidth(o.value) + tagWidth(t.value)) / 2 + 1);
+    const y = [0, 6, -6, 10, -10].map((d) => t.y + d).find((c) => !hit(c)) ?? t.y;
+    done.push({ ...t, y });
+  }
+  return done;
+}
+
+const tagWidth = (value: number): number => textWidth(String(value)) + 2;
+
+export interface Box { x: number; y: number; w: number; h: number }
+
+const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+// Where a pop stands: above its spot, else below or beside it, clear of the total and of the pops already placed.
+// `taken` holds those boxes and gets this one.
+export function popBox(cx: number, cy: number, str: string, width: number, taken: Box[]): Box {
+  const w = textWidth(str, 2) + 6;
+  const h = 19;
+  const at = (x: number, y: number): Box => ({ x: clamp(Math.round(x), 1, width - w - 1), y: Math.round(y), w, h });
+  const tries: Box[] = [];
+  for (const far of [0, 20, 40]) {
+    tries.push(at(cx - w / 2, cy - 27 - far), at(cx - w / 2, cy + 8 + far), at(cx + 10 + far, cy - h / 2), at(cx - w - 10 - far, cy - h / 2));
+  }
+  const box = tries.find((b) => b.y >= 0 && !taken.some((o) => overlaps(o, b))) ?? tries[1]!;
+  taken.push(box);
+  return box;
+}
+
+// The points each stone gained or lost, rising off its spot: `-60` in red.
+export function drawPops(c: C, pops: Array<{ x: number; y: number; delta: number; age: number; edge?: string }>, width: number, taken: Box[] = []): void {
+  for (const p of pops) {
+    if (p.age < 0 || p.age >= POP_MS) continue;
+    const str = p.delta > 0 ? `+${p.delta}` : String(p.delta);
+    const b = popBox(p.x, p.y, str, width, taken);
+    const y = b.y + Math.round((1 - Math.min(1, p.age / 200)) * 3);
+    rect(c, b.x, y, b.w, b.h, p.edge ?? PAL.ink);
+    rect(c, b.x + 1, y + 1, b.w - 2, b.h - 2, p.delta > 0 ? PAL.night : PAL.bad);
+    text(c, str, b.x + 3, y + 3, { scale: 2, colour: p.delta > 0 ? PAL.good : PAL.white });
+  }
+}
+
+// The one big total, above the house: what the numbers on the stones add up to.
+const TOTAL_Y = SHEET_TOP + 1;
+const TOTAL_AT = { x: PX_W / 2, y: TOTAL_Y + 10 };
+
+function drawTotal(c: C, total: number, lit: boolean): void {
+  const str = String(total);
+  const w = textWidth(str, 3) + 8;
+  const x = Math.round(PX_W / 2 - w / 2);
+  rect(c, x, TOTAL_Y, w, 27, PAL.ink);
+  rect(c, x + 1, TOTAL_Y + 1, w - 2, 25, lit ? PAL.white : PAL.night);
+  text(c, str, x + 4, TOTAL_Y + 3, { scale: 3, colour: lit ? PAL.ink : PAL.yellow });
+}
+
+// A number on its way from its stone to the total (p 0 to 1).
+function drawFlying(c: C, from: Point, value: number, p: number): void {
+  if (p < 0 || p >= 1) return;
+  const e = p * p;
+  const x = X(PHONE_XF, from.x) + (TOTAL_AT.x - X(PHONE_XF, from.x)) * e;
+  const y = Y(PHONE_XF, from.y) + (TOTAL_AT.y - Y(PHONE_XF, from.y)) * e;
+  const str = String(value);
+  const w = textWidth(str, 2) + 4;
+  rect(c, Math.round(x - w / 2), Math.round(y) - 9, w, 18, PAL.ink);
+  text(c, str, Math.round(x - w / 2) + 2, Math.round(y) - 7, { scale: 2, colour: PAL.yellow });
+}
+
+function drawScores(c: C, s: CurlingState, now: number): void {
+  const counting = s.countAt === null ? null : now - s.countAt;
+  const stones = countStones(s);
+  // your numbers: live, so a stone being knocked about changes as it goes
+  const tags = s.bodies
+    .filter((b) => !isGuard(b.id) && stoneValue(b) > 0)
+    .map((b) => ({ id: b.id, x: X(PHONE_XF, b.x), y: Y(PHONE_XF, b.y), value: stoneValue(b) }));
+  for (const t of placeTags(tags)) {
+    // in the final count each lights up as it is added
+    const lit = counting !== null && counting >= COUNT_LEAD_MS + stones.findIndex((o) => o.id === t.id) * COUNT_EACH_MS;
+    drawTag(c, t.x, t.y, t.value, lit);
+  }
+  const total = shownTotal(s, now);
+  // the plate flashes as a number lands in it
+  let lit = s.fly !== null && now - s.fly.at >= FLY_MS && now - s.fly.at < FLY_MS + 150;
+  if (counting !== null) lit = counting >= COUNT_LEAD_MS + stones.length * COUNT_EACH_MS && stones.length > 0;
+  drawTotal(c, total, lit);
+  const tw = textWidth(String(total), 3) + 8;
+  drawPops(
+    c,
+    s.pops.map((p) => ({ x: X(PHONE_XF, p.x), y: Y(PHONE_XF, p.y), delta: p.delta, age: now - p.at })),
+    PX_W,
+    [{ x: Math.round(PX_W / 2 - tw / 2), y: 0, w: tw, h: TOTAL_Y + 27 }],
+  );
+  if (s.fly) drawFlying(c, s.fly, s.fly.value, (now - s.fly.at) / FLY_MS);
+  if (counting !== null) {
+    stones.forEach((b, i) => drawFlying(c, b, stoneValue(b), (counting - COUNT_LEAD_MS - i * COUNT_EACH_MS) / COUNT_FLY_MS));
+  }
 }
 
 // ---------------------------------------------------------------- the pop
@@ -205,9 +321,11 @@ function drawPips(c: C, s: CurlingState, t: number): void {
     const v = s.points[i];
     const current = i === s.k && s.phase !== 'done' && v === null && s.outcomes[i] === null;
     rect(c, x, y, 10, 6, PAL.ink);
+    const body = s.bodies.find((b) => b.id === i);
+    const worth = body ? stoneValue(body) : 0; // what it is worth now, not what it was worth when it stopped
     const fill =
       v === null && s.outcomes[i] !== null && s.outcomes[i] !== undefined ? PAL.mist
-      : v !== null ? (v >= 50 ? PAL.good : v > 0 ? PAL.yellow : PAL.bad)
+      : v !== null ? (worth >= 50 ? PAL.good : worth > 0 ? PAL.yellow : PAL.bad)
       : current ? (Math.floor(t / 400) % 2 === 0 ? PAL.yellow : PAL.white)
       : PAL.slate;
     rect(c, x + 1, y + 1, 8, 4, fill);
@@ -238,9 +356,11 @@ export function drawPhone(c: C, v: PhoneView): void {
 
   // the HUD and the rival strip
   rect(c, 0, 0, PX_W, SHEET_TOP, PAL.night);
-  text(c, String(s.total), 176, 2, { align: 'right', colour: PAL.yellow, shadow: true });
   drawRivalStrip(c, 4, 10, v.rows, v.me.id, { direction: 'higher-wins', w: 172 });
   drawPips(c, s, v.t);
+
+  // the numbers on your stones and the total they add up to (after the last stone only the wall time runs on)
+  drawScores(c, s, v.phase === 'over' ? s.t + v.overMs : v.t);
 
   // the gesture hint: the hand's press starts on the stone at the hack and pulls back from it
   if (v.hint) drawGestureHint(c, 'pull-release', X(PHONE_XF, HACK.x), Y(PHONE_XF, HACK.y), v.clock);
@@ -261,6 +381,7 @@ export interface StageStones {
   at: number;              // when their latest result arrived: the most recent is drawn on top
   moving: Point | null;
   leader: boolean;
+  total: number;
 }
 
 export interface StageView {
@@ -268,6 +389,7 @@ export interface StageView {
   round: Round;
   players: StageStones[];
   guard: boolean;          // draw the guard from the seed
+  pops: Array<Point & { delta: number; age: number; who: MinigamePlayer }>;
 }
 
 const STAGE_STONE = 12;    // px of a stone
@@ -294,21 +416,40 @@ export function drawStageWorld(c: C, v: StageView): void {
     put(s.p, s.who.colour, s.small ? STAGE_SMALL : STAGE_STONE);
     if (s.leader) circle(c, X(xf, s.p.x), Y(xf, s.p.y), STAGE_STONE / 2 + 1, PAL.yellow, false);
   }
-  // initials: the leader's always, the others' only where they do not sit on another initial
-  const shown: Array<{ x: number; y: number }> = [];
-  const place = (s: (typeof all)[number], force: boolean): void => {
-    const x = X(xf, s.p.x) - 2;
-    const y = Y(xf, s.p.y) - 3;
-    if (!force && shown.some((o) => Math.abs(o.x - x) < 5 && Math.abs(o.y - y) < 8)) return;
-    shown.push({ x, y });
-    text(c, initial(s.who), x, y, { colour: PAL.ink });
-  };
-  for (const s of all.filter((o) => o.leader)) place(s, true);
-  for (const s of [...all].reverse().filter((o) => !o.leader)) place(s, false);
+  // the numbers: the leader's on every stone, then everyone else's where there is room; a stone with no room for its
+  // number keeps an initial if there is room for that
+  const ordered = [...all].reverse().sort((a, b) => Number(b.leader) - Number(a.leader));
+  const tags = placeTags(ordered.filter((o) => o.leader && stoneValue(o.p) > 0).map((o) => ({ x: X(xf, o.p.x), y: Y(xf, o.p.y), value: stoneValue(o.p), edge: o.who.colour })));
+  const shown: Array<{ x: number; y: number; w: number }> = tags.map((t) => ({ x: t.x, y: t.y, w: (textWidth(String(t.value)) + 2) / 2 }));
+  const free = (x: number, y: number, hw: number): boolean => !shown.some((o) => Math.abs(o.x - x) < o.w + hw && Math.abs(o.y - y) < 9);
+  for (const t of tags) drawTag(c, t.x, t.y, t.value, false, t.edge);
+  for (const s of ordered.filter((o) => !o.leader)) {
+    const x = X(xf, s.p.x);
+    const y = Y(xf, s.p.y);
+    const value = stoneValue(s.p);
+    const hw = (textWidth(String(value)) + 2) / 2;
+    if (value > 0 && free(x, y, hw)) {
+      shown.push({ x, y, w: hw });
+      drawTag(c, x, y, value, false, s.who.colour);
+    } else if (free(x, y, 3)) {
+      shown.push({ x, y, w: 3 });
+      text(c, initial(s.who), x - 2, y - 3, { colour: PAL.ink });
+    }
+  }
+  // the leader by name and total: the sum of the ringed stones' numbers
+  const lead = v.players.find((p) => p.leader);
+  if (lead) {
+    const str = `${Array.from(lead.player.name.trim()).slice(0, 6).join('').toUpperCase()} ${lead.total}`;
+    const tw = textWidth(str) + 8;
+    rect(c, Math.round(X(xf, BUTTON.x) - tw / 2), 0, tw, 11, PAL.night);
+    rect(c, Math.round(X(xf, BUTTON.x) - tw / 2) + 1, 1, 3, 9, lead.player.colour);
+    text(c, str, Math.round(X(xf, BUTTON.x) - tw / 2) + 6, 2, { colour: PAL.yellow });
+  }
   // the stones on their way, in their colour, with their initial
   for (const pl of v.players) {
     if (!pl.moving) continue;
     put(pl.moving, pl.player.colour, STAGE_STONE);
     text(c, initial(pl.player), X(xf, pl.moving.x) - 2, Y(xf, pl.moving.y) - 3, { colour: PAL.ink });
   }
+  drawPops(c, v.pops.map((p) => ({ x: X(xf, p.x), y: Y(xf, p.y), delta: p.delta, age: p.age, edge: p.who.colour })), w, [{ x: 0, y: 0, w, h: 11 }]);
 }
