@@ -157,8 +157,29 @@ describe('Bagsy', () => {
     const show = new bagsy.Show(3, ids(12));
     const n = show.questions[0]!.options.length;
     expect(show.outFrom(0, 0)).toBe(n + 1);
-    expect(show.outFrom(0, bagsy.FIRST_STEP_MS)).toBe(n);
+    expect(show.outFrom(0, bagsy.BEAT_MS - 1)).toBe(n + 1); // the board is still first
+    expect(show.outFrom(0, bagsy.BEAT_MS)).toBe(n);
+    expect(show.outFrom(0, show.revealMs(0) - bagsy.HOLD_MS - 1)).toBe(2);
     expect(show.outFrom(0, show.revealMs(0) - bagsy.HOLD_MS)).toBe(1);
+  });
+
+  it('takes its time over the reveal, longest before the top three, and never too long', () => {
+    for (let n = 6; n <= bagsy.LIST_LENGTH; n++) {
+      for (let rank = n - 1; rank >= 1; rank--) {
+        expect(bagsy.turnAt(n, rank) - bagsy.turnAt(n, rank + 1)).toBe(rank <= 3 ? bagsy.TOP_STEP_MS : bagsy.STEP_MS);
+      }
+      expect(bagsy.turnAt(n, n)).toBe(bagsy.BEAT_MS);
+      expect(bagsy.turnAt(n, 1) + bagsy.HOLD_MS).toBeLessThanOrEqual(18_000);
+    }
+  });
+
+  it('remembers when each was taken, on the show clock', () => {
+    const show = new bagsy.Show(3, ids(1));
+    say(show, 'p1', 900, 'b', 0, 2);
+    expect(show.takenAt(0, 2)).toBe(900);
+    const next = show.startOf(1);
+    say(show, 'p1', next + 400, 'b', 1, 3);
+    expect(show.takenAt(1, 3)).toBe(next + 400);
   });
 });
 

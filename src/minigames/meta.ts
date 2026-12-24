@@ -394,7 +394,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     instruction: 'Every answer is right. Grab the best one before someone else does!',
     rules: 'Every answer is right, but some are worth more. Tap the best one first. Only one player can have each.',
     icon: '🙋',
-    durationMs: 74000, // the longest it can take (logic.ts, MAX_ROUND_MS)
+    durationMs: 95000, // the longest it can take (logic.ts, MAX_ROUND_MS)
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,

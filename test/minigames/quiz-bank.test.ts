@@ -13,11 +13,14 @@ const drawable = (s: string): void => {
 const fitsAt = (s: string, w: number, h: number, scale: number): void => expect(fit(s, w, h).scale, s).toBeGreaterThanOrEqual(scale);
 
 describe('the quiz bank', () => {
-  it('has 40 questions, 8 lists and 12 places in each theme', () => {
+  it('has 40 questions, at least 20 lists and 12 places in each theme', () => {
     for (const t of THEMES) {
       drawable(THEME_TITLE[t]);
-      expect([t, QUICK[t].length, LISTS[t].length, PINS[t].length]).toEqual([t, 40, 8, 12]);
+      expect([t, QUICK[t].length, PINS[t].length]).toEqual([t, 40, 12]);
+      expect(LISTS[t].length, t).toBeGreaterThanOrEqual(20);
     }
+    const prompts = THEMES.flatMap((t) => LISTS[t].map((l) => l.prompt));
+    expect(new Set(prompts).size).toBe(prompts.length);
   });
 
   it('Quick Fire: large type that fits, four different answers, no question twice', () => {
@@ -62,6 +65,8 @@ describe('the quiz bank', () => {
     };
     expect(label('The largest country', 'Russia')).toBe('17.1m sq km');
     expect(label('The largest island', 'Java')).toBe('129k sq km');
+    expect(label('Furthest north capital', 'Nairobi')).toBe('1.3 S');
+    expect(label('Which lived first?', 'T. rex')).toBe('67m yrs ago');
     expect(label('Most people in a country', 'India')).toBe('1.45bn');
     expect(label('Most people in a country', 'UK')).toBe('69m');
     expect(label('The highest mountain', 'Everest')).toBe('8,849 m');
