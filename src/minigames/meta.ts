@@ -586,7 +586,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     instruction: "Add chillies for points. Don't be the greediest if it boils over!",
     rules: 'Add chillies in secret. Each one is a point. But if the pot boils over, whoever added the most gets nothing!',
     icon: '🌶️',
-    durationMs: 70000, // the longest it can take (logic.ts, MAX_ROUND_MS)
+    durationMs: 68000, // the longest it can take (logic.ts, MAX_ROUND_MS)
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 3,

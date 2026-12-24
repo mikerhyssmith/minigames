@@ -76,10 +76,16 @@ Five foods, one swipe each: cut it exactly in half. A pizza first, then awkward 
 Five pots. Everyone adds 0 to 5 chillies in secret. You score what you put in; but if the pot has more than it can take it
 boils over, and whoever added the most (all of them, if they tie) gets nothing. The others keep theirs.
 
-- The pot shows how many it can take: from about 2 a player to 3.2, different every pot.
-- A pot closes 0.9 s after the last pick, 7 s at most; a pick can be changed until then. No pick is no chillies.
+- The pot shows how many it can take: from 1 a player to 4.5, one pot from each fifth of that range, in any order. The
+  planned 2 to 3.2 let "always 3" win at every table size (about 2.2 times a fair share of wins against a mixed table).
+- A pot closes 0.9 s after the last player's first pick, 7 s at most; a pick can be changed until then. No pick is no
+  chillies.
 - The TV drops the chillies in one at a time while the pot reddens towards its line, then shows who added what. The phone
   says nothing before the TV has.
+- Simulated over 3 to 12 players: sensible players (their share, give or take one) boil a pot 45 % of the time, and
+  63 % with a quarter of them leaning greedy. Among three, against a mixed table, no fixed number beats judging the pot;
+  always 5 earns under half as much at every size, nothing earns nothing. In a big mixed room (6 and up) "always 4"
+  still does best, because with someone always adding 5 a 4 is never the greediest: that is the rule, not the limits.
 
 ## Set aside
 
