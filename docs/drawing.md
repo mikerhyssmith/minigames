@@ -79,7 +79,10 @@ flying a plane" makes no sense in a vertical drawing; hints were "too nuanced fo
   game just does not show it.
 - `raster.ts`: the marker, the fill and the faint body as whole pixels in an array, with no canvas, so every
   phone and the stage get the same picture from the same ink. `ink.ts` puts it on a canvas.
-- `prompts.ts`: 40 prompts, each with a hint per section. The limits on their length are in
+- `prompts.ts`: 138 prompts (the owner: "just need more different examples"), each with a hint per section.
+  Animals and people in odd clothes, and also food and things come to life, plants, monsters, storybook and
+  history characters, sport, household people, festive ones and body swaps. No two share a main character, and
+  no one silly thing comes up more than three times. The limits on their length are in
   `test/minigames/doodle.test.ts`. Rounds are dealt from one deck (`dealt` in the meta), so a room sees no
   prompt twice in eight rounds.
 - `ownClock` in the meta hides the shell's and the stage's round timer: the game shows its own.
@@ -106,6 +109,8 @@ smaller), `rub` (a scratch card), `tiles` (turning over one by one) and `zoom` (
 six are used before one comes back. The drawing's own part of the paper fills the frame, so a small drawing
 in a corner reveals as well as a big one.
 
-Words are in `words.ts`: 24 rows of four things that look alike half drawn. The four answers are the word, one
+Words are in `words.ts`: 78 rows of four things that look alike half drawn (312 words; the owner: "many more
+examples"). No two words anywhere in the bank may be the same drawing (cup and mug), or a wrong answer would be
+right. The number of rows is even, as a round's answers come from one half and its red herrings from the other. The four answers are the word, one
 from its row, and two from another row, so a glimpse of ears is not enough and no answer stands out. A
 round never shows a word twice, and no answer comes back in eight rounds (`dealt`).
