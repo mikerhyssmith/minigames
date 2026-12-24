@@ -570,7 +570,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     instruction: 'One swipe. Cut it exactly in half!',
     rules: 'You get one swipe. Cut the food exactly in half!',
     icon: '🍕',
-    durationMs: 70000, // the longest it can take (logic.ts, MAX_ROUND_MS)
+    durationMs: 65500, // the longest it can take (logic.ts, MAX_ROUND_MS)
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,

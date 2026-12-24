@@ -77,7 +77,13 @@ Five foods, one swipe each: cut it exactly in half. A pizza first, then awkward 
 - The TV then shows everybody's halves with the split ("52 / 48"), closest last. The phone holds its result back until then.
 - 100 for an exact half, down 5 a point off (52 / 48 is 90), nothing from 70 / 30.
 - The foods are lopsided and turned, so a cut through the middle of the screen is never the answer after the pizza.
-- The area is counted over the same cells that are drawn.
+- The area is counted over the same cells that are drawn (a square of 80, 2 art px a cell). The share is taken to the
+  whole per cent the TV shows, so the points always agree with the split.
+- The pizza is round and in the middle. The other four come from nine (croissant, fish, gerbil cake, pear, watermelon,
+  gingerbread man, banana, drumstick, jelly), each off the middle of the plate in directions 45 degrees apart.
+- The round is at most 65.5 s (8 s a food, 4.5 s a reveal).
+- Simulated over 200 seeds, out of 500: aiming at the true half with 1 cell of error 460, with 2 cells 423, with 4 cells
+  342; always through the middle of the screen at one angle about 225 (100 of it the pizza); a random line 83; idle 0.
 
 ## Hot Pot (secret pick, 3 or more): greed
 
