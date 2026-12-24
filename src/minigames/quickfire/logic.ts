@@ -1,4 +1,4 @@
-// The rules of Quick Fire, with no DOM: six questions, four answers each, one tap.
+// The rules of Quick Fire, with no DOM: ten questions, four answers each, one tap.
 //   ['a', question, option]   my answer; the first one counts
 import { createRng } from '../../shared/rng';
 import { QUICK, type QuickRow } from '../quiz/bank-quick';
@@ -7,11 +7,11 @@ import type { Theme } from '../quiz/themes';
 
 export { ALL_IN_MS } from '../quiz/show';
 
-export const QUESTIONS = 6;
+export const QUESTIONS = 10;
 export const ASK_MS = 12_000;
 export const REVEAL_MS = 3_200;
 export const RIGHT = 1000;
-export const QUICKEST = 100; // the most speed adds to a right answer: six of them never make up for a wrong one
+export const QUICKEST = 100; // the most speed adds to a right answer: nine of them never make up for a tenth right one
 export const MAX_SCORE = QUESTIONS * (RIGHT + QUICKEST);
 export const MAX_ROUND_MS = QUESTIONS * (ASK_MS + REVEAL_MS);
 

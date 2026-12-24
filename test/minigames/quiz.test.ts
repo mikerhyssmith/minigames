@@ -114,7 +114,18 @@ describe('Quick Fire', () => {
   });
 
   it('speed never beats knowing', () => {
-    expect(quickfire.QUESTIONS * quickfire.QUICKEST).toBeLessThan(quickfire.RIGHT);
+    // All the speed there is on every answer but one is still less than one more right answer.
+    expect((quickfire.QUESTIONS - 1) * quickfire.QUICKEST).toBeLessThan(quickfire.RIGHT);
+    const show = new quickfire.Show(9, ids(2));
+    for (let q = 0; q < quickfire.QUESTIONS; q++) {
+      const { right } = show.questions[q]!;
+      const start = show.startOf(q);
+      say(show, 'p1', start, 'a', q, q === 0 ? (right + 1) % 4 : right); // instant, one wrong
+      say(show, 'p2', start + quickfire.ASK_MS - 1000, 'a', q, right); // slow, all right
+    }
+    expect(show.score('p2')).toBeGreaterThan(show.score('p1'));
+    expect(formatScore('quickfire', show.score('p1'))).toBe('9 right');
+    expect(formatScore('quickfire', quickfire.MAX_SCORE)).toBe('10 right');
   });
 
   it('puts the right answer in every place', () => {
