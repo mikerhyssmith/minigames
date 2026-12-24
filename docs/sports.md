@@ -530,9 +530,28 @@ late sidestep and the run to the line. It is a sustained contest: tackled is
 not out, the ball is recycled and you go again, so 40 s is a whole passage
 of play with several tries in it.
 
+**Weaving costs speed (owner's note, 2026-12-24: "you can gamify it just by
+going left to right until it just gets too hard").** Defenders aim at where the
+runner has been on average over 0.5 s until they commit, so swinging from side
+to side had them all aim at the middle, and sideways movement was free. Now the
+sideways ground of the last moments (`swerve`: fades over 0.7 s) takes up to
+70% off his forward speed: nothing under 75 u (about one step), all of it from
+160 u. A single step is over at once; steady weaving keeps him slow. It shows as
+the zigzag torn into the turf behind him, clods off his boots and the pitch
+going by slower. Simulated, mean over seeds (tries, metres):
+
+| player | before | after |
+| --- | --- | --- |
+| steps into the gap, 200 ms reactions | 3.88, 170 | 3.68, 162 |
+| clumsy | 2.04, 94 | 2.02, 92 |
+| zigzag, every 1.5 s, 200 u wide | 3.60, 156 | 0.43, 33 |
+| zigzag, every 1.5 s, 120 u wide (the best weave left) | 3.23, 147 | 2.29, 110 |
+| zigzag, every 1.5 s, 60 u wide | 2.02, 88 | 2.02, 88 |
+
 **Intro card.** Title `Breakaway`. Instruction: `Drag to sidestep. Score
 tries; metres break ties!` How: `Step late, into the gap.`
-Gesture icon: drag.
+Gesture icon: drag. (The card's How line now reads `Weaving slows you. Step
+late.`)
 
 **Control.** Relative drag anywhere, sideways only: a target x moves with
 the thumb's horizontal movement 1:1, and the runner moves to it at up to

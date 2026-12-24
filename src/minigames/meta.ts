@@ -247,7 +247,7 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
-    howTo: 'Step late, into the gap.',
+    howTo: 'Weaving slows you. Step late.',
     gesture: 'drag',
     scoreRange: [0, 50300], // at most 5 tries * 10000 + net metres (40 a try, under 300)
   },
