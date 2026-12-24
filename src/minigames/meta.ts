@@ -227,15 +227,15 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     id: 'skiing',
     pack: 'sports',
     title: 'Slalom',
-    instruction: 'Hold left or right to turn. Go through every gate!',
+    instruction: 'Tap to turn. Go through every gate!',
     icon: '⛷️',
     durationMs: 45000,
     scoring: 'lower-wins',
     live: 'custom',
     minPlayers: 1,
     howTo: 'Clean gates make you faster.',
-    gesture: 'hold-sides',
-    scoreRange: [19000, 284600], // 12 600 u at 664 u/s is over 19 s; DNF 200000 + 12600 + 36 * 2000
+    gesture: 'tap-spot',
+    scoreRange: [15000, 216000], // about 11 400 u at under 690 u/s is over 16 s; DNF 200000 + units left
   },
   rugby: {
     id: 'rugby',

@@ -9,7 +9,7 @@
 | id | Title | What you do | Score |
 |---|---|---|---|
 | `curling` | Curling | Pull back and let go; 5 stones at the button. No sweeping, no curl, no waits. | points, higher wins |
-| `skiing` | Slalom | Hold left or right through gates whose spacing and width vary; a clean run of gates builds speed. | time, lower wins |
+| `skiing` | Slalom | Always carving; a tap swaps the way. Thread the gates as the hill gets faster; clean gates build speed. | time, lower wins |
 | `rugby` | Breakaway | Drag to sidestep defenders who show a lane before they dive; the ball is kicked in at each restart. | tries, then metres |
 | `football` | Penalty Kick | Flick the ball: the swipe's direction and length set the shot. 8 balls; a save is given only where the keeper is drawn. | goals |
 | `archery` | Archery | Pull back, aim, let go. Unlimited arrows for 30 s; the target drifts faster as your score climbs. | points |
@@ -286,7 +286,7 @@ helpers in section 5 do most of the shared work.
 | Game | Sport moment | In the hand | Rivals on the phone | Length | Scoring |
 | --- | --- | --- | --- | --- | --- |
 | Curling (`curling`) | The last stones of an end | Pull back and let go; hold to sweep | Their moving stones as ghosts, their best stone in your house | 45 s, 4 stones | Higher: points by distance, 0 to 400 |
-| Slalom (`skiing`) | A slalom run against the clock | Hold the left or right half to carve; let go to tuck | Ghost skiers on the same course | 45 s, one run | Lower: time plus 2 s per missed gate |
+| Slalom (`skiing`) | A slalom run against the clock | Tap anywhere to swap the carve | Ghost skiers on the same course | 45 s, one run | Lower: finish time |
 | Breakaway (`rugby`) | The break: ball in hand, beat the cover to the line | Drag to sidestep | Ghost runners heading for the same line | 40 s of attack | Higher: tries, then metres |
 | Penalty Save (`football`) | In goal for a shootout | Tap where the ball is going to dive there | Their keepers diving in your goal | 40 s, 12 shots | Higher: saves, then save quality |
 | Archery (`archery`) | The final end at the Olympic range | Hold to draw, slide to aim, let go to shoot | Their arrows landing on your target | 42 s, 6 arrows | Higher: ring points, then closeness |
@@ -437,119 +437,44 @@ lands, the delivery may move onto the sheet; not before.
 
 ### 3.2 Slalom (`skiing`)
 
-**The moment.** A slalom run: the start gate, tight alternating gates, the
-clock. It is a race with ghosts, which the owner liked in Rail Rush, but the
-control is analogue and the course is a line you choose.
+**Rebuilt after the family play-through (2026-12).** The owner: "something just isn't quite right here, it isn't fun
+to play". The old game (hold a side to push a sideways speed about, 36 gates at one difficulty, +2 s a miss) was floaty,
+busy and not tense. Of three options they chose "Tap to turn: still a slalom; you are always carving, and one tap swaps
+direction. Thread the gates as the hill gets faster. Simple and tense." Not built: the other two options offered.
 
-**Intro card.** Title `Slalom`. Instruction: `Hold left or right to turn. Go
-through every gate!` How: `Let go to tuck and speed up.` Gesture icon:
-hold-sides.
+**Intro card.** Title `Slalom`. Instruction: `Tap to turn. Go through every gate!` How: `Clean gates make you faster.`
+Gesture: tap-spot. Before go, a hand taps and the skier swaps sides in rhythm (every 900 ms).
 
-**Control.** Press and hold anywhere on the left half to carve left, the
-right half to carve right; no touch means tuck (skis straight, speeding up).
-One pointer: the side is decided by where the press started. This is a
-steering lean, not a position drag: the skier has momentum.
+**Control.** Every `pointerdown`, anywhere, swaps the carve. There is nothing to hold.
 
-**What the player sees.** The slope in plan, from above (a fixed
-orthographic camera; the course scrolls up the screen as you go down it).
-Your skier sits at y 470 and is drawn **in side view**, not from behind (the
-back-view skier failed the art team's test; `docs/art.md`). The figure faces
-the way it is travelling across the slope (`facing: 'right'` while lateral
-speed is above +30 u/s, `'left'` below -30 u/s, otherwise the last facing),
-so its skis lie across the fall line, as a real skier's do at every turn.
-Poses: `skiPushOff` at the start, `skiTuck` while no finger is down,
-`skiLeanLeft` (sitting back on the edges) while carving, `fall` into the
-nets, `cheer` at the finish (on skis). What makes the side-on figure read on
-a plan view is the path behind it: two 1 px ski tracks in `mist` trail from
-the boots back up the screen for the last 0.8 s, so the zig-zag line the
-skier is carving is always drawn. Gates are pairs of poles, red and blue
-alternating, with the gap shaded; the next gate glows and has a small arrow
-over its gap. Netting at both edges, drawn in one dark tone. Left and right
-halves are marked `HOLD` with turn arrows during the ready state and until
-your first turn. Rivals: dithered side-view ghosts (`ghost: true`, the same
-facing rule from their pose code) of the six nearest skiers on the course at
-their distance, with tracks in their `mid`; the others as 3 x 3 markers; any
-rival off screen as an edge marker with initial and gap in seconds. A par
-ghost (S5) skis the par line. A progress rail down the right edge shows
-every skier as a dot.
+**Physics.** The skier always carves at one angle (sideways speed = 0.6 x forward speed), so the path on the snow is the
+same at any speed and only the time to draw it changes. A tap swings the carve to the other side over 180 ms: an S, not
+a zigzag. The hill's speed climbs from 310 to 540 u/s down the course; every clean gate adds 6 u/s, one within 20 u of a
+pole 5 more, up to 150. A missed gate leaves 0.2 of the speed, coming back evenly over 1.8 s, and 0.4 of the built-up
+speed: about a second in all, with a snow plume and a wobble, and nothing added to the time afterwards. The netting
+holds the skier (sliding, at 0.6 of speed) until a tap. Gate passed: the skier's middle crosses the line within the gap
+plus 4 u (`gatePassed`; the poles are drawn at the gap's edges).
 
-*Considered and rejected:* a side camera with the course running across the
-screen (the side view would then be exact), because on a portrait phone it
-leaves about 1 s of course visible ahead, and steering towards and away from
-the camera would need holds at the top and bottom of the screen, out of
-reach of one thumb.
+**Course.** 44 gates, about 11 400 u, alternating left and right, one tap a gate. Five wide, easy ones, then the four
+sections in seeded orders: rhythm (270 u apart), double (two quick ones, 210 u), long traverses (310 u, swinging right
+across) and a tight run (five at 230 u). Gaps narrow from 128 to 108 u. The first gate is passed by the push-off.
 
-**How a round unfolds.** A 1 s push-off from the start gate at go (the
-skier accelerates by itself; holding steers already). 36 gates; the first
-is 600 u below the start. Gates 1 to 4 are wide (140 u gap), gently offset
-and fixed (not seeded), gates 5 to 8 wide too but offset 85 to 89 u (90 would put the gap's edge in the nets), seeded and alternating, so
-skiing straight misses them and momentum is learnt on wide gates (fix 2;
-polish 3: at 65 to 75 u an idle skier still passed them); offsets grow by at most
-10 u a gate from gate 26 to 30; then 120 u gaps (fix 1; 100 as first designed) with seeded offsets that grow; the
-last eight gates are the tightest rhythm. `FINAL GATES` at
-gate 29. The finish banner; `FINISHED 31.42s`.
+**Picture.** 1 px down the course = 3.7 u, the skier's skis on row 92 of 320: the next three gates are always on screen.
+The snow passes at about 105 px/s at the start, 145 in the middle and 175 at the end. The skis leave two tracks, spray
+flies at every turn, the phone buzzes at every turn. The next gate is the gold one.
 
-**Physics.** Forward speed: tucking adds 110 u/s^2 up to 520 u/s; carving
-subtracts 70 u/s^2 down to 260 u/s. Lateral speed: holding pushes it
-towards plus or minus 240 u/s at 1200 u/s^2 (fix 1; at 700 a reversal took
-longer than a gate interval); released, it returns to 0 at 900 u/s^2. Gate spacing 300 u along the course; gate centre x = 180 +- (40 to
-84 as built: at 50 to 120 even a perfect line skipped gates), alternating
-sides, seeded. Course length about 11 200 u: a clean, fast
-run is about 27 to 29 s, a cautious newcomer's 36 to 41 s with two or three
-misses, always finishing inside the 45 s round (fix 1). A gate is missed when the skier's
-boots pass its line more than 4 u outside the gap (the gap flashes green or
-red at the crossing): `MISSED +2s` on the gate, and the
-course goes on. Netting at x 20 and 340: hitting it zeroes lateral speed and
-cuts forward speed by 40% (`NETS`).
+**Scoring.** Lower wins: the finish time in ms. Did not finish at 45 s: `200000 + units left`.
 
-**Scoring.** Lower wins: finish time in ms plus 2000 per missed gate. Shown
-as `31.42s`. Did not finish: `200000 + units left + 2000 * missed`, shown
-`Did not finish` (a finisher's score is at most 45000 + 36 * 2000, so every
-finisher ranks above every non-finisher). Ties: ms resolution.
+**Simulated (200 seeds, medians).** Expert (10 ms of timing scatter) 23.3 s; good (40 ms) 24.2 s; 80 ms 28.7 s; clumsy
+(130 ms) 33.4 s, worst 38.0, through 9 of the first ten gates; the best fixed rhythm 34.9 to 36 s; masher and idle do not
+finish. All decide 250 ms ahead. Nobody has played it with a finger on a phone.
 
-**Skill.** Starting each turn early so the momentum carries you through;
-tucking between gates; taking the tight line rather than the safe wide one.
-A newcomer turns late, carves too long and misses two or three gates.
+**Stage.** A leader cam: the stretch of course round the leader, everyone in it as their character with their tracks;
+those further back wait at the top edge. A missed gate throws a plume over that skier. Below, the clock (`WINNER` with
+the best final once all are in) and a course strip with every skier as a dot; the leaderboard with gaps.
 
-**Stage.** A leader cam: the stretch of course around the leader, in the
-phone's plan view, with every skier in it as their character in side view
-(the phone's facing rule, with their tracks), gates, a finish clock; a course strip below
-with every skier as a dot; the leaderboard with gaps (`+0.84`). A missed gate
-flashes `+2` over that skier.
-
-**Channel.** Kit ghosts: `['g', x, d]` with x in arena units and d the
-distance down the course in whole units, eight a second (as Rail Rush), plus
-the pose code (R3): 0 tuck facing right, 1 tuck facing left, 2 carve facing
-right, 3 carve facing left, 4 push-off, 5 fallen, 6 finished (cheer). Normal
-`['x', gate]` on a missed gate and `['f', ms]` at the finish.
-
-**One player and twelve.** Solo: the par ghost (par: the weak median). Twelve: the six
-nearest as dithered ghosts, name tags on the three nearest (never on your own
-skier), markers for the rest; no par ghost once real rivals exist, PAR is a
-marker on the progress rail (polish 3: it covered the player's own skier at
-the start). A finished skier's final goes out at the finish line, and the
-stage `WINNER` box shows the best final.
-
-**Art.** Your skier in side view at `normal` (`skiPushOff`, `skiTuck`,
-`skiLeanLeft`, `fall`, `cheer`, facing as above; never `scale` or rotation).
-Rival skiers dithered side-view ghosts as above; the par skier the generic
-opponent (`'npc'`) at `normal`, dithered, labelled `PAR` in `mist`. Snow is
-flat white with sparse dither; gates are the strongest contrast on screen
-(red and blue poles, the gap shaded).
-
-**Starting numbers.** 45 s, 36 gates, 2 s per miss, par 44 000 ms (polish 3,
-the weak median: a newcomer who starts each turn 300 ms after passing a gate
-rides about 44.1 s with five misses; strong 30.4 s, perfect 23 s; idle 64.9 s).
-The stage board passes `minNameChars: 4` so gaps keep their decimals. The HOLD boxes go 2 s
-after go or when the next gate is 200 u away, so they never cover it; the
-pointing `TURN` prompt carries T4 from there: it appears as the skier
-crosses the previous gate (about 550 ms ahead) and is drawn beside the
-skier on the side of the turn (polish 3; it was in the top corner, 300 to
-450 ms ahead). The countdown cycles `TURN AS YOU PASS A GATE` and
-`LET GO: YOU STILL DRIFT` every 2 s over a 1 s loop of the skier drifting on
-after release. As built, the skier sits at 110 px of the
-320 px buffer, so about 1050 u of course shows ahead, and labels go above
-the skier, over course already skied.
+**Channel.** Kit ghosts `['g', x, d, code]` (2 carving right, 3 left, 4 push-off, 5 fallen, 6 finished), `['x', gate]`
+on a miss, `['f', ms]` at the finish, and every 2 s `['p', t, d, x, way, boost, missed]` for a phone that reloads.
 
 ### 3.3 Breakaway (`rugby`)
 
