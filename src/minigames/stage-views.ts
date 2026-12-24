@@ -27,4 +27,10 @@ export const stageViews: Record<string, () => Promise<StageViewModule>> = {
   poodle: () => import('./poodle/stage'),
   bowls: () => import('./bowls/stage'),
   headcount: () => import('./headcount/stage'),
+  orderup: () => import('./orderup/stage'),
+  chop: () => import('./chop/stage'),
+  spud: () => import('./spud/stage'),
+  tray: () => import('./tray/stage'),
+  halves: () => import('./halves/stage'),
+  hotpot: () => import('./hotpot/stage'),
 };

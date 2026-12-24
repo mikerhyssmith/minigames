@@ -502,6 +502,99 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     scoreRange: [0, 300],
     ownClock: true,
   },
+  orderup: {
+    id: 'orderup',
+    pack: 'cooking',
+    title: 'Order Up',
+    instruction: 'Look at the order, then build it from memory!',
+    rules: 'Look at the order for as long as you like. Once you start building, it flips over. Serve the most burgers!',
+    icon: '🍔',
+    durationMs: 45000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    howTo: 'Bottom to top.',
+    gesture: 'tap-spot',
+    scoreRange: [0, 6000], // 100 a burger, plus the layers on the one being built
+    parked: true, // until the owner has played it
+  },
+  chop: {
+    id: 'chop',
+    pack: 'cooking',
+    title: 'Chop Chop',
+    instruction: 'Tap as each line reaches the knife!',
+    rules: 'Tap to chop, just as each line reaches the knife. Keep to the beat!',
+    icon: '🔪',
+    durationMs: 40000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    gesture: 'tap-timing',
+    scoreRange: [0, 1000],
+    parked: true, // until the owner has played it
+  },
+  spud: {
+    id: 'spud',
+    pack: 'cooking',
+    title: 'Spud Bash',
+    instruction: 'Swipe the skin off. Peel the most potatoes!',
+    rules: 'Swipe to peel, as fast as you can. The most potatoes wins!',
+    icon: '🥔',
+    durationMs: 30000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    gesture: 'drag',
+    scoreRange: [0, 10000], // 100 a potato, plus the percent peeled of the last one
+    parked: true, // until the owner has played it
+  },
+  tray: {
+    id: 'tray',
+    pack: 'cooking',
+    title: 'Full Tray',
+    instruction: 'Slide to balance the plates. More keep coming!',
+    rules: 'Slide left and right to keep the plates balanced. The most plates still standing at the end wins!',
+    icon: '🍽️',
+    durationMs: 35000,
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    gesture: 'drag',
+    scoreRange: [0, 60], // plates
+    parked: true, // until the owner has played it
+  },
+  halves: {
+    id: 'halves',
+    pack: 'cooking',
+    title: 'Fair Shares',
+    instruction: 'One swipe. Cut it exactly in half!',
+    rules: 'You get one swipe. Cut the food exactly in half!',
+    icon: '🍕',
+    durationMs: 70000, // the longest it can take (logic.ts, MAX_ROUND_MS)
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 1,
+    gesture: 'drag',
+    scoreRange: [0, 500], // five foods, 100 each
+    ownClock: true,
+    parked: true, // until the owner has played it
+  },
+  hotpot: {
+    id: 'hotpot',
+    pack: 'cooking',
+    title: 'Hot Pot',
+    instruction: "Add chillies for points. Don't be the greediest if it boils over!",
+    rules: 'Add chillies in secret. Each one is a point. But if the pot boils over, whoever added the most gets nothing!',
+    icon: '🌶️',
+    durationMs: 70000, // the longest it can take (logic.ts, MAX_ROUND_MS)
+    scoring: 'higher-wins',
+    live: 'custom',
+    minPlayers: 3,
+    gesture: 'tap-spot',
+    scoreRange: [0, 25], // five pots, up to 5 each
+    ownClock: true,
+    parked: true, // until the owner has played it
+  },
 };
 
 export const GAME_IDS = Object.keys(MINIGAMES);
@@ -581,6 +674,20 @@ export function formatScore(gameId: string, score: number): string {
       return `${Math.round(score / 10)}% neat`;
     case 'bowls':
       return `${score} ${score === 1 ? 'treat' : 'treats'}`;
+    case 'orderup': {
+      const n = Math.floor(score / 100);
+      return `${n} ${n === 1 ? 'burger' : 'burgers'}`;
+    }
+    case 'chop':
+      return `${Math.round(score / 10)}% on the beat`;
+    case 'spud':
+      return `${(Math.floor(score / 10) / 10).toFixed(1)} spuds`;
+    case 'tray':
+      return `${score} ${score === 1 ? 'plate' : 'plates'}`;
+    case 'halves':
+      return `${score} pts`;
+    case 'hotpot':
+      return `${score} ${score === 1 ? 'chilli' : 'chillies'}`;
     case 'imposter':
       return ['Busted', 'Fooled', 'So close', 'Nice catch', 'Stole it', 'Got away'][score] ?? String(score);
     default:

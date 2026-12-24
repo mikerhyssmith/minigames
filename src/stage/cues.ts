@@ -16,11 +16,13 @@ const FRESH_MS = 1500;
 // A quiz, a drawing and an argument are minutes of people reading and talking: nothing urgent under them. The
 // other games take the fast tunes in turn.
 const CALM_PACKS = ['quiz', 'drawing', 'imposter'];
+// Chop Chop is chopped to this tune: its beat is the tune's (chop/logic.ts), so it plays that one in every round and never speeds up.
+const OWN_TUNE: Readonly<Record<string, TuneId>> = { chop: 'dash' };
 export function tuneFor(beat: Beat): TuneId | null {
   switch (beat.kind) {
     case 'lobby': return 'lobby';
     case 'countdown': return null;
-    case 'live': return CALM_PACKS.includes(packOf(beat.game)) ? 'calm' : PLAY_TUNES[beat.round % PLAY_TUNES.length]!;
+    case 'live': return OWN_TUNE[beat.game] ?? (CALM_PACKS.includes(packOf(beat.game)) ? 'calm' : PLAY_TUNES[beat.round % PLAY_TUNES.length]!);
     case 'finale': return 'finale';
     default: return 'show';
   }
@@ -91,7 +93,7 @@ export function createCues(audio: Audio) {
           once('go', beat.goAt, now, () => audio.sfx('go'));
           if (!MINIGAMES[beat.game]?.ownClock) {
             const end = beat.goAt + beat.durationMs;
-            if (beat.durationMs >= 2 * HURRY_MS) once('hurry', end - HURRY_MS, now, () => audio.hurry(true), HURRY_MS);
+            if (beat.durationMs >= 2 * HURRY_MS && !OWN_TUNE[beat.game]) once('hurry', end - HURRY_MS, now, () => audio.hurry(true), HURRY_MS);
             for (const s of [3, 2, 1]) once(`t${s}`, end - s * 1000, now, () => audio.sfx('tick'), 400);
           }
           if (MINIGAMES[beat.game]?.live === 'survival') {

@@ -1,4 +1,4 @@
-// Loads the rules of Fuse, Crossfire, Power Struggle, Foldover and the later show and animal games (src/minigames/<id>/logic.ts) into a
+// Loads the rules of Fuse, Crossfire, Power Struggle, Foldover and the later show, animal and cooking games (src/minigames/<id>/logic.ts) into a
 // plain Node script, so the e2e test and the bots run the very code the phones run instead of
 // a copy of it. No dependency and no build: Node strips the TypeScript types itself (22.18+),
 // and the small resolve hook below only adds the ".ts" the sources leave off their relative
@@ -30,6 +30,6 @@ export async function loadLogic() {
     });
   }
   const load = (id) => import(pathToFileURL(join(root, 'src/minigames', id, 'logic.ts')).href);
-  const [fuse, crossfire, power, doodle, imposter, sneak, quickfire, bagsy, pindrop, roast, goodboy, poodle, bowls, headcount] = await Promise.all([load('fuse'), load('crossfire'), load('power'), load('doodle'), load('imposter'), load('sneak'), load('quickfire'), load('bagsy'), load('pindrop'), load('roast'), load('goodboy'), load('poodle'), load('bowls'), load('headcount')]);
-  return { fuse, crossfire, power, doodle, imposter, sneak, quickfire, bagsy, pindrop, roast, goodboy, poodle, bowls, headcount };
+  const [fuse, crossfire, power, doodle, imposter, sneak, quickfire, bagsy, pindrop, roast, goodboy, poodle, bowls, headcount, orderup, chop, spud, tray, halves, hotpot] = await Promise.all([load('fuse'), load('crossfire'), load('power'), load('doodle'), load('imposter'), load('sneak'), load('quickfire'), load('bagsy'), load('pindrop'), load('roast'), load('goodboy'), load('poodle'), load('bowls'), load('headcount'), load('orderup'), load('chop'), load('spud'), load('tray'), load('halves'), load('hotpot')]);
+  return { fuse, crossfire, power, doodle, imposter, sneak, quickfire, bagsy, pindrop, roast, goodboy, poodle, bowls, headcount, orderup, chop, spud, tray, halves, hotpot };
 }
