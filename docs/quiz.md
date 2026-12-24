@@ -16,7 +16,7 @@ npm run party:tunnel -- --pack quiz
 |---|---|---|---|
 | Quick Fire (`quickfire`) | 10 questions, 12 s each | tap one of four | 1000 for right, up to 100 for speed: quickness never makes up for a wrong one |
 | Bagsy (`bagsy`) | 3 lists, 15 s each | take one item; each can be had by one player only | 100 for the top of the list down to 10 for the bottom |
-| Pin Drop (`pindrop`) | 4 places, 20 s each | touch the map, slide, lock | 1000 on the spot, about a third left for every 30 map px off |
+| Pin Drop (`pindrop`) | 6 places, 20 s each | touch the map, slide, lock | 1000 on the spot, about a third left for every 30 map px off |
 
 - **The rules are read out** as each game starts (`rules` in the meta), and the intro waits for them.
 - **Bagsy**: every item is right. The server's order of taps decides who was first, and whoever was beaten goes

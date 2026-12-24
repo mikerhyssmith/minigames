@@ -416,13 +416,13 @@ export const MINIGAMES: Record<string, MinigameMeta> = {
     instruction: 'Find the place on the map. Closest wins!',
     rules: 'Slide your pin to the right place on the map, then lock it in. Closest scores most.',
     icon: '📍',
-    durationMs: 102000, // the longest it can take (logic.ts, MAX_ROUND_MS)
+    durationMs: 152000, // the longest it can take (logic.ts, MAX_ROUND_MS)
     scoring: 'higher-wins',
     live: 'custom',
     minPlayers: 1,
     howTo: 'Touch, slide, lock it in.',
     gesture: 'tap-spot',
-    scoreRange: [0, 4000], // four places at 1000
+    scoreRange: [0, 6000], // six places at 1000
     ownClock: true,
     ownHeader: true,
     dealt: true,

@@ -1,4 +1,4 @@
-// The rules of Pin Drop, with no DOM: four places to find on a map. Where the pin stands when the question ends
+// The rules of Pin Drop, with no DOM: six places to find on a map. Where the pin stands when the question ends
 // is the answer, locked or not.
 //   ['p', question, x, y]   my pin, in tenths of a map px (whole numbers); the last one counts
 //   ['l', question]         locked: it stays there
@@ -9,7 +9,7 @@ import type { Theme } from '../quiz/themes';
 
 export { ALL_IN_MS } from '../quiz/show';
 
-export const QUESTIONS = 4;
+export const QUESTIONS = 6;
 export const ASK_MS = 20_000;
 export const REVEAL_MS = 5_000;
 export const LINE_AT = 500;       // reveal: the true place

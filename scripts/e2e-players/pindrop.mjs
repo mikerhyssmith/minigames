@@ -2,7 +2,7 @@
 // 'good' puts the pin on the place and locks it, 'poor' slides it well off and never locks, 'idle' does nothing.
 
 export const game = {
-  ms: 102000,
+  ms: 152000,
   dir: 'higher',
   mid: 5000,
   order: [['good'], ['poor'], ['idle']],
@@ -18,7 +18,7 @@ export function scoreText(score) {
 export async function play({ role }) {
   const T = window.__e2eTouch;
   const dbg = () => window.__quiz;
-  const deadline = Date.now() + 117000;
+  const deadline = Date.now() + 167000;
   while (!T.started()) await T.sleep(50);
   while (!dbg()) {
     if (Date.now() > deadline) return { error: 'pindrop: no debug object' };
