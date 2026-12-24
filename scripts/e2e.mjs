@@ -1191,7 +1191,7 @@ async function main() {
     check(await host.locator('.btn.main:disabled').count() === 1, 'the menu should not start a party before a game is chosen');
     await host.tap('.pack-main[aria-label="Sports"]');
     await host.tap('[aria-label="8 rounds"]');
-    for (const pack of ['Sports', 'Drawing', 'Imposter', 'Quiz', 'Animals']) check((await host.locator(`.pack-main[aria-label="${pack}"]`).count()) === 1, `the ${pack} pack is not on the host's menu`);
+    for (const pack of ['Sports', 'Drawing', 'Imposter', 'Quiz', 'Animals', 'Cooking']) check((await host.locator(`.pack-main[aria-label="${pack}"]`).count()) === 1, `the ${pack} pack is not on the host's menu`);
     await host.tap('[aria-label="Sports games"]');
     await host.tap('.game-row[aria-label="Curling"]');
     await probe.waitFor((s) => s.setup.rounds === 8 && s.setup.games.length === 7 && !s.setup.games.includes('curling'), 'the host to choose 8 rounds without Curling');
