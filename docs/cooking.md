@@ -23,6 +23,9 @@ the first layer. Eight ingredients, always in the same places. Tap them from the
   right layer flips the ticket again.
 - 100 a burger, plus the right layers on the one being built.
 - Mashing must come nowhere near playing.
+- Simulated (300 seeds, burgers times 100): a careful reader (looks 0.25 s plus 0.18 s a layer, taps every 0.33 s,
+  3 % slips) 13.2 burgers; a clumsy one (0.5 s plus 0.35 s, every 0.55 s, 15 %) 7.3; mashing 8 times a second 2.7,
+  cycling through the buttons 0.4, idle none. No person has played it.
 
 ## Chop Chop (tap): rhythm
 
