@@ -46,7 +46,7 @@ the phones and the stage.
 
 - It is a party game: nothing grim. No bombs, wars or battles, killing, death, disasters, executions or
   illness, in a question, a right answer or a wrong one. `test/minigames/quiz-tone.test.ts` catches the
-  obvious words in Quick Fire and Pin Drop; the rest is for whoever writes them.
+  obvious words; the rest is for whoever writes them.
 
 - One right answer that nobody at the table can argue with. Nothing that changes from month to month; a figure
   with a date carries `asOf`.

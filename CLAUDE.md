@@ -96,7 +96,7 @@ with the scripted phone as a real participant and no errors on the stage.
   edit files in the tree while a run is going: the local server reloads and the
   run is void.
 - `npm run voice`: records the announcer. **Needed after changing any words it says**: a game's `rules`,
-  `instruction` or title, a quiz or Imposter question, `speech.ts`. A unit test fails until it is run, and
+  `instruction` or title, a quiz question, an Imposter topic, `speech.ts`. A unit test fails until it is run, and
   `public/voice` and `src/stage/voice-manifest.json` are committed. See `docs/sound.md`.
 - `npm run dev:web` then `/dev-games.html?game=tiles&players=3&split=1&stage=1`:
   several players' copies of a game side by side, joined by an in-page relay
@@ -214,7 +214,7 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   score text or debug object, means updating both scripts and `scripts/bots.mjs`.
 
 - The `animals` pack (`docs/animals.md`): `roast` (Sunday Roast), `goodboy` (Good Boy), `poodle` (Poodle Parlour) and
-  `bowls` (Feeding Time, three or more players) and `headcount` (Head Count). Unparked and commented on by the owner (2026-12-23): Poodle Parlour is "great as is" and Head Count "perfect", so leave both alone. To play just these:
+  `bowls` (Feeding Time, three or more players) and `headcount` (Head Count). Unparked by the owner (2026-12-23). After the first family party (2026-12-24) Head Count got six kinds of scene, Poodle Parlour got scoring that rewards shaving close, and Good Boy was rebuilt as catching what is thrown. To play just these:
   `npm run party:tunnel -- --pack animals`. Their TV views share `src/minigames/animals/show.ts`. Debug objects:
   `window.__roast`, `__goodboy`, `__poodle`, `__bowls`, `__headcount`, and the same with `Stage`. Its twelve animals are characters
   in every party, on the picker's second tab (`CHARACTER_PAGES`).
@@ -222,14 +222,15 @@ Run typecheck, unit tests and the e2e test before calling a change done.
   of several rounds names it several times
   (`npm run party:tunnel -- --playlist imposter,imposter,imposter`), and
   `--pack imposter` plays `PARTY_LENGTH` of them (three or more players; with
-  fewer, Start says so). Played, liked and unparked by the owner (2026-12-22). Its phone
-  side is DOM with a real text field, not canvas. Rules and question-writing
+  fewer, Start says so). It is a secret-word bluff, by the owner's choice (2026-12-24): their family found the
+  first version's questions too alike to catch anyone. The topic cards are in `imposter/cards.ts`. Its phone
+  side is DOM with a real text field, not canvas. Rules and card-writing
   notes are in `docs/minigames.md`; debug objects are `window.__imposter` and, on
   the stage, `__imposterStage`. The meta fields it brought (`points`, `variants`,
   `ownHeader`, `presence`) are described there too.
 
-- The `quiz` pack (`docs/quiz.md`) has `quickfire`, `bagsy` and `pindrop`, unparked before the
-  owner had played them so that they show on the host's menu (their request, 2026-12-23). Every round
+- The `quiz` pack (`docs/quiz.md`) has `quickfire`, `bagsy` and `pindrop`, played and liked by the
+  owner's family (2026-12-24), who asked for many more questions. Nothing grim in any of them (no bombs, wars or deaths): the owner's rule. Every round
   mixes the themes, by the owner's choice (2026-12-23): no theme switches unless they ask. A
   game is a way of answering; the themes are decks in `src/minigames/quiz/bank-*.ts`, shared by
   the games, as are the show (`show.ts`: phases, everyone in, dealing without repeats), the maps
@@ -261,26 +262,21 @@ entry. To build one without colliding with other work:
 
 ## Not yet verified
 
-- The quiz pack has been played only by scripted players and bots in headless Chromium (390x844 with
-  three players, 320x568 with twelve). Nobody has played it: the times, the difficulty, whether Bagsy's
-  rush is fun and whether a finger can place a pin are untested. Every
-  question was fact-checked (2026-12-23) from web search summaries, not by opening the sources, and the
-  weights, lengths and egg sizes of animals are typical figures that vary by source.
-- The animals pack and the twelve animal characters: the owner has commented on every round of it (2026-12-23; Sunday Roast as a
-  race and Good Boy's red room were "better") without saying what it was tried on. Otherwise it has run only in headless
-  Chromium, with scripted players and up to 12 bots. Not known to have been tried: a room full of people, a real TV's lag, how
-  the read-outs sound, and Head Count's buzz (browsers here only show that it was asked for, and iPhones do not let a web page
-  vibrate).
+- The owner's family played a whole party on their own phones on 2026-12-24, the first with a room of people. Their notes
+  led to the changes below, none of which has been on a real phone or in front of people yet:
+  - battery: canvases drawn at art size and capped frame rates (`docs/art.md`, "Battery"). Measured as CPU in headless
+    Chromium (about 57% of a core down to 9 to 17%), not as battery on a phone.
+  - Imposter as a secret word, Good Boy as catching, Slalom as tap to turn, Velodrome as one 500 m race, Home Run Derby's
+    windows, Breakaway's answer to zigzagging, Curling's points on the stones, Head Count's scenes, Poodle Parlour's scoring,
+    Bagsy's slower reveal. Tuned with simulated players, whose reaction times are guesses.
+  - the questions, places, lists and drawing prompts added that day: read through for mistakes, but not checked against
+    sources. The earlier ones were checked (2026-12-23) from web search summaries. Animal weights and lengths are typical figures.
+- Head Count's buzz: browsers here only show that it was asked for, and iPhones do not let a web page vibrate.
 
 - The TV title screen, the host's party menu, the host's tab and sheet during a party and the finale's two buttons have
   been used only in headless Chromium (320x568 and 390x844): nobody has tapped
   the menu or scrolled a long pack with a finger.
-- Sneak Peek: the owner approved it (2026-12-23) after being shown how to play it in browser
-  windows on one computer, without saying what it was tried on. A finger on a real phone, and a
-  room full of people, are not known to have been tried.
-- Foldover: the owner approved the second drawing screen (2026-12-22), without saying
-  what it was tried on. A room full of people, whether the prompts get a laugh, and
-  four-section pictures on a real TV are not known to have been tried.
+- Sneak Peek and Foldover were both "a banger" with the family (2026-12-24): leave how they play alone.
 - The pixel look, the character picker and the waves have been seen only in
   headless Chromium at phone and TV sizes: never on a real phone or TV or
   under a notch, and whether the 30 px characters read across a real room is
@@ -290,13 +286,7 @@ entry. To build one without colliding with other work:
   with the stage on a laptop. Nothing else has run on real devices: no second
   kind of phone confirmed, no real TV, no room full of people. Their stage
   views and how rivals look in a full room are unseen by a person.
-- Not yet played by anyone on a phone: the last retune of Velodrome (slower
-  bleed, softer blow-up) and of 100 Metres (speed climbing to the line, the 2x
-  runner), the 2.6 s hold and wipe at the end of a round, and the instant
-  character pick. They were checked by tests and headless screenshots only.
 - `npm run party:tunnel` opening the browser by itself was only syntax-checked.
-- Imposter: the owner has played it and called it great (2026-12-22), without saying
-  on what devices or with how many people. A full room is not known to have been tried.
 - The eleven canvas games (`tiles`, `beam`, `rail`, `slide`, `stack`, `maze`,
   `vault`, `charge`, `fuse`, `crossfire`, `power`) have been played only in
   headless Chromium, by scripted players that dispatch pointer events

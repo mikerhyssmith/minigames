@@ -105,8 +105,9 @@ Each rule is followed by what happened when it was broken.
 16. **"Go" and "don't" look nothing alike.** Change the whole screen, on the
     phone and the TV, not just the object, and show a "don't" in the demo before
     go. *Good Boy's bone and cucumber were two small things in the same hand,
-    both with arrows; the owner could not tell when to leave it. Now the room
-    turns red.*
+    both with arrows; even with the room turning red a family could not tell what
+    to do. Now the thing itself flies at you: swipe towards a bone, let a tumbling
+    cucumber go past.*
 
 17. **When the action is on the TV, the phone is a controller.** Buttons big
     enough to find without looking, and every press answered by a buzz and a
@@ -143,7 +144,8 @@ Each rule is followed by what happened when it was broken.
   there. If a fix forces a side effect, say so in the report. *A "look
   faster" pass tripled the runner's size and added after-images; both came
   straight back as complaints.*
-- **Liked means frozen.** When the owner says a game is good, leave it alone.
+- **Liked means frozen**, until a room of people plays it. *Poodle Parlour was
+  "great as is" alone; with a family, hanging back won and nobody shaved close.*
 - **On the third miss, stop and ask.** If a game has failed twice on the same
   note, or the note could mean two different designs, ask one question with
   two to four concrete options and a recommendation. One question is cheaper
