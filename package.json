@@ -13,7 +13,7 @@
     "party": "node scripts/party.mjs",
     "party:tunnel": "node scripts/tunnel.mjs",
     "deploy": "vite build && wrangler deploy",
-    "voice": "node scripts/voice/build.mjs"
+    "voice": "NODE_USE_ENV_PROXY=1 node scripts/voice/build.mjs"
   },
   "dependencies": {
     "preact": "^11.2.0",

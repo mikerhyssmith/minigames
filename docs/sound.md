@@ -61,5 +61,11 @@ which takes about half an hour; to keep it, change `VOICE` in
 `bf_alice`, `bf_lily`, `bm_george`, `bm_fable`, `bm_lewis`, `bm_daniel`.
 American: `af_heart`, `af_bella`, `am_michael`, `am_fenrir`, `am_puck` and others.
 
+**Google's voices** (`npm run voice -- --voice en-GB-Chirp3-HD-Leda`; `scripts/voice/google.mjs`). The owner called the
+Kokoro voice awful twice, and chose a commercial one (2026-12-24). It needs a Google Cloud key with the Text-to-Speech
+API on: in `GOOGLE_TTS_KEY`, or in a cloud session saved under the environment's Network secrets for
+`texttospeech.googleapis.com`, header `X-Goog-Api-Key`. Only the recording needs it; the clips are plain mp3s.
+Written and tried against a stand-in server only: until the key is there, the voice is still `bf_emma`.
+
 The intro of a game lasts as long as its recording needs (`introMs` in
 `src/minigames/setup.ts`); a test compares the two.

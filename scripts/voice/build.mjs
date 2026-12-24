@@ -4,6 +4,7 @@
 //
 //   npm run voice                      needs python3 (3.10 or newer) and ffmpeg; downloads about 90 MB once
 //   npm run voice -- --voice bm_george another voice: everything is recorded again (about 15 minutes)
+//   npm run voice -- --voice en-GB-Chirp3-HD-Leda   one of Google's voices, which needs a key: see google.mjs
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,6 +13,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { isGoogle, recordWithGoogle } from './google.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const HERE = join(ROOT, 'scripts/voice');
@@ -106,15 +108,17 @@ for (const j of jobs.values()) j.file = createHash('sha256').update(JSON.stringi
 const todo = [...new Map([...jobs.values()].filter((j) => !lengths.has(j.file) || !existsSync(join(OUT, `${j.file}.mp3`))).map((j) => [j.file, j])).values()];
 console.log(`${jobs.size} lines and names, ${todo.length} to record with ${voice}`);
 if (todo.length > 0) {
-  const tools = setUp();
-  const workers = Math.min(availableParallelism(), Math.ceil(todo.length / 20));
   let n = 0;
-  await Promise.all(
+  const took = ({ file, ms }) => {
+    lengths.set(file, ms);
+    if (++n % 100 === 0) console.log(`${n} of ${todo.length}`);
+  };
+  const tools = isGoogle(voice) ? null : setUp();
+  const workers = Math.min(availableParallelism(), Math.ceil(todo.length / 20));
+  if (!tools) await recordWithGoogle(voice, todo, OUT, took);
+  else await Promise.all(
     Array.from({ length: workers }, (_, w) =>
-      record(tools, voice, todo.filter((_, i) => i % workers === w), ({ file, ms }) => {
-        lengths.set(file, ms);
-        if (++n % 100 === 0) console.log(`${n} of ${todo.length}`);
-      }),
+      record(tools, voice, todo.filter((_, i) => i % workers === w), took),
     ),
   );
 }
