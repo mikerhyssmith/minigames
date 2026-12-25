@@ -3,26 +3,11 @@
 // keeper's lean and aims away from it (a skilled bot, mostly) or aims anywhere in the goal (a bot has no finger: it
 // names the ball's target directly, the point a swipe's angle and length would give). Each kick goes out as ['s', k, kt, tx, ty, flight],
 // the message src/minigames/football/logic.ts builds; the bot's result is what those rules say. The rules are loaded
-// from logic.ts itself (Node 22.18+ strips the types) so there is no copy to drift.
+// from logic.ts itself, so there is no copy to drift.
 
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { registerHooks } from 'node:module';
+import { loadLogic } from '../game-logic.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-registerHooks({
-  resolve(specifier, context, next) {
-    if ((specifier.startsWith('./') || specifier.startsWith('../')) && !/\.[a-z]+$/.test(specifier)) {
-      try {
-        return next(`${specifier}.ts`, context);
-      } catch {
-        // fall through to the plain specifier
-      }
-    }
-    return next(specifier, context);
-  },
-});
-const L = await import(pathToFileURL(join(root, 'src/minigames/football/logic.ts')).href);
+const { football: L } = await loadLogic();
 
 function lcg(seed) {
   let a = (Number(String(seed).replace(/\D/g, '').slice(0, 9)) || 1) >>> 0;

@@ -49,6 +49,13 @@ Deploying should avoid both problems as well: by hand from GitHub (first done 20
 Actions > Deploy, `.github/workflows/deploy.yml`, always `main`), or
 from a laptop (`npx wrangler login`, then `npm run deploy`; not tried). See the README.
 
+### Playing one game alone, against bots
+
+`/practice` on any copy of the site, phone or laptop: every game, one tap each, phone and TV on one page, no room on the
+server (`docs/flow.md`, "Trying games out"). Point the owner here first when they want to try a change. Bots are shared
+with `scripts/bots.mjs` through `scripts/bot-brain.mjs`; a bot file may import only `../game-logic.mjs`, and a game added
+there goes in `src/practice/game-logic.ts` too. Seen only in headless Chromium: not on a real phone, and no iPhone.
+
 ### Playing on one computer, with no phone
 
 `npm run party`, then `http://localhost:8787/stage?playlist=sneak` for the stage and one window per

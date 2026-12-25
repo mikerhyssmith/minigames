@@ -1,7 +1,8 @@
 # Sent by Cloudflare with every page and file (https://developers.cloudflare.com/workers/static-assets/headers/).
 # connect-src names ws: and wss: because older Safari does not count a page's own WebSockets as 'self'.
+# frame-src and frame-ancestors 'self' are for /practice, which shows the phone's and the stage's pages in frames.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; manifest-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()

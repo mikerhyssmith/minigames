@@ -1,4 +1,5 @@
 import type { ClientMessage, ServerMessage } from '../shared/protocol';
+import { practiceHost, type RoomSocket } from './practice';
 
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
@@ -60,7 +61,7 @@ export function connectRoom(opts: {
   onMessage(msg: ServerMessage): void;
   onStatus?(status: ConnectionStatus): void;
 }): RoomConnection {
-  let ws: WebSocket | null = null;
+  let ws: RoomSocket | null = null;
   let status: ConnectionStatus = 'connecting';
   let stopped = false;
   const clock = new ClockSync();
@@ -77,7 +78,7 @@ export function connectRoom(opts: {
     opts.onStatus?.(next);
   }
 
-  function rawSend(socket: WebSocket, msg: ClientMessage): void {
+  function rawSend(socket: RoomSocket, msg: ClientMessage): void {
     socket.send(JSON.stringify(msg));
   }
 
@@ -86,13 +87,13 @@ export function connectRoom(opts: {
     syncTimers = [];
   }
 
-  function ping(socket: WebSocket): void {
+  function ping(socket: RoomSocket): void {
     if (socket.readyState !== 1) return;
     rawSend(socket, { type: 'sync', t0: Date.now() });
     expectAnswer(socket);
   }
 
-  function expectAnswer(socket: WebSocket): void {
+  function expectAnswer(socket: RoomSocket): void {
     if (deadTimer) return;
     deadTimer = setTimeout(() => {
       deadTimer = null;
@@ -106,7 +107,7 @@ export function connectRoom(opts: {
   }
 
   // Gives up on a socket that is silent or never opened, as if it had closed.
-  function abandon(socket: WebSocket): void {
+  function abandon(socket: RoomSocket): void {
     try {
       socket.close();
     } catch {
@@ -115,7 +116,7 @@ export function connectRoom(opts: {
     lost(socket);
   }
 
-  function lost(socket: WebSocket): void {
+  function lost(socket: RoomSocket): void {
     if (ws !== socket) return;
     ws = null;
     clearSyncTimers();
@@ -130,7 +131,7 @@ export function connectRoom(opts: {
     scheduleReconnect();
   }
 
-  function runSync(socket: WebSocket): void {
+  function runSync(socket: RoomSocket): void {
     clearSyncTimers();
     clock.restart();
     for (let i = 0; i < SYNC_PINGS; i++) {
@@ -146,7 +147,7 @@ export function connectRoom(opts: {
 
   function connect(): void {
     if (stopped) return;
-    const socket = new WebSocket(opts.url);
+    const socket: RoomSocket = practiceHost()?.openSocket() ?? new WebSocket(opts.url);
     ws = socket;
     expectOpen(socket);
 
@@ -190,7 +191,7 @@ export function connectRoom(opts: {
     };
   }
 
-  function expectOpen(socket: WebSocket): void {
+  function expectOpen(socket: RoomSocket): void {
     clearDeadTimer();
     deadTimer = setTimeout(() => {
       deadTimer = null;

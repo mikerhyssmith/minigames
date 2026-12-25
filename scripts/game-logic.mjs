@@ -1,3 +1,4 @@
+// (The practice page's build uses src/practice/game-logic.ts in place of this file: keep the two lists the same.)
 // Loads the rules of Fuse, Crossfire, Power Struggle, Foldover and the later show, animal and cooking games (src/minigames/<id>/logic.ts) into a
 // plain Node script, so the e2e test and the bots run the very code the phones run instead of
 // a copy of it. No dependency and no build: Node strips the TypeScript types itself (22.18+),
@@ -30,6 +31,6 @@ export async function loadLogic() {
     });
   }
   const load = (id) => import(pathToFileURL(join(root, 'src/minigames', id, 'logic.ts')).href);
-  const [fuse, crossfire, power, doodle, imposter, sneak, quickfire, bagsy, pindrop, roast, goodboy, poodle, bowls, headcount, orderup, chop, spud, tray, halves, hotpot] = await Promise.all([load('fuse'), load('crossfire'), load('power'), load('doodle'), load('imposter'), load('sneak'), load('quickfire'), load('bagsy'), load('pindrop'), load('roast'), load('goodboy'), load('poodle'), load('bowls'), load('headcount'), load('orderup'), load('chop'), load('spud'), load('tray'), load('halves'), load('hotpot')]);
-  return { fuse, crossfire, power, doodle, imposter, sneak, quickfire, bagsy, pindrop, roast, goodboy, poodle, bowls, headcount, orderup, chop, spud, tray, halves, hotpot };
+  const [fuse, crossfire, power, doodle, imposter, sneak, quickfire, bagsy, pindrop, roast, goodboy, poodle, bowls, headcount, orderup, chop, spud, tray, halves, hotpot, football] = await Promise.all([load('fuse'), load('crossfire'), load('power'), load('doodle'), load('imposter'), load('sneak'), load('quickfire'), load('bagsy'), load('pindrop'), load('roast'), load('goodboy'), load('poodle'), load('bowls'), load('headcount'), load('orderup'), load('chop'), load('spud'), load('tray'), load('halves'), load('hotpot'), load('football')]);
+  return { fuse, crossfire, power, doodle, imposter, sneak, quickfire, bagsy, pindrop, roast, goodboy, poodle, bowls, headcount, orderup, chop, spud, tray, halves, hotpot, football };
 }

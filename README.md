@@ -25,6 +25,10 @@ npm run dev:web     # Vite on :5173, proxies /api (including WebSockets) to the 
 
 Vite allows only one dev server per project at a time in practice: a second `npm run dev:web` takes the next free port and then proxies to the same API. To run two copies side by side, give each its own `PORT` (Vite), `API_PORT` and `INSPECTOR_PORT` (wrangler), for example `API_PORT=8801 INSPECTOR_PORT=9301 npm run dev:api` and `API_PORT=8801 PORT=5174 npm run dev:web`.
 
+## Trying a game out on your own
+
+Open `/practice` on any running copy of the site (the deployed one, `npm run party`, or `/practice.html` under Vite dev), on a phone or a laptop. It lists every game; one tap plays it against bots, with the phone's screen and the TV's on one page. Restart, Next and Skip intro save the waiting, Note keeps feedback per game for copying out, and `/practice?game=skiing` opens one game. No room is made on the server. How it works: `docs/flow.md`, "Trying games out".
+
 ## Running a party with real phones (no deploy)
 
 ```
@@ -215,12 +219,12 @@ What each game is and the shared rules are in [docs/minigames.md](docs/minigames
 2. Add an entry to `MINIGAMES` in `src/minigames/meta.ts`: title, one-line instruction, emoji icon, `durationMs`, `scoring` (`higher-wins` or `lower-wins`), `live` (how the stage shows the round: `race`, `survival`, or `custom` for a game that supplies its own stage view; a game with a view in `stage-views.ts` shows the view, and the bars of its `live` style (race for `custom`) while the view loads or if it fails) and `minPlayers`. Extend `formatScore` so the stage and phones can print the score. The announcer reads the instruction out as the game is introduced, and the intro lasts as long as that takes (`introMs` in `setup.ts`, at least `INTRO_MS`). Optional fields: `rules` (what the announcer reads in place of the instruction), `howTo` (the intro card's second line, at most 30 characters), `gesture` (one of `pull-release`, `hold-sides`, `drag`, `tap-spot`, `hold-drag-release`, `tap-timing`, `hold-modulate`, `tap-rhythm`: the animated hand on the card and in the ready state), `ownClock` (the game shows its own timer; the shell and the stage hide theirs), `dealt` (the seed is deck * 8 + round, for a game that must not repeat its content) and `parked` (never picked at random).
 3. Add a loader to `src/minigames/index.ts`.
 4. Record its rules for the announcer: `npm run voice` ([docs/sound.md](docs/sound.md)), and commit the result.
-5. Teach `scripts/bots.mjs` a plausible score for it (`planRound`), and, if it uses the game channel, a sender (`SENDERS`); a game whose result depends on the stream gets a sender that runs its `logic.ts` and returns the result (see Fuse's).
+5. Teach `scripts/bots.mjs` a plausible score for it (`planRound` in `scripts/bot-brain.mjs`), and, if it uses the game channel, a sender (`SENDERS`, there too); a game whose result depends on the stream gets a sender that runs its `logic.ts` and returns the result (see Fuse's).
 
 Nothing else lists games: the pool is `MINIGAMES`, so the new game is picked at random once its meta entry exists (unless it is `parked`). The e2e test hard-codes every older game's duration, scoring direction and score text (`GAMES` and `expectedScoreText` in `scripts/e2e.mjs`); a newer game does not touch the shared scripts: it has one file in each of two folders.
 
 - `scripts/e2e-players/<id>.mjs`: `game`, `scoreText(score)` and the in-page `play({ role })`, loaded by `scripts/e2e.mjs` (format and the generic checks: "End-to-end test").
-- `scripts/bot-players/<id>.mjs`: `plan(durationMs, { rand, randInt })` returning `{ at, score, progress }` (when the bot reports, what score, how far it got, 0..1), and optionally `sender(args)` with the signature of a `SENDERS` entry in `scripts/bots.mjs`. `planRound` and the sender lookup consult this folder first.
+- `scripts/bot-players/<id>.mjs`: `plan(durationMs, { rand, randInt })` returning `{ at, score, progress }` (when the bot reports, what score, how far it got, 0..1), and optionally `sender(args)` with the signature of a `SENDERS` entry in `scripts/bot-brain.mjs`. `planRound` and the sender lookup consult this folder first.
 
 Both folders have a stub file for every game that has a folder under `src/minigames/` and is not built yet: replace its contents (and drop `stub: true` from `game` once `play` does something). Step mode (above) is how to look at a game without a server: `dev-games.html?game=<id>&step=1`.
 
@@ -263,7 +267,7 @@ export function mountStage(container: HTMLElement, ctx: StageContext): StageView
 }
 ```
 
-**Trying it.** `dev-games.html?game=<id>&players=3&split=1&stage=1` (see "Minigame dev harness") runs one copy per player and the stage view, with the same relay rules as the server: the page uses the very `GameRelay` the Director uses (`src/shared/gamerelay.ts`), so limits, batching, timestamps, echo and volatile behave as on the wire. For the server's side, `test/server/game.test.ts`; for a bot party that exercises it end to end, add a sender for the game to `SENDERS` in `scripts/bots.mjs`.
+**Trying it.** `dev-games.html?game=<id>&players=3&split=1&stage=1` (see "Minigame dev harness") runs one copy per player and the stage view, with the same relay rules as the server: the page uses the very `GameRelay` the Director uses (`src/shared/gamerelay.ts`), so limits, batching, timestamps, echo and volatile behave as on the wire. For the server's side, `test/server/game.test.ts`; for a bot party that exercises it end to end, add a sender for the game to `SENDERS` in `scripts/bot-brain.mjs`.
 
 ## Known limits
 

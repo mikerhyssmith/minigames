@@ -109,6 +109,7 @@ export class Director {
   private lastProgressSentAt = -Infinity;
   private progressTimer: unknown = null;
   private beatTimer: unknown = null;
+  private beatNext: (() => void) | null = null; // what beatTimer will do when the beat's time is up
   private endHold = false; // the last result is in and the round is waiting out ROUND_END_HOLD_MS
   private nextPlayerNumber = 1;
   private decks = new Map<string, { deck: number; dealt: number }>(); // for games with meta.dealt
@@ -244,6 +245,15 @@ export class Director {
       if (!(e instanceof BadMessage)) throw e;
       this.deps.send(connId, { type: 'error', code: 'bad-message', message: e.message });
     }
+  }
+
+  // Moves on from a beat that only shows something (the intro, a result) without waiting for its end. For the
+  // practice page (src/practice), which has a Director of its own; no message does this.
+  hurry(): void {
+    const next = this.beatNext;
+    if (!next || (this.beat.kind !== 'intro' && this.beat.kind !== 'reveal' && this.beat.kind !== 'standings')) return;
+    this.clearBeatTimer();
+    next();
   }
 
   // Cancels every timer. The Director must not be used afterwards.
@@ -752,8 +762,9 @@ export class Director {
   private afterBeatChange(nextInMs: number | null, next?: () => void): void {
     this.clearBeatTimer();
     if (nextInMs !== null && next) {
+      this.beatNext = next;
       this.beatTimer = this.deps.setTimer(() => {
-        this.beatTimer = null;
+        this.beatTimer = this.beatNext = null;
         next();
       }, nextInMs);
     }
@@ -793,7 +804,7 @@ export class Director {
 
   private clearBeatTimer(): void {
     if (this.beatTimer) this.deps.clearTimer(this.beatTimer);
-    this.beatTimer = null;
+    this.beatTimer = this.beatNext = null;
   }
 
   private clearProgressTimer(): void {

@@ -95,3 +95,19 @@ Still to build:
 
 - Remember the host's last setup on their phone.
 - A running tally of parties won in the room tonight.
+
+## Trying games out: `/practice`
+
+For one person who wants to play a game and say what is wrong with it (the owner's ask, 2026-12-25). `src/practice`:
+
+- The page runs a whole room itself (`room.ts`): the server's own `Director`, with bots as the other players. Nothing
+  goes to the server, so there is no room code, and no limit on how often a game is started.
+- The phone and the TV are the real pages, in frames. `src/client/practice.ts` is how they find the page around them:
+  `connection.ts` then takes its socket from there, the phone's name comes from there, and the stage starts itself.
+  That is why `public/_headers` lets this site (and no other) frame its own pages.
+- The bots are those of `scripts/bots.mjs`: both use `scripts/bot-brain.mjs` and `scripts/bot-players/<id>.mjs`. A bot
+  file may use nothing from Node but `game-logic.mjs`, which `vite.config.ts` swaps for `src/practice/game-logic.ts`.
+- The first bot is the host, so the person sees what a guest sees. A game's intro plays in full the first time and is
+  left out after that. The room is kept from one game to the next, so questions and prompts do not repeat.
+- `test/practice` plays every game through with bots, so a new game whose bots do not score fails there.
+- The bots are for company, not a measure of difficulty: most follow a plan drawn at random and do not react to you.

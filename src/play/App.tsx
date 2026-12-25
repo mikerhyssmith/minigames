@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { connectRoom, roomSocketUrl, type ConnectionStatus, type RoomConnection } from '../client/connection';
 import type { ClientMessage, RoomState, ServerMessage } from '../shared/protocol';
+import { practiceHost } from '../client/practice';
 import { RoundController } from './round';
 import { cleanName, normaliseCode } from './logic';
 import { createStore, keepScreenAwake } from './storage';
@@ -11,7 +12,7 @@ import '@fontsource/press-start-2p/latin-400.css';
 
 installPx();
 
-const store = createStore();
+const store = createStore(practiceHost()?.storage);
 
 interface PlayWindow extends Window {
   __play?: { beat: string | null; playerId: string | null; lastResult: { round: number; score: number } | null };

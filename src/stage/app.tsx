@@ -3,6 +3,7 @@ import { connectRoom, roomSocketUrl, type ConnectionStatus, type RoomConnection 
 import type { RoomState, ServerMessage } from '../shared/protocol';
 import { GameChannel } from '../client/gamechannel';
 import { hasStageView, loadStageView } from './stageview';
+import { practiceHost } from '../client/practice';
 import { createAudio } from './audio';
 import { createCues } from './cues';
 import { PixelText } from '../ui/pixel-text';
@@ -83,6 +84,13 @@ export function App() {
       window.removeEventListener('keydown', onKey);
       clearTimeout(idleTimer);
     };
+  }, []);
+
+  useEffect(() => {
+    const practice = practiceHost();
+    if (!practice) return;
+    practice.onStage(audio);
+    start(); // nobody is at this stage to press the button
   }, []);
 
   function onMessage(gen: number, msg: ServerMessage): void {
